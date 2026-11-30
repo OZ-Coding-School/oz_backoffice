@@ -30,18 +30,44 @@ import { teamQuery, useDeleteTeam, useRemoveMember } from "../team-detail-api";
 import type { AdminTeam } from "../teams-api";
 import { AddMembersSheet, EditTeamSheet } from "./team-sheets";
 import { TeamAccountTab } from "./team-account-tab";
+import { ChatTab, RequestsTab, SessionsTab } from "./team-activity";
 
-export type TeamTab = "members" | "account";
+export type TeamTab = "members" | "account" | "requests" | "sessions" | "chat";
 
 const TABS: { value: TeamTab; label: string }[] = [
   { value: "members", label: "팀원" },
   { value: "account", label: "시간 계좌" },
+  { value: "requests", label: "신청" },
+  { value: "sessions", label: "세션" },
+  { value: "chat", label: "채팅" },
 ];
+
+/** 탭마다 필요한 조회 권한 (없으면 탭을 숨긴다) */
+const TAB_PERMISSION: Partial<Record<TeamTab, string>> = {
+  requests: "mentoring.request.read",
+  sessions: "mentoring.request.read",
+  chat: "mentoring.chat.read",
+};
 
 const FAILED = "처리하지 못했어요. 잠시 후 다시 시도해 주세요.";
 
-/** 멘토링 › 팀 관리 › 팀 상세 (F99): 머리(요약·수정·삭제) + 탭 팀원·시간 계좌 */
-export function TeamPage({ cohortId, teamId, tab }: { cohortId: string; teamId: string; tab: TeamTab }) {
+/** 멘토링 › 팀 관리 › 팀 상세 (F99): 머리(요약·수정·삭제) + 탭 팀원·시간 계좌·신청·세션·채팅 */
+export function TeamPage({
+  cohortId,
+  teamId,
+  tab,
+  request,
+  session,
+}: {
+  cohortId: string;
+  teamId: string;
+  tab: TeamTab;
+  /** 신청 탭에서 연 신청 패널 */
+  request?: string;
+  /** 세션 패널 (세션 탭, 또는 신청 패널의 '세션 보기') */
+  session?: string;
+}) {
+  const navigate = useNavigate();
   const team = useQuery(teamQuery(cohortId, teamId));
   const access = useQuery(staffAccessQuery);
   const cohort = access.data?.cohorts.find((c) => c.id === cohortId);
@@ -49,6 +75,14 @@ export function TeamPage({ cohortId, teamId, tab }: { cohortId: string; teamId: 
   const canManage = can("mentoring.team.manage");
   const cohortTitle = cohort ? `${cohort.bootcamp_name} ${cohort.cohort_number}기` : "";
   const t = team.data;
+  const tabs = TABS.filter((x) => !TAB_PERMISSION[x.value] || can(TAB_PERMISSION[x.value]!));
+  const go = (search: { tab?: TeamTab; request?: string; session?: string }, replace = false) =>
+    void navigate({
+      to: "/admin/cohorts/$cohortId/mentoring/teams/$teamId",
+      params: { cohortId, teamId },
+      search: { ...search, tab: search.tab === "members" ? undefined : search.tab },
+      replace,
+    });
   return (
     <div className="flex flex-col gap-5">
       <Link
@@ -92,7 +126,7 @@ export function TeamPage({ cohortId, teamId, tab }: { cohortId: string; teamId: 
           </div>
           <nav aria-label="팀 상세">
             <ul className="flex gap-1 border-b border-border">
-              {TABS.map((x) => (
+              {tabs.map((x) => (
                 <li key={x.value}>
                   <Link
                     to="/admin/cohorts/$cohortId/mentoring/teams/$teamId"
@@ -112,7 +146,28 @@ export function TeamPage({ cohortId, teamId, tab }: { cohortId: string; teamId: 
               ))}
             </ul>
           </nav>
-          {tab === "account" ? (
+          {tab === "requests" ? (
+            <RequestsTab
+              cohortId={cohortId}
+              teamId={teamId}
+              open={request}
+              onOpen={(id) => go({ tab: "requests", request: id })}
+              onClose={() => go({ tab: "requests" }, true)}
+              onOpenSession={(id) => go({ tab: "sessions", session: id })}
+              canCancel={can("mentoring.request.cancel")}
+            />
+          ) : tab === "sessions" ? (
+            <SessionsTab
+              cohortId={cohortId}
+              teamId={teamId}
+              open={session}
+              onOpen={(id) => go({ tab: "sessions", session: id })}
+              onClose={() => go({ tab: "sessions" }, true)}
+              canReadRecord={can("mentoring.record.read")}
+            />
+          ) : tab === "chat" ? (
+            <ChatTab cohortId={cohortId} teamId={teamId} />
+          ) : tab === "account" ? (
             <TeamAccountTab
               team={t}
               cohortId={cohortId}

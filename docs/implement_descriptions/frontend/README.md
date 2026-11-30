@@ -66,3 +66,4 @@
 | 62 | [계약 화면: 새 사람의 멘토는 계약 완료 때 (A115)](62_contract_mentor_on_sign.md) | 완료 (#193) |
 | 63 | [배정 패널에서 근거 계약 고르기 (F98)](63_assignment_contract_picker.md) | 완료 (#194) |
 | 64 | [멘토링 › 팀 상세 1: 페이지·팀원·시간 계좌 (FE-19c-1)](64_team_detail.md) | 완료 (#196) |
+| 65 | [멘토링 › 팀 상세 2: 신청·세션·채팅 탭 (FE-19c-2)](65_team_detail_activity.md) | PR 진행 중 |
