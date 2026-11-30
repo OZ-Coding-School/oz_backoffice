@@ -94,8 +94,8 @@ test("멘토링 > 1:1 멘토링: 메뉴 → 수강생 행 → 시간 계좌 탭 
 });
 
 test("멘토링 > 1:1 멘토링 채팅: 처음엔 최신 메시지, 위로 올릴 때만 이전 50개를 불러온다 (FE-20)", async ({ page }) => {
-  // 메시지 상자(최대 640px)가 화면 안에 다 들어오게 높게 연다
-  await page.setViewportSize({ width: 1440, height: 1400 });
+  // 채팅 상자는 화면 아래까지 채운다 (최신 메시지가 화면 안에 보인다)
+  await page.setViewportSize({ width: 1440, height: 900 });
   const pages: (string | null)[] = [];
   await page.route("**/api/v1/auth/refresh", (route) =>
     route.fulfill({ json: { access_token: "t", expires_at: new Date(Date.now() + 900_000).toISOString() } }),

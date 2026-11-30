@@ -21,6 +21,30 @@ import {
 } from "../team-activity-api";
 import { ReservationSheet, ReservationTable } from "./reservations";
 
+/** 채팅 상자 아래 여백과 최소 높이 */
+const FIT_GAP_PX = 24;
+const FIT_MIN_PX = 360;
+
+/**
+ * 상자를 화면 아래까지 채우는 높이 (화면 높이 − 상자 시작 위치 − 아래 여백, 최소 360px).
+ * 창 크기가 바뀌면 다시 잰다. 메시지는 그 안에서 스크롤된다.
+ */
+function useFitHeight() {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!el) return;
+    const measure = () => {
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      setHeight(Math.max(FIT_MIN_PX, window.innerHeight - top - FIT_GAP_PX));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [el]);
+  return [setEl, height ? { height } : undefined] as const;
+}
+
 function Loading() {
   return (
     <div className="flex justify-center py-10">
@@ -92,6 +116,7 @@ export function ChatTab({ cohortId, owner }: { cohortId: string; owner: Reservat
   const [picked, setPicked] = useState<string | null>(null);
   const thread = rooms.find((t) => t.id === picked) ?? rooms[0];
   const label = owner.kind === "team" ? "팀 채팅" : "1:1 채팅";
+  const [fitNode, fitStyle] = useFitHeight();
   if (threads.isPending) return <Loading />;
   if (threads.isError) return <ErrorState onRetry={() => void threads.refetch()} />;
   if (!thread) {
@@ -111,15 +136,17 @@ export function ChatTab({ cohortId, owner }: { cohortId: string; owner: Reservat
     // 1:1은 멘토가 정해져 있지 않다: 대화 중인 멘토 방 목록 | 고른 방 (F101 보완)
     return (
       <section
+        ref={fitNode}
+        style={fitStyle}
         aria-label={label}
         className="grid grid-cols-[280px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
       >
-        <nav aria-label="대화 목록" className="flex flex-col border-r border-border">
+        <nav aria-label="대화 목록" className="flex min-h-0 flex-col border-r border-border">
           <div className="flex items-center gap-2 border-b border-border px-4 py-3">
             <MessagesSquare aria-hidden className="size-4 text-muted-foreground" />
             <span className="text-body-strong text-foreground">대화 {rooms.length}</span>
           </div>
-          <ul className="flex max-h-160 flex-col overflow-y-auto">
+          <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto">
             {rooms.map((t) => {
               const active = t.id === thread.id;
               return (
@@ -155,7 +182,7 @@ export function ChatTab({ cohortId, owner }: { cohortId: string; owner: Reservat
             })}
           </ul>
         </nav>
-        <div className="flex min-w-0 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-col">
           <div className="flex items-center gap-2 border-b border-border px-5 py-3">
             <span className="text-body-strong text-foreground">멘토 {thread.mentor_display_name}</span>
             <span className="flex-1" />
@@ -168,6 +195,8 @@ export function ChatTab({ cohortId, owner }: { cohortId: string; owner: Reservat
   }
   return (
     <section
+      ref={fitNode}
+      style={fitStyle}
       aria-label={label}
       className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
     >
@@ -216,7 +245,7 @@ function Messages({ cohortId, threadId }: { cohortId: string; threadId: string }
   if (items.length === 0)
     return <p className="px-6 py-8 text-center text-body text-muted-foreground">메시지가 없어요.</p>;
   return (
-    <div ref={scroller} className="flex max-h-160 flex-col gap-3 overflow-y-auto px-6 py-4">
+    <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
       {list.hasNextPage ? (
         <LoadMore loading={list.isFetchingNextPage} label="이전 메시지를 불러오는 중…" onVisible={loadOlder} />
       ) : null}
