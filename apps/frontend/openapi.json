@@ -12304,6 +12304,65 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/mentoring/mentees/{student_id}": {
+      "get": {
+        "tags": [
+          "admin-mentoring-mentees"
+        ],
+        "summary": "Get Mentee",
+        "description": "1:1 멘토링 상세 머리 (A117): 목록 항목과 같은 응답. 그 기수의 수강생이 아니면 404.",
+        "operationId": "get_mentee_api_v1_admin_cohorts__cohort_id__mentoring_mentees__student_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Student Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenteeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/mentoring/chat/messages": {
       "post": {
         "tags": [

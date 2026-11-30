@@ -21,6 +21,7 @@ from app.contexts.mentoring.domain.repositories import (
     MentoringTeamRepository,
 )
 from app.contexts.mentoring.domain.team import MentoringTeam
+from app.shared.errors import NotFoundError
 
 UPCOMING = (MentoringSessionStatus.SCHEDULED, MentoringSessionStatus.IN_PROGRESS)
 
@@ -35,6 +36,8 @@ class CohortRoster(Protocol):
         statuses: Collection[EnrollmentStatus] | None,
         name: str | None,
     ) -> list[Student]: ...
+
+    async def get_many(self, student_ids: list[uuid.UUID]) -> dict[uuid.UUID, Student]: ...
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -76,6 +79,13 @@ class MenteeQueries:
         students = await self._roster.in_cohort(cohort_id, statuses=statuses, name=name)
         page = students[offset : offset + limit]
         return await self.summarize(page), len(students)
+
+    async def get(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> MenteeSummary:
+        """그 기수 명단의 멘티 하나 (A117). 다른 기수·원천에서 삭제된 등록은 404."""
+        student = (await self._roster.get_many([student_id])).get(student_id)
+        if student is None or student.cohort_id != cohort_id or student.is_removed_in_source:
+            raise NotFoundError("이 기수의 수강생이 아닙니다.", code="student_not_found")
+        return await self.of_student(student)
 
     async def of_student(self, student: Student) -> MenteeSummary:
         """한 수강생의 팀·1:1 계좌·건수 (수강생 상세 A99)."""

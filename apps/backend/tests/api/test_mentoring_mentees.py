@@ -108,6 +108,21 @@ async def test_lists_mentees_with_team_account_and_filters(
     assert (await client.get(url, headers=bearer(settings, student_user))).status_code == 403
     assert (await client.get(url)).status_code == 401
 
+    # 단건 (A117): 목록 항목과 같은 응답, 다른 기수·원천 삭제는 404
+    one = await client.get(f"{url}/{ga.id}", headers=admin)
+    assert one.status_code == 200, one.text
+    assert one.json() == first
+    other = await create_cohort()
+    for missing_url in (
+        f"/api/v1/admin/cohorts/{other.id}/mentoring/mentees/{ga.id}",
+        f"{url}/{removed.id}",
+    ):
+        missing = await client.get(missing_url, headers=admin)
+        assert (missing.status_code, missing.json()["error"]["code"]) == (404, "student_not_found")
+    assert (
+        await client.get(f"{url}/{ga.id}", headers=bearer(settings, student_user))
+    ).status_code == 403
+
 
 async def test_student_detail_has_member_and_mentoring_summary(
     client: AsyncClient, settings: Settings

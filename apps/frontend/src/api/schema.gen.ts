@@ -3343,6 +3343,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/mentoring/mentees/{student_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Mentee
+         * @description 1:1 멘토링 상세 머리 (A117): 목록 항목과 같은 응답. 그 기수의 수강생이 아니면 404.
+         */
+        get: operations["get_mentee_api_v1_admin_cohorts__cohort_id__mentoring_mentees__student_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mentoring/chat/messages": {
         parameters: {
             query?: never;
@@ -15759,6 +15779,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_MenteeResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_mentee_api_v1_admin_cohorts__cohort_id__mentoring_mentees__student_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                student_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenteeResponse"];
                 };
             };
             /** @description Validation Error */

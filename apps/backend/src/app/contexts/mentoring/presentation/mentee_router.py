@@ -2,6 +2,7 @@
 
 mentoring.request.read (기수 범위):
   GET /admin/cohorts/{cohort_id}/mentoring/mentees?status=&q=&limit=&offset=
+  GET /admin/cohorts/{cohort_id}/mentoring/mentees/{student_id}   (단건, A117)
 
 - status: 수강 상태(여러 번 줄 수 있음). 비우면 명단 전체(원천에서 삭제된 등록은 제외).
 - q: 이름 부분 일치. 이름순.
@@ -130,3 +131,15 @@ async def list_mentees(
     )
     today = business_date(clock.now())
     return Page(items=[_response(m, today) for m in items], total=total, limit=limit, offset=offset)
+
+
+@admin_router.get("/{student_id}", response_model=MenteeResponse)
+async def get_mentee(
+    cohort_id: uuid.UUID,
+    student_id: uuid.UUID,
+    _: MenteeReader,
+    queries: QueriesDep,
+    clock: ClockDep,
+) -> MenteeResponse:
+    """1:1 멘토링 상세 머리 (A117): 목록 항목과 같은 응답. 그 기수의 수강생이 아니면 404."""
+    return _response(await queries.get(cohort_id, student_id), business_date(clock.now()))
