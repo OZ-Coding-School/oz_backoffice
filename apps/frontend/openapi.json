@@ -9733,6 +9733,30 @@
             "description": "여러 개 가능 (예: status=REJECTED&status=CANCELED, A67)"
           },
           {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "upcoming",
+                    "pending",
+                    "past",
+                    "closed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "내 예약 보기 (A119): upcoming 다가오는(세션 시작 가까운 순) · pending 승인 대기 · past 지난 멘토링(최신 순) · closed 반려·취소. 주면 status는 무시",
+              "title": "View"
+            },
+            "description": "내 예약 보기 (A119): upcoming 다가오는(세션 시작 가까운 순) · pending 승인 대기 · past 지난 멘토링(최신 순) · closed 반려·취소. 주면 status는 무시"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -9762,7 +9786,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RequestListPage"
+                  "$ref": "#/components/schemas/MyRequestListPage"
                 }
               }
             }
@@ -21124,6 +21148,45 @@
         ],
         "title": "MyAssignmentResponse"
       },
+      "MyRequestListPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RequestResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RequestStatusCounts"
+          },
+          "view_counts": {
+            "$ref": "#/components/schemas/ReservationViewCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "counts",
+          "view_counts"
+        ],
+        "title": "MyRequestListPage"
+      },
       "MyTeamsResponse": {
         "properties": {
           "as_student": {
@@ -22751,6 +22814,39 @@
         ],
         "title": "RequestStatusCounts",
         "description": "상태 필터와 무관한 그 목록 대상 전체의 상태별 건수 (A67)."
+      },
+      "ReservationViewCounts": {
+        "properties": {
+          "upcoming": {
+            "type": "integer",
+            "title": "Upcoming",
+            "description": "확정되고 세션이 예정·진행 중"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending",
+            "description": "승인 대기"
+          },
+          "past": {
+            "type": "integer",
+            "title": "Past",
+            "description": "세션 완료·노쇼"
+          },
+          "closed": {
+            "type": "integer",
+            "title": "Closed",
+            "description": "반려·취소"
+          }
+        },
+        "type": "object",
+        "required": [
+          "upcoming",
+          "pending",
+          "past",
+          "closed"
+        ],
+        "title": "ReservationViewCounts",
+        "description": "수강생 내 예약 보기별 건수 (A119)."
       },
       "ResetCodeRequest": {
         "properties": {

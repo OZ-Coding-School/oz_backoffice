@@ -6647,6 +6647,19 @@ export interface components {
             /** Cohort Number */
             cohort_number: number;
         };
+        /** MyRequestListPage */
+        MyRequestListPage: {
+            /** Items */
+            items: components["schemas"]["RequestResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            counts: components["schemas"]["RequestStatusCounts"];
+            view_counts: components["schemas"]["ReservationViewCounts"];
+        };
         /** MyTeamsResponse */
         MyTeamsResponse: {
             /** As Student */
@@ -7260,6 +7273,32 @@ export interface components {
             REJECTED: number;
             /** Canceled */
             CANCELED: number;
+        };
+        /**
+         * ReservationViewCounts
+         * @description 수강생 내 예약 보기별 건수 (A119).
+         */
+        ReservationViewCounts: {
+            /**
+             * Upcoming
+             * @description 확정되고 세션이 예정·진행 중
+             */
+            upcoming: number;
+            /**
+             * Pending
+             * @description 승인 대기
+             */
+            pending: number;
+            /**
+             * Past
+             * @description 세션 완료·노쇼
+             */
+            past: number;
+            /**
+             * Closed
+             * @description 반려·취소
+             */
+            closed: number;
         };
         /** ResetCodeRequest */
         ResetCodeRequest: {
@@ -14690,6 +14729,8 @@ export interface operations {
             query?: {
                 /** @description 여러 개 가능 (예: status=REJECTED&status=CANCELED, A67) */
                 status?: components["schemas"]["MentoringRequestStatus"][] | null;
+                /** @description 내 예약 보기 (A119): upcoming 다가오는(세션 시작 가까운 순) · pending 승인 대기 · past 지난 멘토링(최신 순) · closed 반려·취소. 주면 status는 무시 */
+                view?: ("upcoming" | "pending" | "past" | "closed") | null;
                 limit?: number;
                 offset?: number;
             };
@@ -14705,7 +14746,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RequestListPage"];
+                    "application/json": components["schemas"]["MyRequestListPage"];
                 };
             };
             /** @description Validation Error */

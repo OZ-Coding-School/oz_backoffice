@@ -9,7 +9,7 @@ from app.contexts.mentoring.domain.assignment import CohortMentor
 from app.contexts.mentoring.domain.availability import Interval
 from app.contexts.mentoring.domain.balance import BalanceAccount, BalanceTransaction
 from app.contexts.mentoring.domain.enums import MentoringRequestStatus, MentoringSessionStatus
-from app.contexts.mentoring.domain.request import MentoringRequest, RequestQuery
+from app.contexts.mentoring.domain.request import MentoringRequest, RequestQuery, ReservationView
 from app.contexts.mentoring.domain.schedule import MentorUnavailablePeriod
 from app.contexts.mentoring.domain.session import (
     CLOSED_STATUSES,
@@ -392,6 +392,45 @@ class InMemoryRequestRepository:
         for r in found:
             counts[r.status] += 1
         return counts
+
+    def _reservations(
+        self, student_ids: list[uuid.UUID], team_ids: list[uuid.UUID], view: ReservationView
+    ) -> list[MentoringRequest]:
+        # 인메모리 신청은 세션을 모른다: 확정은 모두 upcoming으로 본다
+        wanted = {
+            "upcoming": (MentoringRequestStatus.APPROVED,),
+            "pending": (MentoringRequestStatus.PENDING,),
+            "past": (),
+            "closed": (MentoringRequestStatus.REJECTED, MentoringRequestStatus.CANCELED),
+        }[view]
+        return [
+            r
+            for r in self.items.values()
+            if r.status in wanted
+            and (
+                (r.team_id is None and r.requester_id in student_ids)
+                or (r.team_id is not None and r.team_id in team_ids)
+            )
+        ]
+
+    async def list_reservations(
+        self,
+        *,
+        student_ids: list[uuid.UUID],
+        team_ids: list[uuid.UUID],
+        view: ReservationView,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[MentoringRequest], int]:
+        return self._page(self._reservations(student_ids, team_ids, view), limit, offset)
+
+    async def count_reservations(
+        self, *, student_ids: list[uuid.UUID], team_ids: list[uuid.UUID]
+    ) -> dict[ReservationView, int]:
+        return {
+            v: len(self._reservations(student_ids, team_ids, v))
+            for v in ("upcoming", "pending", "past", "closed")
+        }
 
     async def count_statuses_for_participants(
         self, *, student_ids: list[uuid.UUID], team_ids: list[uuid.UUID]

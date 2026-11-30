@@ -44,6 +44,7 @@ from app.contexts.mentoring.domain.request import (
     EXPIRED_REASON,
     MentoringRequest,
     RequestQuery,
+    ReservationView,
     ensure_before_deadline,
 )
 from app.contexts.mentoring.domain.session import MentoringSession
@@ -113,6 +114,11 @@ class RequestList:
     items: list[MentoringRequest]
     total: int  # 상태 필터를 적용한 건수
     counts: dict[MentoringRequestStatus, int]  # 필터와 무관한 상태별 건수 (A67)
+
+
+@dataclass(frozen=True, slots=True)
+class MyRequestList(RequestList):
+    view_counts: dict[ReservationView, int]  # 내 예약 보기별 건수 (A119)
 
 
 @dataclass(frozen=True, slots=True)
@@ -324,6 +330,12 @@ class MentoringRequestService:
             return request
         raise NotFoundError("신청을 찾을 수 없습니다.", code="request_not_found")
 
+    async def _participant_ids(self, user_id: uuid.UUID) -> tuple[list[uuid.UUID], list[uuid.UUID]]:
+        registrations = await self._students.of_user(user_id)
+        student_ids = [s.id for s in registrations]
+        team_ids = [t.id for t in await self._teams.list_by_students(student_ids)]
+        return student_ids, team_ids
+
     async def list_mine(
         self,
         user_id: uuid.UUID,
@@ -331,11 +343,21 @@ class MentoringRequestService:
         statuses: list[MentoringRequestStatus] | None,
         limit: int,
         offset: int,
-    ) -> RequestList:
+        view: ReservationView | None = None,
+    ) -> MyRequestList:
         """본인 1:1 신청과 소속 팀의 신청 (팀원 모두 조회, A42). 상태별 건수는 필터와 무관 (A67)."""
-        registrations = await self._students.of_user(user_id)
-        student_ids = [s.id for s in registrations]
-        team_ids = [t.id for t in await self._teams.list_by_students(student_ids)]
+        student_ids, team_ids = await self._participant_ids(user_id)
+        view_counts = await self._requests.count_reservations(
+            student_ids=student_ids, team_ids=team_ids
+        )
+        if view is not None:
+            items, total = await self._requests.list_reservations(
+                student_ids=student_ids, team_ids=team_ids, view=view, limit=limit, offset=offset
+            )
+            counts = await self._requests.count_statuses_for_participants(
+                student_ids=student_ids, team_ids=team_ids
+            )
+            return MyRequestList(items=items, total=total, counts=counts, view_counts=view_counts)
         items, total = await self._requests.list_for_participants(
             student_ids=student_ids,
             team_ids=team_ids,
@@ -346,7 +368,7 @@ class MentoringRequestService:
         counts = await self._requests.count_statuses_for_participants(
             student_ids=student_ids, team_ids=team_ids
         )
-        return RequestList(items=items, total=total, counts=counts)
+        return MyRequestList(items=items, total=total, counts=counts, view_counts=view_counts)
 
     async def list_for_mentor(
         self,

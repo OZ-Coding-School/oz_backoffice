@@ -168,6 +168,9 @@ def ensure_before_deadline(starts_at: datetime, *, min_lead_hours: int, now: dat
 
 
 RequestKind = Literal["one", "team"]
+# 수강생 내 예약 보기 (A119): 다가오는·승인 대기·지난 멘토링·취소/반려
+ReservationView = Literal["upcoming", "pending", "past", "closed"]
+RESERVATION_VIEWS: tuple[ReservationView, ...] = ("upcoming", "pending", "past", "closed")
 
 
 @dataclass(frozen=True, slots=True)

@@ -9,7 +9,11 @@ from app.contexts.mentoring.domain.balance import BalanceAccount, BalanceTransac
 from app.contexts.mentoring.domain.chat import ChatMessage, ChatRead, ChatThread
 from app.contexts.mentoring.domain.enums import MentoringRequestStatus, MentoringSessionStatus
 from app.contexts.mentoring.domain.note import MentoringSessionNote
-from app.contexts.mentoring.domain.request import MentoringRequest, RequestQuery
+from app.contexts.mentoring.domain.request import (
+    MentoringRequest,
+    RequestQuery,
+    ReservationView,
+)
 from app.contexts.mentoring.domain.schedule import MentorUnavailablePeriod
 from app.contexts.mentoring.domain.session import MentoringSession, SessionQuery
 from app.contexts.mentoring.domain.settings import (
@@ -197,6 +201,24 @@ class MentoringRequestRepository(Protocol):
         offset: int,
     ) -> tuple[list[MentoringRequest], int]:
         """본인 1:1 신청과 소속 팀 신청 (최신순)."""
+        ...
+
+    async def list_reservations(
+        self,
+        *,
+        student_ids: list[uuid.UUID],
+        team_ids: list[uuid.UUID],
+        view: ReservationView,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[MentoringRequest], int]:
+        """내 예약 보기 (A119). upcoming 세션 시작 가까운 순, past 최신 순, 나머지 최신 신청 순."""
+        ...
+
+    async def count_reservations(
+        self, *, student_ids: list[uuid.UUID], team_ids: list[uuid.UUID]
+    ) -> dict[ReservationView, int]:
+        """보기별 건수 (A119)."""
         ...
 
     async def list_for_mentor(
