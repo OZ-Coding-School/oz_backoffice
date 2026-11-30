@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Inbox, MessagesSquare } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
@@ -184,22 +184,41 @@ export function ChatTab({ cohortId, owner }: { cohortId: string; owner: Reservat
   );
 }
 
+/**
+ * 메시지 목록 (읽기 전용). 처음 열면 맨 아래(최신)로 내려가고, 위로 올려 맨 위가 보일 때만
+ * 이전 50개를 불러온다. 위에 붙일 때는 늘어난 높이만큼 스크롤을 보정해 보던 자리를 지킨다
+ * (회원 채팅 F40과 같은 방식).
+ */
 function Messages({ cohortId, threadId }: { cohortId: string; threadId: string }) {
   const list = useInfiniteQuery(threadMessagesQuery(cohortId, threadId));
   // 응답은 최신부터 → 화면은 오래된 것부터
   const items = [...(list.data?.pages.flatMap((p) => p.items) ?? [])].reverse();
+  const scroller = useRef<HTMLDivElement>(null);
+  const keep = useRef<{ height: number; top: number } | null>(null);
+  const count = items.length;
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || count === 0) return;
+    if (keep.current) {
+      el.scrollTop = el.scrollHeight - keep.current.height + keep.current.top;
+      keep.current = null;
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [count]);
+  const loadOlder = () => {
+    const el = scroller.current;
+    if (el) keep.current = { height: el.scrollHeight, top: el.scrollTop };
+    void list.fetchNextPage();
+  };
   if (list.isPending) return <Loading />;
   if (list.isError) return <ErrorState onRetry={() => void list.refetch()} />;
   if (items.length === 0)
     return <p className="px-6 py-8 text-center text-body text-muted-foreground">메시지가 없어요.</p>;
   return (
-    <div className="flex max-h-160 flex-col gap-3 overflow-y-auto px-6 py-4">
+    <div ref={scroller} className="flex max-h-160 flex-col gap-3 overflow-y-auto px-6 py-4">
       {list.hasNextPage ? (
-        <LoadMore
-          loading={list.isFetchingNextPage}
-          label="이전 메시지를 불러오는 중…"
-          onVisible={() => void list.fetchNextPage()}
-        />
+        <LoadMore loading={list.isFetchingNextPage} label="이전 메시지를 불러오는 중…" onVisible={loadOlder} />
       ) : null}
       <ol aria-label="메시지" className="flex flex-col gap-3">
         {items.map((m) => (
