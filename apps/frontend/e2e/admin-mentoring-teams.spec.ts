@@ -179,3 +179,145 @@ test("멘토링 > 팀 상세: 행을 눌러 들어가 시간 계좌 탭에서 �
   await expect(page.getByText("1시간을 차감했어요")).toBeVisible();
   expect(adjust).toEqual({ minutes: -60, reason: "중복 지급 회수" });
 });
+
+test("멘토링 > 팀 상세: 신청 탭에서 승인된 신청을 취소하고 채팅 탭을 읽는다 (FE-19c-2)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let cancel: Record<string, unknown> | null = null;
+  const team = {
+    id: "t1",
+    cohort_id: "c12",
+    team_number: 1,
+    name: "알파",
+    label: "알파",
+    mentor: { mentor_id: "m1", name: "김멘토", display_name: "멘토K" },
+    members: [{ student_id: "s1", name: "가수강", is_signed_up: true, status: "ENROLLED" }],
+    account: null,
+    pending_request_count: 0,
+    upcoming_session_count: 1,
+    completed_session_count: 0,
+  };
+  const request = {
+    id: "r2",
+    status: "APPROVED",
+    team_id: "t1",
+    team_label: "알파",
+    requester_id: "s1",
+    requester_name: "가수강",
+    mentor_id: "m1",
+    mentor_display_name: "멘토K",
+    mentor_headline: null,
+    topic: "배포 점검",
+    detail: "배포 스크립트를 봐 주세요",
+    desired_times: ["2026-12-05T10:00:00Z"],
+    duration: 60,
+    reject_reason: null,
+    rejected_at: null,
+    cancel_reason: null,
+    canceled_at: null,
+    canceled_by: null,
+    session: { id: "se1", starts_at: "2026-12-05T10:00:00Z", ends_at: "2026-12-05T11:00:00Z" },
+    balance: { state: "USED", minutes: 60 },
+    replaced_request_id: null,
+    created_at: "2026-11-28T01:00:00Z",
+    cohort_id: "c12",
+    bootcamp_name: "백엔드 부트캠프",
+    cohort_number: 12,
+    requester_status: "ENROLLED",
+    mentor_name: "김멘토",
+  };
+  const access = {
+    ...ACCESS,
+    permissions: [
+      "mentoring.team.read",
+      "mentoring.request.read",
+      "mentoring.request.cancel",
+      "mentoring.chat.read",
+    ].map((code) => ({ code, is_global: true, bootcamp_ids: [], cohort_ids: [] })),
+  };
+  await page.route("**/api/v1/auth/refresh", (route) =>
+    route.fulfill({ json: { access_token: "t", expires_at: new Date(Date.now() + 900_000).toISOString() } }),
+  );
+  await page.route("**/api/v1/me", (route) => route.fulfill({ json: ADMIN }));
+  await page.route("**/api/v1/me/staff-access", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/v1/admin/cohorts/c12/mentoring-teams/t1", (route) => route.fulfill({ json: team }));
+  await page.route("**/api/v1/admin/cohorts/c12/mentoring/requests?**", (route) =>
+    route.fulfill({ json: { items: [request], total: 1, limit: 20, offset: 0 } }),
+  );
+  await page.route("**/api/v1/admin/cohorts/c12/mentoring/requests/r2/cancel", async (route) => {
+    cancel = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({ json: { ...request, status: "CANCELED" } });
+  });
+  await page.route("**/api/v1/admin/cohorts/c12/mentoring/chat/threads?**", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "th1",
+            kind: "TEAM",
+            cohort_id: "c12",
+            student_id: null,
+            student_name: null,
+            team_id: "t1",
+            team_label: "알파",
+            mentor_id: "m1",
+            mentor_display_name: "멘토K",
+            last_message_at: "2026-11-15T00:25:00Z",
+            last_message: null,
+            unread_count: 0,
+            mentor_name: "김멘토",
+          },
+        ],
+        total: 1,
+        limit: 20,
+        offset: 0,
+      },
+    }),
+  );
+  await page.route("**/api/v1/admin/cohorts/c12/mentoring/chat/threads/th1/messages**", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "m2",
+            thread_id: "th1",
+            sender_kind: "STUDENT",
+            sender_id: "u1",
+            sender_name: "가수강",
+            body: "확인했어요",
+            is_deleted: false,
+            created_at: "2026-11-15T00:25:00Z",
+          },
+          {
+            id: "m1",
+            thread_id: "th1",
+            sender_kind: "MENTOR",
+            sender_id: "u2",
+            sender_name: "멘토K",
+            body: "README 링크 공유드려요",
+            is_deleted: false,
+            created_at: "2026-11-15T00:20:00Z",
+          },
+        ],
+        next_before: null,
+      },
+    }),
+  );
+
+  await page.goto("/admin/cohorts/c12/mentoring/teams/t1");
+  const tabs = page.getByRole("navigation", { name: "팀 상세" });
+  await tabs.getByRole("link", { name: "신청" }).click();
+  await page.getByRole("row", { name: "배포 점검" }).click();
+  const panel = page.getByRole("dialog", { name: "배포 점검" });
+  await panel.getByRole("button", { name: "신청 취소" }).click();
+  const dialog = page.getByRole("dialog", { name: "신청을 취소할까요?" });
+  await dialog.getByLabel("취소 사유").fill("멘토 일정 변경");
+  await dialog.getByRole("button", { name: "신청 취소" }).click();
+  await expect(page.getByText("신청을 취소했어요")).toBeVisible();
+  expect(cancel).toEqual({ reason: "멘토 일정 변경", refund: true });
+
+  await page.keyboard.press("Escape");
+  await tabs.getByRole("link", { name: "채팅" }).click();
+  const chat = page.getByRole("region", { name: "팀 채팅" });
+  await expect(chat.getByText("README 링크 공유드려요")).toBeVisible();
+  await expect(chat.getByText("읽기 전용")).toBeVisible();
+});
