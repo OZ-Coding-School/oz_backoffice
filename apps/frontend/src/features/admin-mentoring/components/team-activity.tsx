@@ -129,8 +129,10 @@ export function ChatTab({ cohortId, owner }: { cohortId: string; owner: Reservat
                     aria-current={active ? "true" : undefined}
                     onClick={() => setPicked(t.id)}
                     className={cn(
-                      "flex w-full items-start gap-3 border-b border-border px-4 py-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                      active && "bg-sidebar-accent/60",
+                      "relative flex w-full cursor-pointer items-start gap-3 border-b border-border px-4 py-3 text-left outline-none transition-colors hover:bg-sidebar-accent/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                      // 고른 방: 진한 배경 + 왼쪽 보라 띠
+                      active &&
+                        "bg-sidebar-accent/70 before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary hover:bg-sidebar-accent/70",
                     )}
                   >
                     <Avatar name={t.mentor_display_name} size="sm" />
