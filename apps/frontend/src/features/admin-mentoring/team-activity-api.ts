@@ -135,3 +135,46 @@ export function useStaffCancel(cohortId: string) {
     onSuccess: () => client.invalidateQueries({ queryKey: ["admin-mentoring"] }),
   });
 }
+
+/** 예약 관리 탭 (F102-2): 전체 · 승인 대기 · 확정 · 반려·취소 · 기록 미제출 */
+export type ReservationTab = "all" | "pending" | "approved" | "closed" | "unrecorded";
+
+export interface ReservationFilter {
+  tab: ReservationTab;
+  q?: string;
+  mentorId?: string;
+  kind?: "one" | "team";
+}
+
+const TAB_STATUSES: Record<Exclude<ReservationTab, "unrecorded">, AdminRequest["status"][]> = {
+  all: [],
+  pending: ["PENDING"],
+  approved: ["APPROVED"],
+  closed: ["REJECTED", "CANCELED"],
+};
+
+/** 기수 전체 예약 (A118): 탭·검색·멘토·종류, 20개씩 offset. 응답 counts는 탭 건수 */
+export function cohortReservationsQuery(cohortId: string, f: ReservationFilter) {
+  return infiniteQueryOptions({
+    queryKey: ["admin-mentoring", "reservations", cohortId, f.tab, f.q ?? "", f.mentorId ?? "", f.kind ?? ""] as const,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET("/api/v1/admin/cohorts/{cohort_id}/mentoring/requests", {
+          params: {
+            path: { cohort_id: cohortId },
+            query: {
+              limit: ACTIVITY_PAGE,
+              offset: pageParam,
+              ...(f.tab === "unrecorded" ? { view: "unrecorded" as const } : {}),
+              ...(f.tab !== "unrecorded" && TAB_STATUSES[f.tab].length ? { status: TAB_STATUSES[f.tab] } : {}),
+              ...(f.q ? { q: f.q } : {}),
+              ...(f.mentorId ? { mentor_id: f.mentorId } : {}),
+              ...(f.kind ? { kind: f.kind } : {}),
+            },
+          },
+        }),
+      ),
+    getNextPageParam: (last) => (last.offset + last.items.length < last.total ? last.offset + last.limit : undefined),
+  });
+}
