@@ -58,6 +58,7 @@ import { Route as StaffAdminEducatorsMentorsIndexRouteImport } from './routes/_s
 import { Route as StaffAdminEducatorsMentorsMentorIdRouteImport } from './routes/_staff/admin/educators/mentors/$mentorId'
 import { Route as StaffAdminCohortsCohortIdMentoringSettingsRouteImport } from './routes/_staff/admin/cohorts/$cohortId/mentoring/settings'
 import { Route as StaffAdminCohortsCohortIdMentoringTeamsRouteImport } from './routes/_staff/admin/cohorts/$cohortId/mentoring/teams'
+import { Route as StaffAdminCohortsCohortIdMentoringTeamsTeamIdRouteImport } from './routes/_staff/admin/cohorts/$cohortId/mentoring/teams_.$teamId'
 
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
@@ -330,6 +331,12 @@ const StaffAdminCohortsCohortIdMentoringTeamsRoute =
     path: '/admin/cohorts/$cohortId/mentoring/teams',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute =
+  StaffAdminCohortsCohortIdMentoringTeamsTeamIdRouteImport.update({
+    id: '/admin/cohorts/$cohortId/mentoring/teams_/$teamId',
+    path: '/admin/cohorts/$cohortId/mentoring/teams/$teamId',
+    getParentRoute: () => StaffRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof MemberIndexRoute
@@ -377,6 +384,7 @@ export interface FileRoutesByFullPath {
   '/admin/educators/mentors/': typeof StaffAdminEducatorsMentorsIndexRoute
   '/admin/cohorts/$cohortId/mentoring/settings': typeof StaffAdminCohortsCohortIdMentoringSettingsRoute
   '/admin/cohorts/$cohortId/mentoring/teams': typeof StaffAdminCohortsCohortIdMentoringTeamsRoute
+  '/admin/cohorts/$cohortId/mentoring/teams/$teamId': typeof StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof MemberIndexRoute
@@ -424,6 +432,7 @@ export interface FileRoutesByTo {
   '/admin/educators/mentors': typeof StaffAdminEducatorsMentorsIndexRoute
   '/admin/cohorts/$cohortId/mentoring/settings': typeof StaffAdminCohortsCohortIdMentoringSettingsRoute
   '/admin/cohorts/$cohortId/mentoring/teams': typeof StaffAdminCohortsCohortIdMentoringTeamsRoute
+  '/admin/cohorts/$cohortId/mentoring/teams/$teamId': typeof StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -476,6 +485,7 @@ export interface FileRoutesById {
   '/_staff/admin/educators/mentors/': typeof StaffAdminEducatorsMentorsIndexRoute
   '/_staff/admin/cohorts/$cohortId/mentoring/settings': typeof StaffAdminCohortsCohortIdMentoringSettingsRoute
   '/_staff/admin/cohorts/$cohortId/mentoring/teams': typeof StaffAdminCohortsCohortIdMentoringTeamsRoute
+  '/_staff/admin/cohorts/$cohortId/mentoring/teams_/$teamId': typeof StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -525,6 +535,7 @@ export interface FileRouteTypes {
     | '/admin/educators/mentors/'
     | '/admin/cohorts/$cohortId/mentoring/settings'
     | '/admin/cohorts/$cohortId/mentoring/teams'
+    | '/admin/cohorts/$cohortId/mentoring/teams/$teamId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -572,6 +583,7 @@ export interface FileRouteTypes {
     | '/admin/educators/mentors'
     | '/admin/cohorts/$cohortId/mentoring/settings'
     | '/admin/cohorts/$cohortId/mentoring/teams'
+    | '/admin/cohorts/$cohortId/mentoring/teams/$teamId'
   id:
     | '__root__'
     | '/_auth'
@@ -623,6 +635,7 @@ export interface FileRouteTypes {
     | '/_staff/admin/educators/mentors/'
     | '/_staff/admin/cohorts/$cohortId/mentoring/settings'
     | '/_staff/admin/cohorts/$cohortId/mentoring/teams'
+    | '/_staff/admin/cohorts/$cohortId/mentoring/teams_/$teamId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -978,6 +991,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffAdminCohortsCohortIdMentoringTeamsRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/admin/cohorts/$cohortId/mentoring/teams_/$teamId': {
+      id: '/_staff/admin/cohorts/$cohortId/mentoring/teams_/$teamId'
+      path: '/admin/cohorts/$cohortId/mentoring/teams/$teamId'
+      fullPath: '/admin/cohorts/$cohortId/mentoring/teams/$teamId'
+      preLoaderRoute: typeof StaffAdminCohortsCohortIdMentoringTeamsTeamIdRouteImport
+      parentRoute: typeof StaffRoute
+    }
   }
 }
 
@@ -1066,6 +1086,7 @@ interface StaffRouteChildren {
   StaffAdminEducatorsMentorsIndexRoute: typeof StaffAdminEducatorsMentorsIndexRoute
   StaffAdminCohortsCohortIdMentoringSettingsRoute: typeof StaffAdminCohortsCohortIdMentoringSettingsRoute
   StaffAdminCohortsCohortIdMentoringTeamsRoute: typeof StaffAdminCohortsCohortIdMentoringTeamsRoute
+  StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute: typeof StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute
 }
 
 const StaffRouteChildren: StaffRouteChildren = {
@@ -1093,6 +1114,8 @@ const StaffRouteChildren: StaffRouteChildren = {
     StaffAdminCohortsCohortIdMentoringSettingsRoute,
   StaffAdminCohortsCohortIdMentoringTeamsRoute:
     StaffAdminCohortsCohortIdMentoringTeamsRoute,
+  StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute:
+    StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute,
 }
 
 const StaffRouteWithChildren = StaffRoute._addFileChildren(StaffRouteChildren)

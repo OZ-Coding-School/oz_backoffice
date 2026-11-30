@@ -190,15 +190,26 @@ function TeamTable({
             key={t.id}
             role="row"
             aria-label={t.label}
-            className={cn(COLUMNS, "border-b border-border px-4 py-3 last:border-b-0", on && "bg-sidebar-accent/40")}
+            className={cn(
+              COLUMNS,
+              "relative border-b border-border px-4 py-3 last:border-b-0 hover:bg-muted/50",
+              on && "bg-sidebar-accent/40",
+            )}
           >
-            <span role="cell">
+            <span role="cell" className="relative z-10">
               {selectable ? (
                 <Checkbox aria-label={`${t.label} 고르기`} checked={on} onCheckedChange={() => onToggle(t.id)} />
               ) : null}
             </span>
             <span role="cell" className="flex min-w-0 flex-col">
-              <span className="truncate text-body-strong text-foreground">{t.label}</span>
+              {/* 행 전체를 누르면 팀 상세 (F99): 링크를 행 크기로 늘린다 */}
+              <Link
+                to="/admin/cohorts/$cohortId/mentoring/teams/$teamId"
+                params={{ cohortId: t.cohort_id, teamId: t.id }}
+                className="truncate text-body-strong text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+              >
+                {t.label}
+              </Link>
               <span className="text-caption text-muted-foreground">팀원 {t.members.length}명</span>
             </span>
             <span role="cell" className="flex min-w-0 flex-col">
