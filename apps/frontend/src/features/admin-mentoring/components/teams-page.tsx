@@ -24,7 +24,7 @@ import { GrantTeamsSheet } from "./grant-teams-sheet";
 const COLUMNS =
   "grid grid-cols-[40px_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.3fr)_120px_88px_96px] items-center gap-3";
 
-/** 팀 관리 (F93·A39·A108): 표 · [팀 만들기] 패널 · 체크 → 떠오르는 막대 → 시간 지급 패널 */
+/** 팀 멘토링 (F100·F93·A39·A108): 표 · [팀 만들기] 패널 · 체크 → 떠오르는 막대 → 시간 지급 패널 */
 export function TeamsPage({ cohortId }: { cohortId: string }) {
   const access = useQuery(staffAccessQuery);
   const teams = useQuery(teamsQuery(cohortId));
@@ -46,7 +46,7 @@ export function TeamsPage({ cohortId }: { cohortId: string }) {
     <div className={cn("flex flex-col gap-6", picked.length > 0 && "pb-4")}>
       <PageHeader
         icon={Users}
-        title="팀 관리"
+        title="팀 멘토링"
         description="팀을 만들고 팀 멘토링 시간을 지급해요."
         actions={
           teamAllowed ? (
@@ -177,7 +177,7 @@ function TeamTable({
           팀 계좌 잔여
         </span>
         <span role="columnheader" className="text-right">
-          대기 신청
+          대기 예약
         </span>
         <span role="columnheader" className="text-right">
           세션 예정·완료

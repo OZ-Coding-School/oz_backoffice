@@ -103,7 +103,7 @@ export function EditTeamSheet({
       const res = await update.mutateAsync(body);
       toast.success(
         res.canceled_pending_requests > 0
-          ? `팀을 수정했어요. 대기 중인 팀 신청 ${res.canceled_pending_requests}건을 취소했어요`
+          ? `팀을 수정했어요. 대기 중인 팀 예약 ${res.canceled_pending_requests}건을 취소했어요`
           : "팀을 수정했어요",
       );
       onClose();
@@ -161,8 +161,8 @@ export function EditTeamSheet({
             {mentorChanged && team.pending_request_count > 0 ? (
               <Alert
                 variant="warning"
-                title={`대기 중인 팀 신청 ${team.pending_request_count}건이 취소돼요`}
-                description="담당 멘토를 바꾸면 이전 멘토에게 낸 대기 신청은 자동으로 취소돼요. 승인된 세션은 그대로예요."
+                title={`대기 중인 팀 예약 ${team.pending_request_count}건이 취소돼요`}
+                description="담당 멘토를 바꾸면 이전 멘토에게 낸 대기 예약은 자동으로 취소돼요. 승인된 세션은 그대로예요."
               />
             ) : null}
             {error ? <Alert variant="error" title={error} /> : null}

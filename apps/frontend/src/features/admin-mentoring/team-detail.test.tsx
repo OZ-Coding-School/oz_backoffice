@@ -184,7 +184,7 @@ beforeEach(() => {
 });
 
 describe("멘토링 > 팀 상세 (FE-19c-1)", () => {
-  it("팀 관리 표의 행을 누르면 팀 상세: 머리·요약과 팀원 탭", async () => {
+  it("팀 멘토링 표의 행을 누르면 팀 상세: 머리·요약과 팀원 탭", async () => {
     mockApi();
     const { router } = await renderRoute("/admin/cohorts/c12/mentoring/teams");
     const user = userEvent.setup();
@@ -226,7 +226,7 @@ describe("멘토링 > 팀 상세 (FE-19c-1)", () => {
     await waitFor(() => expect(calls.map((c) => c.path)).toContain("remove:s1"));
   });
 
-  it("수정 패널에서 담당 멘토를 바꾸면 대기 신청 취소를 알리고 저장한다", async () => {
+  it("수정 패널에서 담당 멘토를 바꾸면 대기 예약 취소를 알리고 저장한다", async () => {
     const calls = mockApi();
     await renderRoute("/admin/cohorts/c12/mentoring/teams/t1");
     const user = userEvent.setup();
@@ -234,10 +234,10 @@ describe("멘토링 > 팀 상세 (FE-19c-1)", () => {
     const panel = await screen.findByRole("dialog", { name: "알파 수정" });
     await user.click(within(panel).getByRole("combobox", { name: "담당 멘토" }));
     await user.click(await screen.findByRole("option", { name: "이멘토" }));
-    expect(within(panel).getByText("대기 중인 팀 신청 1건이 취소돼요")).toBeInTheDocument();
+    expect(within(panel).getByText("대기 중인 팀 예약 1건이 취소돼요")).toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "저장" }));
     await waitFor(() => expect(calls).toContainEqual({ path: "update", body: { mentor_id: "m2" } }));
-    expect(await screen.findByText("팀을 수정했어요. 대기 중인 팀 신청 1건을 취소했어요")).toBeInTheDocument();
+    expect(await screen.findByText("팀을 수정했어요. 대기 중인 팀 예약 1건을 취소했어요")).toBeInTheDocument();
   });
 
   it("삭제: 계좌·신청이 있는 팀은 지울 수 없다는 이유를 보여 준다", async () => {
@@ -251,7 +251,7 @@ describe("멘토링 > 팀 상세 (FE-19c-1)", () => {
     expect(await within(dialog).findByText("시간 계좌나 신청 기록이 있는 팀은 삭제할 수 없어요.")).toBeInTheDocument();
   });
 
-  it("삭제하면 팀 관리로 돌아간다", async () => {
+  it("삭제하면 팀 멘토링으로 돌아간다", async () => {
     const calls = mockApi();
     const { router } = await renderRoute("/admin/cohorts/c12/mentoring/teams/t1");
     const user = userEvent.setup();

@@ -37,7 +37,7 @@ const ACCESS = {
   ],
 };
 
-test("멘토링 > 팀 관리: 메뉴로 현재 기수 팀 목록에 들어가 팀을 골라 시간을 지급한다 (FE-19b)", async ({ page }) => {
+test("멘토링 > 팀 멘토링: 메뉴로 현재 기수 팀 목록에 들어가 팀을 골라 시간을 지급한다 (FE-19b)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   let grant: Record<string, unknown> | null = null;
   await page.route("**/api/v1/auth/refresh", (route) =>
@@ -93,7 +93,7 @@ test("멘토링 > 팀 관리: 메뉴로 현재 기수 팀 목록에 들어가 �
 
   await page.goto("/admin");
   await page.getByRole("navigation", { name: "모듈" }).getByRole("link", { name: "멘토링" }).click();
-  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "팀 관리" }).click();
+  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "팀 멘토링" }).click();
   await expect(page).toHaveURL(/\/admin\/cohorts\/c12\/mentoring\/teams$/);
   await page.getByRole("checkbox", { name: "알파 고르기" }).click();
   await page.getByRole("button", { name: "시간 지급" }).click();
@@ -180,7 +180,7 @@ test("멘토링 > 팀 상세: 행을 눌러 들어가 시간 계좌 탭에서 �
   expect(adjust).toEqual({ minutes: -60, reason: "중복 지급 회수" });
 });
 
-test("멘토링 > 팀 상세: 신청 탭에서 승인된 신청을 취소하고 채팅 탭을 읽는다 (FE-19c-2)", async ({ page }) => {
+test("멘토링 > 팀 상세: 예약 탭에서 확정된 예약을 취소하고 채팅 탭을 읽는다 (FE-19c-2·F102)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   let cancel: Record<string, unknown> | null = null;
   const team = {
@@ -215,7 +215,13 @@ test("멘토링 > 팀 상세: 신청 탭에서 승인된 신청을 취소하고 
     cancel_reason: null,
     canceled_at: null,
     canceled_by: null,
-    session: { id: "se1", starts_at: "2026-12-05T10:00:00Z", ends_at: "2026-12-05T11:00:00Z" },
+    session: {
+      id: "se1",
+      starts_at: "2026-12-05T10:00:00Z",
+      ends_at: "2026-12-05T11:00:00Z",
+      status: "SCHEDULED",
+      recorded: false,
+    },
     balance: { state: "USED", minutes: 60 },
     replaced_request_id: null,
     created_at: "2026-11-28T01:00:00Z",
@@ -305,14 +311,14 @@ test("멘토링 > 팀 상세: 신청 탭에서 승인된 신청을 취소하고 
 
   await page.goto("/admin/cohorts/c12/mentoring/teams/t1");
   const tabs = page.getByRole("navigation", { name: "팀 상세" });
-  await tabs.getByRole("link", { name: "신청" }).click();
+  await tabs.getByRole("link", { name: "예약" }).click();
   await page.getByRole("row", { name: "배포 점검" }).click();
   const panel = page.getByRole("dialog", { name: "배포 점검" });
-  await panel.getByRole("button", { name: "신청 취소" }).click();
-  const dialog = page.getByRole("dialog", { name: "신청을 취소할까요?" });
+  await panel.getByRole("button", { name: "예약 취소" }).click();
+  const dialog = page.getByRole("dialog", { name: "예약을 취소할까요?" });
   await dialog.getByLabel("취소 사유").fill("멘토 일정 변경");
-  await dialog.getByRole("button", { name: "신청 취소" }).click();
-  await expect(page.getByText("신청을 취소했어요")).toBeVisible();
+  await dialog.getByRole("button", { name: "예약 취소" }).click();
+  await expect(page.getByText("예약을 취소했어요")).toBeVisible();
   expect(cancel).toEqual({ reason: "멘토 일정 변경", refund: true });
 
   await page.keyboard.press("Escape");

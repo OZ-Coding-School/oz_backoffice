@@ -229,53 +229,55 @@ beforeEach(() => {
   mockSignedIn(ADMIN);
 });
 
-describe("멘토링 > 팀 상세 신청·세션·채팅 (FE-19c-2)", () => {
-  it("신청 탭: 행을 누르면 패널에 희망 일시·내용, 승인된 신청은 환불이 기본으로 켜진 채 취소한다", async () => {
+describe("멘토링 > 팀 상세 예약·채팅 (FE-19c-2·F102)", () => {
+  it("예약 탭: 행을 누르면 패널에 희망 일시·내용, 확정된 예약은 환불이 기본으로 켜진 채 취소한다", async () => {
     const calls = mockApi();
-    const { router } = await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=requests");
+    const { router } = await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=reservations");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("row", { name: "ERD 리뷰" }));
+    const table = await screen.findByRole("table", { name: "팀 예약" });
+    expect(within(within(table).getByRole("row", { name: "배포 점검" })).getByText("확정")).toBeInTheDocument();
+    await user.click(within(table).getByRole("row", { name: "ERD 리뷰" }));
     const panel = await screen.findByRole("dialog", { name: "ERD 리뷰" });
-    expect(router.state.location.search).toMatchObject({ tab: "requests", request: "r1" });
+    expect(router.state.location.search).toMatchObject({ tab: "reservations", request: "r1" });
     expect(within(within(panel).getByRole("list", { name: "희망 일시" })).getAllByRole("listitem")).toHaveLength(2);
     expect(within(panel).getByText("테이블 설계")).toBeInTheDocument();
+    expect(within(panel).queryByRole("region", { name: "연결된 세션" })).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
 
     await user.click(await screen.findByRole("row", { name: "배포 점검" }));
     const approved = await screen.findByRole("dialog", { name: "배포 점검" });
-    await user.click(within(approved).getByRole("button", { name: "신청 취소" }));
-    const dialog = await screen.findByRole("dialog", { name: "신청을 취소할까요?" });
+    await user.click(within(approved).getByRole("button", { name: "예약 취소" }));
+    const dialog = await screen.findByRole("dialog", { name: "예약을 취소할까요?" });
     const refund = within(dialog).getByRole("checkbox", { name: "차감한 시간 돌려주기" });
     expect(refund).toBeChecked();
-    await user.click(within(dialog).getByRole("button", { name: "신청 취소" }));
+    await user.click(within(dialog).getByRole("button", { name: "예약 취소" }));
     expect(await within(dialog).findByText("취소 사유를 적어 주세요.")).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText("취소 사유"), "멘토 일정 변경");
     await user.click(refund);
-    await user.click(within(dialog).getByRole("button", { name: "신청 취소" }));
+    await user.click(within(dialog).getByRole("button", { name: "예약 취소" }));
     await waitFor(() =>
       expect(calls).toContainEqual({ path: "cancel:r2", body: { reason: "멘토 일정 변경", refund: false } }),
     );
   });
 
-  it("신청 패널의 [세션 보기]는 세션 탭의 세션 패널로 간다: 기록·내부 메모·녹화", async () => {
+  it("확정된 예약 패널 아래쪽에 연결된 세션: 일정·참여자·기록·내부 메모·녹화", async () => {
     mockApi();
-    const { router } = await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=requests&request=r2");
-    const user = userEvent.setup();
-    await user.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "세션 보기" }));
-    await waitFor(() => expect(router.state.location.search).toMatchObject({ tab: "sessions", session: "se1" }));
+    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=reservations&request=r2");
     const panel = await screen.findByRole("dialog", { name: "배포 점검" });
-    expect(await within(panel).findByText("배포 스크립트를 점검했어요")).toBeInTheDocument();
-    expect(await within(panel).findByText("다음엔 CI도 보기로")).toBeInTheDocument();
-    expect(await within(panel).findByText("녹화.mp4")).toBeInTheDocument();
-    expect(within(panel).getAllByText("가수강").length).toBeGreaterThanOrEqual(2); // 신청자·참여자
+    const linked = await within(panel).findByRole("region", { name: "연결된 세션" });
+    expect(await within(linked).findByText("배포 스크립트를 점검했어요")).toBeInTheDocument();
+    expect(await within(linked).findByText("다음엔 CI도 보기로")).toBeInTheDocument();
+    expect(await within(linked).findByText("녹화.mp4")).toBeInTheDocument();
+    expect(within(linked).getByText("가수강")).toBeInTheDocument(); // 참여자
   });
 
-  it("기록 조회 권한이 없으면 세션 패널에 내부 메모·녹화가 없다", async () => {
+  it("기록 조회 권한이 없으면 연결된 세션에 내부 메모·녹화가 없다", async () => {
     mockApi({ access: access(["mentoring.team.read", "mentoring.request.read"]) });
-    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=sessions&session=se1");
+    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=reservations&request=r2");
     const panel = await screen.findByRole("dialog", { name: "배포 점검" });
     expect(await within(panel).findByText("배포 스크립트를 점검했어요")).toBeInTheDocument();
     expect(within(panel).queryByText("멘토 내부 메모")).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "예약 취소" })).not.toBeInTheDocument();
   });
 
   it("채팅 탭: 팀 채팅방을 오래된 순으로 읽기 전용으로 보여 준다", async () => {
@@ -297,7 +299,7 @@ describe("멘토링 > 팀 상세 신청·세션·채팅 (FE-19c-2)", () => {
     await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=chat");
     expect(await screen.findByText("아직 팀 채팅이 없어요")).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "팀 상세" });
-    expect(within(nav).queryByRole("link", { name: "신청" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "예약" })).not.toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "채팅" })).toBeInTheDocument();
   });
 });

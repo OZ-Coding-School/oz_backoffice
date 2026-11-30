@@ -4,7 +4,7 @@ import { NoCohort } from "@/features/admin-mentoring/components/no-cohort";
 import { staffAccessQuery } from "@/features/staff/api";
 import { defaultCohort } from "@/features/staff/current-cohort";
 
-/** 멘토링 > 팀 관리 메뉴: 현재 기수 화면으로 보낸다 (F90·F93) */
+/** 멘토링 > 팀 멘토링 메뉴: 현재 기수 화면으로 보낸다 (F90·F93) */
 export const Route = createFileRoute("/_staff/admin/mentoring/teams")({
   beforeLoad: async ({ context }) => {
     const access = await context.queryClient.ensureQueryData(staffAccessQuery);

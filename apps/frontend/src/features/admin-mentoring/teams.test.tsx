@@ -143,12 +143,12 @@ beforeEach(() => {
   }
 });
 
-describe("멘토링 > 팀 관리 (FE-19b)", () => {
+describe("멘토링 > 팀 멘토링 (FE-19b·F100)", () => {
   it("메뉴 주소는 현재 기수로 보내고, 팀마다 계좌 잔여·대기 신청·세션 수를 보여 준다", async () => {
     mockApi();
     const { router } = await renderRoute("/admin/mentoring/teams");
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/cohorts/c12/mentoring/teams"));
-    expect(await screen.findByRole("heading", { level: 1, name: "팀 관리" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "팀 멘토링" })).toBeInTheDocument();
     // 상단 선택기가 기수를 보여 주므로 머리에는 기수·건수를 두지 않는다 (F96 보완)
     expect(screen.queryByText("팀 2개 · 팀원 3명")).not.toBeInTheDocument();
     const alpha = await screen.findByRole("row", { name: "알파" });
