@@ -1,6 +1,6 @@
 # 66. 메뉴 이름 변경 · 예약 패널 · 팀 상세 예약 탭 (F100·F102)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #200
 - 관련 결정: `docs/decisions.md` F100, F102, F102-1 (A118)
 - 이전 기록: [65. 멘토링 › 팀 상세 2: 신청·세션·채팅 탭 (FE-19c-2)](65_team_detail_activity.md)
@@ -32,6 +32,7 @@
 
 ## 검증
 - lint, format:check, typecheck, vitest 444개(UTC·Asia/Seoul), build, E2E 53개 통과.
+- 사용자 로컬 확인 후 병합 승인.
 
 ## 남은 작업
 - FE-20 1:1 멘토링, FE-21 예약 관리(같은 예약 표·패널 재사용).
