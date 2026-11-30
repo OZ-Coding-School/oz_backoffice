@@ -265,18 +265,24 @@ export function AddMembersSheet({
 
 type Direction = "grant" | "deduct";
 
+/** 계좌 주인 (팀 또는 수강생 1:1): 이름과 계좌 */
+export interface AccountOwner {
+  label: string;
+  account: NonNullable<AdminTeam["account"]>;
+}
+
 /** 지급·차감 조정 패널 (A40): 1시간 단위 · 사유 필수. 만료 계좌는 차감만 */
 export function AdjustSheet({
-  team,
+  owner,
   cohortId,
   onClose,
 }: {
-  team: AdminTeam & { account: NonNullable<AdminTeam["account"]> };
+  owner: AccountOwner;
   cohortId: string;
   onClose: () => void;
 }) {
   const id = useId();
-  const account = team.account;
+  const account = owner.account;
   const adjust = useAdjustAccount(cohortId, account.id);
   const [key] = useState(newKey);
   const [direction, setDirection] = useState<Direction>(account.is_expired ? "deduct" : "grant");
@@ -317,7 +323,7 @@ export function AdjustSheet({
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
       <SheetContent aria-describedby={undefined} className="w-120">
-        <PanelHead title="지급·차감 조정" description={`${team.label} 계좌`} onClose={onClose} />
+        <PanelHead title="지급·차감 조정" description={`${owner.label} 계좌`} onClose={onClose} />
         <form
           aria-label="지급·차감 조정"
           noValidate
@@ -396,15 +402,15 @@ export function AdjustSheet({
 
 /** 사용 기간 수정 패널 (A40): 기수 기간 안 */
 export function ValiditySheet({
-  team,
+  owner,
   cohortId,
   onClose,
 }: {
-  team: AdminTeam & { account: NonNullable<AdminTeam["account"]> };
+  owner: AccountOwner;
   cohortId: string;
   onClose: () => void;
 }) {
-  const account = team.account;
+  const account = owner.account;
   const change = useChangeValidity(cohortId, account.id);
   const [from, setFrom] = useState(account.valid_from);
   const [until, setUntil] = useState(account.valid_until);
@@ -432,7 +438,7 @@ export function ValiditySheet({
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
       <SheetContent aria-describedby={undefined} className="w-120">
-        <PanelHead title="사용 기간 수정" description={`${team.label} 계좌`} onClose={onClose} />
+        <PanelHead title="사용 기간 수정" description={`${owner.label} 계좌`} onClose={onClose} />
         <form
           aria-label="사용 기간 수정"
           noValidate

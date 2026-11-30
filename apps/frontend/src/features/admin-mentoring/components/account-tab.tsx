@@ -16,34 +16,60 @@ import { cn } from "@/lib/utils";
 
 import { teamLedgerQuery, type TeamTransaction } from "../team-detail-api";
 import type { AdminTeam } from "../teams-api";
-import { GrantTeamsSheet } from "./grant-teams-sheet";
-import { AdjustSheet, ValiditySheet } from "./team-sheets";
+import { GrantSheet } from "./grant-sheet";
+import { AdjustSheet, ValiditySheet, type AccountOwner } from "./team-sheets";
 
-type WithAccount = AdminTeam & { account: NonNullable<AdminTeam["account"]> };
+type Account = NonNullable<AdminTeam["account"]>;
 
-/** 시간 계좌 탭 (F99·A40): 계좌 요약 · [지급·차감 조정] · [기간 수정] · 원장. 계좌가 없으면 [시간 지급] */
-export function TeamAccountTab({
-  team,
+const COPY = {
+  team: {
+    title: "팀 계좌",
+    description: "팀원 누구나 이 계좌의 시간으로 팀 멘토링을 신청해요.",
+    empty: "아직 팀 시간을 지급하지 않았어요",
+    emptyHint: "시간을 지급하면 팀 계좌가 생기고 팀원이 팀 멘토링을 신청할 수 있어요.",
+  },
+  student: {
+    title: "1:1 계좌",
+    description: "이 수강생이 1:1 멘토링을 신청할 때 쓰는 시간이에요.",
+    empty: "아직 1:1 시간을 지급하지 않았어요",
+    emptyHint: "시간을 지급하면 1:1 계좌가 생기고 1:1 멘토링을 신청할 수 있어요.",
+  },
+} as const;
+
+/**
+ * 시간 계좌 탭 (F99·F101·A40): 팀 계좌 또는 수강생 1:1 계좌.
+ * 계좌 요약 · [지급·차감 조정] · [기간 수정] · 원장. 계좌가 없으면 [시간 지급]
+ */
+export function AccountTab({
+  kind,
+  ownerId,
+  label,
+  account,
   cohortId,
   cohortTitle,
   canManage,
 }: {
-  team: AdminTeam;
+  kind: "team" | "student";
+  ownerId: string;
+  /** 팀 이름 또는 수강생 이름 */
+  label: string;
+  account: Account | null;
   cohortId: string;
   cohortTitle: string;
   canManage: boolean;
 }) {
   const settings = useQuery(cohortSettingsQuery(cohortId));
   const [granting, setGranting] = useState(false);
-  if (!team.account) {
+  const copy = COPY[kind];
+  if (!account) {
     return (
       <>
         <EmptyState
           icon={Wallet}
-          title="아직 팀 시간을 지급하지 않았어요"
+          title={copy.empty}
           description={
             <span className="flex flex-col items-center gap-4">
-              시간을 지급하면 팀 계좌가 생기고 팀원이 팀 멘토링을 신청할 수 있어요.
+              {copy.emptyHint}
               {canManage ? (
                 <Button onClick={() => setGranting(true)}>
                   <Plus aria-hidden />
@@ -54,30 +80,43 @@ export function TeamAccountTab({
           }
         />
         {granting ? (
-          <GrantTeamsSheet
+          <GrantSheet
+            kind={kind}
             cohortId={cohortId}
             cohortTitle={cohortTitle}
-            teams={[team]}
+            targets={[{ id: ownerId, label }]}
             allCount={1}
-            defaultMinutes={settings.data?.default_team_minutes ?? 0}
+            defaultMinutes={
+              (kind === "team" ? settings.data?.default_team_minutes : settings.data?.default_1on1_minutes) ?? 0
+            }
             onClose={() => setGranting(false)}
           />
         ) : null}
       </>
     );
   }
-  return <AccountView team={team as WithAccount} cohortId={cohortId} canManage={canManage} />;
+  return <AccountView kind={kind} owner={{ label, account }} cohortId={cohortId} canManage={canManage} />;
 }
 
-function AccountView({ team, cohortId, canManage }: { team: WithAccount; cohortId: string; canManage: boolean }) {
+function AccountView({
+  kind,
+  owner,
+  cohortId,
+  canManage,
+}: {
+  kind: "team" | "student";
+  owner: AccountOwner;
+  cohortId: string;
+  canManage: boolean;
+}) {
   const [sheet, setSheet] = useState<"adjust" | "validity" | null>(null);
-  const a = team.account;
+  const a = owner.account;
   return (
     <div className="flex flex-col gap-5">
       <SectionCard
         icon={Wallet}
-        title="팀 계좌"
-        description="팀원 누구나 이 계좌의 시간으로 팀 멘토링을 신청해요."
+        title={COPY[kind].title}
+        description={COPY[kind].description}
         action={
           canManage ? (
             <div className="flex gap-2">
@@ -116,8 +155,8 @@ function AccountView({ team, cohortId, canManage }: { team: WithAccount; cohortI
       <SectionCard icon={History} title="지급·차감 내역" description="최신순" bodyClassName="p-0 md:p-0">
         <Ledger cohortId={cohortId} accountId={a.id} />
       </SectionCard>
-      {sheet === "adjust" ? <AdjustSheet team={team} cohortId={cohortId} onClose={() => setSheet(null)} /> : null}
-      {sheet === "validity" ? <ValiditySheet team={team} cohortId={cohortId} onClose={() => setSheet(null)} /> : null}
+      {sheet === "adjust" ? <AdjustSheet owner={owner} cohortId={cohortId} onClose={() => setSheet(null)} /> : null}
+      {sheet === "validity" ? <ValiditySheet owner={owner} cohortId={cohortId} onClose={() => setSheet(null)} /> : null}
     </div>
   );
 }

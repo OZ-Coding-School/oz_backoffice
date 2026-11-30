@@ -64,9 +64,11 @@ export function useCreateTeam(cohortId: string) {
   });
 }
 
-export interface TeamGrantInput {
-  /** 비우면 전체 팀 */
-  teamIds: string[] | null;
+export interface GrantInput {
+  /** 팀 계좌(TEAMS·ALL_TEAMS) 또는 수강생 1:1 계좌(STUDENTS·ALL_STUDENTS) */
+  kind: "team" | "student";
+  /** 비우면 기수 전체 (팀은 전체 팀, 수강생은 수강 중 전체) */
+  ids: string[] | null;
   minutes: number | null;
   validFrom: string | null;
   validUntil: string | null;
@@ -75,17 +77,17 @@ export interface TeamGrantInput {
   idempotencyKey: string;
 }
 
-/** 팀 시간 일괄 지급 (A39·A40): 가능한 팀만 지급하고 나머지는 사유와 함께 돌려준다 */
-export function useGrantTeams(cohortId: string) {
+/** 시간 일괄 지급 (A39·A40): 가능한 대상만 지급하고 나머지는 사유와 함께 돌려준다 */
+export function useGrant(cohortId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (v: TeamGrantInput) =>
+    mutationFn: (v: GrantInput) =>
       unwrap(
         api.POST("/api/v1/admin/cohorts/{cohort_id}/mentoring-balances/grants", {
           params: { path: { cohort_id: cohortId }, header: { "Idempotency-Key": v.idempotencyKey } },
           body: {
-            target: v.teamIds ? "TEAMS" : "ALL_TEAMS",
-            ids: v.teamIds ?? [],
+            target: v.kind === "team" ? (v.ids ? "TEAMS" : "ALL_TEAMS") : v.ids ? "STUDENTS" : "ALL_STUDENTS",
+            ids: v.ids ?? [],
             minutes: v.minutes,
             valid_from: v.validFrom,
             valid_until: v.validUntil,
@@ -93,6 +95,7 @@ export function useGrantTeams(cohortId: string) {
           },
         }),
       ),
-    onSuccess: () => client.invalidateQueries({ queryKey: teamKeys.list(cohortId) }),
+    // 팀·멘티 목록과 상세, 계좌 원장을 모두 다시 불러온다
+    onSuccess: () => client.invalidateQueries({ queryKey: ["admin-mentoring"] }),
   });
 }
