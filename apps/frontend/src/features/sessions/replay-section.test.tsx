@@ -5,6 +5,8 @@ import { makeMe, mockSignedIn, resetAuth } from "@/features/auth/test-utils";
 import { env } from "@/env";
 import { renderRoute } from "@/test/render";
 
+import { makeRequest, mockBalances, mockRequestDetail } from "@/features/requests/test-utils";
+
 import { ARTIFACTS, makeCompleted, mockArtifacts, mockSessionDetail } from "./test-utils";
 
 const ENTRIES = {
@@ -32,6 +34,22 @@ const ENTRIES = {
 const stream = (id: string) => `${env.backendUrl}/api/v1/mentoring/artifacts/${id}/stream?token=tk`;
 
 beforeEach(() => {
+  // 다시 보기는 예약 상세의 세션 탭에 있다 (F103)
+  mockBalances();
+  mockRequestDetail(
+    makeRequest({
+      status: "APPROVED",
+      topic: "README 구성",
+      session: {
+        id: "s2",
+        starts_at: "2026-11-16T01:00:00Z",
+        ends_at: "2026-11-16T02:00:00Z",
+        status: "COMPLETED",
+        recorded: true,
+      },
+      balance: { state: "USED", minutes: 60 },
+    }),
+  );
   resetAuth();
   mockSignedIn(makeMe());
   // jsdom은 재생을 구현하지 않는다: 재생·일시정지 이벤트만 흉내 낸다
@@ -59,7 +77,7 @@ describe("다시 보기 (F35)", () => {
     mockSessionDetail(makeCompleted());
     mockArtifacts(ARTIFACTS, ENTRIES);
     const user = userEvent.setup();
-    await renderRoute("/mentoring/sessions/s2");
+    await renderRoute("/mentoring/reservations/r1");
 
     const replay = await screen.findByRole("region", { name: "다시 보기" });
     await waitFor(() => expect(videoEl()).toHaveAttribute("src", stream("v1")));
@@ -89,7 +107,7 @@ describe("다시 보기 (F35)", () => {
     mockSessionDetail(makeCompleted());
     mockArtifacts(ARTIFACTS, ENTRIES);
     const user = userEvent.setup();
-    await renderRoute("/mentoring/sessions/s2");
+    await renderRoute("/mentoring/reservations/r1");
 
     const picker = await screen.findByRole("radiogroup", { name: "녹화 고르기" });
     expect(within(picker).getByRole("radio", { name: "녹화 1 · 10:02 ~ 10:40" })).toHaveAttribute(
@@ -109,7 +127,7 @@ describe("다시 보기 (F35)", () => {
     mockSessionDetail(makeCompleted());
     mockArtifacts(ARTIFACTS, ENTRIES);
     const user = userEvent.setup();
-    await renderRoute("/mentoring/sessions/s2");
+    await renderRoute("/mentoring/reservations/r1");
     await user.click(await screen.findByRole("tab", { name: "스마트 메모" }));
     expect(await screen.findByRole("heading", { name: "요약" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("link", { name: "PDF로 보기" })).toHaveAttribute("href", stream("n1")));
@@ -119,7 +137,7 @@ describe("다시 보기 (F35)", () => {
     mockSessionDetail(makeCompleted());
     mockArtifacts(ARTIFACTS, ENTRIES);
     const user = userEvent.setup();
-    await renderRoute("/mentoring/sessions/s2");
+    await renderRoute("/mentoring/reservations/r1");
     const player = await screen.findByRole("group", { name: "녹화 플레이어" });
     await waitFor(() => expect(videoEl()).toHaveAttribute("src", stream("v1")));
     Object.defineProperty(videoEl(), "duration", { configurable: true, value: 3480 });
@@ -149,7 +167,7 @@ describe("다시 보기 (F35)", () => {
     vi.setSystemTime(new Date("2026-11-16T03:00:00Z"));
     mockSessionDetail(makeCompleted());
     mockArtifacts([]);
-    await renderRoute("/mentoring/sessions/s2");
+    await renderRoute("/mentoring/reservations/r1");
     expect(await screen.findByText("녹화를 정리하고 있어요")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "내려받기" })).not.toBeInTheDocument();
     vi.useRealTimers();
@@ -160,7 +178,7 @@ describe("다시 보기 (F35)", () => {
     vi.setSystemTime(new Date("2026-12-01T00:00:00Z"));
     mockSessionDetail(makeCompleted());
     mockArtifacts([]);
-    await renderRoute("/mentoring/sessions/s2");
+    await renderRoute("/mentoring/reservations/r1");
     expect(await screen.findByText("이 세션은 녹화가 없어요")).toBeInTheDocument();
     vi.useRealTimers();
   });

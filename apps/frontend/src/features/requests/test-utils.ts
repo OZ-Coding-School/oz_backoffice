@@ -40,23 +40,41 @@ export function makeRequest(overrides: Partial<MentoringRequest> = {}): Mentorin
 
 export const COUNTS: RequestCounts = { PENDING: 1, APPROVED: 1, REJECTED: 0, CANCELED: 1 };
 
-/** 목록: status 쿼리로 거르고, offset·limit으로 나눈다 */
+/** 내 예약 보기 (A119): 확정 예약은 세션 상태로 나눈다 */
+export function reservationView(r: MentoringRequest): "upcoming" | "pending" | "past" | "closed" | null {
+  if (r.status === "PENDING") return "pending";
+  if (r.status === "REJECTED" || r.status === "CANCELED") return "closed";
+  if (!r.session) return null;
+  return r.session.status === "COMPLETED" || r.session.status === "NO_SHOW" ? "past" : "upcoming";
+}
+
+/** 목록: view(또는 status) 쿼리로 거르고, offset·limit으로 나눈다. view_counts는 items에서 센다 */
 export function mockRequestList(items: MentoringRequest[], counts: RequestCounts = COUNTS) {
-  const seen: { status: string[]; offset: number }[] = [];
+  const seen: { status: string[]; view: string | null; offset: number }[] = [];
   server.use(
     http.get(apiUrl("/api/v1/me/mentoring/requests"), ({ request }) => {
       const url = new URL(request.url);
       const status = url.searchParams.getAll("status");
+      const view = url.searchParams.get("view");
       const offset = Number(url.searchParams.get("offset") ?? 0);
       const limit = Number(url.searchParams.get("limit") ?? 20);
-      seen.push({ status, offset });
-      const found = items.filter((r) => status.length === 0 || status.includes(r.status));
+      seen.push({ status, view, offset });
+      const found = items.filter((r) =>
+        view ? reservationView(r) === view : status.length === 0 || status.includes(r.status),
+      );
+      const count = (v: string) => items.filter((r) => reservationView(r) === v).length;
       return HttpResponse.json({
         items: found.slice(offset, offset + limit),
         total: found.length,
         limit,
         offset,
         counts,
+        view_counts: {
+          upcoming: count("upcoming"),
+          pending: count("pending"),
+          past: count("past"),
+          closed: count("closed"),
+        },
       });
     }),
   );

@@ -1,17 +1,13 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { requireAccount } from "@/features/auth/guards";
-import { requestQuery } from "@/features/requests/api";
-import { RequestDetailPage } from "@/features/requests/components/request-detail-page";
-
-/** 수강생 신청 상세 (A66·F29) */
+/** 예전 신청 상세 → 예약 상세의 신청 내용 탭 (F103) */
 export const Route = createFileRoute("/_member/mentoring/requests/$requestId")({
-  beforeLoad: async ({ context, location }) => {
-    await requireAccount(context.queryClient, ["STUDENT"], location);
-  },
-  loader: ({ context, params }) => context.queryClient.prefetchQuery(requestQuery(params.requestId)),
-  component: function RequestDetail() {
-    const { requestId } = Route.useParams();
-    return <RequestDetailPage requestId={requestId} />;
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/mentoring/reservations/$requestId",
+      params: { requestId: params.requestId },
+      search: { tab: "request" },
+      replace: true,
+    });
   },
 });

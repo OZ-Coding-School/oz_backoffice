@@ -35,17 +35,11 @@ const HOME: MemberNavItem = { to: "/", label: "홈", shortLabel: "홈", icon: La
  * 회원 메뉴 (F27): 이미 만든 화면만 넣는다. 화면 PR마다 해당 그룹에 메뉴를 추가한다.
  * 범위 밖(헬프센터·내 문서함·알림)은 넣지 않는다 (F15).
  */
-const REQUESTS: MemberNavItem = {
-  to: "/mentoring/requests",
-  label: "신청 내역",
-  shortLabel: "신청 내역",
-  icon: FileText,
-};
-
-const SESSIONS: MemberNavItem = {
-  to: "/mentoring/sessions",
-  label: "진행 기록",
-  shortLabel: "진행 기록",
+/** 내 예약 (F103): 예전 신청 내역·진행 기록을 합친 메뉴 */
+const RESERVATIONS: MemberNavItem = {
+  to: "/mentoring/reservations",
+  label: "내 예약",
+  shortLabel: "내 예약",
   icon: CalendarDays,
 };
 
@@ -116,7 +110,7 @@ export function memberNav(accountType: Me["account_type"], options: MemberNavOpt
     { items: [HOME] },
     {
       title: "멘토링",
-      items: [...(options.apply ? [APPLY] : []), REQUESTS, SESSIONS, ...(options.team ? [TEAM] : []), CHAT, BALANCES],
+      items: [...(options.apply ? [APPLY] : []), RESERVATIONS, ...(options.team ? [TEAM] : []), CHAT, BALANCES],
     },
     { title: "내 공간", items: [PROFILE] },
   ];
@@ -140,7 +134,8 @@ export function currentNavItem(groups: readonly MemberNavGroup[], pathname: stri
 
 /** 하단 탭에 바로 둘 수 있는 메뉴 수. 넘으면 앞 4개 + 더보기 (F36) */
 export const MAX_BOTTOM_TABS = 5;
-const STUDENT_PINNED_TABS = ["/", "/mentoring/apply", "/mentoring/sessions", "/mentoring/requests"];
+/** 수강생은 홈·신청·내 예약·채팅 (F103) */
+const STUDENT_PINNED_TABS = ["/", "/mentoring/apply", "/mentoring/reservations", "/mentoring/chat"];
 /** 멘토는 채팅을 고정한다 (F54): 홈·받은 신청·세션·채팅 */
 const MENTOR_PINNED_TABS = ["/", "/mentor/requests", "/mentor/sessions", "/mentoring/chat"];
 
@@ -157,7 +152,7 @@ export interface BottomTabLayout {
 
 /**
  * 하단 탭 (F36): 메뉴가 5개 이하면 모두, 넘으면 고정 메뉴(있는 것) 4개 + 더보기.
- * 수강생은 홈·신청·진행 기록·신청 내역, 멘토는 홈·받은 신청·세션·채팅이다 (F54).
+ * 수강생은 홈·신청·내 예약·채팅(F103), 멘토는 홈·받은 신청·세션·채팅이다 (F54).
  * 고정 메뉴가 4개보다 적으면 사이드바 순서대로 채운다.
  */
 export function bottomTabLayout(

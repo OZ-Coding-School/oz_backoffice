@@ -58,13 +58,17 @@ async function mockApi(page: Page) {
   await page.route("**/api/v1/me/balances", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/v1/me/mentoring/requests**", (route) => {
     const canceled = current.status === "CANCELED";
+    // 내 예약 보기 (A119): 승인 대기는 pending, 취소는 closed
+    const view = new URL(route.request().url()).searchParams.get("view");
+    const items = view === (canceled ? "closed" : "pending") ? [current] : [];
     route.fulfill({
       json: {
-        items: [current],
-        total: 1,
+        items,
+        total: items.length,
         limit: 20,
         offset: 0,
         counts: { PENDING: canceled ? 0 : 1, APPROVED: 0, REJECTED: 0, CANCELED: canceled ? 1 : 0 },
+        view_counts: { upcoming: 0, pending: canceled ? 0 : 1, past: 0, closed: canceled ? 1 : 0 },
       },
     });
   });
@@ -82,12 +86,13 @@ async function mockApi(page: Page) {
   });
 }
 
-test("휴대폰: 하단 탭으로 신청 내역 → 상세 → 사유를 적어 취소 (F29)", async ({ page }) => {
+test("휴대폰: 하단 탭 내 예약 → 승인 대기 → 상세 → 사유를 적어 취소 (F29·F103)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockApi(page);
   await page.goto("/");
-  await page.getByRole("navigation", { name: "하단 메뉴" }).getByRole("link", { name: "신청 내역" }).click();
-  await expect(page.getByRole("link", { name: "전체 1" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("navigation", { name: "하단 메뉴" }).getByRole("link", { name: "내 예약" }).click();
+  await expect(page.getByRole("link", { name: "다가오는 0" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "승인 대기 1" }).click();
   await page.getByRole("link", { name: "Django ORM 질문 · 승인 대기" }).click();
   await expect(page.getByRole("heading", { name: "Django ORM 질문", level: 1 })).toBeVisible();
 
@@ -98,6 +103,6 @@ test("휴대폰: 하단 탭으로 신청 내역 → 상세 → 사유를 적어 
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("취소 사유 · 일정이 바뀌었어요 (11/17 10:00 본인 취소)")).toBeVisible();
 
-  await page.getByRole("link", { name: "신청 내역" }).first().click();
-  await expect(page.getByRole("link", { name: "반려·취소 1" })).toBeVisible();
+  await page.getByRole("link", { name: "내 예약" }).first().click();
+  await expect(page.getByRole("link", { name: "취소·반려 1" })).toBeVisible();
 });

@@ -146,7 +146,7 @@ describe("1:1 멘토링 신청 (F30)", () => {
       duration: 60,
     });
     expect(router.state.location.search).toEqual({ step: "done", id: "r9" });
-    expect(screen.getByRole("link", { name: "내 신청 보기" })).toHaveAttribute("href", "/mentoring/requests/r9");
+    expect(screen.getByRole("link", { name: "내 신청 보기" })).toHaveAttribute("href", "/mentoring/reservations/r9");
     expect(useApplyDraft.getState().mentorId).toBeNull(); // 임시 값을 지운다
   }, 20_000); // 다섯 단계를 끝까지 지나는 긴 흐름
 

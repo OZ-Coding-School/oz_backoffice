@@ -43,7 +43,13 @@ const REQUEST = {
   cancel_reason: null,
   canceled_at: null,
   canceled_by: null,
-  session: { id: "s1", starts_at: "2026-11-20T05:00:00Z", ends_at: "2026-11-20T06:00:00Z" },
+  session: {
+    id: "s1",
+    starts_at: "2026-11-20T05:00:00Z",
+    ends_at: "2026-11-20T06:00:00Z",
+    status: "SCHEDULED",
+    recorded: false,
+  },
   balance: { state: "USED", minutes: 60 },
   replaced_request_id: null,
   created_at: "2026-11-16T01:02:00Z",
@@ -83,6 +89,7 @@ const SCHEDULED = {
 const COMPLETED = {
   ...SCHEDULED,
   id: "s2",
+  request_id: "r2",
   status: "COMPLETED",
   title: "멘토K 멘토링 2회차",
   topic: "README 구성",
@@ -97,6 +104,20 @@ const COMPLETED = {
   recorded_at: "2026-11-16T02:20:00Z",
 };
 
+/** 지난 멘토링 예약 (세션 s2) */
+const DONE_REQUEST = {
+  ...REQUEST,
+  id: "r2",
+  topic: "README 구성",
+  session: {
+    id: "s2",
+    starts_at: "2026-11-16T01:00:00Z",
+    ends_at: "2026-11-16T02:00:00Z",
+    status: "COMPLETED",
+    recorded: true,
+  },
+};
+
 async function mockApi(page: Page) {
   await page.route("**/api/v1/auth/refresh", (route) =>
     route.fulfill({ json: { access_token: "t", expires_at: new Date(Date.now() + 900_000).toISOString() } }),
@@ -104,22 +125,25 @@ async function mockApi(page: Page) {
   await page.route("**/api/v1/me", (route) => route.fulfill({ json: ME }));
   await page.route("**/api/v1/me/enrollments", (route) => route.fulfill({ json: [ENROLLMENT] }));
   await page.route("**/api/v1/me/balances", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/v1/me/mentoring/sessions**", (route) => {
-    const statuses = new URL(route.request().url()).searchParams.getAll("status");
-    const items = [SCHEDULED, COMPLETED].filter((s) => statuses.length === 0 || statuses.includes(s.status));
+  // 내 예약 (F103·A119): 보기별로 나눈다
+  await page.route("**/api/v1/me/mentoring/requests**", (route) => {
+    const view = new URL(route.request().url()).searchParams.get("view");
+    const items = view === "upcoming" ? [REQUEST] : view === "past" ? [DONE_REQUEST] : [];
     route.fulfill({
       json: {
         items,
         total: items.length,
         limit: 20,
         offset: 0,
-        counts: { SCHEDULED: 1, IN_PROGRESS: 0, COMPLETED: 1, NO_SHOW: 0, CANCELED: 0 },
+        counts: { PENDING: 0, APPROVED: 2, REJECTED: 0, CANCELED: 0 },
+        view_counts: { upcoming: 1, pending: 0, past: 1, closed: 0 },
       },
     });
   });
   await page.route("**/api/v1/mentoring/sessions/s1", (route) => route.fulfill({ json: SCHEDULED }));
   await page.route("**/api/v1/mentoring/sessions/s2", (route) => route.fulfill({ json: COMPLETED }));
   await page.route("**/api/v1/mentoring/requests/r1", (route) => route.fulfill({ json: REQUEST }));
+  await page.route("**/api/v1/mentoring/requests/r2", (route) => route.fulfill({ json: DONE_REQUEST }));
   const artifact = { file_name: null, mime_type: "video/mp4", file_size: null, created_at: "2026-11-16T02:10:00Z" };
   await page.route("**/api/v1/mentoring/sessions/s2/artifacts", (route) =>
     route.fulfill({
@@ -178,31 +202,31 @@ async function mockApi(page: Page) {
   );
 }
 
-test("데스크톱: 진행 기록 → 예정 탭 → 세션 상세의 Meet 입장·신청 보기 (F33·F34)", async ({ page }) => {
+test("데스크톱: 내 예약 → 다가오는 → 예약 상세의 세션 탭(Meet 입장)과 신청 내용 탭 (F103)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockApi(page);
   await page.goto("/");
-  await page.getByRole("navigation", { name: "메뉴", exact: true }).getByRole("link", { name: "진행 기록" }).click();
-  await expect(page.getByRole("link", { name: "전체 2" })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "예정 1" }).click();
-  await expect(page.getByRole("link", { name: "멘토K 멘토링 2회차 · 완료" })).toHaveCount(0);
-  await page.getByRole("link", { name: "멘토K 멘토링 3회차 · 예정" }).click();
+  await page.getByRole("navigation", { name: "메뉴", exact: true }).getByRole("link", { name: "내 예약" }).click();
+  await expect(page.getByRole("link", { name: "다가오는 1" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Django ORM 질문 · 예정" }).click();
 
-  await expect(page.getByRole("heading", { name: "멘토K 멘토링 3회차", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Django ORM 질문", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Meet 입장" })).toHaveAttribute(
     "href",
     "https://meet.google.com/abc-defg-hij",
   );
-  await page.getByRole("link", { name: "신청 보기" }).click();
-  await expect(page).toHaveURL(/\/mentoring\/requests\/r1$/);
+  await page.getByRole("navigation", { name: "예약 상세" }).getByRole("link", { name: "신청 내용" }).click();
+  await expect(page).toHaveURL(/\/mentoring\/reservations\/r1\?tab=request$/);
+  await expect(page.getByRole("heading", { name: "질문 정리" })).toBeVisible();
 });
 
-test("휴대폰: 하단 탭 → 완료 세션의 멘토 기록 (F33)", async ({ page }) => {
+test("휴대폰: 하단 탭 내 예약 → 지난 멘토링 → 멘토 기록 (F103)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockApi(page);
   await page.goto("/");
-  await page.getByRole("navigation", { name: "하단 메뉴" }).getByRole("link", { name: "진행 기록" }).click();
-  await page.getByRole("link", { name: "멘토K 멘토링 2회차 · 완료" }).click();
+  await page.getByRole("navigation", { name: "하단 메뉴" }).getByRole("link", { name: "내 예약" }).click();
+  await page.getByRole("link", { name: "지난 멘토링 1" }).click();
+  await page.getByRole("link", { name: "README 구성 · 완료" }).click();
   const record = page.getByRole("region", { name: "멘토 기록" });
   await expect(record.getByRole("heading", { name: "오늘 다룬 것" })).toBeVisible();
   await expect(page.getByText("1시간 차감 · 추가 차감 없음")).toBeVisible();
@@ -211,7 +235,8 @@ test("휴대폰: 하단 탭 → 완료 세션의 멘토 기록 (F33)", async ({ 
 test("데스크톱: 완료 세션 다시 보기 — 녹화 고르기·전사본·스마트 메모 (F35)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockApi(page);
-  await page.goto("/mentoring/sessions/s2");
+  await page.goto("/mentoring/sessions/s2"); // 예전 주소 → 예약 상세 세션 탭 (F103)
+  await expect(page).toHaveURL(/\/mentoring\/reservations\/r2$/);
   const replay = page.getByRole("region", { name: "다시 보기" });
   await expect(replay.getByRole("group", { name: "녹화 플레이어" })).toBeVisible();
   await expect(replay.getByRole("radio", { name: "녹화 1 · 10:02 ~ 10:40" })).toHaveAttribute("aria-checked", "true");

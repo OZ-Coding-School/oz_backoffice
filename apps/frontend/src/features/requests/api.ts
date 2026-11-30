@@ -95,6 +95,7 @@ export function useCancelRequest(id: string) {
     onSuccess: (updated) => {
       queryClient.setQueryData(requestKeys.detail(id), updated);
       void queryClient.invalidateQueries({ queryKey: ["requests", "mine"] });
+      void queryClient.invalidateQueries({ queryKey: ["requests", "reservations"] });
       void queryClient.invalidateQueries({ queryKey: requestKeys.balances });
     },
   });
@@ -127,6 +128,7 @@ export function useChangeRequest(id: string) {
       queryClient.setQueryData(requestKeys.detail(created.id), created);
       void queryClient.invalidateQueries({ queryKey: requestKeys.detail(id) });
       void queryClient.invalidateQueries({ queryKey: ["requests", "mine"] });
+      void queryClient.invalidateQueries({ queryKey: ["requests", "reservations"] });
       void queryClient.invalidateQueries({ queryKey: requestKeys.balances });
       void queryClient.invalidateQueries({ queryKey: ["apply", "times"] });
     },

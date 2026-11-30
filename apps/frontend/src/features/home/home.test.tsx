@@ -87,10 +87,10 @@ describe("수강생 홈 (F42)", () => {
 
     const summary = await screen.findByRole("list", { name: "할 일 요약" });
     const sessions = await within(summary).findByRole("link", { name: /오늘 멘토링\s*1회/ });
-    expect(sessions).toHaveAttribute("href", "/mentoring/sessions?tab=scheduled");
+    expect(sessions).toHaveAttribute("href", "/mentoring/reservations");
     expect(await within(summary).findByRole("link", { name: /승인 대기 신청\s*3건/ })).toHaveAttribute(
       "href",
-      "/mentoring/requests?tab=pending",
+      "/mentoring/reservations?tab=pending",
     );
     expect(await within(summary).findByRole("link", { name: /안 읽은 채팅\s*3개/ })).toHaveAttribute(
       "href",
@@ -119,7 +119,7 @@ describe("수강생 홈 (F42)", () => {
     expect(within(card).getByText("3팀 알파")).toBeInTheDocument();
 
     const today = await within(card).findByRole("link", { name: /포트폴리오 리뷰와 README 구성/ });
-    expect(today).toHaveAttribute("href", "/mentoring/sessions/s1");
+    expect(today).toHaveAttribute("href", "/mentoring/reservations/r1");
     expect(today).toHaveTextContent("멘토K · 1:1 · 오늘 14:00~15:00");
     expect(within(today).getByText("오늘")).toBeInTheDocument();
     expect(within(card).getByRole("link", { name: "Meet 입장" })).toHaveAttribute(
@@ -133,7 +133,7 @@ describe("수강생 홈 (F42)", () => {
     expect(within(card).getAllByRole("link", { name: "Meet 입장" })).toHaveLength(1); // 오늘 세션만
 
     const pending = within(card).getByRole("link", { name: /Django ORM 질문/ });
-    expect(pending).toHaveAttribute("href", "/mentoring/requests/r1");
+    expect(pending).toHaveAttribute("href", "/mentoring/reservations/r1");
     expect(pending).toHaveTextContent("멘토K · 희망 일시 3개 · 승인 대기");
     expect(within(card).getByRole("link", { name: "멘토링 신청" })).toHaveAttribute("href", "/mentoring/apply");
   });

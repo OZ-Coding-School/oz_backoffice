@@ -37,7 +37,7 @@ export function StudentHome({ me }: { me: Me }) {
       <PageHeader icon={LayoutGrid} title={`안녕하세요, ${me.name}님`} description="오늘 확인할 일을 모아 봤어요." />
       <ul aria-label="할 일 요약" className="grid grid-cols-3 gap-2 md:gap-3">
         <li>
-          <Link to="/mentoring/sessions" search={{ tab: "scheduled" }} className={SUMMARY}>
+          <Link to="/mentoring/reservations" className={SUMMARY}>
             <SummaryBody
               icon={CalendarDays}
               label="오늘 멘토링"
@@ -47,7 +47,7 @@ export function StudentHome({ me }: { me: Me }) {
           </Link>
         </li>
         <li>
-          <Link to="/mentoring/requests" search={{ tab: "pending" }} className={SUMMARY}>
+          <Link to="/mentoring/reservations" search={{ tab: "pending" }} className={SUMMARY}>
             <SummaryBody
               icon={Hourglass}
               label="승인 대기 신청"
@@ -222,7 +222,7 @@ function SessionItem({ session, now }: { session: MentoringSession; now: number 
   );
   return (
     <li className={ITEM}>
-      <Link to="/mentoring/sessions/$sessionId" params={{ sessionId: session.id }} className={ITEM_LINK}>
+      <Link to="/mentoring/reservations/$requestId" params={{ requestId: session.request_id }} className={ITEM_LINK}>
         <span
           aria-hidden
           className="flex size-12 shrink-0 flex-col items-center justify-center rounded-lg bg-accent text-caption text-primary-text"
@@ -253,7 +253,7 @@ function SessionItem({ session, now }: { session: MentoringSession; now: number 
 function RequestItem({ request }: { request: MentoringRequest }) {
   return (
     <li className={ITEM}>
-      <Link to="/mentoring/requests/$requestId" params={{ requestId: request.id }} className={ITEM_LINK}>
+      <Link to="/mentoring/reservations/$requestId" params={{ requestId: request.id }} className={ITEM_LINK}>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-body-strong text-foreground">{request.topic}</span>
           <span className="text-caption text-muted-foreground">

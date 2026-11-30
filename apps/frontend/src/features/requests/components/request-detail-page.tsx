@@ -1,56 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, CalendarDays, Clock, FileSearch, Pencil, User, Users } from "lucide-react";
+import { CalendarDays, Clock, Pencil, User } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { ApiError } from "@/api/errors";
-import { EmptyState } from "@/components/empty-state";
-import { ErrorState } from "@/components/error-state";
 import { Markdown } from "@/components/markdown";
-import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { activeCohort, enrollmentsQuery } from "@/features/member/api";
 import { formatKst, formatKstDay, formatKstDayTime, formatMinutes } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
-import { balancesQuery, mentoringSettingsQuery, requestQuery, type MentoringRequest } from "../api";
-import { cancelState, kindLabel, STATUS_STYLE } from "../labels";
+import { balancesQuery, mentoringSettingsQuery, type MentoringRequest } from "../api";
+import { cancelState } from "../labels";
 import { CancelRequestDialog } from "./cancel-request-dialog";
 import { StatusNote } from "./request-card";
 
-/** 신청 상세 (Figma `Screen / 신청 상세 · 승인 대기 / 승인`, A66·F29·F32). [신청 변경]·[신청 취소]는 같은 조건 */
-export function RequestDetailPage({ requestId }: { requestId: string }) {
-  const detail = useQuery(requestQuery(requestId));
-  return (
-    <div className="flex flex-col gap-6">
-      <Link
-        to="/mentoring/requests"
-        className="inline-flex w-fit items-center gap-1.5 text-body-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft aria-hidden className="size-4" />
-        신청 내역
-      </Link>
-      {detail.isPending ? (
-        <div className="flex justify-center py-10">
-          <Spinner />
-        </div>
-      ) : detail.isError ? (
-        detail.error instanceof ApiError && detail.error.status === 404 ? (
-          <EmptyState
-            icon={FileSearch}
-            title="신청을 찾을 수 없어요"
-            description="삭제됐거나 볼 수 없는 신청이에요. 신청 내역에서 다시 골라 주세요."
-          />
-        ) : (
-          <ErrorState onRetry={() => void detail.refetch()} />
-        )
-      ) : (
-        <Detail request={detail.data} />
-      )}
-    </div>
-  );
+/**
+ * 예약 상세의 '신청 내용' 탭 (F103, 예전 신청 상세 A66·F29·F32). 머리(주제·멘토·상태)는 예약 상세가 그린다.
+ * [신청 변경]·[신청 취소]는 같은 조건.
+ */
+export function RequestDetailBody({ request }: { request: MentoringRequest }) {
+  return <Detail request={request} />;
 }
 
 function Detail({ request }: { request: MentoringRequest }) {
@@ -67,34 +36,13 @@ function Detail({ request }: { request: MentoringRequest }) {
   // 화면을 연 시각 기준으로 마감을 본다 (최종 판정은 서버, cancel_deadline_passed)
   const [now] = useState(() => new Date());
   const cancel = cancelState(request, { mine, minLeadHours: settings.data?.min_lead_hours, now });
-  const style = STATUS_STYLE[request.status];
-  const KindIcon = request.team_id ? Users : User;
   const [open, setOpen] = useState(false);
   const showSide = request.status === "PENDING" || request.status === "APPROVED";
 
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
       <article className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-        <header className={cn("flex flex-col gap-3 px-4 py-6 md:px-7", style.card)}>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-background px-2 py-0.5 text-caption-strong text-accent-foreground">
-              <KindIcon aria-hidden className="size-3.5" />
-              {kindLabel(request)}
-            </span>
-            <Badge variant={style.badge}>{style.label}</Badge>
-          </div>
-          <h1 className="text-display text-foreground">{request.topic}</h1>
-          <div className="flex items-center gap-2.5">
-            <Avatar name={request.mentor_display_name} />
-            <div className="flex min-w-0 flex-col">
-              <span className="text-body-strong text-foreground">{request.mentor_display_name}</span>
-              {request.mentor_headline ? (
-                <span className="text-caption text-muted-foreground">{request.mentor_headline}</span>
-              ) : null}
-            </div>
-          </div>
-        </header>
-        <dl className="grid grid-cols-1 border-y border-border md:grid-cols-3 md:divide-x md:divide-border">
+        <dl className="grid grid-cols-1 border-b border-border md:grid-cols-3 md:divide-x md:divide-border">
           <Fact
             icon={CalendarDays}
             label="신청일"
@@ -133,7 +81,7 @@ function Detail({ request }: { request: MentoringRequest }) {
                   : "승인 전이라 바꾸거나 취소할 수 있어요"}
               </h2>
               <Button asChild>
-                <Link to="/mentoring/requests/$requestId/change" params={{ requestId: request.id }}>
+                <Link to="/mentoring/reservations/$requestId/change" params={{ requestId: request.id }}>
                   <Pencil aria-hidden />
                   신청 변경
                 </Link>

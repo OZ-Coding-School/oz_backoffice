@@ -1,20 +1,13 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { isRequestTab, myRequestsQuery, type RequestTab } from "@/features/requests/api";
-import { RequestsPage } from "@/features/requests/components/requests-page";
-import { requireAccount } from "@/features/auth/guards";
-
-/** 수강생 신청 내역 (F29). 탭은 검색 파라미터 `tab`(all·pending·approved·closed). */
+/** 예전 신청 내역 (F29) → 내 예약 (F103). 승인 대기·반려/취소 탭은 같은 보기로 */
 export const Route = createFileRoute("/_member/mentoring/requests/")({
-  validateSearch: (search: Record<string, unknown>): { tab?: RequestTab } =>
-    isRequestTab(search.tab) && search.tab !== "all" ? { tab: search.tab } : {},
-  beforeLoad: async ({ context, location }) => {
-    await requireAccount(context.queryClient, ["STUDENT"], location);
-  },
-  loaderDeps: ({ search }) => ({ tab: search.tab ?? "all" }),
-  loader: ({ context, deps }) => context.queryClient.prefetchInfiniteQuery(myRequestsQuery(deps.tab)),
-  component: function Requests() {
-    const { tab } = Route.useSearch();
-    return <RequestsPage tab={tab ?? "all"} />;
+  beforeLoad: ({ search }) => {
+    const tab = (search as { tab?: unknown }).tab;
+    throw redirect({
+      to: "/mentoring/reservations",
+      search: tab === "pending" ? { tab: "pending" } : tab === "closed" ? { tab: "closed" } : {},
+      replace: true,
+    });
   },
 });

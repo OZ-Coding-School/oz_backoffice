@@ -46,7 +46,7 @@ describe("신청 변경 (F32)", () => {
       }),
     );
     const user = userEvent.setup();
-    const { router } = await renderRoute("/mentoring/requests/r1/change");
+    const { router } = await renderRoute("/mentoring/reservations/r1/change");
 
     expect(await screen.findByRole("heading", { name: "신청 변경" })).toBeInTheDocument();
     expect(screen.getByText("멘토와 멘토링 종류는 바꿀 수 없어요")).toBeInTheDocument();
@@ -62,7 +62,7 @@ describe("신청 변경 (F32)", () => {
     await user.type(screen.getByRole("textbox", { name: "주제" }), "바뀐 주제");
     await user.click(screen.getByRole("button", { name: "변경 저장" }));
 
-    await waitFor(() => expect(router.state.location.pathname).toBe("/mentoring/requests/r2"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/mentoring/reservations/r2"));
     expect(posted).toHaveBeenCalledWith({
       topic: "바뀐 주제",
       detail: makeRequest().detail.trim(),
@@ -81,7 +81,7 @@ describe("신청 변경 (F32)", () => {
         balance: { state: "USED", minutes: 60 },
       }),
     );
-    await renderRoute("/mentoring/requests/r1/change");
+    await renderRoute("/mentoring/reservations/r1/change");
     expect(await screen.findByText("저장하면 확정된 세션이 취소돼요")).toBeInTheDocument();
   });
 
@@ -93,7 +93,7 @@ describe("신청 변경 (F32)", () => {
       ),
     );
     const user = userEvent.setup();
-    await renderRoute("/mentoring/requests/r1/change");
+    await renderRoute("/mentoring/reservations/r1/change");
     await user.click(await screen.findByRole("button", { name: "변경 저장" }));
     expect(
       await screen.findByText("고른 희망 일시 중 이제 신청할 수 없는 시간이 있어요. 일정을 다시 골라 주세요."),
@@ -104,7 +104,7 @@ describe("신청 변경 (F32)", () => {
     mockRequestDetail(
       makeRequest({ team_id: "t1", team_label: "3팀", requester_id: "other", requester_name: "나수강" }),
     );
-    await renderRoute("/mentoring/requests/r1/change");
+    await renderRoute("/mentoring/reservations/r1/change");
     const empty = await screen.findByRole("heading", { name: "이 신청은 바꿀 수 없어요" });
     expect(within(empty.parentElement!).getByText(/신청한 사람만/)).toBeInTheDocument();
   });

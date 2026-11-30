@@ -104,7 +104,7 @@ describe("내 팀 (F39·A73)", () => {
     await waitFor(() => expect(me).toHaveTextContent("가수강나수강 중"));
 
     const recent = await within(team).findByRole("link", { name: "알파 3회차 · 예정" });
-    expect(recent).toHaveAttribute("href", "/mentoring/sessions/s9");
+    expect(recent).toHaveAttribute("href", "/mentoring/reservations/r1");
     expect(within(team).getByRole("link", { name: "알파 2회차 · 완료" })).toBeInTheDocument();
     expect(seen).toContain("t3");
 
@@ -132,7 +132,7 @@ describe("내 팀 (F39·A73)", () => {
     mockTeamPage({ team: null });
     await renderRoute("/mentoring/team");
     const menu = (await screen.findAllByRole("navigation", { name: "메뉴" }))[0]!;
-    await waitFor(() => expect(within(menu).getAllByRole("link")).toHaveLength(7));
+    await waitFor(() => expect(within(menu).getAllByRole("link")).toHaveLength(6));
     expect(within(menu).queryByRole("link", { name: "내 팀" })).not.toBeInTheDocument();
   });
 });

@@ -71,7 +71,7 @@ test.describe("수강생 홈", () => {
   // 시간대별 표시는 단위 테스트가 UTC·LA·서울에서 확인한다
   test.use({ timezoneId: "Asia/Seoul" });
 
-  test("휴대폰: 수강생 홈 요약과 오늘 세션의 Meet 입장, 요약에서 진행 기록 예정 탭으로 (F42)", async ({ page }) => {
+  test("휴대폰: 수강생 홈 요약과 오늘 세션의 Meet 입장, 요약에서 내 예약으로 (F42·F103)", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-11-20T03:00:00Z")); // 11/20 12:00 KST
     await page.setViewportSize({ width: 390, height: 844 });
     await page.route("**/api/v1/auth/refresh", (route) =>
@@ -125,6 +125,6 @@ test.describe("수강생 홈", () => {
     );
 
     await summary.getByRole("link", { name: /오늘 멘토링/ }).click();
-    await expect(page).toHaveURL(/\/mentoring\/sessions\?tab=scheduled$/);
+    await expect(page).toHaveURL(/\/mentoring\/reservations$/);
   });
 });
