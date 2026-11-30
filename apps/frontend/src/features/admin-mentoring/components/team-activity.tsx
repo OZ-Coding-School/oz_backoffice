@@ -7,7 +7,9 @@ import { ErrorState } from "@/components/error-state";
 import { LoadMore } from "@/components/load-more";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
-import { messageTime } from "@/features/chat/labels";
+import { Avatar } from "@/components/ui/avatar";
+import { messageTime, preview } from "@/features/chat/labels";
+import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
 import {
@@ -81,8 +83,8 @@ export function ReservationsTab({
 // ------------------------------------------------------------------ 채팅 탭
 
 /**
- * 채팅 탭 (F99·F99-1): 팀 채팅방 또는 수강생의 1:1 채팅방(멘토마다 하나) 읽기 전용.
- * 멘토는 오른쪽, 수강생은 왼쪽. 1:1 방이 여럿이면 멘토 칩으로 고른다.
+ * 채팅 탭 (F99·F99-1): 팀 채팅방 또는 수강생의 1:1 채팅방 읽기 전용. 멘토는 오른쪽, 수강생은 왼쪽.
+ * 1:1은 멘토가 정해져 있지 않아 대화 중인 멘토 방 목록과 고른 방을 나란히 보여 준다 (F101 보완).
  */
 export function ChatTab({ cohortId, owner }: { cohortId: string; owner: ReservationOwner }) {
   const threads = useQuery(ownerThreadsQuery(cohortId, owner));
@@ -105,37 +107,73 @@ export function ChatTab({ cohortId, owner }: { cohortId: string; owner: Reservat
       />
     );
   }
+  if (owner.kind === "student") {
+    // 1:1은 멘토가 정해져 있지 않다: 대화 중인 멘토 방 목록 | 고른 방 (F101 보완)
+    return (
+      <section
+        aria-label={label}
+        className="grid grid-cols-[280px_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
+      >
+        <nav aria-label="대화 목록" className="flex flex-col border-r border-border">
+          <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+            <MessagesSquare aria-hidden className="size-4 text-muted-foreground" />
+            <span className="text-body-strong text-foreground">대화 {rooms.length}</span>
+          </div>
+          <ul className="flex max-h-160 flex-col overflow-y-auto">
+            {rooms.map((t) => {
+              const active = t.id === thread.id;
+              return (
+                <li key={t.id}>
+                  <button
+                    type="button"
+                    aria-current={active ? "true" : undefined}
+                    onClick={() => setPicked(t.id)}
+                    className={cn(
+                      "flex w-full items-start gap-3 border-b border-border px-4 py-3 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                      active && "bg-sidebar-accent/60",
+                    )}
+                  >
+                    <Avatar name={t.mentor_display_name} size="sm" />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate text-body-strong text-foreground">
+                          멘토 {t.mentor_display_name}
+                        </span>
+                        {t.last_message_at ? (
+                          <span className="shrink-0 text-caption text-muted-foreground">
+                            {formatKst(t.last_message_at, "MM/dd")}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="truncate text-caption text-muted-foreground">{preview(t)}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+        <div className="flex min-w-0 flex-col">
+          <div className="flex items-center gap-2 border-b border-border px-5 py-3">
+            <span className="text-body-strong text-foreground">멘토 {thread.mentor_display_name}</span>
+            <span className="flex-1" />
+            <Badge variant="outline">읽기 전용</Badge>
+          </div>
+          <Messages key={thread.id} cohortId={cohortId} threadId={thread.id} />
+        </div>
+      </section>
+    );
+  }
   return (
     <section
       aria-label={label}
       className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
+      <div className="flex items-center gap-2 border-b border-border px-5 py-3">
         <MessagesSquare aria-hidden className="size-4 text-muted-foreground" />
-        {rooms.length > 1 ? (
-          <div role="group" aria-label="채팅방 고르기" className="flex flex-wrap gap-1.5">
-            {rooms.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                aria-pressed={t.id === thread.id}
-                onClick={() => setPicked(t.id)}
-                className={cn(
-                  "rounded-full border px-3 py-1 text-caption outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  t.id === thread.id
-                    ? "border-primary/50 bg-sidebar-accent text-sidebar-accent-foreground"
-                    : "border-border text-muted-foreground hover:text-foreground",
-                )}
-              >
-                멘토 {t.mentor_display_name}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <span className="text-body-strong text-foreground">
-            {owner.kind === "team" ? `${thread.team_label ?? "팀"} · ` : ""}멘토 {thread.mentor_display_name}
-          </span>
-        )}
+        <span className="text-body-strong text-foreground">
+          {thread.team_label ?? "팀"} · 멘토 {thread.mentor_display_name}
+        </span>
         <span className="flex-1" />
         <Badge variant="outline">읽기 전용</Badge>
       </div>

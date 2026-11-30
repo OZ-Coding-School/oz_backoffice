@@ -206,13 +206,15 @@ describe("멘토링 > 1:1 멘토링 (FE-20·F101)", () => {
     expect(calls.find((c) => c.path === "requests")?.query).toContain("student_id=s1");
   });
 
-  it("채팅 탭: 1:1 방이 여럿이면 멘토 칩으로 고른다", async () => {
+  it("채팅 탭: 대화 중인 멘토 방 목록과 고른 방을 나란히 보여 준다", async () => {
     mockApi();
     await renderRoute("/admin/cohorts/c12/mentoring/one-on-one/s1?tab=chat");
     const chat = await screen.findByRole("region", { name: "1:1 채팅" });
     expect(await within(chat).findByText("th1 메시지")).toBeInTheDocument();
+    const rooms = within(chat).getByRole("navigation", { name: "대화 목록" });
+    expect(within(rooms).getAllByRole("button")).toHaveLength(2);
     const user = userEvent.setup();
-    await user.click(within(chat).getByRole("button", { name: "멘토 이멘토" }));
+    await user.click(within(rooms).getByRole("button", { name: /멘토 이멘토/ }));
     expect(await within(chat).findByText("th2 메시지")).toBeInTheDocument();
   });
 
