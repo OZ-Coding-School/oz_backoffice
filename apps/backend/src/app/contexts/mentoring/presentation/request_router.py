@@ -53,6 +53,7 @@ from app.contexts.mentoring.domain.request import (
     TOPIC_MAX_LENGTH,
     MentoringRequest,
     RequestQuery,
+    ReservationView,
 )
 from app.contexts.mentoring.domain.session import MentoringSession
 from app.contexts.mentoring.infrastructure.repositories import (
@@ -234,6 +235,19 @@ class RequestListPage(Page[RequestResponse]):
     counts: RequestStatusCounts
 
 
+class ReservationViewCounts(BaseModel):
+    """수강생 내 예약 보기별 건수 (A119)."""
+
+    upcoming: int = Field(description="확정되고 세션이 예정·진행 중")
+    pending: int = Field(description="승인 대기")
+    past: int = Field(description="세션 완료·노쇼")
+    closed: int = Field(description="반려·취소")
+
+
+class MyRequestListPage(RequestListPage):
+    view_counts: ReservationViewCounts
+
+
 class AdminRequestCounts(RequestStatusCounts):
     """운영진 예약 목록 건수 (A118): 상태·기록 미제출 조건과 무관, 나머지 필터는 따른다."""
 
@@ -413,17 +427,30 @@ async def get_request(
     return (await presenter.public([found]))[0]
 
 
-@me_router.get("/mentoring/requests", response_model=RequestListPage)
+@me_router.get("/mentoring/requests", response_model=MyRequestListPage)
 async def my_requests(
     user: ApprovedUser,
     service: ServiceDep,
     presenter: PresenterDep,
     status_: StatusFilter = None,
+    view: Annotated[
+        ReservationView | None,
+        Query(
+            description="내 예약 보기 (A119): upcoming 다가오는(세션 시작 가까운 순) · "
+            "pending 승인 대기 · past 지난 멘토링(최신 순) · closed 반려·취소. "
+            "주면 status는 무시"
+        ),
+    ] = None,
     limit: Limit = 20,
     offset: Offset = 0,
-) -> RequestListPage:
-    found = await service.list_mine(user.id, statuses=status_, limit=limit, offset=offset)
-    return _list_page(found, await presenter.public(found.items), limit, offset)
+) -> MyRequestListPage:
+    found = await service.list_mine(
+        user.id, statuses=status_, limit=limit, offset=offset, view=view
+    )
+    page = _list_page(found, await presenter.public(found.items), limit, offset)
+    return MyRequestListPage(
+        **page.model_dump(), view_counts=ReservationViewCounts(**found.view_counts)
+    )
 
 
 # ---------------------------------------------------------------- 멘토

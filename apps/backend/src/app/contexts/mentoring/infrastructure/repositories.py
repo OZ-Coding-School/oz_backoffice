@@ -20,7 +20,11 @@ from app.contexts.mentoring.domain.enums import (
     MentoringSettlementStatus,
 )
 from app.contexts.mentoring.domain.note import MentoringSessionNote
-from app.contexts.mentoring.domain.request import MentoringRequest, RequestQuery
+from app.contexts.mentoring.domain.request import (
+    MentoringRequest,
+    RequestQuery,
+    ReservationView,
+)
 from app.contexts.mentoring.domain.schedule import (
     MentorUnavailablePeriod,
     mask_to_weekdays,
@@ -760,6 +764,62 @@ class TortoiseMentoringRequestRepository:
         return MentoringRequestModel.filter(
             Q(requester_id__in=student_ids, team_id__isnull=True) | Q(team_id__in=team_ids)
         )
+
+    _UPCOMING = (MentoringSessionStatus.SCHEDULED, MentoringSessionStatus.IN_PROGRESS)
+    _PAST = (MentoringSessionStatus.COMPLETED, MentoringSessionStatus.NO_SHOW)
+    _CLOSED = (MentoringRequestStatus.REJECTED, MentoringRequestStatus.CANCELED)
+
+    def _reservation_sessions(self, participants: Any, statuses: tuple[Any, ...]) -> Any:
+        return MentoringSessionModel.filter(
+            request_id__in=Subquery(participants.values("id")), status__in=statuses
+        )
+
+    async def list_reservations(
+        self,
+        *,
+        student_ids: list[uuid.UUID],
+        team_ids: list[uuid.UUID],
+        view: ReservationView,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[MentoringRequest], int]:
+        if not student_ids and not team_ids:
+            return [], 0
+        participants = self._participants(student_ids, team_ids)
+        if view == "pending":
+            return await self._page(
+                participants.filter(status=MentoringRequestStatus.PENDING), limit, offset
+            )
+        if view == "closed":
+            return await self._page(participants.filter(status__in=self._CLOSED), limit, offset)
+        # 확정된 예약은 세션으로 정렬·자른다 (세션 → 신청 한 방향 관계)
+        upcoming = view == "upcoming"
+        sessions = self._reservation_sessions(
+            participants, self._UPCOMING if upcoming else self._PAST
+        )
+        total = await sessions.count()
+        order = ("starts_at", "id") if upcoming else ("-starts_at", "-id")
+        ids = (
+            await sessions.order_by(*order)
+            .offset(offset)
+            .limit(limit)
+            .values_list("request_id", flat=True)
+        )
+        rows = {row.id: row for row in await MentoringRequestModel.filter(id__in=list(ids))}
+        return [self._entity(rows[i]) for i in ids if i in rows], total
+
+    async def count_reservations(
+        self, *, student_ids: list[uuid.UUID], team_ids: list[uuid.UUID]
+    ) -> dict[ReservationView, int]:
+        if not student_ids and not team_ids:
+            return {"upcoming": 0, "pending": 0, "past": 0, "closed": 0}
+        participants = self._participants(student_ids, team_ids)
+        return {
+            "upcoming": await self._reservation_sessions(participants, self._UPCOMING).count(),
+            "pending": await participants.filter(status=MentoringRequestStatus.PENDING).count(),
+            "past": await self._reservation_sessions(participants, self._PAST).count(),
+            "closed": await participants.filter(status__in=self._CLOSED).count(),
+        }
 
     @staticmethod
     async def _status_counts(query: Any) -> dict[MentoringRequestStatus, int]:

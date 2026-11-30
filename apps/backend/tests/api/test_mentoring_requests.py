@@ -646,6 +646,15 @@ async def test_record_note_and_unrecorded(
     record = f"/api/v1/mentoring/sessions/{session['id']}/record"
     admin_sessions = f"/api/v1/admin/cohorts/{ctx['cohort'].id}/mentoring/sessions"
 
+    # 내 예약 보기 (A119): 확정·예정 세션은 다가오는
+    mine_url = "/api/v1/me/mentoring/requests"
+    upcoming = (await client.get(mine_url, params={"view": "upcoming"}, headers=student_h)).json()
+    assert [r["id"] for r in upcoming["items"]] == [request_id]
+    assert upcoming["view_counts"] == {"upcoming": 1, "pending": 0, "past": 0, "closed": 0}
+    assert (await client.get(mine_url, params={"view": "past"}, headers=student_h)).json()[
+        "items"
+    ] == []
+
     early = await client.post(
         record, json={"status": "COMPLETED", "duration": 60, "summary": "요약"}, headers=mentor_h
     )
@@ -713,12 +722,29 @@ async def test_record_note_and_unrecorded(
     edited = await client.patch(record, json={"summary": "고친 요약"}, headers=mentor_h)
     assert edited.json()["summary"] == "고친 요약"
     assert (await client.get(f"{admin_sessions}/unrecorded", headers=admin)).json()["total"] == 0
+    past = (await client.get(mine_url, params={"view": "past"}, headers=student_h)).json()
+    assert [r["id"] for r in past["items"]] == [request_id]
+    assert past["view_counts"] == {"upcoming": 0, "pending": 0, "past": 1, "closed": 0}
+    other = await client.post(
+        URL,
+        json=_body(
+            ctx, topic="두 번째", desired_times=[(ctx["at"] + timedelta(days=2)).isoformat()]
+        ),
+        headers=student_h,
+    )
+    assert other.status_code == 201, other.text
+    pending = (await client.get(mine_url, params={"view": "pending"}, headers=student_h)).json()
+    assert [r["id"] for r in pending["items"]] == [other.json()["id"]]
+    await client.post(
+        f"{URL}/{other.json()['id']}/cancel", json={"reason": "일정"}, headers=student_h
+    )
+    closed = (await client.get(mine_url, params={"view": "closed"}, headers=student_h)).json()
+    assert [r["id"] for r in closed["items"]] == [other.json()["id"]]
+    assert closed["view_counts"]["closed"] == 1
     after = (await client.get(admin_requests, headers=admin)).json()
     assert after["counts"]["unrecorded"] == 0
-    assert (after["items"][0]["session"]["status"], after["items"][0]["session"]["recorded"]) == (
-        "COMPLETED",
-        True,
-    )
+    done_brief = next(r for r in after["items"] if r["id"] == request_id)["session"]
+    assert (done_brief["status"], done_brief["recorded"]) == ("COMPLETED", True)
 
     # 수강생도 요약·Meet 실제 시각·참여자·차감 상태·신청 요약을 받는다 (A68)
     shown = (
