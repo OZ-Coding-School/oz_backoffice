@@ -1,68 +1,31 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, MessageSquare, CalendarDays, FileSearch, Timer, User, Users, Video } from "lucide-react";
+import { MessageSquare, CalendarDays, Timer, Video } from "lucide-react";
 import { useMemo } from "react";
 
-import { ApiError } from "@/api/errors";
-import { EmptyState } from "@/components/empty-state";
-import { ErrorState } from "@/components/error-state";
 import { Markdown } from "@/components/markdown";
-import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { findThread, threadsQuery } from "@/features/chat/api";
 import { enrollmentsQuery } from "@/features/member/api";
 import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
-import { sessionQuery, type MentoringSession } from "../api";
-import { actualMinutes, balanceNote, isMine, kindLabel, plannedMinutes, scheduleLabel, STATUS_STYLE } from "../labels";
+import { type MentoringSession } from "../api";
+import { actualMinutes, balanceNote, isMine, plannedMinutes, scheduleLabel } from "../labels";
 import { ReplaySection } from "./replay-section";
 import { ParticipantChips, SessionNote } from "./session-card";
 
 /**
- * 세션 상세 (Figma `Screen / 세션 상세 · 완료 / 예정`, F33·F34).
- * 신청 내용은 신청 상세에서 보므로 머리에 [신청 보기]를 둔다. 완료 세션은 다시 보기(F35)를 둔다.
+ * 예약 상세의 '세션' 탭 (F103, 예전 세션 상세 F33·F34). 머리(주제·멘토·Meet 입장·채팅)는 예약 상세가 그린다.
+ * 완료 세션은 다시 보기(F35)와 멘토 기록을 둔다.
  */
-export function SessionDetailPage({ sessionId }: { sessionId: string }) {
-  const detail = useQuery(sessionQuery(sessionId));
-  return (
-    <div className="flex flex-col gap-6">
-      <Link
-        to="/mentoring/sessions"
-        className="inline-flex w-fit items-center gap-1.5 text-body-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft aria-hidden className="size-4" />
-        진행 기록
-      </Link>
-      {detail.isPending ? (
-        <div className="flex justify-center py-10">
-          <Spinner />
-        </div>
-      ) : detail.isError ? (
-        detail.error instanceof ApiError && detail.error.status === 404 ? (
-          <EmptyState
-            icon={FileSearch}
-            title="세션을 찾을 수 없어요"
-            description="삭제됐거나 볼 수 없는 세션이에요. 진행 기록에서 다시 골라 주세요."
-          />
-        ) : (
-          <ErrorState onRetry={() => void detail.refetch()} />
-        )
-      ) : (
-        <Detail session={detail.data} />
-      )}
-    </div>
-  );
+export function SessionDetailBody({ session }: { session: MentoringSession }) {
+  return <Detail session={session} />;
 }
 
 function Detail({ session }: { session: MentoringSession }) {
   const enrollments = useQuery(enrollmentsQuery);
   const myStudentIds = useMemo(() => new Set((enrollments.data ?? []).map((e) => e.student_id)), [enrollments.data]);
-  const style = STATUS_STYLE[session.status];
-  const KindIcon = session.team_id ? Users : User;
-  const upcoming = session.status === "SCHEDULED" || session.status === "IN_PROGRESS";
   const completed = session.status === "COMPLETED";
   const actual = actualMinutes(session);
   const note = balanceNote(session);
@@ -70,51 +33,13 @@ function Detail({ session }: { session: MentoringSession }) {
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
       <article className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-        <header className={cn("flex flex-col gap-4 px-4 py-6 md:px-7", style.card)}>
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-background px-2 py-0.5 text-caption-strong text-accent-foreground">
-                <KindIcon aria-hidden className="size-3.5" />
-                {kindLabel(session)}
-              </span>
-              <Badge variant={style.badge}>{style.label}</Badge>
-            </div>
-            <h1 className="text-display text-foreground">{session.title}</h1>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="text-caption text-muted-foreground">멘토</span>
-                <Avatar name={session.mentor_display_name} size="sm" />
-                <span className="text-body-strong text-foreground">{session.mentor_display_name}</span>
-                {session.mentor_headline ? (
-                  <span className="truncate text-caption text-muted-foreground">{session.mentor_headline}</span>
-                ) : null}
-              </div>
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="text-caption text-muted-foreground">참여자</span>
-                <ParticipantChips session={session} myStudentIds={myStudentIds} />
-              </div>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2 lg:justify-end">
-            {upcoming && session.google_meet_url ? (
-              <Button asChild className="flex-1 lg:flex-none">
-                <a href={session.google_meet_url} target="_blank" rel="noopener noreferrer">
-                  <Video aria-hidden />
-                  Meet 입장
-                </a>
-              </Button>
-            ) : null}
-            <Button asChild variant="outline" className="flex-1 lg:flex-none">
-              <Link to="/mentoring/requests/$requestId" params={{ requestId: session.request_id }}>
-                신청 보기
-              </Link>
-            </Button>
-            <ChatButton session={session} />
-          </div>
-        </header>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 border-b border-border px-4 py-3.5 md:px-7">
+          <span className="text-caption text-muted-foreground">참여자</span>
+          <ParticipantChips session={session} myStudentIds={myStudentIds} />
+        </div>
         <dl
           className={cn(
-            "grid grid-cols-1 divide-y divide-border border-t border-border md:divide-x md:divide-y-0",
+            "grid grid-cols-1 divide-y divide-border md:divide-x md:divide-y-0",
             completed ? "md:grid-cols-3" : "md:grid-cols-2",
           )}
         >
@@ -210,8 +135,8 @@ function MentorRecord({ session, recordedAt }: { session: MentoringSession; reco
   );
 }
 
-/** 그 세션의 방으로 (F41): 1:1은 신청 수강 등록-멘토, 팀은 팀-멘토. 방이 없으면 숨긴다 */
-function ChatButton({ session }: { session: MentoringSession }) {
+/** 그 예약의 방으로 (F41): 1:1은 신청 수강 등록-멘토, 팀은 팀-멘토. 방이 없으면 숨긴다 */
+export function ChatButton({ session }: { session: Pick<MentoringSession, "mentor_id" | "team_id" | "requester_id"> }) {
   const threads = useInfiniteQuery(threadsQuery);
   const thread = findThread(threads.data, {
     mentorId: session.mentor_id,

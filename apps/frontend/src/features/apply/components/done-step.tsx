@@ -52,7 +52,7 @@ export function DoneStep({ requestId }: { requestId: string }) {
           <Link to="/">홈으로</Link>
         </Button>
         <Button asChild>
-          <Link to="/mentoring/requests/$requestId" params={{ requestId: r.id }}>
+          <Link to="/mentoring/reservations/$requestId" params={{ requestId: r.id }}>
             내 신청 보기
           </Link>
         </Button>

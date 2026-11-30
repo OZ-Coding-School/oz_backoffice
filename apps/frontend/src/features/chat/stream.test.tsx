@@ -50,8 +50,9 @@ describe("채팅 실시간 수신 (A58·F41)", () => {
     const sidebar = (await screen.findAllByRole("navigation", { name: "메뉴" }))[0]!;
     const chat = await within(sidebar).findByRole("link", { name: /채팅/ });
     await waitFor(() => expect(chat).toHaveTextContent("안 읽음 5"));
+    // 하단 탭에 채팅이 고정돼 있다 (F103)
     const tabs = screen.getByRole("navigation", { name: "하단 메뉴" });
-    expect(within(tabs).getByRole("button", { name: /더보기/ })).toHaveTextContent("안 읽음 5");
+    expect(within(tabs).getByRole("link", { name: /채팅/ })).toHaveTextContent("안 읽음 5");
   });
 
   it("끊기면 다시 연결하고, 다시 연결되면 방 목록을 다시 조회한다", async () => {

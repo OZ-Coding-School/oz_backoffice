@@ -33,7 +33,7 @@ export function ChangeRequestPage({ requestId }: { requestId: string }) {
   return (
     <div className="flex flex-col gap-6">
       <Link
-        to="/mentoring/requests/$requestId"
+        to="/mentoring/reservations/$requestId"
         params={{ requestId }}
         className="inline-flex w-fit items-center gap-1.5 text-body-sm text-muted-foreground hover:text-foreground"
       >
@@ -124,7 +124,12 @@ function ChangeForm({ request }: { request: MentoringRequest }) {
     try {
       const created = await change.mutateAsync({ topic, detail, desiredTimes, duration });
       toast.success("신청을 바꿨어요");
-      await navigate({ to: "/mentoring/requests/$requestId", params: { requestId: created.id }, replace: true });
+      await navigate({
+        to: "/mentoring/reservations/$requestId",
+        params: { requestId: created.id },
+        search: { tab: "request" },
+        replace: true,
+      });
     } catch (error) {
       const code = error instanceof ApiError ? error.code : "";
       setServerError(CHANGE_EXTRA_MESSAGES[code] ?? CREATE_ERROR_MESSAGES[code] ?? CREATE_FALLBACK_MESSAGE);
@@ -176,7 +181,7 @@ function ChangeForm({ request }: { request: MentoringRequest }) {
         </p>
         <div className="flex gap-2">
           <Button variant="ghost" className="flex-1 md:flex-none" asChild>
-            <Link to="/mentoring/requests/$requestId" params={{ requestId: request.id }}>
+            <Link to="/mentoring/reservations/$requestId" params={{ requestId: request.id }}>
               취소
             </Link>
           </Button>

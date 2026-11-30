@@ -1,46 +1,52 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { FileText } from "lucide-react";
+import { CalendarCheck } from "lucide-react";
 import { useMemo } from "react";
 
-import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { LoadMore } from "@/components/load-more";
+import { PageHeader } from "@/components/page-header";
 import { Spinner } from "@/components/ui/spinner";
 import { enrollmentsQuery } from "@/features/member/api";
+import { RequestCard } from "@/features/requests/components/request-card";
 import { cn } from "@/lib/utils";
 
-import { myRequestsQuery, REQUEST_TABS, tabCount, type RequestTab } from "../api";
-import { RequestCard } from "./request-card";
+import { myReservationsQuery, RESERVATION_TABS, type ReservationTab } from "../api";
 
-/** 수강생 신청 내역 (Figma `Column / 신청 내역 (FE-4a)`, F29·A67). 탭은 검색 파라미터 `tab`. */
-export function RequestsPage({ tab }: { tab: RequestTab }) {
-  const list = useInfiniteQuery(myRequestsQuery(tab));
+const EMPTY: Record<ReservationTab, { title: string; description?: string }> = {
+  upcoming: { title: "다가오는 멘토링이 없어요", description: "멘토가 신청을 승인하면 여기에 세션이 생겨요." },
+  pending: { title: "승인을 기다리는 예약이 없어요" },
+  past: { title: "아직 지난 멘토링이 없어요", description: "멘토링이 끝나면 여기에서 다시 볼 수 있어요." },
+  closed: { title: "취소되거나 반려된 예약이 없어요" },
+};
+
+/** 수강생 내 예약 (F103): 탭 다가오는·승인 대기·지난 멘토링·취소·반려 + 건수 (A119) */
+export function ReservationsPage({ tab }: { tab: ReservationTab }) {
+  const list = useInfiniteQuery(myReservationsQuery(tab));
   const enrollments = useQuery(enrollmentsQuery);
   const myStudentIds = useMemo(() => new Set((enrollments.data ?? []).map((e) => e.student_id)), [enrollments.data]);
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
-  const counts = list.data?.pages[0]?.counts;
-  const emptyAll = counts ? tabCount("all", counts) === 0 : false;
+  const counts = list.data?.pages[0]?.view_counts;
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        icon={FileText}
-        title="신청 내역"
-        description="보낸 멘토링 신청과 처리 결과예요. 승인되면 진행 기록에 세션이 생겨요."
+        icon={CalendarCheck}
+        title="내 예약"
+        description="보낸 멘토링 신청과 세션을 한곳에서 봐요. 끝난 멘토링은 다시 볼 수 있어요."
       />
-      <nav aria-label="신청 상태" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+      <nav aria-label="예약 보기" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
         <ul className="flex min-w-max gap-1 border-b border-border">
-          {REQUEST_TABS.map((t) => {
+          {RESERVATION_TABS.map((t) => {
             const active = t.value === tab;
             return (
               <li key={t.value}>
                 <Link
-                  to="/mentoring/requests"
-                  search={t.value === "all" ? {} : { tab: t.value }}
+                  to="/mentoring/reservations"
+                  search={t.value === "upcoming" ? {} : { tab: t.value }}
                   aria-current={active ? "page" : undefined}
-                  aria-label={counts ? `${t.label} ${tabCount(t.value, counts)}` : t.label}
+                  aria-label={counts ? `${t.label} ${counts[t.value]}` : t.label}
                   className={cn(
                     "-mb-px inline-flex h-10 items-center gap-1.5 border-b-2 px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     active
@@ -49,7 +55,7 @@ export function RequestsPage({ tab }: { tab: RequestTab }) {
                   )}
                 >
                   {t.label}
-                  {counts ? <span>{tabCount(t.value, counts)}</span> : null}
+                  {counts ? <span>{counts[t.value]}</span> : null}
                 </Link>
               </li>
             );
@@ -63,11 +69,7 @@ export function RequestsPage({ tab }: { tab: RequestTab }) {
       ) : list.isError ? (
         <ErrorState onRetry={() => void list.refetch()} />
       ) : items.length === 0 ? (
-        <EmptyState
-          icon={FileText}
-          title={emptyAll ? "아직 보낸 신청이 없어요" : "이 상태의 신청이 없어요"}
-          description={emptyAll ? "멘토링을 신청하면 여기에서 처리 결과를 볼 수 있어요." : undefined}
-        />
+        <EmptyState icon={CalendarCheck} title={EMPTY[tab].title} description={EMPTY[tab].description} />
       ) : (
         <ul className="flex flex-col gap-3">
           {items.map((r) => (
@@ -80,7 +82,7 @@ export function RequestsPage({ tab }: { tab: RequestTab }) {
       {list.hasNextPage ? (
         <LoadMore
           loading={list.isFetchingNextPage}
-          label="다음 신청을 불러오는 중…"
+          label="다음 예약을 불러오는 중…"
           onVisible={() => void list.fetchNextPage()}
         />
       ) : null}

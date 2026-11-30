@@ -197,7 +197,7 @@ function RecentSessions({ teamId }: { teamId: string }) {
     <div className="flex flex-col border-t border-border pb-2">
       <div className="flex items-center justify-between px-4 pt-4 pb-2 md:px-6">
         <p className="text-caption text-muted-foreground">최근 팀 세션</p>
-        <Link to="/mentoring/sessions" className="text-caption text-primary-text hover:underline">
+        <Link to="/mentoring/reservations" className="text-caption text-primary-text hover:underline">
           진행 기록에서 모두 보기
         </Link>
       </div>
@@ -214,8 +214,8 @@ function RecentSessions({ teamId }: { teamId: string }) {
             return (
               <li key={s.id}>
                 <Link
-                  to="/mentoring/sessions/$sessionId"
-                  params={{ sessionId: s.id }}
+                  to="/mentoring/reservations/$requestId"
+                  params={{ requestId: s.request_id }}
                   aria-label={`${s.title} · ${style.label}`}
                   className="flex items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:px-6"
                 >

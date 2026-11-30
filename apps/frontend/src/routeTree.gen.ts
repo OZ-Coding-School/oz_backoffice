@@ -37,6 +37,8 @@ import { Route as MemberMentoringChatIndexRouteImport } from './routes/_member/m
 import { Route as MemberMentoringChatThreadIdRouteImport } from './routes/_member/mentoring/chat/$threadId'
 import { Route as MemberMentoringRequestsIndexRouteImport } from './routes/_member/mentoring/requests/index'
 import { Route as MemberMentoringRequestsRequestIdRouteImport } from './routes/_member/mentoring/requests/$requestId'
+import { Route as MemberMentoringReservationsIndexRouteImport } from './routes/_member/mentoring/reservations/index'
+import { Route as MemberMentoringReservationsRequestIdRouteImport } from './routes/_member/mentoring/reservations/$requestId'
 import { Route as MemberMentoringSessionsIndexRouteImport } from './routes/_member/mentoring/sessions/index'
 import { Route as MemberMentoringSessionsSessionIdRouteImport } from './routes/_member/mentoring/sessions/$sessionId'
 import { Route as StaffAdminAcademyBootcampsRouteImport } from './routes/_staff/admin/academy/bootcamps'
@@ -52,6 +54,7 @@ import { Route as StaffAdminOrgPermissionsRouteImport } from './routes/_staff/ad
 import { Route as StaffAdminOrgPositionsRouteImport } from './routes/_staff/admin/org/positions'
 import { Route as StaffAdminSettingsHolidaysRouteImport } from './routes/_staff/admin/settings/holidays'
 import { Route as MemberMentoringRequestsRequestIdChangeRouteImport } from './routes/_member/mentoring/requests/$requestId_.change'
+import { Route as MemberMentoringReservationsRequestIdChangeRouteImport } from './routes/_member/mentoring/reservations/$requestId_.change'
 import { Route as StaffAdminAcademyStudentsIndexRouteImport } from './routes/_staff/admin/academy/students/index'
 import { Route as StaffAdminAcademyStudentsStudentIdRouteImport } from './routes/_staff/admin/academy/students/$studentId'
 import { Route as StaffAdminEducatorsMentorsIndexRouteImport } from './routes/_staff/admin/educators/mentors/index'
@@ -209,6 +212,18 @@ const MemberMentoringRequestsRequestIdRoute =
     path: '/mentoring/requests/$requestId',
     getParentRoute: () => MemberRoute,
   } as any)
+const MemberMentoringReservationsIndexRoute =
+  MemberMentoringReservationsIndexRouteImport.update({
+    id: '/mentoring/reservations/',
+    path: '/mentoring/reservations/',
+    getParentRoute: () => MemberRoute,
+  } as any)
+const MemberMentoringReservationsRequestIdRoute =
+  MemberMentoringReservationsRequestIdRouteImport.update({
+    id: '/mentoring/reservations/$requestId',
+    path: '/mentoring/reservations/$requestId',
+    getParentRoute: () => MemberRoute,
+  } as any)
 const MemberMentoringSessionsIndexRoute =
   MemberMentoringSessionsIndexRouteImport.update({
     id: '/mentoring/sessions/',
@@ -295,6 +310,12 @@ const MemberMentoringRequestsRequestIdChangeRoute =
     path: '/mentoring/requests/$requestId/change',
     getParentRoute: () => MemberRoute,
   } as any)
+const MemberMentoringReservationsRequestIdChangeRoute =
+  MemberMentoringReservationsRequestIdChangeRouteImport.update({
+    id: '/mentoring/reservations/$requestId_/change',
+    path: '/mentoring/reservations/$requestId/change',
+    getParentRoute: () => MemberRoute,
+  } as any)
 const StaffAdminAcademyStudentsIndexRoute =
   StaffAdminAcademyStudentsIndexRouteImport.update({
     id: '/admin/academy/students/',
@@ -357,6 +378,7 @@ export interface FileRoutesByFullPath {
   '/mentor/settlements/$settlementId': typeof MemberMentorSettlementsSettlementIdRoute
   '/mentoring/chat/$threadId': typeof MemberMentoringChatThreadIdRoute
   '/mentoring/requests/$requestId': typeof MemberMentoringRequestsRequestIdRoute
+  '/mentoring/reservations/$requestId': typeof MemberMentoringReservationsRequestIdRoute
   '/mentoring/sessions/$sessionId': typeof MemberMentoringSessionsSessionIdRoute
   '/admin/academy/bootcamps': typeof StaffAdminAcademyBootcampsRoute
   '/admin/academy/hrd': typeof StaffAdminAcademyHrdRoute
@@ -376,8 +398,10 @@ export interface FileRoutesByFullPath {
   '/mentor/settlements/': typeof MemberMentorSettlementsIndexRoute
   '/mentoring/chat/': typeof MemberMentoringChatIndexRoute
   '/mentoring/requests/': typeof MemberMentoringRequestsIndexRoute
+  '/mentoring/reservations/': typeof MemberMentoringReservationsIndexRoute
   '/mentoring/sessions/': typeof MemberMentoringSessionsIndexRoute
   '/mentoring/requests/$requestId/change': typeof MemberMentoringRequestsRequestIdChangeRoute
+  '/mentoring/reservations/$requestId/change': typeof MemberMentoringReservationsRequestIdChangeRoute
   '/admin/academy/students/$studentId': typeof StaffAdminAcademyStudentsStudentIdRoute
   '/admin/educators/mentors/$mentorId': typeof StaffAdminEducatorsMentorsMentorIdRoute
   '/admin/academy/students/': typeof StaffAdminAcademyStudentsIndexRoute
@@ -405,6 +429,7 @@ export interface FileRoutesByTo {
   '/mentor/settlements/$settlementId': typeof MemberMentorSettlementsSettlementIdRoute
   '/mentoring/chat/$threadId': typeof MemberMentoringChatThreadIdRoute
   '/mentoring/requests/$requestId': typeof MemberMentoringRequestsRequestIdRoute
+  '/mentoring/reservations/$requestId': typeof MemberMentoringReservationsRequestIdRoute
   '/mentoring/sessions/$sessionId': typeof MemberMentoringSessionsSessionIdRoute
   '/admin/academy/bootcamps': typeof StaffAdminAcademyBootcampsRoute
   '/admin/academy/hrd': typeof StaffAdminAcademyHrdRoute
@@ -424,8 +449,10 @@ export interface FileRoutesByTo {
   '/mentor/settlements': typeof MemberMentorSettlementsIndexRoute
   '/mentoring/chat': typeof MemberMentoringChatIndexRoute
   '/mentoring/requests': typeof MemberMentoringRequestsIndexRoute
+  '/mentoring/reservations': typeof MemberMentoringReservationsIndexRoute
   '/mentoring/sessions': typeof MemberMentoringSessionsIndexRoute
   '/mentoring/requests/$requestId/change': typeof MemberMentoringRequestsRequestIdChangeRoute
+  '/mentoring/reservations/$requestId/change': typeof MemberMentoringReservationsRequestIdChangeRoute
   '/admin/academy/students/$studentId': typeof StaffAdminAcademyStudentsStudentIdRoute
   '/admin/educators/mentors/$mentorId': typeof StaffAdminEducatorsMentorsMentorIdRoute
   '/admin/academy/students': typeof StaffAdminAcademyStudentsIndexRoute
@@ -458,6 +485,7 @@ export interface FileRoutesById {
   '/_member/mentor/settlements/$settlementId': typeof MemberMentorSettlementsSettlementIdRoute
   '/_member/mentoring/chat/$threadId': typeof MemberMentoringChatThreadIdRoute
   '/_member/mentoring/requests/$requestId': typeof MemberMentoringRequestsRequestIdRoute
+  '/_member/mentoring/reservations/$requestId': typeof MemberMentoringReservationsRequestIdRoute
   '/_member/mentoring/sessions/$sessionId': typeof MemberMentoringSessionsSessionIdRoute
   '/_staff/admin/academy/bootcamps': typeof StaffAdminAcademyBootcampsRoute
   '/_staff/admin/academy/hrd': typeof StaffAdminAcademyHrdRoute
@@ -477,8 +505,10 @@ export interface FileRoutesById {
   '/_member/mentor/settlements/': typeof MemberMentorSettlementsIndexRoute
   '/_member/mentoring/chat/': typeof MemberMentoringChatIndexRoute
   '/_member/mentoring/requests/': typeof MemberMentoringRequestsIndexRoute
+  '/_member/mentoring/reservations/': typeof MemberMentoringReservationsIndexRoute
   '/_member/mentoring/sessions/': typeof MemberMentoringSessionsIndexRoute
   '/_member/mentoring/requests/$requestId_/change': typeof MemberMentoringRequestsRequestIdChangeRoute
+  '/_member/mentoring/reservations/$requestId_/change': typeof MemberMentoringReservationsRequestIdChangeRoute
   '/_staff/admin/academy/students/$studentId': typeof StaffAdminAcademyStudentsStudentIdRoute
   '/_staff/admin/educators/mentors/$mentorId': typeof StaffAdminEducatorsMentorsMentorIdRoute
   '/_staff/admin/academy/students/': typeof StaffAdminAcademyStudentsIndexRoute
@@ -508,6 +538,7 @@ export interface FileRouteTypes {
     | '/mentor/settlements/$settlementId'
     | '/mentoring/chat/$threadId'
     | '/mentoring/requests/$requestId'
+    | '/mentoring/reservations/$requestId'
     | '/mentoring/sessions/$sessionId'
     | '/admin/academy/bootcamps'
     | '/admin/academy/hrd'
@@ -527,8 +558,10 @@ export interface FileRouteTypes {
     | '/mentor/settlements/'
     | '/mentoring/chat/'
     | '/mentoring/requests/'
+    | '/mentoring/reservations/'
     | '/mentoring/sessions/'
     | '/mentoring/requests/$requestId/change'
+    | '/mentoring/reservations/$requestId/change'
     | '/admin/academy/students/$studentId'
     | '/admin/educators/mentors/$mentorId'
     | '/admin/academy/students/'
@@ -556,6 +589,7 @@ export interface FileRouteTypes {
     | '/mentor/settlements/$settlementId'
     | '/mentoring/chat/$threadId'
     | '/mentoring/requests/$requestId'
+    | '/mentoring/reservations/$requestId'
     | '/mentoring/sessions/$sessionId'
     | '/admin/academy/bootcamps'
     | '/admin/academy/hrd'
@@ -575,8 +609,10 @@ export interface FileRouteTypes {
     | '/mentor/settlements'
     | '/mentoring/chat'
     | '/mentoring/requests'
+    | '/mentoring/reservations'
     | '/mentoring/sessions'
     | '/mentoring/requests/$requestId/change'
+    | '/mentoring/reservations/$requestId/change'
     | '/admin/academy/students/$studentId'
     | '/admin/educators/mentors/$mentorId'
     | '/admin/academy/students'
@@ -608,6 +644,7 @@ export interface FileRouteTypes {
     | '/_member/mentor/settlements/$settlementId'
     | '/_member/mentoring/chat/$threadId'
     | '/_member/mentoring/requests/$requestId'
+    | '/_member/mentoring/reservations/$requestId'
     | '/_member/mentoring/sessions/$sessionId'
     | '/_staff/admin/academy/bootcamps'
     | '/_staff/admin/academy/hrd'
@@ -627,8 +664,10 @@ export interface FileRouteTypes {
     | '/_member/mentor/settlements/'
     | '/_member/mentoring/chat/'
     | '/_member/mentoring/requests/'
+    | '/_member/mentoring/reservations/'
     | '/_member/mentoring/sessions/'
     | '/_member/mentoring/requests/$requestId_/change'
+    | '/_member/mentoring/reservations/$requestId_/change'
     | '/_staff/admin/academy/students/$studentId'
     | '/_staff/admin/educators/mentors/$mentorId'
     | '/_staff/admin/academy/students/'
@@ -844,6 +883,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MemberMentoringRequestsRequestIdRouteImport
       parentRoute: typeof MemberRoute
     }
+    '/_member/mentoring/reservations/': {
+      id: '/_member/mentoring/reservations/'
+      path: '/mentoring/reservations'
+      fullPath: '/mentoring/reservations/'
+      preLoaderRoute: typeof MemberMentoringReservationsIndexRouteImport
+      parentRoute: typeof MemberRoute
+    }
+    '/_member/mentoring/reservations/$requestId': {
+      id: '/_member/mentoring/reservations/$requestId'
+      path: '/mentoring/reservations/$requestId'
+      fullPath: '/mentoring/reservations/$requestId'
+      preLoaderRoute: typeof MemberMentoringReservationsRequestIdRouteImport
+      parentRoute: typeof MemberRoute
+    }
     '/_member/mentoring/sessions/': {
       id: '/_member/mentoring/sessions/'
       path: '/mentoring/sessions'
@@ -949,6 +1002,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MemberMentoringRequestsRequestIdChangeRouteImport
       parentRoute: typeof MemberRoute
     }
+    '/_member/mentoring/reservations/$requestId_/change': {
+      id: '/_member/mentoring/reservations/$requestId_/change'
+      path: '/mentoring/reservations/$requestId/change'
+      fullPath: '/mentoring/reservations/$requestId/change'
+      preLoaderRoute: typeof MemberMentoringReservationsRequestIdChangeRouteImport
+      parentRoute: typeof MemberRoute
+    }
     '/_staff/admin/academy/students/': {
       id: '/_staff/admin/academy/students/'
       path: '/admin/academy/students'
@@ -1028,6 +1088,7 @@ interface MemberRouteChildren {
   MemberMentorSettlementsSettlementIdRoute: typeof MemberMentorSettlementsSettlementIdRoute
   MemberMentoringChatThreadIdRoute: typeof MemberMentoringChatThreadIdRoute
   MemberMentoringRequestsRequestIdRoute: typeof MemberMentoringRequestsRequestIdRoute
+  MemberMentoringReservationsRequestIdRoute: typeof MemberMentoringReservationsRequestIdRoute
   MemberMentoringSessionsSessionIdRoute: typeof MemberMentoringSessionsSessionIdRoute
   MemberMentorRequestsIndexRoute: typeof MemberMentorRequestsIndexRoute
   MemberMentorScheduleIndexRoute: typeof MemberMentorScheduleIndexRoute
@@ -1035,8 +1096,10 @@ interface MemberRouteChildren {
   MemberMentorSettlementsIndexRoute: typeof MemberMentorSettlementsIndexRoute
   MemberMentoringChatIndexRoute: typeof MemberMentoringChatIndexRoute
   MemberMentoringRequestsIndexRoute: typeof MemberMentoringRequestsIndexRoute
+  MemberMentoringReservationsIndexRoute: typeof MemberMentoringReservationsIndexRoute
   MemberMentoringSessionsIndexRoute: typeof MemberMentoringSessionsIndexRoute
   MemberMentoringRequestsRequestIdChangeRoute: typeof MemberMentoringRequestsRequestIdChangeRoute
+  MemberMentoringReservationsRequestIdChangeRoute: typeof MemberMentoringReservationsRequestIdChangeRoute
 }
 
 const MemberRouteChildren: MemberRouteChildren = {
@@ -1051,6 +1114,8 @@ const MemberRouteChildren: MemberRouteChildren = {
     MemberMentorSettlementsSettlementIdRoute,
   MemberMentoringChatThreadIdRoute: MemberMentoringChatThreadIdRoute,
   MemberMentoringRequestsRequestIdRoute: MemberMentoringRequestsRequestIdRoute,
+  MemberMentoringReservationsRequestIdRoute:
+    MemberMentoringReservationsRequestIdRoute,
   MemberMentoringSessionsSessionIdRoute: MemberMentoringSessionsSessionIdRoute,
   MemberMentorRequestsIndexRoute: MemberMentorRequestsIndexRoute,
   MemberMentorScheduleIndexRoute: MemberMentorScheduleIndexRoute,
@@ -1058,9 +1123,12 @@ const MemberRouteChildren: MemberRouteChildren = {
   MemberMentorSettlementsIndexRoute: MemberMentorSettlementsIndexRoute,
   MemberMentoringChatIndexRoute: MemberMentoringChatIndexRoute,
   MemberMentoringRequestsIndexRoute: MemberMentoringRequestsIndexRoute,
+  MemberMentoringReservationsIndexRoute: MemberMentoringReservationsIndexRoute,
   MemberMentoringSessionsIndexRoute: MemberMentoringSessionsIndexRoute,
   MemberMentoringRequestsRequestIdChangeRoute:
     MemberMentoringRequestsRequestIdChangeRoute,
+  MemberMentoringReservationsRequestIdChangeRoute:
+    MemberMentoringReservationsRequestIdChangeRoute,
 }
 
 const MemberRouteWithChildren =

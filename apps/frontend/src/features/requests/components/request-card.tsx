@@ -7,19 +7,21 @@ import { formatKst, formatKstDay } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
 import type { MentoringRequest } from "../api";
-import { balanceLine, canceledTail, kindLabel, sessionLabel, slotLabel, STATUS_STYLE } from "../labels";
+import { reservationStyle } from "@/features/reservations/labels";
+
+import { balanceLine, canceledTail, kindLabel, sessionLabel, slotLabel } from "../labels";
 
 /**
- * 신청 카드 (Figma `Screen / 신청 내역`, F29).
+ * 예약 카드 (Figma `Screen / 신청 내역`, F29·F103).
  * 데스크톱·태블릿은 왼쪽에 신청 일시·차감 상태, 모바일은 위쪽 띠로 올린다.
  */
 export function RequestCard({ request, mine }: { request: MentoringRequest; mine: boolean }) {
-  const style = STATUS_STYLE[request.status];
+  const style = reservationStyle(request);
   const balance = balanceLine(request);
   const KindIcon = request.team_id ? Users : User;
   return (
     <Link
-      to="/mentoring/requests/$requestId"
+      to="/mentoring/reservations/$requestId"
       params={{ requestId: request.id }}
       aria-label={`${request.topic} · ${style.label}`}
       className={cn(
@@ -105,9 +107,6 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 /** 승인 안내 · 반려 사유 · 취소 사유 상자 */
 export function StatusNote({ request, mine }: { request: MentoringRequest; mine: boolean }) {
-  if (request.status === "APPROVED") {
-    return <Note tone="success" icon={Info} text="승인됐어요. 진행 기록에서 세션을 확인하세요" />;
-  }
   if (request.status === "REJECTED" && request.reject_reason) {
     return <Note tone="destructive" icon={CircleX} text={`반려 사유 · ${request.reject_reason}`} />;
   }
