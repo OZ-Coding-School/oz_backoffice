@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import { teamQuery, useDeleteTeam, useRemoveMember } from "../team-detail-api";
 import type { AdminTeam } from "../teams-api";
 import { AddMembersSheet, EditTeamSheet } from "./team-sheets";
-import { TeamAccountTab } from "./team-account-tab";
+import { AccountTab } from "./account-tab";
 import { ChatTab, ReservationsTab } from "./team-activity";
 
 export type TeamTab = "members" | "account" | "reservations" | "chat";
@@ -144,7 +144,7 @@ export function TeamPage({
           {tab === "reservations" ? (
             <ReservationsTab
               cohortId={cohortId}
-              teamId={teamId}
+              owner={{ kind: "team", id: teamId }}
               open={request}
               onOpen={(id) => go({ tab: "reservations", request: id })}
               onClose={() => go({ tab: "reservations" }, true)}
@@ -152,10 +152,13 @@ export function TeamPage({
               canReadRecord={can("mentoring.record.read")}
             />
           ) : tab === "chat" ? (
-            <ChatTab cohortId={cohortId} teamId={teamId} />
+            <ChatTab cohortId={cohortId} owner={{ kind: "team", id: teamId }} />
           ) : tab === "account" ? (
-            <TeamAccountTab
-              team={t}
+            <AccountTab
+              kind="team"
+              ownerId={t.id}
+              label={t.label}
+              account={t.account}
               cohortId={cohortId}
               cohortTitle={cohortTitle}
               canManage={can("mentoring.balance.manage")}

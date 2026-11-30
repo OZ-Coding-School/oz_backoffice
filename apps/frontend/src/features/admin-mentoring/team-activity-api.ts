@@ -10,29 +10,41 @@ export type AdminMessage = components["schemas"]["MessageResponse"];
 export type SessionArtifact = components["schemas"]["ArtifactResponse"];
 
 export const ACTIVITY_PAGE = 20;
+
+/** 예약·채팅의 주인: 팀(그 팀 예약) 또는 수강 등록(그 수강생의 1:1 예약, A59) */
+export interface ReservationOwner {
+  kind: "team" | "student";
+  id: string;
+}
+
+function ownerQuery(owner: ReservationOwner) {
+  return owner.kind === "team" ? { team_id: owner.id } : { student_id: owner.id };
+}
 const MESSAGE_PAGE = 50;
 
 export const activityKeys = {
-  requests: (cohortId: string, teamId: string) => ["admin-mentoring", "team-requests", cohortId, teamId] as const,
+  requests: (cohortId: string, owner: ReservationOwner) =>
+    ["admin-mentoring", "owner-requests", cohortId, owner.kind, owner.id] as const,
   session: (cohortId: string, sessionId: string) => ["admin-mentoring", "session", cohortId, sessionId] as const,
   note: (cohortId: string, sessionId: string) => ["admin-mentoring", "session", cohortId, sessionId, "note"] as const,
   artifacts: (cohortId: string, sessionId: string) =>
     ["admin-mentoring", "session", cohortId, sessionId, "artifacts"] as const,
-  threads: (cohortId: string, teamId: string) => ["admin-mentoring", "team-threads", cohortId, teamId] as const,
+  threads: (cohortId: string, owner: ReservationOwner) =>
+    ["admin-mentoring", "owner-threads", cohortId, owner.kind, owner.id] as const,
   messages: (cohortId: string, threadId: string) => ["admin-mentoring", "messages", cohortId, threadId] as const,
 };
 
-/** 팀 예약 (최신 신청 순, 20개씩, offset) */
-export function teamRequestsQuery(cohortId: string, teamId: string) {
+/** 팀·수강생의 예약 (최신 신청 순, 20개씩, offset) */
+export function ownerRequestsQuery(cohortId: string, owner: ReservationOwner) {
   return infiniteQueryOptions({
-    queryKey: activityKeys.requests(cohortId, teamId),
+    queryKey: activityKeys.requests(cohortId, owner),
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/api/v1/admin/cohorts/{cohort_id}/mentoring/requests", {
           params: {
             path: { cohort_id: cohortId },
-            query: { team_id: teamId, limit: ACTIVITY_PAGE, offset: pageParam },
+            query: { ...ownerQuery(owner), limit: ACTIVITY_PAGE, offset: pageParam },
           },
         }),
       ),
@@ -78,14 +90,14 @@ export function sessionArtifactsQuery(cohortId: string, sessionId: string) {
   });
 }
 
-/** 이 팀의 채팅방 (운영진 열람, A57) */
-export function teamThreadsQuery(cohortId: string, teamId: string) {
+/** 팀·수강생의 채팅방 (운영진 열람, A57) */
+export function ownerThreadsQuery(cohortId: string, owner: ReservationOwner) {
   return queryOptions({
-    queryKey: activityKeys.threads(cohortId, teamId),
+    queryKey: activityKeys.threads(cohortId, owner),
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/admin/cohorts/{cohort_id}/mentoring/chat/threads", {
-          params: { path: { cohort_id: cohortId }, query: { team_id: teamId, limit: 20 } },
+          params: { path: { cohort_id: cohortId }, query: { ...ownerQuery(owner), limit: 20 } },
         }),
       ),
   });

@@ -101,6 +101,13 @@ const MODULES: StaffModule[] = [
         match: /^\/admin\/cohorts\/[^/]+\/mentoring\/teams(\/|$)/,
       },
       {
+        to: "/admin/mentoring/one-on-one",
+        label: "1:1 멘토링",
+        icon: UserRound,
+        permissions: ["mentoring.request.read"],
+        match: /^\/admin\/cohorts\/[^/]+\/mentoring\/one-on-one(\/|$)/,
+      },
+      {
         to: "/admin/mentoring/settings",
         label: "멘토링 설정",
         icon: SlidersHorizontal,

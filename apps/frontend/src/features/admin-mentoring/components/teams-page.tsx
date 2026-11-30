@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { teamsQuery, unassignedQuery, type AdminTeam } from "../teams-api";
 import { CreateTeamSheet } from "./create-team-sheet";
-import { GrantTeamsSheet } from "./grant-teams-sheet";
+import { GrantSheet } from "./grant-sheet";
 
 const COLUMNS =
   "grid grid-cols-[40px_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.3fr)_120px_88px_96px] items-center gap-3";
@@ -121,10 +121,11 @@ export function TeamsPage({ cohortId }: { cohortId: string }) {
 
       {creating ? <CreateTeamSheet cohortId={cohortId} cohortTitle={title} onClose={() => setCreating(false)} /> : null}
       {grant ? (
-        <GrantTeamsSheet
+        <GrantSheet
+          kind="team"
           cohortId={cohortId}
           cohortTitle={title}
-          teams={grant.teams}
+          targets={grant.teams?.map((t) => ({ id: t.id, label: t.label })) ?? null}
           allCount={items.length}
           defaultMinutes={settings.data?.default_team_minutes ?? 0}
           onClose={(done) => {

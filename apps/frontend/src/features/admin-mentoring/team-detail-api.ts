@@ -132,17 +132,15 @@ export function useAdjustAccount(cohortId: string, accountId: string) {
           body: { minutes: v.minutes, reason: v.reason },
         }),
       ),
-    onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: teamKeys.list(cohortId) }),
-        client.invalidateQueries({ queryKey: teamDetailKeys.ledger(cohortId, accountId) }),
-      ]),
+    // 팀·멘티 목록과 상세, 원장을 모두 다시 불러온다
+    onSuccess: () => client.invalidateQueries({ queryKey: ["admin-mentoring"] }),
   });
 }
 
 /** 팀 계좌 사용 기간 수정 (기수 기간 안, A40) */
 export function useChangeValidity(cohortId: string, accountId: string) {
-  const invalidate = useTeamInvalidate(cohortId);
+  const client = useQueryClient();
+  const invalidate = () => client.invalidateQueries({ queryKey: ["admin-mentoring"] });
   return useMutation({
     mutationFn: (v: { validFrom: string; validUntil: string }) =>
       unwrap(

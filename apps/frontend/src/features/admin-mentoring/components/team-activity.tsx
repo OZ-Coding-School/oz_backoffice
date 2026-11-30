@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Inbox, MessagesSquare } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
@@ -9,7 +10,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { messageTime } from "@/features/chat/labels";
 import { cn } from "@/lib/utils";
 
-import { teamRequestsQuery, teamThreadsQuery, threadMessagesQuery, type AdminMessage } from "../team-activity-api";
+import {
+  ownerRequestsQuery,
+  ownerThreadsQuery,
+  threadMessagesQuery,
+  type AdminMessage,
+  type ReservationOwner,
+} from "../team-activity-api";
 import { ReservationSheet, ReservationTable } from "./reservations";
 
 function Loading() {
@@ -22,10 +29,10 @@ function Loading() {
 
 // ------------------------------------------------------------------ 예약 탭
 
-/** 예약 탭 (F102): 팀 예약 표(최신순) → 행을 누르면 예약 패널(연결 세션은 아래쪽 섹션) */
+/** 예약 탭 (F102): 팀·수강생 예약 표(최신순) → 행을 누르면 예약 패널(연결 세션은 아래쪽 섹션) */
 export function ReservationsTab({
   cohortId,
-  teamId,
+  owner,
   open,
   onOpen,
   onClose,
@@ -33,24 +40,25 @@ export function ReservationsTab({
   canReadRecord,
 }: {
   cohortId: string;
-  teamId: string;
+  owner: ReservationOwner;
   open?: string;
   onOpen: (id: string) => void;
   onClose: () => void;
   canCancel: boolean;
   canReadRecord: boolean;
 }) {
-  const list = useInfiniteQuery(teamRequestsQuery(cohortId, teamId));
+  const list = useInfiniteQuery(ownerRequestsQuery(cohortId, owner));
+  const label = owner.kind === "team" ? "팀 예약" : "1:1 예약";
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const opened = items.find((r) => r.id === open);
   if (list.isPending) return <Loading />;
   if (list.isError) return <ErrorState onRetry={() => void list.refetch()} />;
-  if (items.length === 0) return <EmptyState icon={Inbox} title="아직 팀 예약이 없어요" />;
+  if (items.length === 0) return <EmptyState icon={Inbox} title={`아직 ${label}이 없어요`} />;
   return (
     <>
       <ReservationTable
         items={items}
-        label="팀 예약"
+        label={label}
         open={open}
         onOpen={onOpen}
         hasNextPage={!!list.hasNextPage}
@@ -72,35 +80,66 @@ export function ReservationsTab({
 
 // ------------------------------------------------------------------ 채팅 탭
 
-/** 채팅 탭 (F99·F99-1): 팀 채팅방 읽기 전용. 멘토는 오른쪽, 팀원은 왼쪽 */
-export function ChatTab({ cohortId, teamId }: { cohortId: string; teamId: string }) {
-  const threads = useQuery(teamThreadsQuery(cohortId, teamId));
-  const thread = threads.data?.items.find((t) => t.kind === "TEAM");
+/**
+ * 채팅 탭 (F99·F99-1): 팀 채팅방 또는 수강생의 1:1 채팅방(멘토마다 하나) 읽기 전용.
+ * 멘토는 오른쪽, 수강생은 왼쪽. 1:1 방이 여럿이면 멘토 칩으로 고른다.
+ */
+export function ChatTab({ cohortId, owner }: { cohortId: string; owner: ReservationOwner }) {
+  const threads = useQuery(ownerThreadsQuery(cohortId, owner));
+  const rooms = (threads.data?.items ?? []).filter((t) => t.kind === (owner.kind === "team" ? "TEAM" : "DIRECT"));
+  const [picked, setPicked] = useState<string | null>(null);
+  const thread = rooms.find((t) => t.id === picked) ?? rooms[0];
+  const label = owner.kind === "team" ? "팀 채팅" : "1:1 채팅";
   if (threads.isPending) return <Loading />;
   if (threads.isError) return <ErrorState onRetry={() => void threads.refetch()} />;
   if (!thread) {
     return (
       <EmptyState
         icon={MessagesSquare}
-        title="아직 팀 채팅이 없어요"
-        description="팀원이나 멘토가 처음 메시지를 보내면 채팅방이 생겨요."
+        title={`아직 ${label}이 없어요`}
+        description={
+          owner.kind === "team"
+            ? "팀원이나 멘토가 처음 메시지를 보내면 채팅방이 생겨요."
+            : "수강생이나 멘토가 처음 메시지를 보내면 채팅방이 생겨요."
+        }
       />
     );
   }
   return (
     <section
-      aria-label="팀 채팅"
+      aria-label={label}
       className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
     >
-      <div className="flex items-center gap-2 border-b border-border px-5 py-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
         <MessagesSquare aria-hidden className="size-4 text-muted-foreground" />
-        <span className="text-body-strong text-foreground">
-          {thread.team_label ?? "팀"} · 멘토 {thread.mentor_display_name}
-        </span>
+        {rooms.length > 1 ? (
+          <div role="group" aria-label="채팅방 고르기" className="flex flex-wrap gap-1.5">
+            {rooms.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={t.id === thread.id}
+                onClick={() => setPicked(t.id)}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-caption outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  t.id === thread.id
+                    ? "border-primary/50 bg-sidebar-accent text-sidebar-accent-foreground"
+                    : "border-border text-muted-foreground hover:text-foreground",
+                )}
+              >
+                멘토 {t.mentor_display_name}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="text-body-strong text-foreground">
+            {owner.kind === "team" ? `${thread.team_label ?? "팀"} · ` : ""}멘토 {thread.mentor_display_name}
+          </span>
+        )}
         <span className="flex-1" />
         <Badge variant="outline">읽기 전용</Badge>
       </div>
-      <Messages cohortId={cohortId} threadId={thread.id} />
+      <Messages key={thread.id} cohortId={cohortId} threadId={thread.id} />
     </section>
   );
 }
