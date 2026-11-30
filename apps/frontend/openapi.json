@@ -8347,6 +8347,63 @@
       }
     },
     "/api/v1/admin/cohorts/{cohort_id}/mentoring-teams/{team_id}": {
+      "get": {
+        "tags": [
+          "admin-mentoring-teams"
+        ],
+        "summary": "Get Team",
+        "description": "팀 상세 머리 (A116): 목록 항목과 같은 응답. 다른 기수의 팀이면 404.",
+        "operationId": "get_team_api_v1_admin_cohorts__cohort_id__mentoring_teams__team_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Team Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTeamResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "tags": [
           "admin-mentoring-teams"

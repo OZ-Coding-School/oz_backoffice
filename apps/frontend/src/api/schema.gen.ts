@@ -2394,7 +2394,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Team
+         * @description 팀 상세 머리 (A116): 목록 항목과 같은 응답. 다른 기수의 팀이면 404.
+         */
+        get: operations["get_team_api_v1_admin_cohorts__cohort_id__mentoring_teams__team_id__get"];
         put?: never;
         post?: never;
         /**
@@ -13896,6 +13900,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudentSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_team_api_v1_admin_cohorts__cohort_id__mentoring_teams__team_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTeamResponse"];
                 };
             };
             /** @description Validation Error */
