@@ -3,6 +3,7 @@
 mentoring.team.manage (기수 범위):
   GET/POST       /admin/cohorts/{cohort_id}/mentoring-teams     (목록은 페이징 없음)
   GET            /admin/cohorts/{cohort_id}/mentoring-teams/unassigned-students
+  GET            /admin/cohorts/{cohort_id}/mentoring-teams/{team_id}       (단건, A116)
   PATCH/DELETE   /admin/cohorts/{cohort_id}/mentoring-teams/{team_id}       (이름·담당 멘토 / 삭제)
   POST           /admin/cohorts/{cohort_id}/mentoring-teams/{team_id}/members
   DELETE         /admin/cohorts/{cohort_id}/mentoring-teams/{team_id}/members/{student_id}
@@ -343,6 +344,22 @@ async def list_unassigned_students(
 ) -> list[StudentSummary]:
     """팀이 없는 수강 중 수강생 (가입 여부 무관, 이름순)."""
     return [StudentSummary.of(s) for s in await service.unassigned_students(cohort_id)]
+
+
+@admin_router.get("/{team_id}", response_model=AdminTeamResponse)
+async def get_team(
+    cohort_id: uuid.UUID,
+    team_id: uuid.UUID,
+    _: TeamReader,
+    service: ServiceDep,
+    presenter: PresenterDep,
+    stats: StatsDep,
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> AdminTeamResponse:
+    """팀 상세 머리 (A116): 목록 항목과 같은 응답. 다른 기수의 팀이면 404."""
+    team = await presenter.team(await service.get(cohort_id, team_id))
+    by_team = await stats.of([team.id])
+    return AdminTeamResponse.of(team, by_team[team.id], business_date(clock.now()))
 
 
 @admin_router.post("", response_model=TeamResponse, status_code=status.HTTP_201_CREATED)

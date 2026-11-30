@@ -89,6 +89,10 @@ class MentoringTeamService:
     async def list_by_cohort(self, cohort_id: uuid.UUID) -> list[MentoringTeam]:
         return await self._teams.list_by_cohort(cohort_id)
 
+    async def get(self, cohort_id: uuid.UUID, team_id: uuid.UUID) -> MentoringTeam:
+        """그 기수의 팀 하나. 없거나 다른 기수 팀이면 404 `team_not_found` (A116)."""
+        return await self._get(cohort_id, team_id)
+
     async def unassigned_students(self, cohort_id: uuid.UUID) -> list[Student]:
         """팀이 없는 수강 중 수강생 (이름순)."""
         enrolled = await self._students.enrolled_in_cohort(cohort_id)

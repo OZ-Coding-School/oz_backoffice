@@ -188,6 +188,15 @@ async def test_admin_team_list_includes_account(client: AsyncClient, settings: S
     assert (team["account"]["total_minutes"], team["account"]["remaining_minutes"]) == (120, 120)
     assert team["pending_request_count"] == 0
 
+    # 단건 조회 (A116): 목록 항목과 같은 응답, 다른 기수·없는 팀은 404
+    one = await client.get(f"{path}/{team['id']}", headers=admin)
+    assert one.status_code == 200, one.text
+    assert one.json() == team
+    other = f"/api/v1/admin/cohorts/{(await create_cohort()).id}/mentoring-teams/{team['id']}"
+    missing = await client.get(other, headers=admin)
+    assert (missing.status_code, missing.json()["error"]["code"]) == (404, "team_not_found")
+    assert (await client.get(f"{path}/{team['id']}", headers=ctx["student_h"])).status_code == 403
+
 
 async def test_team_rules_and_permissions(client: AsyncClient, settings: Settings) -> None:
     ctx = await _setup(client, settings)
