@@ -30,42 +30,37 @@ import { teamQuery, useDeleteTeam, useRemoveMember } from "../team-detail-api";
 import type { AdminTeam } from "../teams-api";
 import { AddMembersSheet, EditTeamSheet } from "./team-sheets";
 import { TeamAccountTab } from "./team-account-tab";
-import { ChatTab, RequestsTab, SessionsTab } from "./team-activity";
+import { ChatTab, ReservationsTab } from "./team-activity";
 
-export type TeamTab = "members" | "account" | "requests" | "sessions" | "chat";
+export type TeamTab = "members" | "account" | "reservations" | "chat";
 
 const TABS: { value: TeamTab; label: string }[] = [
   { value: "members", label: "팀원" },
   { value: "account", label: "시간 계좌" },
-  { value: "requests", label: "신청" },
-  { value: "sessions", label: "세션" },
+  { value: "reservations", label: "예약" },
   { value: "chat", label: "채팅" },
 ];
 
 /** 탭마다 필요한 조회 권한 (없으면 탭을 숨긴다) */
 const TAB_PERMISSION: Partial<Record<TeamTab, string>> = {
-  requests: "mentoring.request.read",
-  sessions: "mentoring.request.read",
+  reservations: "mentoring.request.read",
   chat: "mentoring.chat.read",
 };
 
 const FAILED = "처리하지 못했어요. 잠시 후 다시 시도해 주세요.";
 
-/** 멘토링 › 팀 관리 › 팀 상세 (F99): 머리(요약·수정·삭제) + 탭 팀원·시간 계좌·신청·세션·채팅 */
+/** 멘토링 › 팀 멘토링 › 팀 상세 (F99): 머리(요약·수정·삭제) + 탭 팀원·시간 계좌·예약·채팅 */
 export function TeamPage({
   cohortId,
   teamId,
   tab,
   request,
-  session,
 }: {
   cohortId: string;
   teamId: string;
   tab: TeamTab;
-  /** 신청 탭에서 연 신청 패널 */
+  /** 예약 탭에서 연 예약 패널 */
   request?: string;
-  /** 세션 패널 (세션 탭, 또는 신청 패널의 '세션 보기') */
-  session?: string;
 }) {
   const navigate = useNavigate();
   const team = useQuery(teamQuery(cohortId, teamId));
@@ -76,7 +71,7 @@ export function TeamPage({
   const cohortTitle = cohort ? `${cohort.bootcamp_name} ${cohort.cohort_number}기` : "";
   const t = team.data;
   const tabs = TABS.filter((x) => !TAB_PERMISSION[x.value] || can(TAB_PERMISSION[x.value]!));
-  const go = (search: { tab?: TeamTab; request?: string; session?: string }, replace = false) =>
+  const go = (search: { tab?: TeamTab; request?: string }, replace = false) =>
     void navigate({
       to: "/admin/cohorts/$cohortId/mentoring/teams/$teamId",
       params: { cohortId, teamId },
@@ -90,7 +85,7 @@ export function TeamPage({
         params={{ cohortId }}
         className="inline-flex w-fit items-center gap-1.5 text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <ArrowLeft aria-hidden className="size-4" />팀 관리
+        <ArrowLeft aria-hidden className="size-4" />팀 멘토링
       </Link>
       {team.isPending ? (
         <div className="flex justify-center py-10">
@@ -116,7 +111,7 @@ export function TeamPage({
                   : undefined
               }
             />
-            <StatTile icon={Inbox} label="대기 신청" value={`${t.pending_request_count}건`} />
+            <StatTile icon={Inbox} label="대기 예약" value={`${t.pending_request_count}건`} />
             <StatTile
               icon={CalendarCheck}
               label="세션"
@@ -146,23 +141,14 @@ export function TeamPage({
               ))}
             </ul>
           </nav>
-          {tab === "requests" ? (
-            <RequestsTab
+          {tab === "reservations" ? (
+            <ReservationsTab
               cohortId={cohortId}
               teamId={teamId}
               open={request}
-              onOpen={(id) => go({ tab: "requests", request: id })}
-              onClose={() => go({ tab: "requests" }, true)}
-              onOpenSession={(id) => go({ tab: "sessions", session: id })}
+              onOpen={(id) => go({ tab: "reservations", request: id })}
+              onClose={() => go({ tab: "reservations" }, true)}
               canCancel={can("mentoring.request.cancel")}
-            />
-          ) : tab === "sessions" ? (
-            <SessionsTab
-              cohortId={cohortId}
-              teamId={teamId}
-              open={session}
-              onOpen={(id) => go({ tab: "sessions", session: id })}
-              onClose={() => go({ tab: "sessions" }, true)}
               canReadRecord={can("mentoring.record.read")}
             />
           ) : tab === "chat" ? (
@@ -288,7 +274,7 @@ function MembersTab({ team, cohortId, canManage }: { team: AdminTeam; cohortId: 
     <SectionCard
       icon={Users}
       title={`팀원 ${team.members.length}명`}
-      description="팀원은 언제든 넣고 뺄 수 있어요. 뺀 팀원이 낸 팀 대기 신청은 자동으로 취소돼요."
+      description="팀원은 언제든 넣고 뺄 수 있어요. 뺀 팀원이 낸 팀 대기 예약은 자동으로 취소돼요."
       action={
         canManage ? (
           <Button variant="outline" onClick={() => setAdding(true)}>
@@ -350,7 +336,7 @@ function RemoveMemberDialog({
       const res = await remove.mutateAsync(member.student_id);
       toast.success(
         res.canceled_pending_requests > 0
-          ? `${member.name}님을 뺐어요. 대기 중인 팀 신청 ${res.canceled_pending_requests}건을 취소했어요`
+          ? `${member.name}님을 뺐어요. 대기 중인 팀 예약 ${res.canceled_pending_requests}건을 취소했어요`
           : `${member.name}님을 팀에서 뺐어요`,
       );
       onClose();
@@ -365,7 +351,7 @@ function RemoveMemberDialog({
           {member.name}님을 {team.label}에서 뺄까요?
         </DialogTitle>
         <DialogDescription className="text-body text-muted-foreground">
-          {member.name}님이 낸 팀 대기 신청은 자동으로 취소돼요. 이미 승인된 팀 세션은 그대로예요.
+          {member.name}님이 낸 팀 대기 예약은 자동으로 취소돼요. 이미 승인된 팀 세션은 그대로예요.
         </DialogDescription>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>

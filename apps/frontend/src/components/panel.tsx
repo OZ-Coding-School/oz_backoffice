@@ -88,12 +88,14 @@ export function PanelRow({
   children: ReactNode;
   htmlFor?: string;
   help?: string;
-  /** 값이 여러 줄이면 라벨을 위에 맞춘다 */
-  top?: boolean;
+  /**
+   * 값이 여러 줄이면 라벨을 위에 맞춘다. `true`는 입력란(높이 36px) 첫 줄에, `"text"`는 글자 첫 줄에 맞춘다
+   */
+  top?: boolean | "text";
 }) {
   return (
     <div className={`grid grid-cols-[96px_minmax(0,1fr)] gap-3 ${top ? "items-start" : "items-center"}`}>
-      <span className={`flex items-center gap-1 ${top ? "min-h-9" : ""}`}>
+      <span className={`flex items-center gap-1 ${top === true ? "min-h-9" : ""}`}>
         {htmlFor ? (
           <label htmlFor={htmlFor} className="text-body text-muted-foreground">
             {label}

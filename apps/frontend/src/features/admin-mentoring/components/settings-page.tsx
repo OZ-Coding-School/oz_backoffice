@@ -216,7 +216,7 @@ function ModeRow({ control, error }: { control: Control<SettingsForm>; error?: s
           name="allowTeam"
           icon={Users}
           label="팀 멘토링"
-          description="팀이 함께 신청해요 · 팀 관리 사용"
+          description="팀이 함께 신청해요 · 팀 멘토링 사용"
         />
       </div>
       {error ? <span className="text-caption text-destructive-text">{error}</span> : null}

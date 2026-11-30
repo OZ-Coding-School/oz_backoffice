@@ -15,7 +15,7 @@ export const teamKeys = {
   mentors: (cohortId: string) => ["admin-mentoring", "teams", cohortId, "mentors"] as const,
 };
 
-/** 팀 관리 목록: 팀 계좌·대기 신청·세션 수 포함 (A108) */
+/** 팀 멘토링 목록: 팀 계좌·대기 신청·세션 수 포함 (A108) */
 export function teamsQuery(cohortId: string) {
   return queryOptions({
     queryKey: teamKeys.list(cohortId),

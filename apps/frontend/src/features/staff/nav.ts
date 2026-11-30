@@ -95,7 +95,7 @@ const MODULES: StaffModule[] = [
     items: [
       {
         to: "/admin/mentoring/teams",
-        label: "팀 관리",
+        label: "팀 멘토링",
         icon: Users,
         permissions: ["mentoring.team.read"],
         match: /^\/admin\/cohorts\/[^/]+\/mentoring\/teams(\/|$)/,

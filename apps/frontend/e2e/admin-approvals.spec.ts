@@ -49,6 +49,12 @@ test("운영진: 메뉴 → 가입 승인 → 명단을 골라 승인 (FE-15a)",
   );
   await page.route("**/api/v1/me", (route) => route.fulfill({ json: STAFF }));
   await page.route("**/api/v1/me/staff-access", (route) => route.fulfill({ json: ACCESS }));
+  // 운영진 탭이 쓰는 조직 선택지 (모킹하지 않으면 로컬 백엔드로 나가 멈춘다)
+  await page.route("**/api/v1/me/staff-registration/options", (route) =>
+    route.fulfill({
+      json: { departments: [], teams: [], positions: [], employment_types: [], bootcamps: [], cohorts: [] },
+    }),
+  );
   await page.route("**/api/v1/admin/approvals?**", (route) => {
     const items =
       approved || new URL(route.request().url()).searchParams.get("signup_type") === "MENTOR" ? [] : [APPLICANT];
