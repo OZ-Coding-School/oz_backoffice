@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { CalendarCheck } from "lucide-react";
+import { CalendarCheck, ClipboardList, Video, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -167,6 +168,7 @@ export function ReservationSheet({
           onClose={onClose}
         />
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
+          <GroupTitle icon={ClipboardList}>신청 내용</GroupTitle>
           <PanelSection title="예약">
             <PanelRow label="신청자">{r.requester_name}</PanelRow>
             <PanelRow label="종류">{r.team_id ? `팀 · ${r.team_label ?? "팀"}` : "1:1"}</PanelRow>
@@ -189,12 +191,12 @@ export function ReservationSheet({
               </ol>
             )}
           </PanelSection>
-          <PanelSection title="내용">
+          <PanelSection title="요청 사항">
             {r.detail ? <Markdown>{r.detail}</Markdown> : <p className="text-body text-muted-foreground">없음</p>}
           </PanelSection>
           {r.status === "REJECTED" ? (
             <PanelSection title="반려">
-              <PanelRow label="사유" top>
+              <PanelRow label="사유" top="text">
                 {r.reject_reason ?? "-"}
               </PanelRow>
               <PanelRow label="반려일">{r.rejected_at ? formatKstDayTime(r.rejected_at) : "-"}</PanelRow>
@@ -202,7 +204,7 @@ export function ReservationSheet({
           ) : null}
           {r.status === "CANCELED" ? (
             <PanelSection title="취소">
-              <PanelRow label="사유" top>
+              <PanelRow label="사유" top="text">
                 {r.cancel_reason ?? "-"}
               </PanelRow>
               <PanelRow label="취소">{canceledTail(r, false) ?? "-"}</PanelRow>
@@ -232,12 +234,23 @@ function SessionSections({
   const s = session.data;
   const recorded = s && (s.status === "COMPLETED" || s.status === "NO_SHOW");
   return (
-    <section aria-label="연결된 세션" className="flex flex-col gap-4 border-t border-dashed border-border pt-4">
-      <h3 className="flex items-center gap-2 text-h3 text-foreground">
-        <CalendarCheck aria-hidden className="size-4.5 text-primary-text" />
+    <section aria-label="연결된 세션" className="flex flex-col gap-4 border-t border-dashed border-border pt-5">
+      <GroupTitle
+        icon={CalendarCheck}
+        badge={s ? <Badge variant={SESSION_STATUS[s.status].badge}>{SESSION_STATUS[s.status].label}</Badge> : null}
+        action={
+          s && (s.status === "SCHEDULED" || s.status === "IN_PROGRESS") && s.google_meet_url ? (
+            <Button asChild size="sm">
+              <a href={s.google_meet_url} target="_blank" rel="noopener noreferrer">
+                <Video aria-hidden />
+                Meet 참여
+              </a>
+            </Button>
+          ) : null
+        }
+      >
         세션
-        {s ? <Badge variant={SESSION_STATUS[s.status].badge}>{SESSION_STATUS[s.status].label}</Badge> : null}
-      </h3>
+      </GroupTitle>
       {session.isPending ? (
         <Spinner />
       ) : session.isError || !s ? (
@@ -252,25 +265,25 @@ function SessionSections({
                 {s.actual_ended_at ? formatKst(s.actual_ended_at, "HH:mm") : "진행 중"}
               </PanelRow>
             ) : null}
-            <PanelRow label="참여자" top>
+            {s.record_duration_minutes !== null ? (
+              <PanelRow label="진행 시간">{formatMinutes(s.record_duration_minutes)}</PanelRow>
+            ) : null}
+            {balanceNote(s) ? <PanelRow label="차감">{balanceNote(s)}</PanelRow> : null}
+            {s.uncharged_overtime_minutes ? (
+              <PanelRow label="미차감 초과" help="잔여가 모자라 차감하지 못한 초과 진행 시간이에요 (A78)">
+                {formatMinutes(s.uncharged_overtime_minutes)}
+              </PanelRow>
+            ) : null}
+            <PanelRow label="참여자" top="text">
               {s.participants.map((p) => p.name).join(", ") || "-"}
             </PanelRow>
           </PanelSection>
           {recorded ? (
-            <PanelSection title="기록">
-              {s.record_duration_minutes !== null ? (
-                <PanelRow label="진행 시간">{formatMinutes(s.record_duration_minutes)}</PanelRow>
-              ) : null}
-              {balanceNote(s) ? <PanelRow label="차감">{balanceNote(s)}</PanelRow> : null}
-              {s.uncharged_overtime_minutes ? (
-                <PanelRow label="미차감 초과" help="잔여가 모자라 차감하지 못한 초과 진행 시간이에요 (A78)">
-                  {formatMinutes(s.uncharged_overtime_minutes)}
-                </PanelRow>
-              ) : null}
-              <PanelRow label={s.status === "NO_SHOW" ? "노쇼 사유" : "요약"} top>
-                {s.summary ? <Markdown>{s.summary}</Markdown> : "-"}
+            <PanelSection title="멘토 기록">
+              <PanelRow label={s.status === "NO_SHOW" ? "노쇼 사유" : "요약"} top="text">
+                {s.summary ? <Markdown className="font-normal">{s.summary}</Markdown> : "-"}
               </PanelRow>
-              <PanelRow label="제출">{s.recorded_at ? formatKstDayTime(s.recorded_at) : "-"}</PanelRow>
+              <PanelRow label="제출 일시">{s.recorded_at ? formatKstDayTime(s.recorded_at) : "-"}</PanelRow>
             </PanelSection>
           ) : s.status === "CANCELED" ? (
             <PanelSection title="취소">
@@ -417,5 +430,30 @@ function CancelDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** 패널 안 묶음 제목 (F102): 아이콘 · 제목 · 배지, 오른쪽 동작 */
+function GroupTitle({
+  icon: Icon,
+  badge,
+  action,
+  children,
+}: {
+  icon: LucideIcon;
+  badge?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-8 items-center gap-2">
+      <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-sidebar-accent text-sidebar-accent-foreground">
+        <Icon aria-hidden className="size-4" />
+      </span>
+      <h3 className="text-h3 leading-none text-foreground">{children}</h3>
+      {badge}
+      <span className="flex-1" />
+      {action}
+    </div>
   );
 }

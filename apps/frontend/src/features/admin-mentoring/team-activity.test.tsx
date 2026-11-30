@@ -168,7 +168,7 @@ function message(id: string, kind: AdminMessage["sender_kind"], name: string, bo
   } as AdminMessage;
 }
 
-function mockApi(opts: { access?: StaffAccess; threads?: AdminThread[] } = {}) {
+function mockApi(opts: { access?: StaffAccess; threads?: AdminThread[]; session?: AdminSession } = {}) {
   const calls: { path: string; body?: unknown }[] = [];
   server.use(
     http.get(apiUrl("/api/v1/me/staff-access"), () => HttpResponse.json(opts.access ?? access())),
@@ -181,7 +181,7 @@ function mockApi(opts: { access?: StaffAccess; threads?: AdminThread[] } = {}) {
       HttpResponse.json({ items: [session()], total: 1, limit: 20, offset: 0 }),
     ),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/mentoring/sessions/{session_id}"), () =>
-      HttpResponse.json(session()),
+      HttpResponse.json(opts.session ?? session()),
     ),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/mentoring/sessions/{session_id}/note"), () =>
       HttpResponse.json({ session_id: "se1", body: "다음엔 CI도 보기로", updated_at: "2026-11-20T11:31:00Z" }),
@@ -269,6 +269,27 @@ describe("멘토링 > 팀 상세 예약·채팅 (FE-19c-2·F102)", () => {
     expect(await within(linked).findByText("다음엔 CI도 보기로")).toBeInTheDocument();
     expect(await within(linked).findByText("녹화.mp4")).toBeInTheDocument();
     expect(within(linked).getByText("가수강")).toBeInTheDocument(); // 참여자
+  });
+
+  it("예정 세션이면 세션 제목 옆에 [Meet 참여], 멘토 기록은 없다", async () => {
+    mockApi({
+      session: session({
+        status: "SCHEDULED",
+        google_meet_url: "https://meet.google.com/abc-defg-hij",
+        summary: null,
+        record_duration_minutes: null,
+        recorded_at: null,
+      }),
+    });
+    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=reservations&request=r2");
+    const linked = await within(await screen.findByRole("dialog", { name: "배포 점검" })).findByRole("region", {
+      name: "연결된 세션",
+    });
+    expect(await within(linked).findByRole("link", { name: "Meet 참여" })).toHaveAttribute(
+      "href",
+      "https://meet.google.com/abc-defg-hij",
+    );
+    expect(within(linked).queryByText("멘토 기록")).not.toBeInTheDocument();
   });
 
   it("기록 조회 권한이 없으면 연결된 세션에 내부 메모·녹화가 없다", async () => {
