@@ -13,7 +13,7 @@ from app.contexts.mentoring.domain.enums import (
     MentoringCancelActor,
     MentoringRequestStatus,
 )
-from app.contexts.mentoring.domain.request import MentoringRequest
+from app.contexts.mentoring.domain.request import MentoringRequest, RequestQuery
 from app.contexts.mentoring.domain.team import MentoringTeam
 from app.contexts.mentoring.infrastructure.repositories import (
     TortoiseBalanceAccountRepository,
@@ -73,20 +73,21 @@ async def test_request_round_trip_queries_and_constraints() -> None:
     assert total == 2
     assert {r.id for r in mine} == {solo.id, team_request.id}
     by_cohort, cohort_total = await repo.list_by_cohort(
-        cohort.id, status=MentoringRequestStatus.PENDING, mentor_id=mentor.id, limit=10, offset=0
+        cohort.id,
+        RequestQuery(statuses=(MentoringRequestStatus.PENDING,), mentor_id=mentor.id, limit=10),
     )
     assert cohort_total == 2
     assert elsewhere.id not in {r.id for r in by_cohort}
     # 신청자 필터는 1:1만, 팀 필터는 그 팀만 (팀 신청의 신청자도 같은 수강생이다, A59)
-    for filters, expected in (
-        ({"student_id": student.id}, [solo.id]),
-        ({"team_id": team.id}, [team_request.id]),
-        ({"student_id": student.id, "team_id": team.id}, []),
-        ({"student_id": other.id}, []),  # 다른 기수
+    for query, expected in (
+        (RequestQuery(student_id=student.id, limit=10), [solo.id]),
+        (RequestQuery(team_id=team.id, limit=10), [team_request.id]),
+        (RequestQuery(student_id=student.id, team_id=team.id, limit=10), []),
+        (RequestQuery(student_id=other.id, limit=10), []),  # 다른 기수
+        (RequestQuery(kind="one", limit=10), [solo.id]),
+        (RequestQuery(kind="team", limit=10), [team_request.id]),
     ):
-        found, found_total = await repo.list_by_cohort(
-            cohort.id, status=None, mentor_id=None, limit=10, offset=0, **filters
-        )
+        found, found_total = await repo.list_by_cohort(cohort.id, query)
         assert ([r.id for r in found], found_total) == (expected, len(expected))
     # 수강 등록별 1:1 대기 신청 수 (팀 신청은 빠진다, A59)
     assert await repo.count_pending_by_requesters([student.id, other.id, new_id()]) == {

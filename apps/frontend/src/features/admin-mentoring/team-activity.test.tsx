@@ -89,7 +89,13 @@ const APPROVED = request({
   id: "r2",
   status: "APPROVED",
   topic: "배포 점검",
-  session: { id: "se1", starts_at: "2026-12-05T10:00:00Z", ends_at: "2026-12-05T11:00:00Z" },
+  session: {
+    id: "se1",
+    starts_at: "2026-12-05T10:00:00Z",
+    ends_at: "2026-12-05T11:00:00Z",
+    status: "SCHEDULED",
+    recorded: false,
+  },
   balance: { state: "USED", minutes: 60 },
 });
 

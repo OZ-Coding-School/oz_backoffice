@@ -77,7 +77,7 @@ describe("신청 변경 (F32)", () => {
       makeRequest({
         status: "APPROVED",
         desired_times: [at("10:00")],
-        session: { id: "s1", starts_at: at("10:00"), ends_at: at("11:00") },
+        session: { id: "s1", starts_at: at("10:00"), ends_at: at("11:00"), status: "SCHEDULED", recorded: false },
         balance: { state: "USED", minutes: 60 },
       }),
     );

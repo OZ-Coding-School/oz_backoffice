@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from typing import Any, cast
 
 from tortoise.exceptions import IntegrityError
-from tortoise.expressions import Q
+from tortoise.expressions import Q, Subquery
 from tortoise.functions import Count, Min, Sum
 
 from app.contexts.mentoring.domain.artifact import MentoringArtifact
@@ -20,7 +20,7 @@ from app.contexts.mentoring.domain.enums import (
     MentoringSettlementStatus,
 )
 from app.contexts.mentoring.domain.note import MentoringSessionNote
-from app.contexts.mentoring.domain.request import MentoringRequest
+from app.contexts.mentoring.domain.request import MentoringRequest, RequestQuery
 from app.contexts.mentoring.domain.schedule import (
     MentorUnavailablePeriod,
     mask_to_weekdays,
@@ -802,27 +802,57 @@ class TortoiseMentoringRequestRepository:
             query = query.filter(status__in=statuses)
         return await self._page(query, limit, offset)
 
+    @staticmethod
+    def _cohort_requests(cohort_id: uuid.UUID, query: RequestQuery) -> Any:
+        """상태·기록 미제출을 뺀 조건 (건수도 같은 조건을 따른다, A118)."""
+        found = MentoringRequestModel.filter(requester__cohort_id=cohort_id)
+        if query.mentor_id is not None:
+            found = found.filter(mentor_id=query.mentor_id)
+        if query.student_id is not None:
+            found = found.filter(requester_id=query.student_id, team_id__isnull=True)
+        if query.team_id is not None:
+            found = found.filter(team_id=query.team_id)
+        if query.kind is not None:
+            found = found.filter(team_id__isnull=query.kind == "one")
+        keyword = (query.q or "").strip()
+        if keyword:
+            found = found.filter(
+                Q(requester__name__icontains=keyword) | Q(topic__icontains=keyword)
+            )
+        return found
+
+    @staticmethod
+    def _unrecorded(found: Any, before: datetime) -> Any:
+        """예정 시작이 지났고 기록이 없는(예정·진행 중) 세션의 예약."""
+        return found.filter(
+            id__in=Subquery(
+                MentoringSessionModel.filter(
+                    status__in=[
+                        MentoringSessionStatus.SCHEDULED,
+                        MentoringSessionStatus.IN_PROGRESS,
+                    ],
+                    starts_at__lt=before,
+                ).values("request_id")
+            )
+        )
+
     async def list_by_cohort(
-        self,
-        cohort_id: uuid.UUID,
-        *,
-        status: MentoringRequestStatus | None,
-        mentor_id: uuid.UUID | None,
-        limit: int,
-        offset: int,
-        student_id: uuid.UUID | None = None,
-        team_id: uuid.UUID | None = None,
+        self, cohort_id: uuid.UUID, query: RequestQuery
     ) -> tuple[list[MentoringRequest], int]:
-        query = MentoringRequestModel.filter(requester__cohort_id=cohort_id)
-        if status is not None:
-            query = query.filter(status=status)
-        if mentor_id is not None:
-            query = query.filter(mentor_id=mentor_id)
-        if student_id is not None:
-            query = query.filter(requester_id=student_id, team_id__isnull=True)
-        if team_id is not None:
-            query = query.filter(team_id=team_id)
-        return await self._page(query, limit, offset)
+        found = self._cohort_requests(cohort_id, query)
+        if query.statuses:
+            found = found.filter(status__in=query.statuses)
+        if query.unrecorded_before is not None:
+            found = self._unrecorded(found, query.unrecorded_before)
+        return await self._page(found, query.limit, query.offset)
+
+    async def count_by_cohort(
+        self, cohort_id: uuid.UUID, query: RequestQuery, *, unrecorded_before: datetime
+    ) -> tuple[dict[MentoringRequestStatus, int], int]:
+        found = self._cohort_requests(cohort_id, query)
+        counts = await self._status_counts(found)
+        unrecorded = await self._unrecorded(found, unrecorded_before).count()
+        return counts, unrecorded
 
     async def list_pending(
         self,

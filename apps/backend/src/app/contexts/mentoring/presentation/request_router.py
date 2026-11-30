@@ -20,7 +20,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, Query, Request, status
 from pydantic import AwareDatetime, BaseModel, Field
@@ -43,6 +43,7 @@ from app.contexts.mentoring.application.request_service import (
 from app.contexts.mentoring.domain.enums import (
     MentoringCancelActor,
     MentoringRequestStatus,
+    MentoringSessionStatus,
 )
 from app.contexts.mentoring.domain.request import (
     DETAIL_MAX_LENGTH,
@@ -51,6 +52,7 @@ from app.contexts.mentoring.domain.request import (
     REASON_MAX_LENGTH,
     TOPIC_MAX_LENGTH,
     MentoringRequest,
+    RequestQuery,
 )
 from app.contexts.mentoring.domain.session import MentoringSession
 from app.contexts.mentoring.infrastructure.repositories import (
@@ -180,6 +182,8 @@ class RequestSessionBrief(BaseModel):
     id: uuid.UUID
     starts_at: datetime
     ends_at: datetime
+    status: MentoringSessionStatus = Field(description="세션 상태 (A118)")
+    recorded: bool = Field(description="멘토 기록 제출 여부 (A118)")
 
 
 class RequestResponse(BaseModel):
@@ -228,6 +232,16 @@ class RequestStatusCounts(BaseModel):
 
 class RequestListPage(Page[RequestResponse]):
     counts: RequestStatusCounts
+
+
+class AdminRequestCounts(RequestStatusCounts):
+    """운영진 예약 목록 건수 (A118): 상태·기록 미제출 조건과 무관, 나머지 필터는 따른다."""
+
+    unrecorded: int = Field(description="기록 미제출 (예정 시작이 지났고 기록이 없는 세션의 예약)")
+
+
+class AdminRequestListPage(Page[AdminRequestResponse]):
+    counts: AdminRequestCounts
 
 
 StatusFilter = Annotated[
@@ -321,7 +335,13 @@ def _cohort(names: Names, labels: dict[uuid.UUID, tuple[str, int]]) -> dict[str,
 def _session_brief(session: MentoringSession | None) -> RequestSessionBrief | None:
     if session is None:
         return None
-    return RequestSessionBrief(id=session.id, starts_at=session.starts_at, ends_at=session.ends_at)
+    return RequestSessionBrief(
+        id=session.id,
+        starts_at=session.starts_at,
+        ends_at=session.ends_at,
+        status=session.status,
+        recorded=session.recorded_at is not None,
+    )
 
 
 PresenterDep = Annotated[Presenter, Depends(Presenter)]
@@ -456,31 +476,54 @@ async def reject_request(
 
 
 # ---------------------------------------------------------------- 운영진
-@admin_router.get("", response_model=Page[AdminRequestResponse])
+@admin_router.get("", response_model=AdminRequestListPage)
 async def cohort_requests(
     cohort_id: uuid.UUID,
     _: RequestReader,
     service: ServiceDep,
     presenter: PresenterDep,
-    status_: Annotated[MentoringRequestStatus | None, Query(alias="status")] = None,
+    statuses: StatusFilter = None,
     mentor_id: uuid.UUID | None = None,
     student_id: Annotated[
         uuid.UUID | None, Query(description="수강 등록(students.id)의 1:1 건만 (A59)")
     ] = None,
     team_id: Annotated[uuid.UUID | None, Query(description="이 팀의 건만 (A59)")] = None,
+    kind: Annotated[
+        Literal["one", "team"] | None, Query(description="one: 1:1, team: 팀 (A118)")
+    ] = None,
+    q: Annotated[
+        str | None, Query(max_length=50, description="신청자 이름·주제 부분 일치 (A118)")
+    ] = None,
+    view: Annotated[
+        Literal["unrecorded"] | None,
+        Query(description="unrecorded: 기록 미제출 세션의 예약 (A118)"),
+    ] = None,
     limit: Limit = 20,
     offset: Offset = 0,
-) -> Page[AdminRequestResponse]:
-    items, total = await service.list_by_cohort(
+) -> AdminRequestListPage:
+    found = await service.list_by_cohort(
         cohort_id,
-        status=status_,
-        mentor_id=mentor_id,
+        RequestQuery(
+            statuses=tuple(statuses or ()),
+            mentor_id=mentor_id,
+            student_id=student_id,
+            team_id=team_id,
+            kind=kind,
+            q=q,
+            limit=limit,
+            offset=offset,
+        ),
+        unrecorded=view == "unrecorded",
+    )
+    return AdminRequestListPage(
+        items=await presenter.admin(found.items),
+        total=found.total,
         limit=limit,
         offset=offset,
-        student_id=student_id,
-        team_id=team_id,
+        counts=AdminRequestCounts(
+            **{k.value: v for k, v in found.counts.items()}, unrecorded=found.unrecorded
+        ),
     )
-    return Page(items=await presenter.admin(items), total=total, limit=limit, offset=offset)
 
 
 @admin_router.post("/{request_id}/cancel", response_model=AdminRequestResponse)

@@ -9,7 +9,7 @@ from app.contexts.mentoring.domain.assignment import CohortMentor
 from app.contexts.mentoring.domain.availability import Interval
 from app.contexts.mentoring.domain.balance import BalanceAccount, BalanceTransaction
 from app.contexts.mentoring.domain.enums import MentoringRequestStatus, MentoringSessionStatus
-from app.contexts.mentoring.domain.request import MentoringRequest
+from app.contexts.mentoring.domain.request import MentoringRequest, RequestQuery
 from app.contexts.mentoring.domain.schedule import MentorUnavailablePeriod
 from app.contexts.mentoring.domain.session import (
     CLOSED_STATUSES,
@@ -420,27 +420,36 @@ class InMemoryRequestRepository:
         ]
         return self._page(found, limit, offset)
 
-    async def list_by_cohort(
-        self,
-        cohort_id: uuid.UUID,
-        *,
-        status: MentoringRequestStatus | None,
-        mentor_id: uuid.UUID | None,
-        limit: int,
-        offset: int,
-        student_id: uuid.UUID | None = None,
-        team_id: uuid.UUID | None = None,
-    ) -> tuple[list[MentoringRequest], int]:
-        # 기수는 보지 않는다 (인메모리 신청은 기수를 모른다)
-        found = [
+    def _cohort_requests(self, query: RequestQuery) -> list[MentoringRequest]:
+        # 기수·신청자 이름·기록 미제출은 보지 않는다 (인메모리 신청은 기수·세션을 모른다)
+        keyword = (query.q or "").strip()
+        return [
             r
             for r in self.items.values()
-            if (status is None or r.status is status)
-            and (mentor_id is None or r.mentor_id == mentor_id)
-            and (student_id is None or (r.requester_id == student_id and r.team_id is None))
-            and (team_id is None or r.team_id == team_id)
+            if (query.mentor_id is None or r.mentor_id == query.mentor_id)
+            and (
+                query.student_id is None
+                or (r.requester_id == query.student_id and r.team_id is None)
+            )
+            and (query.team_id is None or r.team_id == query.team_id)
+            and (query.kind is None or (r.team_id is None) == (query.kind == "one"))
+            and (not keyword or keyword in r.topic)
         ]
-        return self._page(found, limit, offset)
+
+    async def list_by_cohort(
+        self, cohort_id: uuid.UUID, query: RequestQuery
+    ) -> tuple[list[MentoringRequest], int]:
+        found = [
+            r
+            for r in self._cohort_requests(query)
+            if not query.statuses or r.status in query.statuses
+        ]
+        return self._page(found, query.limit, query.offset)
+
+    async def count_by_cohort(
+        self, cohort_id: uuid.UUID, query: RequestQuery, *, unrecorded_before: datetime
+    ) -> tuple[dict[MentoringRequestStatus, int], int]:
+        return self._counts(self._cohort_requests(query)), 0
 
     async def list_stale(self, now: datetime) -> list[MentoringRequest]:
         return [self._copy(r) for r in self.items.values() if r.is_stale(now)]

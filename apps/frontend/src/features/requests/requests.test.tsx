@@ -9,7 +9,13 @@ import { renderRoute } from "@/test/render";
 
 import { makeRequest, mockBalances, mockRequestDetail, mockRequestList, mockSettings } from "./test-utils";
 
-const SESSION = { id: "s1", starts_at: "2026-11-24T10:00:00Z", ends_at: "2026-11-24T11:00:00Z" };
+const SESSION = {
+  id: "s1",
+  starts_at: "2026-11-24T10:00:00Z",
+  ends_at: "2026-11-24T11:00:00Z",
+  status: "SCHEDULED" as const,
+  recorded: false,
+};
 
 beforeEach(() => {
   resetAuth();

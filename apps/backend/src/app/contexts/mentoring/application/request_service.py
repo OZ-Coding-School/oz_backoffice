@@ -19,6 +19,7 @@
 계좌 → 신청 → 세션 순서로 잠근다. 모든 변경은 감사 로그를 남긴다.
 """
 
+import dataclasses
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -42,6 +43,7 @@ from app.contexts.mentoring.domain.repositories import (
 from app.contexts.mentoring.domain.request import (
     EXPIRED_REASON,
     MentoringRequest,
+    RequestQuery,
     ensure_before_deadline,
 )
 from app.contexts.mentoring.domain.session import MentoringSession
@@ -111,6 +113,11 @@ class RequestList:
     items: list[MentoringRequest]
     total: int  # 상태 필터를 적용한 건수
     counts: dict[MentoringRequestStatus, int]  # 필터와 무관한 상태별 건수 (A67)
+
+
+@dataclass(frozen=True, slots=True)
+class CohortRequestList(RequestList):
+    unrecorded: int  # 기록 미제출 건수 (A118)
 
 
 @dataclass(frozen=True, slots=True)
@@ -361,24 +368,18 @@ class MentoringRequestService:
         return RequestList(items=items, total=total, counts=counts)
 
     async def list_by_cohort(
-        self,
-        cohort_id: uuid.UUID,
-        *,
-        status: MentoringRequestStatus | None,
-        mentor_id: uuid.UUID | None,
-        limit: int,
-        offset: int,
-        student_id: uuid.UUID | None = None,
-        team_id: uuid.UUID | None = None,
-    ) -> tuple[list[MentoringRequest], int]:
-        return await self._requests.list_by_cohort(
-            cohort_id,
-            status=status,
-            mentor_id=mentor_id,
-            limit=limit,
-            offset=offset,
-            student_id=student_id,
-            team_id=team_id,
+        self, cohort_id: uuid.UUID, query: RequestQuery, *, unrecorded: bool = False
+    ) -> CohortRequestList:
+        """운영진 예약 목록 (A59·A118). 건수는 상태·기록 미제출과 무관, 나머지 조건은 따른다."""
+        now = self._clock.now()
+        if unrecorded:
+            query = dataclasses.replace(query, unrecorded_before=now)
+        items, total = await self._requests.list_by_cohort(cohort_id, query)
+        counts, unrecorded_count = await self._requests.count_by_cohort(
+            cohort_id, query, unrecorded_before=now
+        )
+        return CohortRequestList(
+            items=items, total=total, counts=counts, unrecorded=unrecorded_count
         )
 
     # ------------------------------------------------------------------ 내부
