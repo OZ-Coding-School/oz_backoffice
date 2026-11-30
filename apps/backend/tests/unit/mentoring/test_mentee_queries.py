@@ -48,6 +48,9 @@ class FakeRoster:
             and (name or "") in s.name
         ]
 
+    async def get_many(self, student_ids: list[uuid.UUID]) -> dict[uuid.UUID, Student]:
+        return {s.id: s for s in self.students if s.id in student_ids}
+
 
 class Harness:
     def __init__(self) -> None:
