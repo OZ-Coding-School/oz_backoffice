@@ -7,10 +7,10 @@ export type ReservationViewCounts = components["schemas"]["ReservationViewCounts
 
 export const PAGE_SIZE = 20;
 
-/** 내 예약 탭 (F103·A119): 다가오는 · 승인 대기 · 지난 멘토링 · 취소·반려 */
+/** 내 예약 탭 (F103·A119): 승인 대기 · 다가오는 · 지난 멘토링 · 취소·반려 (처음 열리는 탭은 다가오는) */
 export const RESERVATION_TABS = [
-  { value: "upcoming", label: "다가오는" },
   { value: "pending", label: "승인 대기" },
+  { value: "upcoming", label: "다가오는" },
   { value: "past", label: "지난 멘토링" },
   { value: "closed", label: "취소·반려" },
 ] as const satisfies readonly { value: keyof ReservationViewCounts; label: string }[];

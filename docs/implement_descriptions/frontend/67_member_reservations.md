@@ -11,7 +11,7 @@
 ## 구현 내용
 | 파일 | 내용 |
 | --- | --- |
-| `features/reservations/api.ts` | 탭 다가오는·승인 대기·지난 멘토링·취소·반려, `GET /me/mentoring/requests?view=` 무한 목록 |
+| `features/reservations/api.ts` | 탭 승인 대기·다가오는·지난 멘토링·취소·반려(처음은 다가오는, 사용자 확인 때 순서 변경), `GET /me/mentoring/requests?view=` 무한 목록 |
 | `features/reservations/labels.ts` | `reservationStyle`: 확정 예약은 세션 상태(예정·진행 중·완료·노쇼)의 색·배지 |
 | `features/reservations/components/reservations-page.tsx` | `/mentoring/reservations?tab=` 머리 + 탭(건수 `view_counts`) + 예약 카드, 탭별 빈 안내 |
 | `features/reservations/components/reservation-detail-page.tsx` | `/mentoring/reservations/{id}?tab=request`: 공통 머리(종류·상태·주제·멘토, [Meet 입장]·[채팅]) + 탭 **세션 · 신청 내용**(세션이 없으면 탭 없이 신청 내용, 처음은 세션) |
