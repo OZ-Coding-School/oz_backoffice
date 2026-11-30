@@ -9,7 +9,7 @@ from app.contexts.mentoring.domain.balance import BalanceAccount, BalanceTransac
 from app.contexts.mentoring.domain.chat import ChatMessage, ChatRead, ChatThread
 from app.contexts.mentoring.domain.enums import MentoringRequestStatus, MentoringSessionStatus
 from app.contexts.mentoring.domain.note import MentoringSessionNote
-from app.contexts.mentoring.domain.request import MentoringRequest
+from app.contexts.mentoring.domain.request import MentoringRequest, RequestQuery
 from app.contexts.mentoring.domain.schedule import MentorUnavailablePeriod
 from app.contexts.mentoring.domain.session import MentoringSession, SessionQuery
 from app.contexts.mentoring.domain.settings import (
@@ -224,17 +224,15 @@ class MentoringRequestRepository(Protocol):
         ...
 
     async def list_by_cohort(
-        self,
-        cohort_id: uuid.UUID,
-        *,
-        status: MentoringRequestStatus | None,
-        mentor_id: uuid.UUID | None,
-        limit: int,
-        offset: int,
-        student_id: uuid.UUID | None = None,
-        team_id: uuid.UUID | None = None,
+        self, cohort_id: uuid.UUID, query: RequestQuery
     ) -> tuple[list[MentoringRequest], int]:
-        """student_id는 그 수강 등록의 1:1 신청만, team_id는 그 팀의 신청만 (A59)."""
+        """기수 예약 목록 (A59·A118). 최신 신청 순."""
+        ...
+
+    async def count_by_cohort(
+        self, cohort_id: uuid.UUID, query: RequestQuery, *, unrecorded_before: datetime
+    ) -> tuple[dict[MentoringRequestStatus, int], int]:
+        """(상태별 건수, 기록 미제출 건수). 상태·기록 미제출 외 조건은 따른다 (A118)."""
         ...
 
     async def list_stale(self, now: datetime) -> list[MentoringRequest]:

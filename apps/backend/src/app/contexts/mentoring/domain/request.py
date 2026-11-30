@@ -12,6 +12,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
+from typing import Literal
 
 from app.contexts.mentoring.domain.enums import MentoringCancelActor, MentoringRequestStatus
 from app.shared.domain import AggregateRoot
@@ -164,3 +165,23 @@ def ensure_before_deadline(starts_at: datetime, *, min_lead_hours: int, now: dat
         f"시작 {min_lead_hours}시간 전까지만 취소·변경할 수 있습니다. 운영진에게 문의해 주세요.",
         "cancel_deadline_passed",
     )
+
+
+RequestKind = Literal["one", "team"]
+
+
+@dataclass(frozen=True, slots=True)
+class RequestQuery:
+    """운영진 기수 예약(신청) 목록 조건 (A59·A118). 최신 신청 순."""
+
+    statuses: tuple[MentoringRequestStatus, ...] = ()  # 여러 개 (비우면 전체)
+    mentor_id: uuid.UUID | None = None
+    student_id: uuid.UUID | None = None  # 그 수강 등록의 1:1만 (A59)
+    team_id: uuid.UUID | None = None  # 그 팀만 (A59)
+    kind: RequestKind | None = None  # one: 1:1, team: 팀
+    q: str | None = None  # 신청자 이름·주제 부분 일치
+    unrecorded_before: datetime | None = (
+        None  # 기록 미제출: 이 시각 전에 시작한 예정·진행 중 세션의 예약
+    )
+    limit: int = 20
+    offset: int = 0

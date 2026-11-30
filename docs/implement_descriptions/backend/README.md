@@ -117,3 +117,4 @@
 | 113 | [새 사람의 멘토는 계약 완료 때 (BE-4f)](113_mentor_on_sign.md) | 완료 (#192) |
 | 114 | [운영진 팀 단건 조회 (BE-3z3)](114_admin_team_detail.md) | 완료 (#195) |
 | 115 | [운영진 멘티 단건 조회 (FE-20 선행)](115_admin_mentee_detail.md) | 완료 (#198) |
+| 116 | [운영진 예약(신청) 목록 보완 (FE-21 선행)](116_admin_request_list_filters.md) | 완료 |

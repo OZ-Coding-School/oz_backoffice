@@ -9911,14 +9911,19 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/MentoringRequestStatus"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MentoringRequestStatus"
+                  }
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "여러 개 가능 (예: status=REJECTED&status=CANCELED, A67)",
               "title": "Status"
-            }
+            },
+            "description": "여러 개 가능 (예: status=REJECTED&status=CANCELED, A67)"
           },
           {
             "name": "mentor_id",
@@ -9976,6 +9981,66 @@
             "description": "이 팀의 건만 (A59)"
           },
           {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "one",
+                    "team"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "one: 1:1, team: 팀 (A118)",
+              "title": "Kind"
+            },
+            "description": "one: 1:1, team: 팀 (A118)"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "신청자 이름·주제 부분 일치 (A118)",
+              "title": "Q"
+            },
+            "description": "신청자 이름·주제 부분 일치 (A118)"
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "unrecorded",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "unrecorded: 기록 미제출 세션의 예약 (A118)",
+              "title": "View"
+            },
+            "description": "unrecorded: 기록 미제출 세션의 예약 (A118)"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -10005,7 +10070,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_AdminRequestResponse_"
+                  "$ref": "#/components/schemas/AdminRequestListPage"
                 }
               }
             }
@@ -13252,6 +13317,76 @@
           "reason"
         ],
         "title": "AdjustRequest"
+      },
+      "AdminRequestCounts": {
+        "properties": {
+          "PENDING": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "APPROVED": {
+            "type": "integer",
+            "title": "Approved"
+          },
+          "REJECTED": {
+            "type": "integer",
+            "title": "Rejected"
+          },
+          "CANCELED": {
+            "type": "integer",
+            "title": "Canceled"
+          },
+          "unrecorded": {
+            "type": "integer",
+            "title": "Unrecorded",
+            "description": "기록 미제출 (예정 시작이 지났고 기록이 없는 세션의 예약)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "PENDING",
+          "APPROVED",
+          "REJECTED",
+          "CANCELED",
+          "unrecorded"
+        ],
+        "title": "AdminRequestCounts",
+        "description": "운영진 예약 목록 건수 (A118): 상태·기록 미제출 조건과 무관, 나머지 필터는 따른다."
+      },
+      "AdminRequestListPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminRequestResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AdminRequestCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "counts"
+        ],
+        "title": "AdminRequestListPage"
       },
       "AdminRequestResponse": {
         "properties": {
@@ -21141,37 +21276,6 @@
         ],
         "title": "Page[AccountResponse]"
       },
-      "Page_AdminRequestResponse_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/AdminRequestResponse"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "total": {
-            "type": "integer",
-            "title": "Total"
-          },
-          "limit": {
-            "type": "integer",
-            "title": "Limit"
-          },
-          "offset": {
-            "type": "integer",
-            "title": "Offset"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "Page[AdminRequestResponse]"
-      },
       "Page_AdminSessionResponse_": {
         "properties": {
           "items": {
@@ -22598,13 +22702,24 @@
             "type": "string",
             "format": "date-time",
             "title": "Ends At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MentoringSessionStatus",
+            "description": "세션 상태 (A118)"
+          },
+          "recorded": {
+            "type": "boolean",
+            "title": "Recorded",
+            "description": "멘토 기록 제출 여부 (A118)"
           }
         },
         "type": "object",
         "required": [
           "id",
           "starts_at",
-          "ends_at"
+          "ends_at",
+          "status",
+          "recorded"
         ],
         "title": "RequestSessionBrief"
       },

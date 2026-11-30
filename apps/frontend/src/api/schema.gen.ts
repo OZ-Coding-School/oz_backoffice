@@ -3649,6 +3649,37 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /**
+         * AdminRequestCounts
+         * @description 운영진 예약 목록 건수 (A118): 상태·기록 미제출 조건과 무관, 나머지 필터는 따른다.
+         */
+        AdminRequestCounts: {
+            /** Pending */
+            PENDING: number;
+            /** Approved */
+            APPROVED: number;
+            /** Rejected */
+            REJECTED: number;
+            /** Canceled */
+            CANCELED: number;
+            /**
+             * Unrecorded
+             * @description 기록 미제출 (예정 시작이 지났고 기록이 없는 세션의 예약)
+             */
+            unrecorded: number;
+        };
+        /** AdminRequestListPage */
+        AdminRequestListPage: {
+            /** Items */
+            items: components["schemas"]["AdminRequestResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            counts: components["schemas"]["AdminRequestCounts"];
+        };
         /** AdminRequestResponse */
         AdminRequestResponse: {
             /**
@@ -6677,17 +6708,6 @@ export interface components {
             /** Offset */
             offset: number;
         };
-        /** Page[AdminRequestResponse] */
-        Page_AdminRequestResponse_: {
-            /** Items */
-            items: components["schemas"]["AdminRequestResponse"][];
-            /** Total */
-            total: number;
-            /** Limit */
-            limit: number;
-            /** Offset */
-            offset: number;
-        };
         /** Page[AdminSessionResponse] */
         Page_AdminSessionResponse_: {
             /** Items */
@@ -7219,6 +7239,13 @@ export interface components {
              * Format: date-time
              */
             ends_at: string;
+            /** @description 세션 상태 (A118) */
+            status: components["schemas"]["MentoringSessionStatus"];
+            /**
+             * Recorded
+             * @description 멘토 기록 제출 여부 (A118)
+             */
+            recorded: boolean;
         };
         /**
          * RequestStatusCounts
@@ -14731,12 +14758,19 @@ export interface operations {
     cohort_requests_api_v1_admin_cohorts__cohort_id__mentoring_requests_get: {
         parameters: {
             query?: {
-                status?: components["schemas"]["MentoringRequestStatus"] | null;
+                /** @description 여러 개 가능 (예: status=REJECTED&status=CANCELED, A67) */
+                status?: components["schemas"]["MentoringRequestStatus"][] | null;
                 mentor_id?: string | null;
                 /** @description 수강 등록(students.id)의 1:1 건만 (A59) */
                 student_id?: string | null;
                 /** @description 이 팀의 건만 (A59) */
                 team_id?: string | null;
+                /** @description one: 1:1, team: 팀 (A118) */
+                kind?: ("one" | "team") | null;
+                /** @description 신청자 이름·주제 부분 일치 (A118) */
+                q?: string | null;
+                /** @description unrecorded: 기록 미제출 세션의 예약 (A118) */
+                view?: "unrecorded" | null;
                 limit?: number;
                 offset?: number;
             };
@@ -14754,7 +14788,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_AdminRequestResponse_"];
+                    "application/json": components["schemas"]["AdminRequestListPage"];
                 };
             };
             /** @description Validation Error */

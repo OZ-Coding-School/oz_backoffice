@@ -48,7 +48,13 @@ describe("받은 신청 상세 (F45)", () => {
         const done = makeRequest({
           ...REQUEST,
           status: "APPROVED",
-          session: { id: "s1", starts_at: body.starts_at, ends_at: "2026-11-25T11:00:00Z" },
+          session: {
+            id: "s1",
+            starts_at: body.starts_at,
+            ends_at: "2026-11-25T11:00:00Z",
+            status: "SCHEDULED",
+            recorded: false,
+          },
         });
         return HttpResponse.json({ request: done, session: makeSession() });
       }),

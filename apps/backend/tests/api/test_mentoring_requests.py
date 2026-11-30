@@ -654,6 +654,32 @@ async def test_record_note_and_unrecorded(
     app.state.clock = FixedClock(ctx["at"] + timedelta(hours=1))  # 진행 후
     unrecorded = (await client.get(f"{admin_sessions}/unrecorded", headers=admin)).json()
     assert [s["id"] for s in unrecorded["items"]] == [session["id"]]
+    # 예약 목록 (A118): 기록 미제출 보기·건수, 세션 상태·기록 여부, 종류·검색·상태 여러 개
+    admin_requests = f"/api/v1/admin/cohorts/{ctx['cohort'].id}/mentoring/requests"
+    view = (await client.get(admin_requests, params={"view": "unrecorded"}, headers=admin)).json()
+    assert [r["id"] for r in view["items"]] == [request_id]
+    assert view["counts"] == {
+        "PENDING": 0,
+        "APPROVED": 1,
+        "REJECTED": 0,
+        "CANCELED": 0,
+        "unrecorded": 1,
+    }
+    brief = view["items"][0]["session"]
+    assert (brief["status"], brief["recorded"]) == ("SCHEDULED", False)
+    for params, expected in (
+        ([("kind", "one")], [request_id]),
+        ([("kind", "team")], []),
+        ([("q", "포트폴리오")], [request_id]),
+        ([("q", "가수")], [request_id]),  # 신청자 이름
+        ([("q", "없는 주제")], []),
+        ([("status", "PENDING"), ("status", "APPROVED")], [request_id]),
+        ([("status", "CANCELED")], []),
+    ):
+        found = (await client.get(admin_requests, params=tuple(params), headers=admin)).json()
+        assert [r["id"] for r in found["items"]] == expected, params
+    searched = (await client.get(admin_requests, params={"q": "없는 주제"}, headers=admin)).json()
+    assert searched["counts"]["APPROVED"] == 0  # 건수는 검색을 따른다
     missing = await client.post(
         record, json={"status": "COMPLETED", "summary": "요약"}, headers=mentor_h
     )
@@ -687,6 +713,12 @@ async def test_record_note_and_unrecorded(
     edited = await client.patch(record, json={"summary": "고친 요약"}, headers=mentor_h)
     assert edited.json()["summary"] == "고친 요약"
     assert (await client.get(f"{admin_sessions}/unrecorded", headers=admin)).json()["total"] == 0
+    after = (await client.get(admin_requests, headers=admin)).json()
+    assert after["counts"]["unrecorded"] == 0
+    assert (after["items"][0]["session"]["status"], after["items"][0]["session"]["recorded"]) == (
+        "COMPLETED",
+        True,
+    )
 
     # 수강생도 요약·Meet 실제 시각·참여자·차감 상태·신청 요약을 받는다 (A68)
     shown = (

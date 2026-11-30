@@ -38,7 +38,13 @@ describe("신청 표시 규칙", () => {
   });
 
   it("취소 가능: 신청자만, 대기는 언제든, 승인은 시작 N시간 전까지(같은 시각 포함)", () => {
-    const session = { id: "s1", starts_at: "2026-11-24T10:00:00Z", ends_at: "2026-11-24T11:00:00Z" };
+    const session = {
+      id: "s1",
+      starts_at: "2026-11-24T10:00:00Z",
+      ends_at: "2026-11-24T11:00:00Z",
+      status: "SCHEDULED" as const,
+      recorded: false,
+    };
     const approved = makeRequest({ status: "APPROVED", session });
     const deadline = new Date("2026-11-23T10:00:00Z");
     expect(cancelState(makeRequest(), { mine: false, minLeadHours: 24, now: deadline })).toEqual({ kind: "none" });

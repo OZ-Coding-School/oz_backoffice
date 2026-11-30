@@ -50,7 +50,7 @@ export function recentQuery(cohortId: string, studentId: string) {
       const [requests, sessions] = await Promise.all([
         unwrap(
           api.GET("/api/v1/admin/cohorts/{cohort_id}/mentoring/requests", {
-            params: { path, query: { student_id: studentId, status: "PENDING", limit: 3 } },
+            params: { path, query: { student_id: studentId, status: ["PENDING"], limit: 3 } },
           }),
         ),
         unwrap(
