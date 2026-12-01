@@ -1,7 +1,7 @@
 # 120. 정산 목록 합계가 0으로 보이던 문제 수정
 
 - 상태: 완료
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #209
 - 관련 결정: `docs/decisions.md` A55, M16
 - 이전 기록: [119. 정산 다시 열기·일괄 마감 (BE-5b, FE-22 선행)](119_settlement_reopen_bulk_close.md)
 
