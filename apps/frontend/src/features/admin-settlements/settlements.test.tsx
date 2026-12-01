@@ -222,3 +222,118 @@ describe("행정 업무 > 멘토링 정산 (FE-22a·F104)", () => {
     expect(within(menu).queryByRole("link", { name: "계약" })).not.toBeInTheDocument();
   });
 });
+
+describe("정산서 패널·CSV (FE-22b·F105)", () => {
+  function mockDetail() {
+    const exports: string[] = [];
+    server.use(
+      // 고정 경로(export.csv)를 {settlement_id}보다 먼저
+      http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/mentoring/settlements/export.csv"), ({ request }) => {
+        exports.push(`month${new URL(request.url).search}`);
+        return new HttpResponse("﻿과정,기수\n", { headers: { "content-type": "text/csv; charset=utf-8" } });
+      }),
+      http.get(
+        apiUrl("/api/v1/admin/cohorts/{cohort_id}/mentoring/settlements/{settlement_id}/export.csv"),
+        ({ request, params }) => {
+          exports.push(`${String(params.settlement_id)}${new URL(request.url).search}`);
+          return new HttpResponse("﻿과정,기수\n", { headers: { "content-type": "text/csv; charset=utf-8" } });
+        },
+      ),
+      http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/mentoring/settlements/{settlement_id}"), ({ params }) =>
+        HttpResponse.json({
+          ...(params.settlement_id === "st2" ? LEE : KIM),
+          items: [
+            {
+              session_id: "se1",
+              session_starts_at: "2026-11-03T05:00:00Z",
+              session_topic: "포트폴리오 리뷰",
+              team_label: null,
+              requester_name: "가수강",
+              item_type: "SESSION",
+              settlement_policy: "ACTUAL_DURATION",
+              billable_minutes: 90,
+              pay_unit: "HOURLY",
+              pay_rate: 50000,
+              amount: 75000,
+              uncharged_overtime_minutes: 30,
+            },
+            {
+              session_id: "se2",
+              session_starts_at: "2026-11-17T05:00:00Z",
+              session_topic: "이력서 첨삭",
+              team_label: "알파",
+              requester_name: "가수강",
+              item_type: "NO_SHOW",
+              settlement_policy: "ACTUAL_DURATION",
+              billable_minutes: 0,
+              pay_unit: "HOURLY",
+              pay_rate: 25000,
+              amount: 25000,
+              uncharged_overtime_minutes: null,
+            },
+          ],
+        }),
+      ),
+    );
+    return exports;
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    URL.createObjectURL = vi.fn<(obj: Blob | MediaSource) => string>(() => "blob:csv");
+    URL.revokeObjectURL = vi.fn<(url: string) => void>();
+  });
+
+  it("행을 누르면 정산서 패널: 요약·명세(정산 기준·단가·노쇼·미차감 초과), 집계 중이면 [마감]", async () => {
+    mockApi();
+    mockDetail();
+    const { router } = await renderRoute("/admin/administration/settlements?cohort=c12&month=2026-11");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "김멘토" }));
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ settlement: "st1" }));
+    const panel = await screen.findByRole("dialog", { name: "김멘토 정산서" });
+    expect(await within(panel).findByText("330,000원")).toBeInTheDocument();
+    const items = within(panel).getByRole("list", { name: "명세" });
+    expect(items).toHaveTextContent("가수강 · 1:1 · 포트폴리오 리뷰");
+    expect(items).toHaveTextContent("실제 진행 시간 1시간 30분 · 50,000원/시간");
+    expect(items).toHaveTextContent("미차감 초과 30분");
+    expect(items).toHaveTextContent("알파 · 팀 · 이력서 첨삭");
+    expect(items).toHaveTextContent("노쇼 1건 25,000원");
+    await user.click(within(panel).getByRole("button", { name: "마감" }));
+    expect(await screen.findByRole("dialog", { name: "정산서 1개를 마감할까요?" })).toBeInTheDocument();
+  });
+
+  it("마감한 정산서 패널은 [다시 열기]", async () => {
+    mockApi();
+    mockDetail();
+    await renderRoute("/admin/administration/settlements?cohort=c12&month=2026-11&settlement=st2");
+    const panel = await screen.findByRole("dialog", { name: "이멘토 정산서" });
+    const user = userEvent.setup();
+    await user.click(await within(panel).findByRole("button", { name: "다시 열기" }));
+    expect(await screen.findByRole("dialog", { name: "정산서를 다시 열까요?" })).toBeInTheDocument();
+  });
+
+  it("CSV: 목록 머리는 기수·월 전체, 패널은 그 정산서. 고른 선택 열을 보내고 기억한다", async () => {
+    mockApi();
+    const exports = mockDetail();
+    await renderRoute("/admin/administration/settlements?cohort=c12&month=2026-11");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "CSV 내보내기" }));
+    let dialog = await screen.findByRole("dialog", { name: "CSV 내보내기" });
+    await user.click(within(dialog).getByRole("checkbox", { name: "요약" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "주제" }));
+    await user.click(within(dialog).getByRole("button", { name: "내려받기" }));
+    await waitFor(() => expect(exports).toEqual(["month?month=2026-11&columns=topic%2Csummary"]));
+    expect(await screen.findByText("CSV를 내려받았어요")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "김멘토" }));
+    const panel = await screen.findByRole("dialog", { name: "김멘토 정산서" });
+    await user.click(await within(panel).findByRole("button", { name: "CSV" }));
+    dialog = await screen.findByRole("dialog", { name: "CSV 내보내기" });
+    expect(within(dialog).getByRole("checkbox", { name: "주제" })).toBeChecked(); // 마지막 선택 기억
+    await user.click(within(dialog).getByRole("checkbox", { name: "주제" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "요약" }));
+    await user.click(within(dialog).getByRole("button", { name: "내려받기" }));
+    await waitFor(() => expect(exports.at(-1)).toBe("st1"));
+  });
+});
