@@ -237,3 +237,67 @@ async def test_uses_current_contract_terms_and_skips_missing_terms() -> None:
     h.contracts.items.clear()
     gone = await h.service.aggregate(h.cohort_id, NOV, actor_id=new_id())
     assert [s.code for s in gone.skipped] == ["contract_terms_not_found"]
+
+
+async def test_reopen_requires_reason_and_hides_from_mentor_until_closed_again() -> None:
+    """다시 열기 (A121): 사유 필수, 감사 로그, 다시 집계하면 늦게 기록한 세션이 들어간다."""
+    h = Harness()
+    await h.session(3)
+    late = await h.session(20, recorded=None)
+    (settlement,) = (await h.service.aggregate(h.cohort_id, NOV, actor_id=new_id())).settlements
+    await h.service.close(h.cohort_id, settlement.id, confirm=True, actor_id=new_id())
+    h.sessions.items[late.id].submit_completed(
+        duration=60, topic="주제", summary="요약", now=datetime(2026, 12, 3, tzinfo=UTC)
+    )
+    for bad in ("  ", "가" * 301):
+        with pytest.raises(BusinessRuleViolation) as reason:
+            await h.service.reopen(h.cohort_id, settlement.id, reason=bad, actor_id=new_id())
+        assert reason.value.code == "invalid_reopen_reason"
+
+    opened = await h.service.reopen(
+        h.cohort_id, settlement.id, reason=" 늦은 기록 반영 ", actor_id=new_id()
+    )
+    assert opened.status is MentoringSettlementStatus.DRAFT
+    assert h.audit_logs.logs[-1].action == "mentoring.settlement.reopen"
+    assert h.audit_logs.logs[-1].after is not None
+    assert h.audit_logs.logs[-1].after["reason"] == "늦은 기록 반영"
+    assert await h.service.list_for_mentor(h.mentor.account_id) == []  # 다시 마감할 때까지 숨김
+
+    again = await h.service.aggregate(h.cohort_id, NOV, actor_id=new_id())
+    assert sorted(i.session_id for i in again.settlements[0].items) == sorted(
+        [settlement.items[0].session_id, late.id]
+    )
+
+
+async def test_close_many_warns_once_then_closes_all() -> None:
+    """일괄 마감 (A121): 미제출을 모아 경고, 확인하면 모두 마감, 이미 마감은 건너뜀."""
+    h = Harness()
+    await h.session(3)
+    late = await h.session(20, recorded=None)
+    await h.session(4, month=12)
+    (nov,) = (await h.service.aggregate(h.cohort_id, NOV, actor_id=new_id())).settlements
+    (dec,) = (
+        await h.service.aggregate(h.cohort_id, date(2026, 12, 1), actor_id=new_id())
+    ).settlements
+
+    preview = await h.service.close_many(
+        h.cohort_id, [nov.id, dec.id, nov.id], confirm=False, actor_id=new_id()
+    )
+    assert preview.applied is False
+    assert [s.id for s in preview.settlements] == [nov.id, dec.id]  # 중복 제거
+    assert [s.id for s in preview.unrecorded] == [late.id]
+    assert all(not s.is_closed for s in h.settlements.items.values())
+
+    done = await h.service.close_many(
+        h.cohort_id, [nov.id, dec.id], confirm=True, actor_id=new_id()
+    )
+    assert done.applied
+    assert all(s.is_closed for s in done.settlements)
+    again = await h.service.close_many(h.cohort_id, [dec.id], confirm=False, actor_id=new_id())
+    assert (again.applied, again.already_closed) == (True, [dec.id])
+
+    with pytest.raises(BusinessRuleViolation) as empty:
+        await h.service.close_many(h.cohort_id, [], confirm=True, actor_id=new_id())
+    assert empty.value.code == "settlement_ids_required"
+    with pytest.raises(NotFoundError):
+        await h.service.close_many(new_id(), [nov.id], confirm=True, actor_id=new_id())

@@ -3121,9 +3121,29 @@ export interface paths {
         put?: never;
         /**
          * Aggregate
-         * @description 그 달 말까지 기록된, 아직 정산되지 않은 세션을 멘토별로 모은다 (DRAFT 다시 계산).
+         * @description 그 달(KST)에 시작해 기록된, 정산 안 된 세션을 멘토별로 모은다 (DRAFT 다시 계산, A120).
          */
         post: operations["aggregate_api_v1_admin_cohorts__cohort_id__mentoring_settlements_aggregate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/mentoring/settlements/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Settlements
+         * @description 일괄 마감 (A121): 미제출을 모아 경고하고, confirm이면 한 트랜잭션으로 모두 마감한다.
+         */
+        post: operations["close_settlements_api_v1_admin_cohorts__cohort_id__mentoring_settlements_close_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3212,6 +3232,26 @@ export interface paths {
         put?: never;
         /** Close Settlement */
         post: operations["close_settlement_api_v1_admin_cohorts__cohort_id__mentoring_settlements__settlement_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/mentoring/settlements/{settlement_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Settlement
+         * @description 다시 열기 (A121): 마감한 정산서를 DRAFT로 되돌린다. 사유는 감사 로그에 남는다.
+         */
+        post: operations["reopen_settlement_api_v1_admin_cohorts__cohort_id__mentoring_settlements__settlement_id__reopen_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4832,6 +4872,40 @@ export interface components {
              * @default false
              */
             confirm: boolean;
+        };
+        /** CloseManyBody */
+        CloseManyBody: {
+            /** Settlement Ids */
+            settlement_ids: string[];
+            /**
+             * Confirm
+             * @description 기록 미제출 세션이 있어도 모두 마감한다
+             * @default false
+             */
+            confirm: boolean;
+        };
+        /** CloseManyResponse */
+        CloseManyResponse: {
+            /**
+             * Applied
+             * @description false면 기록 미제출 세션이 있어 확인(confirm=true) 필요
+             */
+            applied: boolean;
+            /**
+             * Settlements
+             * @description 고른 정산서 (마감 결과 반영)
+             */
+            settlements: components["schemas"]["SettlementSummary"][];
+            /**
+             * Already Closed
+             * @description 이미 마감돼 건너뛴 정산서
+             */
+            already_closed: string[];
+            /**
+             * Unrecorded
+             * @description 마감할 정산서들의 기록 미제출 세션
+             */
+            unrecorded: components["schemas"]["UnrecordedResponse"][];
         };
         /** CloseResponse */
         CloseResponse: {
@@ -7106,6 +7180,14 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** ReopenBody */
+        ReopenBody: {
+            /**
+             * Reason
+             * @description 다시 여는 사유 (감사 로그)
+             */
+            reason: string;
+        };
         /** RequestBalanceResponse */
         RequestBalanceResponse: {
             /** @description HELD 차감 예정 · USED 차감됨 · RETURNED 돌려받음 · NONE (A66) */
@@ -8727,6 +8809,11 @@ export interface components {
              * Format: uuid
              */
             session_id: string;
+            /**
+             * Mentor Id
+             * Format: uuid
+             */
+            mentor_id: string;
             /**
              * Starts At
              * Format: date-time
@@ -15453,6 +15540,41 @@ export interface operations {
             };
         };
     };
+    close_settlements_api_v1_admin_cohorts__cohort_id__mentoring_settlements_close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseManyBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloseManyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_settlements_api_v1_admin_cohorts__cohort_id__mentoring_settlements_get: {
         parameters: {
             query?: {
@@ -15609,6 +15731,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CloseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reopen_settlement_api_v1_admin_cohorts__cohort_id__mentoring_settlements__settlement_id__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                settlement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReopenBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementSummary"];
                 };
             };
             /** @description Validation Error */

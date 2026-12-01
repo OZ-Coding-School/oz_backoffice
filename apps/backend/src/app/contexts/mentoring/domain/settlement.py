@@ -139,3 +139,9 @@ class MentoringSettlement(AggregateRoot):
         _rule(not self.is_closed, "이미 마감한 정산입니다.", "settlement_closed")
         self.status = MentoringSettlementStatus.CLOSED
         self.closed_at = now
+
+    def reopen(self) -> None:
+        """다시 열기 (A121): 마감한 정산을 DRAFT로 되돌려 다시 집계·마감한다."""
+        _rule(self.is_closed, "마감한 정산만 다시 열 수 있습니다.", "settlement_not_closed")
+        self.status = MentoringSettlementStatus.DRAFT
+        self.closed_at = None
