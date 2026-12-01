@@ -9,7 +9,7 @@ import { server } from "@/mocks/node";
 import { renderRoute } from "@/test/render";
 
 import { monthGrid, nextDay, type Dashboard } from "./dashboard-api";
-import type { AdminSession } from "./team-activity-api";
+import type { AdminRequest, AdminSession } from "./team-activity-api";
 
 const ADMIN = makeMe({ name: "김관리", account_type: "STAFF", is_super_admin: false });
 const NOW = new Date("2026-11-20T03:00:00Z"); // 11/20(금) 12:00 KST
@@ -177,13 +177,14 @@ describe("멘토링 > 대시보드 (FE-23·F107)", () => {
       expect.stringContaining("14:00 ~ 15:00예정포트폴리오 리뷰"),
       expect.stringContaining("17:00 ~ 18:00취소진로 상담"),
     ]);
-    expect(cards[0]).toHaveAttribute("href", "/admin/mentoring/reservations?cohort=c12&request=r1");
+    // 예약 패널은 대시보드에서 제자리로 연다 (F110)
+    expect(cards[0]).toHaveAttribute("href", "/admin/mentoring/dashboard?cohort=c12&request=r1");
 
     const todo = screen.getByRole("region", { name: "기록 미제출 세션" });
     expect(within(todo).getByText("2건")).toBeInTheDocument();
     expect(within(todo).getByRole("link", { name: /ERD 리뷰/ })).toHaveAttribute(
       "href",
-      "/admin/mentoring/reservations?cohort=c12&tab=unrecorded&request=r9",
+      "/admin/mentoring/dashboard?cohort=c12&request=r9",
     );
     expect(
       within(screen.getByRole("region", { name: "남은 시간 부족" })).getByRole("link", { name: /가수강/ }),
@@ -226,6 +227,60 @@ describe("멘토링 > 대시보드 (FE-23·F107)", () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ cohort: "c12", month: "2026-12" }));
     await waitFor(() => expect(calls).toContain("dashboard?month=2026-12"));
     expect(await screen.findByRole("region", { name: "12/1(화) 일정" })).toBeInTheDocument();
+  });
+
+  it("일정 카드를 누르면 대시보드에서 예약 패널이 열리고 닫으면 그대로다 (F110)", async () => {
+    mockApi({ access: access(["mentoring.dashboard.read", "mentoring.request.read"]) });
+    const reservation: AdminRequest = {
+      id: "r1",
+      status: "PENDING",
+      team_id: null,
+      team_label: null,
+      requester_id: "s1",
+      requester_name: "가수강",
+      mentor_id: "m1",
+      mentor_display_name: "멘토K",
+      mentor_headline: null,
+      topic: "포트폴리오 리뷰",
+      detail: "봐 주세요",
+      desired_times: ["2026-11-20T05:00:00Z"],
+      duration: 60,
+      reject_reason: null,
+      rejected_at: null,
+      cancel_reason: null,
+      canceled_at: null,
+      canceled_by: null,
+      session: null,
+      balance: { state: "HELD", minutes: 60 },
+      replaced_request_id: null,
+      created_at: "2026-11-18T01:00:00Z",
+      cohort_id: "c12",
+      bootcamp_name: "백엔드 부트캠프",
+      cohort_number: 12,
+      requester_status: "ENROLLED",
+      mentor_name: "김멘토",
+    };
+    const asked: string[] = [];
+    server.use(
+      http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/mentoring/requests/{request_id}"), ({ params }) => {
+        asked.push(String(params.request_id));
+        return HttpResponse.json(reservation);
+      }),
+    );
+    const { router } = await renderRoute("/admin/mentoring/dashboard?cohort=c12");
+    const today = await screen.findByRole("region", { name: "11/20(금) 일정" });
+    const user = userEvent.setup();
+    await user.click((await within(today).findAllByRole("link"))[0]!);
+    const sheet = await screen.findByRole("dialog", { name: "포트폴리오 리뷰" });
+    expect(router.state.location.pathname).toBe("/admin/mentoring/dashboard");
+    expect(asked).toEqual(["r1"]);
+    expect(within(sheet).getByRole("link", { name: "해당 메뉴로 이동" })).toHaveAttribute(
+      "href",
+      "/admin/mentoring/reservations?cohort=c12&request=r1",
+    );
+    await user.click(within(sheet).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ cohort: "c12" }));
+    expect(screen.getByRole("region", { name: "11/20(금) 일정" })).toBeInTheDocument();
   });
 
   it("대시보드 권한이 없으면 메뉴에 없다", async () => {

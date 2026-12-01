@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Download, ListChecks, Wallet } from "lucide-react";
+import { ChevronRight, Download, ListChecks, Wallet } from "lucide-react";
 import { useState } from "react";
 
 import { ErrorState } from "@/components/error-state";
@@ -17,6 +17,7 @@ import {
   won,
 } from "@/features/mentor-settlements/labels";
 import { formatKst, formatKstDayTime, formatMinutes } from "@/lib/datetime";
+import { cn } from "@/lib/utils";
 
 import { settlementDetailQuery, type AdminSettlementDetail, type AdminSettlementItem } from "../api";
 import { CsvDialog } from "./csv-dialog";
@@ -32,11 +33,14 @@ export function SettlementSheet({
   cohortId,
   settlementId,
   canClose,
+  onOpenRequest,
   onClose,
 }: {
   cohortId: string;
   settlementId: string;
   canClose: boolean;
+  /** 명세 항목 → 같은 자리의 예약 패널 (F110). 예약 조회 권한이 없으면 없음 */
+  onOpenRequest?: (requestId: string) => void;
   onClose: () => void;
 }) {
   const detail = useQuery(settlementDetailQuery(cohortId, settlementId));
@@ -86,9 +90,16 @@ export function SettlementSheet({
                   <p className="text-body text-muted-foreground">정산서에 들어간 세션이 없어요.</p>
                 ) : (
                   <ul aria-label="명세" className="flex flex-col gap-2">
-                    {s.items.map((item) => (
-                      <ItemRow key={item.session_id} item={item} />
-                    ))}
+                    {s.items.map((item) => {
+                      const requestId = item.request_id;
+                      return (
+                        <ItemRow
+                          key={item.session_id}
+                          item={item}
+                          onOpen={onOpenRequest && requestId ? () => onOpenRequest(requestId) : undefined}
+                        />
+                      );
+                    })}
                   </ul>
                 )}
               </PanelSection>
@@ -145,11 +156,11 @@ function Summary({ settlement: s }: { settlement: AdminSettlementDetail }) {
   );
 }
 
-function ItemRow({ item }: { item: AdminSettlementItem }) {
+function ItemRow({ item, onOpen }: { item: AdminSettlementItem; onOpen?: () => void }) {
   const type = itemTypeLabel(item);
   const noShow = item.item_type === "NO_SHOW";
-  return (
-    <li className="flex flex-col gap-1 rounded-lg border border-border px-3.5 py-2.5">
+  const body = (
+    <>
       <div className="flex items-center gap-2">
         <span className="text-body-strong text-foreground">
           {item.session_starts_at ? formatKstDayTime(item.session_starts_at) : "—"}
@@ -172,6 +183,30 @@ function ItemRow({ item }: { item: AdminSettlementItem }) {
           미차감 초과 {formatMinutes(item.uncharged_overtime_minutes)}
         </Badge>
       ) : null}
+    </>
+  );
+  const box = "flex flex-col gap-1 rounded-lg border border-border px-3.5 py-2.5";
+  return (
+    <li>
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`${item.session_starts_at ? formatKstDayTime(item.session_starts_at) : ""} ${counterpartLabel(item)} 예약 보기`}
+          className={cn(
+            box,
+            "group relative w-full cursor-pointer pr-9 text-left outline-none transition-colors hover:border-primary/50 hover:bg-accent hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring",
+          )}
+        >
+          {body}
+          <ChevronRight
+            aria-hidden
+            className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary-text"
+          />
+        </button>
+      ) : (
+        <div className={box}>{body}</div>
+      )}
     </li>
   );
 }

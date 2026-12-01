@@ -27,8 +27,10 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { addMonths } from "@/features/admin-settlements/labels";
+import { holidaysQuery } from "@/features/mentor-schedule/api";
 import { monthTitle } from "@/features/mentor-settlements/labels";
 import { STATUS_STYLE } from "@/features/sessions/labels";
+import { dayTone, weekdayTone } from "@/lib/calendar-tone";
 import { formatKst, formatKstDay, formatKstDayTime, formatMinutes } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +44,7 @@ import {
   type DashboardTodos,
 } from "../dashboard-api";
 import type { AdminSession } from "../team-activity-api";
+import { ReservationPanel } from "./reservations";
 
 export interface DashboardSearch {
   /** YYYY-MM, 없으면 이번 달 (KST) */
@@ -50,7 +53,15 @@ export interface DashboardSearch {
   mentor?: string;
   /** 고른 날 YYYY-MM-DD, 없으면 오늘(이번 달) 또는 그 달 1일 */
   date?: string;
+  /** 제자리로 연 예약 패널 (F110) */
+  request?: string;
 }
+
+/** 대시보드에서 예약 패널을 여는 링크 (F110: 예약 관리로 옮기지 않고 제자리) */
+type PanelLink = {
+  to: "/admin/mentoring/dashboard";
+  search: DashboardSearch & { cohort: string };
+};
 
 const ALL = "all";
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -72,6 +83,10 @@ export function DashboardPage({ cohortId, search }: { cohortId: string; search: 
       replace: true,
     });
   const d = dashboard.data;
+  const panel = (requestId: string): PanelLink => ({
+    to: "/admin/mentoring/dashboard",
+    search: { ...search, cohort: cohortId, request: requestId },
+  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -122,15 +137,27 @@ export function DashboardPage({ cohortId, search }: { cohortId: string; search: 
               onPick={(date) => go({ date })}
               onMentor={(mentor) => go({ mentor })}
             />
-            <DayCard cohortId={cohortId} day={selected} mentor={search.mentor} />
+            <DayCard cohortId={cohortId} day={selected} mentor={search.mentor} panel={panel} />
           </div>
-          <Todos cohortId={cohortId} todos={d.todos} />
+          <Todos cohortId={cohortId} todos={d.todos} panel={panel} />
           <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4">
             <MentorTable mentors={d.mentors} />
             <Balances oneOnOne={d.one_on_one} team={d.team} />
           </div>
         </>
       )}
+      {search.request ? (
+        <ReservationPanel
+          cohortId={cohortId}
+          requestId={search.request}
+          onClose={() =>
+            void navigate({
+              to: "/admin/mentoring/dashboard",
+              search: { ...search, cohort: cohortId, request: undefined },
+            })
+          }
+        />
+      ) : null}
     </div>
   );
 }
@@ -200,6 +227,8 @@ function Calendar({
   onMentor: (mentor: string | undefined) => void;
 }) {
   const byDay = new Map(d.days.map((day) => [day.date, day]));
+  const holidayList = useQuery(holidaysQuery(`${month}-01`, monthEnd(month)));
+  const holidays = new Set((holidayList.data?.items ?? []).map((h) => h.holiday_date));
   return (
     <Card
       title="월 달력"
@@ -221,8 +250,12 @@ function Calendar({
       }
     >
       <div role="grid" aria-label={`${monthTitle(month)} 달력`} className="grid grid-cols-7 gap-1.5">
-        {WEEKDAYS.map((w) => (
-          <span key={w} role="columnheader" className="pb-1 text-center text-caption text-muted-foreground">
+        {WEEKDAYS.map((w, i) => (
+          <span
+            key={w}
+            role="columnheader"
+            className={cn("pb-1 text-center text-caption text-muted-foreground", weekdayTone(i))}
+          >
             {w}
           </span>
         ))}
@@ -248,7 +281,7 @@ function Calendar({
                   "text-caption",
                   day === today
                     ? "inline-flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"
-                    : "text-foreground",
+                    : (dayTone(day, holidays.has(day)) ?? "text-foreground"),
                 )}
               >
                 {Number(day.slice(8))}
@@ -294,7 +327,17 @@ function Legend({ className, children }: { className: string; children: ReactNod
   );
 }
 
-function DayCard({ cohortId, day, mentor }: { cohortId: string; day: string; mentor: string | undefined }) {
+function DayCard({
+  cohortId,
+  day,
+  mentor,
+  panel,
+}: {
+  cohortId: string;
+  day: string;
+  mentor: string | undefined;
+  panel: (requestId: string) => PanelLink;
+}) {
   const sessions = useQuery(daySessionsQuery(cohortId, day, mentor));
   return (
     <Card title={`${formatKstDay(`${day}T12:00:00+09:00`)} 일정`} icon={Clock}>
@@ -310,7 +353,7 @@ function DayCard({ cohortId, day, mentor }: { cohortId: string; day: string; men
         <ul aria-label="그날 일정" className="flex max-h-120 flex-col gap-2 overflow-y-auto">
           {sessions.data.map((s) => (
             <li key={s.id}>
-              <SessionCard cohortId={cohortId} session={s} />
+              <SessionCard session={s} link={panel(s.request_id)} />
             </li>
           ))}
         </ul>
@@ -319,12 +362,11 @@ function DayCard({ cohortId, day, mentor }: { cohortId: string; day: string; men
   );
 }
 
-function SessionCard({ cohortId, session: s }: { cohortId: string; session: AdminSession }) {
+function SessionCard({ session: s, link }: { session: AdminSession; link: PanelLink }) {
   const style = STATUS_STYLE[s.status];
   return (
     <Link
-      to="/admin/mentoring/reservations"
-      search={{ cohort: cohortId, request: s.request_id }}
+      {...link}
       className="relative flex flex-col gap-1 overflow-hidden rounded-xl border border-border py-2.5 pr-3 pl-4 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", style.bar)} />
@@ -342,12 +384,15 @@ function SessionCard({ cohortId, session: s }: { cohortId: string; session: Admi
   );
 }
 
-function Todos({ cohortId, todos: t }: { cohortId: string; todos: DashboardTodos }) {
-  const reservation = (requestId: string, tab?: "unrecorded") =>
-    ({
-      to: "/admin/mentoring/reservations",
-      search: { cohort: cohortId, tab, request: requestId },
-    }) as const;
+function Todos({
+  cohortId,
+  todos: t,
+  panel,
+}: {
+  cohortId: string;
+  todos: DashboardTodos;
+  panel: (requestId: string) => PanelLink;
+}) {
   return (
     <section aria-label="할 일" className="flex flex-col gap-3">
       <h3 className="text-h3 text-foreground">할 일</h3>
@@ -370,7 +415,7 @@ function Todos({ cohortId, todos: t }: { cohortId: string; todos: DashboardTodos
           {t.unrecorded.items.map((s) => (
             <TodoRow
               key={s.session_id}
-              link={reservation(s.request_id, "unrecorded")}
+              link={panel(s.request_id)}
               title={s.title}
               sub={formatKstDayTime(s.starts_at)}
             />
@@ -448,7 +493,7 @@ function Todos({ cohortId, todos: t }: { cohortId: string; todos: DashboardTodos
           {t.recording_failed.items.map((s) => (
             <TodoRow
               key={s.session_id}
-              link={reservation(s.request_id)}
+              link={panel(s.request_id)}
               title={s.title}
               sub={formatKstDayTime(s.starts_at)}
             />
@@ -460,10 +505,7 @@ function Todos({ cohortId, todos: t }: { cohortId: string; todos: DashboardTodos
 }
 
 type TodoLink =
-  | {
-      to: "/admin/mentoring/reservations";
-      search: { cohort: string; tab?: "unrecorded"; request: string };
-    }
+  | PanelLink
   | { to: "/admin/mentoring/one-on-one/$studentId"; params: { studentId: string }; search: { cohort: string } }
   | { to: "/admin/mentoring/teams/$teamId"; params: { teamId: string }; search: { cohort: string } };
 
@@ -612,4 +654,10 @@ function BalanceBar({ label, totals: b }: { label: string; totals: BalanceTotals
       </span>
     </div>
   );
+}
+
+/** 'YYYY-MM'의 마지막 날 'YYYY-MM-DD' */
+function monthEnd(month: string): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 }

@@ -135,7 +135,9 @@ export function monthTitle(month: string): string {
 }
 
 /** 달력 6주(42일): 그달 1일이 든 주의 월요일부터 */
+/** 6주 격자: 1일이 든 주의 일요일부터 (사용자 요청, 다른 달력과 같게) */
 export function monthGridDays(month: string): string[] {
-  const first = weekStart(`${month}-01`);
+  const start = `${month}-01`;
+  const first = addDays(start, -(isoWeekday(start) % 7));
   return Array.from({ length: 42 }, (_, i) => addDays(first, i));
 }

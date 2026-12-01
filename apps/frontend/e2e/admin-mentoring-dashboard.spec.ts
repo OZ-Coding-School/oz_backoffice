@@ -84,4 +84,46 @@ test("멘토링 > 대시보드: 레일 멘토링 → 대시보드, 날짜를 누
   await expect(page).toHaveURL(/\/admin\/mentoring\/dashboard\?cohort=c12/);
   await page.getByRole("gridcell", { name: /세션 1건/ }).click();
   await expect(page.getByRole("link", { name: /포트폴리오 리뷰/ })).toBeVisible();
+
+  // 일정 카드 → 대시보드에서 예약 패널 (F110), 닫으면 대시보드 그대로
+  await page.route("**/api/v1/admin/cohorts/c12/mentoring/requests/r1", (route) =>
+    route.fulfill({
+      json: {
+        id: "r1",
+        status: "PENDING",
+        team_id: null,
+        team_label: null,
+        requester_id: "s1",
+        requester_name: "가수강",
+        mentor_id: "m1",
+        mentor_display_name: "멘토K",
+        mentor_headline: null,
+        topic: "포트폴리오 리뷰",
+        detail: "봐 주세요",
+        desired_times: ["2026-11-15T05:00:00Z"],
+        duration: 60,
+        reject_reason: null,
+        rejected_at: null,
+        cancel_reason: null,
+        canceled_at: null,
+        canceled_by: null,
+        session: null,
+        balance: { state: "HELD", minutes: 60 },
+        replaced_request_id: null,
+        created_at: "2026-11-10T01:00:00Z",
+        cohort_id: "c12",
+        bootcamp_name: "백엔드 부트캠프",
+        cohort_number: 12,
+        requester_status: "ENROLLED",
+        mentor_name: "김멘토",
+      },
+    }),
+  );
+  await page.getByRole("link", { name: /포트폴리오 리뷰/ }).click();
+  const sheet = page.getByRole("dialog", { name: "포트폴리오 리뷰" });
+  await expect(sheet.getByRole("link", { name: "해당 메뉴로 이동" })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/mentoring\/dashboard\?.*request=r1/);
+  await sheet.getByRole("button", { name: "닫기" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).not.toHaveURL(/request=/);
 });

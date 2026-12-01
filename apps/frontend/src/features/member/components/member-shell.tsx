@@ -145,12 +145,16 @@ export function MemberShell({ me, children }: { me: Me; children: ReactNode }) {
   );
 }
 
+/**
+ * 로고 마크. 크기·숨김은 감싸는 칸에 준다: 이미지에 직접 주면 다크 모드의 `dark:block`이
+ * `md:hidden`을 이겨 넓은 화면 다크 모드에서도 보였다.
+ */
 function Mark({ className }: { className?: string }) {
   return (
-    <>
-      <img src={markLight} alt="오즈코딩스쿨" className={cn("dark:hidden", className)} />
-      <img src={markDark} alt="오즈코딩스쿨" className={cn("hidden dark:block", className)} />
-    </>
+    <span className={cn("inline-flex shrink-0", className)}>
+      <img src={markLight} alt="오즈코딩스쿨" className="size-full dark:hidden" />
+      <img src={markDark} alt="" aria-hidden className="hidden size-full dark:block" />
+    </span>
   );
 }
 

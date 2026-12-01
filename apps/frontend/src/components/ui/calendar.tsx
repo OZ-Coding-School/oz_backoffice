@@ -8,10 +8,17 @@ import { cn } from "@/lib/utils";
 
 /**
  * Figma `Components / Calendar` (shadcn Calendar 구조, react-day-picker, F30).
- * 한국어·Asia/Seoul. 일요일은 붉은 글자, 오늘은 accent, 고른 날은 primary.
- * `modifiers.available`이 있는 날은 아래에 점을 찍는다.
+ * 한국어·Asia/Seoul. 토요일은 파랑, 일요일·공휴일(`holidays`)은 빨강, 오늘은 accent, 고른 날은 primary.
+ * 고를 수 없는 날·다른 달의 날은 색을 두고 흐리게. `modifiers.available`이 있는 날은 아래에 점을 찍는다.
  */
-export function Calendar({ className, classNames, modifiersClassNames, ...props }: ComponentProps<typeof DayPicker>) {
+export function Calendar({
+  className,
+  classNames,
+  modifiers,
+  modifiersClassNames,
+  holidays = [],
+  ...props
+}: ComponentProps<typeof DayPicker> & { holidays?: Date[] }) {
   return (
     <DayPicker
       locale={ko}
@@ -30,7 +37,8 @@ export function Calendar({ className, classNames, modifiersClassNames, ...props 
           "inline-flex size-8 items-center justify-center rounded-md text-foreground hover:bg-accent disabled:opacity-40",
         month_grid: "w-full border-collapse",
         weekdays: "flex",
-        weekday: "flex-1 pb-1 text-center text-caption text-muted-foreground first:text-destructive-text",
+        weekday:
+          "flex-1 pb-1 text-center text-caption text-muted-foreground first:text-destructive-text last:text-info-text",
         week: "mt-1 flex w-full",
         day: "relative flex-1 p-0 text-center",
         day_button: cn(
@@ -39,12 +47,16 @@ export function Calendar({ className, classNames, modifiersClassNames, ...props 
         ),
         today: "[&>button]:bg-accent [&>button]:text-accent-foreground",
         selected: "[&>button]:bg-primary! [&>button]:text-primary-foreground!",
-        outside: "[&>button]:text-muted-foreground/50",
-        disabled: "[&>button]:text-muted-foreground/50",
+        outside: "[&>button]:opacity-40",
+        disabled: "[&>button]:opacity-40",
         hidden: "invisible",
         ...classNames,
       }}
+      modifiers={{ saturday: { dayOfWeek: [6] }, sunday: { dayOfWeek: [0] }, holiday: holidays, ...modifiers }}
       modifiersClassNames={{
+        saturday: "[&>button]:text-info-text",
+        sunday: "[&>button]:text-destructive-text",
+        holiday: "[&>button]:text-destructive-text",
         available:
           "after:absolute after:bottom-0.5 after:left-1/2 after:size-1 after:-translate-x-1/2 after:rounded-full after:bg-primary",
         ...modifiersClassNames,

@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { kstDateKey } from "@/features/apply/slots";
 import type { MentoringSession } from "@/features/sessions/api";
 import { formatKst, formatKstDay } from "@/lib/datetime";
+import { dayTone, weekdayTone } from "@/lib/calendar-tone";
 import { cn } from "@/lib/utils";
 
 import { holidaysQuery, monthSessionsQueryOf, scheduleQueryOf } from "../api";
@@ -20,7 +21,6 @@ import { isLocked } from "../form";
 import {
   addMonths,
   dayStartMs,
-  isoWeekday,
   monthGridDays,
   monthOf,
   monthTitle,
@@ -32,7 +32,7 @@ import { useScheduleScope } from "../scope";
 import { AcceptingCard } from "./accepting-card";
 import { DeleteUnavailableDialog, UnavailablePanel, type PanelState } from "./unavailable-dialogs";
 
-const WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"];
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** 색 (F89): 개인 일정 파랑(info), 세션(멘토링) 보라(primary), 공휴일 빨강(참고용) */
 const TONE = {
@@ -202,10 +202,7 @@ function MonthCard({
       <div role="region" aria-label="월 달력" className="hidden md:block">
         <div className="grid grid-cols-7 pb-2">
           {WEEKDAYS.map((d, i) => (
-            <span
-              key={d}
-              className={cn("text-center text-caption", i > 4 ? "text-muted-foreground" : "text-foreground")}
-            >
+            <span key={d} className={cn("text-center text-caption", weekdayTone(i) ?? "text-foreground")}>
               {d}
             </span>
           ))}
@@ -229,10 +226,7 @@ function MonthCard({
       <div className="flex flex-col gap-3 md:hidden">
         <div className="grid grid-cols-7">
           {WEEKDAYS.map((d, i) => (
-            <span
-              key={d}
-              className={cn("pb-1 text-center text-caption", i > 4 ? "text-muted-foreground" : "text-foreground")}
-            >
+            <span key={d} className={cn("pb-1 text-center text-caption", weekdayTone(i) ?? "text-foreground")}>
               {d}
             </span>
           ))}
@@ -300,7 +294,7 @@ function dayName(day: string): string {
   return formatKst(dayStartMs(day), "M월 d일 (EEE)");
 }
 
-/** 날짜 숫자. 오늘은 primary 원, 공휴일은 빨강, 주말은 흐리게. 큰 달력의 1일은 "11월 1일" */
+/** 날짜 숫자. 오늘은 primary 원, 일요일·공휴일은 빨강, 토요일은 파랑. 큰 달력의 1일은 "11월 1일" */
 function DayNumber({
   day,
   today,
@@ -322,9 +316,7 @@ function DayNumber({
           ? "bg-primary text-body-strong text-primary-foreground"
           : holiday
             ? "text-body-strong text-destructive-text"
-            : isoWeekday(day) > 5
-              ? "text-muted-foreground"
-              : "text-foreground",
+            : (dayTone(day) ?? "text-foreground"),
       )}
     >
       {first ? `${Number(day.slice(5, 7))}월 1일` : Number(day.slice(8))}

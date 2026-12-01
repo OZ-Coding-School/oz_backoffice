@@ -8,7 +8,7 @@ import { ApiError } from "@/api/errors";
 import { ErrorState } from "@/components/error-state";
 import { LoadMore } from "@/components/load-more";
 import { Markdown } from "@/components/markdown";
-import { PanelHead, PanelRow, PanelSection } from "@/components/panel";
+import { PanelFullView, PanelHead, PanelRow, PanelSection } from "@/components/panel";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,10 @@ import { STATUS_STYLE as SESSION_STATUS, balanceNote, cancelNote, scheduleLabel 
 import { formatKst, formatKstDayTime, formatMinutes } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
+import { hasPermissionIn, staffAccessQuery } from "@/features/staff/api";
+
 import {
+  requestQuery,
   sessionArtifactsQuery,
   sessionNoteQuery,
   sessionQuery,
@@ -132,12 +135,18 @@ export function ReservationSheet({
   request: r,
   canCancel,
   canReadRecord,
+  back,
+  fullView = false,
   onClose,
 }: {
   cohortId: string;
   request: AdminRequest;
   canCancel: boolean;
   canReadRecord: boolean;
+  /** 같은 자리의 이전 패널로 (F110) */
+  back?: { label: string; onClick: () => void };
+  /** 다른 메뉴에서 제자리로 열었으면 예약 관리로 가는 링크 (F110) */
+  fullView?: boolean;
   onClose: () => void;
 }) {
   const [cancelling, setCancelling] = useState(false);
@@ -153,17 +162,25 @@ export function ReservationSheet({
           title={r.topic}
           description={`${r.team_id ? (r.team_label ?? "팀") : "1:1"} · ${r.requester_name} 예약`}
           badges={<ReservationBadges request={r} />}
+          back={back}
           actions={
-            cancellable ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="border-destructive-text text-destructive-text hover:bg-destructive-subtle hover:text-destructive-text"
-                onClick={() => setCancelling(true)}
-              >
-                예약 취소
-              </Button>
-            ) : null
+            <>
+              {fullView ? (
+                <PanelFullView
+                  link={{ to: "/admin/mentoring/reservations", search: { cohort: cohortId, request: r.id } }}
+                />
+              ) : null}
+              {cancellable ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-destructive-text text-destructive-text hover:bg-destructive-subtle hover:text-destructive-text"
+                  onClick={() => setCancelling(true)}
+                >
+                  예약 취소
+                </Button>
+              ) : null}
+            </>
           }
           onClose={onClose}
         />
@@ -215,6 +232,59 @@ export function ReservationSheet({
           ) : null}
         </div>
         {cancelling ? <CancelDialog cohortId={cohortId} request={r} onClose={() => setCancelling(false)} /> : null}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/**
+ * 예약 id로 여는 예약 패널 (F110): 다른 메뉴(대시보드·정산)에서 화면을 옮기지 않고 제자리로 연다.
+ * 권한은 그 기수 기준, 머리에 '해당 메뉴로 이동'(예약 관리)
+ */
+export function ReservationPanel({
+  cohortId,
+  requestId,
+  back,
+  onClose,
+}: {
+  cohortId: string;
+  requestId: string;
+  back?: { label: string; onClick: () => void };
+  onClose: () => void;
+}) {
+  const access = useQuery(staffAccessQuery);
+  const found = useQuery(requestQuery(cohortId, requestId));
+  const cohort = access.data?.cohorts.find((c) => c.id === cohortId);
+  const can = (code: string) => !!access.data && !!cohort && hasPermissionIn(access.data, code, cohort);
+  if (found.data) {
+    return (
+      <ReservationSheet
+        cohortId={cohortId}
+        request={found.data}
+        canCancel={can("mentoring.request.cancel")}
+        canReadRecord={can("mentoring.record.read")}
+        back={back}
+        fullView
+        onClose={onClose}
+      />
+    );
+  }
+  return (
+    <Sheet open onOpenChange={(o) => (o ? undefined : onClose())}>
+      <SheetContent aria-describedby={undefined} className="w-140">
+        <PanelHead title="예약" description="예약 정보를 불러오고 있어요" back={back} onClose={onClose} />
+        <div className="flex flex-1 items-center justify-center p-6">
+          {found.isError ? (
+            <ErrorState
+              title={
+                found.error instanceof ApiError && found.error.status === 404 ? "예약을 찾을 수 없어요" : undefined
+              }
+              onRetry={() => void found.refetch()}
+            />
+          ) : (
+            <Spinner />
+          )}
+        </div>
       </SheetContent>
     </Sheet>
   );

@@ -97,7 +97,7 @@ describe("강사·멘토 > 멘토 상세 > 일정 대리 (FE-18c-2)", () => {
     // 운영진 화면에는 세션 상세가 없어 세션 막대는 링크가 아니다
     expect(await within(calendar).findByRole("img", { name: "가수강 · 1:1 19:00" })).toBeInTheDocument();
     expect(within(calendar).queryByRole("link", { name: "가수강 · 1:1 19:00" })).not.toBeInTheDocument();
-    expect(calls).toContainEqual({ path: "sessions", body: "2026-10-25T15:00:00.000Z" });
+    expect(calls).toContainEqual({ path: "sessions", body: "2026-10-31T15:00:00.000Z" });
 
     const user = userEvent.setup();
     const list = screen.getByRole("region", { name: "개인 일정" });

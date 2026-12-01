@@ -42,7 +42,7 @@ function mockSchedule(accepting = true) {
       const params = new URL(request.url).searchParams;
       sessionQueries.push(params);
       const items =
-        params.get("from") === "2026-10-25T15:00:00.000Z"
+        params.get("from") === "2026-10-31T15:00:00.000Z"
           ? [makeSession({ starts_at: "2026-11-24T10:00:00Z", ends_at: "2026-11-24T11:00:00Z" })]
           : [];
       return HttpResponse.json({
@@ -57,7 +57,7 @@ function mockSchedule(accepting = true) {
     http.get(apiUrl("/api/v1/mentoring/holidays"), ({ request }) => {
       const from = new URL(request.url).searchParams.get("from");
       return HttpResponse.json({
-        items: from === "2026-11-30" ? [{ holiday_date: "2026-12-25", name: "기독탄신일", source: "PUBLIC" }] : [],
+        items: from === "2026-11-29" ? [{ holiday_date: "2026-12-25", name: "기독탄신일", source: "PUBLIC" }] : [],
       });
     }),
   );
@@ -78,12 +78,12 @@ describe("멘토 일정 월 달력 (F51·F89)", () => {
     const queries = mockSchedule();
     await renderRoute("/mentor/schedule");
     expect(await screen.findByRole("heading", { name: "2026년 11월" })).toBeInTheDocument();
-    expect(queries[0]?.get("from")).toBe("2026-10-25T15:00:00.000Z");
-    expect(queries[0]?.get("to")).toBe("2026-12-06T15:00:00.000Z");
+    expect(queries[0]?.get("from")).toBe("2026-10-31T15:00:00.000Z"); // 11/1(일)부터 (일요일 시작)
+    expect(queries[0]?.get("to")).toBe("2026-12-12T15:00:00.000Z");
 
     const calendar = screen.getByRole("region", { name: "월 달력" });
-    // 매주 화~금 → 한 주에 막대 하나 (11/3 주 ~ 12/1 주 다섯 줄, 12/31까지)
-    expect(within(calendar).getAllByRole("button", { name: "본업 · 매주 9:00" })).toHaveLength(5);
+    // 매주 화~금 → 한 주에 막대 하나 (일요일 시작 격자 11/1 ~ 12/12의 여섯 줄)
+    expect(within(calendar).getAllByRole("button", { name: "본업 · 매주 9:00" })).toHaveLength(6);
     expect(await within(calendar).findByRole("link", { name: "가수강 · 1:1 19:00" })).toHaveAttribute(
       "href",
       "/mentor/sessions/s1",
@@ -106,7 +106,7 @@ describe("멘토 일정 월 달력 (F51·F89)", () => {
     await user.click(await screen.findByRole("button", { name: "다음 달" }));
     await waitFor(() => expect(router.state.location.search).toEqual({ month: "2026-12" }));
     expect(await screen.findByRole("heading", { name: "2026년 12월" })).toBeInTheDocument();
-    expect(queries.at(-1)?.get("from")).toBe("2026-11-29T15:00:00.000Z");
+    expect(queries.at(-1)?.get("from")).toBe("2026-11-28T15:00:00.000Z");
     const christmas = screen.getByRole("group", { name: "12월 25일 (금)" });
     expect(await within(christmas).findByText("기독탄신일")).toBeInTheDocument();
 
