@@ -7,7 +7,8 @@
   스냅샷한다(A110). 마감되지 않은 정산은 다시 집계할 때 그때의 계약 값(변경 계약 반영)을 쓴다.
   배정이나 계약 조건을 못 찾은 세션은 건너뛰고 알린다.
 - 마감: 기록 미제출 세션이 있으면 목록을 돌려주고, 확인(confirm)하면 마감한다. 마감한 정산은 다시
-  집계하지 않는다.
+  집계하지 않는다. 여러 정산서를 고르면 미제출을 모아 한 번 경고하고 한 트랜잭션으로 마감한다(A121).
+- 다시 열기(A121): 사유(300자)를 받아 감사 로그에 남기고 DRAFT로 되돌린다.
 """
 
 import uuid
@@ -40,11 +41,12 @@ from app.contexts.mentoring.domain.settlement import (
 )
 from app.core.clock import Clock
 from app.core.uow import UnitOfWork
-from app.shared.errors import NotFoundError
+from app.shared.errors import BusinessRuleViolation, NotFoundError
 from app.shared.time import KST, business_date
 
 TARGET = "mentoring_settlement"
 UNRECORDED_LIMIT = 100
+REOPEN_REASON_MAX = 300
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +69,14 @@ class CloseResult:
     applied: bool
     settlement: MentoringSettlement
     unrecorded: list[MentoringSession]
+
+
+@dataclass(frozen=True, slots=True)
+class CloseManyResult:
+    applied: bool
+    settlements: list[MentoringSettlement]  # 고른 순서, 이미 마감된 것 포함
+    already_closed: list[uuid.UUID]
+    unrecorded: list[MentoringSession]  # 아직 마감하지 않은 정산서들의 미제출 (멘토·시작 순)
 
 
 def _month_start(month: date) -> datetime:
@@ -258,6 +268,18 @@ class SettlementService:
             raise NotFoundError("멘토 프로필이 없습니다.", code="mentor_profile_not_found")
         return mentor.id
 
+    async def _unrecorded(self, settlement: MentoringSettlement) -> list[MentoringSession]:
+        """그 정산서(멘토·기수·월)의 기록 미제출 세션."""
+        unrecorded, _ = await self._sessions.list_unrecorded(
+            settlement.cohort_id,
+            since=_month_start(settlement.settlement_month),
+            before=_month_end(settlement.settlement_month),
+            limit=UNRECORDED_LIMIT,
+            offset=0,
+            mentor_id=settlement.mentor_id,
+        )
+        return unrecorded
+
     async def close(
         self,
         cohort_id: uuid.UUID,
@@ -267,14 +289,7 @@ class SettlementService:
         actor_id: uuid.UUID,
     ) -> CloseResult:
         settlement = await self.get(cohort_id, settlement_id)
-        unrecorded, _ = await self._sessions.list_unrecorded(
-            cohort_id,
-            since=_month_start(settlement.settlement_month),
-            before=_month_end(settlement.settlement_month),
-            limit=UNRECORDED_LIMIT,
-            offset=0,
-            mentor_id=settlement.mentor_id,
-        )
+        unrecorded = await self._unrecorded(settlement)
         if unrecorded and not confirm:
             return CloseResult(applied=False, settlement=settlement, unrecorded=unrecorded)
         async with self._uow:
@@ -283,6 +298,58 @@ class SettlementService:
             await self._record(actor_id, "close", settlement, unrecorded=len(unrecorded))
         return CloseResult(applied=True, settlement=settlement, unrecorded=unrecorded)
 
+    async def close_many(
+        self,
+        cohort_id: uuid.UUID,
+        settlement_ids: list[uuid.UUID],
+        *,
+        confirm: bool,
+        actor_id: uuid.UUID,
+    ) -> CloseManyResult:
+        """일괄 마감 (A121): 미제출을 모아 한 번 경고하고, 확인하면 한 트랜잭션으로 마감."""
+        ids = list(dict.fromkeys(settlement_ids))
+        if not ids:
+            raise BusinessRuleViolation(
+                "마감할 정산서를 골라 주세요.", code="settlement_ids_required"
+            )
+        settlements = [await self.get(cohort_id, i) for i in ids]
+        targets = [s for s in settlements if not s.is_closed]
+        already = [s.id for s in settlements if s.is_closed]
+        per_target = [(s, await self._unrecorded(s)) for s in targets]
+        unrecorded = [u for _, found in per_target for u in found]
+        if unrecorded and not confirm:
+            return CloseManyResult(False, settlements, already, unrecorded)
+        if targets:
+            now = self._clock.now()
+            async with self._uow:
+                for settlement, found in per_target:
+                    settlement.close(now)
+                    await self._settlements.save(settlement)
+                    await self._record(actor_id, "close", settlement, unrecorded=len(found))
+        return CloseManyResult(True, settlements, already, unrecorded)
+
+    async def reopen(
+        self,
+        cohort_id: uuid.UUID,
+        settlement_id: uuid.UUID,
+        *,
+        reason: str,
+        actor_id: uuid.UUID,
+    ) -> MentoringSettlement:
+        """다시 열기 (A121): 사유 필수, 감사 로그에 남긴다."""
+        reason = reason.strip()
+        if not reason or len(reason) > REOPEN_REASON_MAX:
+            raise BusinessRuleViolation(
+                f"다시 여는 사유를 1~{REOPEN_REASON_MAX}자로 적어 주세요.",
+                code="invalid_reopen_reason",
+            )
+        settlement = await self.get(cohort_id, settlement_id)
+        async with self._uow:
+            settlement.reopen()
+            await self._settlements.save(settlement)
+            await self._record(actor_id, "reopen", settlement, reason=reason)
+        return settlement
+
     async def _record(
         self,
         actor_id: uuid.UUID,
@@ -290,6 +357,7 @@ class SettlementService:
         settlement: MentoringSettlement,
         *,
         unrecorded: int | None = None,
+        reason: str | None = None,
     ) -> None:
         await self._audit.record(
             actor_user_id=actor_id,
@@ -302,5 +370,6 @@ class SettlementService:
                 "session_count": settlement.session_count,
                 "total_amount": settlement.total_amount,
                 "unrecorded": unrecorded,
+                **({"reason": reason} if reason is not None else {}),
             },
         )

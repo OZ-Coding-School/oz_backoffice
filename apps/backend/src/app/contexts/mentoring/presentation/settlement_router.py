@@ -1,4 +1,4 @@
-"""멘토링 정산 API — 운영진 (decisions M16·A55, P14-1).
+"""멘토링 정산 API — 운영진 (decisions M16·A55·A120·A121, P14-1·BE-5b).
 
 권한 `mentoring.settlement.close`(기수 범위).
 
@@ -6,6 +6,8 @@ POST /admin/cohorts/{cohort_id}/mentoring/settlements/aggregate   {month: "YYYY-
 GET  /admin/cohorts/{cohort_id}/mentoring/settlements?month=      목록
 GET  /admin/cohorts/{cohort_id}/mentoring/settlements/{id}        상세(명세)
 POST /admin/cohorts/{cohort_id}/mentoring/settlements/{id}/close  {confirm} 마감
+POST /admin/cohorts/{cohort_id}/mentoring/settlements/close       {settlement_ids, confirm} 일괄
+POST /admin/cohorts/{cohort_id}/mentoring/settlements/{id}/reopen {reason} 다시 열기
 """
 
 import csv
@@ -159,6 +161,15 @@ class CloseBody(BaseModel):
     confirm: bool = Field(default=False, description="기록 미제출 세션이 있어도 마감한다")
 
 
+class CloseManyBody(BaseModel):
+    settlement_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+    confirm: bool = Field(default=False, description="기록 미제출 세션이 있어도 모두 마감한다")
+
+
+class ReopenBody(BaseModel):
+    reason: str = Field(min_length=1, max_length=300, description="다시 여는 사유 (감사 로그)")
+
+
 class SettlementSummary(BaseModel):
     id: uuid.UUID
     mentor_id: uuid.UUID
@@ -208,6 +219,7 @@ class AggregateResponse(BaseModel):
 
 class UnrecordedResponse(BaseModel):
     session_id: uuid.UUID
+    mentor_id: uuid.UUID
     starts_at: datetime
     title: str
 
@@ -216,6 +228,13 @@ class CloseResponse(BaseModel):
     applied: bool = Field(description="false면 기록 미제출 세션이 있어 확인(confirm=true) 필요")
     settlement: SettlementSummary
     unrecorded: list[UnrecordedResponse]
+
+
+class CloseManyResponse(BaseModel):
+    applied: bool = Field(description="false면 기록 미제출 세션이 있어 확인(confirm=true) 필요")
+    settlements: list[SettlementSummary] = Field(description="고른 정산서 (마감 결과 반영)")
+    already_closed: list[uuid.UUID] = Field(description="이미 마감돼 건너뛴 정산서")
+    unrecorded: list[UnrecordedResponse] = Field(description="마감할 정산서들의 기록 미제출 세션")
 
 
 class Presenter:
@@ -301,7 +320,10 @@ class Presenter:
     @staticmethod
     def unrecorded(items: list[MentoringSession]) -> list[UnrecordedResponse]:
         return [
-            UnrecordedResponse(session_id=s.id, starts_at=s.starts_at, title=s.title) for s in items
+            UnrecordedResponse(
+                session_id=s.id, mentor_id=s.mentor_id, starts_at=s.starts_at, title=s.title
+            )
+            for s in items
         ]
 
 
@@ -316,12 +338,32 @@ async def aggregate(
     service: ServiceDep,
     presenter: PresenterDep,
 ) -> AggregateResponse:
-    """그 달 말까지 기록된, 아직 정산되지 않은 세션을 멘토별로 모은다 (DRAFT 다시 계산)."""
+    """그 달(KST)에 시작해 기록된, 정산 안 된 세션을 멘토별로 모은다 (DRAFT 다시 계산, A120)."""
     result = await service.aggregate(cohort_id, _parse_month(body.month), actor_id=user.id)
     return AggregateResponse(
         settlements=await presenter.summaries(result.settlements),
         skipped=[SkippedResponse(session_id=s.session_id, code=s.code) for s in result.skipped],
         closed=[s.id for s in result.closed],
+    )
+
+
+@admin_router.post("/close", response_model=CloseManyResponse)
+async def close_settlements(
+    cohort_id: uuid.UUID,
+    body: CloseManyBody,
+    user: SettlementManager,
+    service: ServiceDep,
+    presenter: PresenterDep,
+) -> CloseManyResponse:
+    """일괄 마감 (A121): 미제출을 모아 경고하고, confirm이면 한 트랜잭션으로 모두 마감한다."""
+    result = await service.close_many(
+        cohort_id, body.settlement_ids, confirm=body.confirm, actor_id=user.id
+    )
+    return CloseManyResponse(
+        applied=result.applied,
+        settlements=await presenter.summaries(result.settlements),
+        already_closed=result.already_closed,
+        unrecorded=presenter.unrecorded(result.unrecorded),
     )
 
 
@@ -400,6 +442,23 @@ async def close_settlement(
         settlement=summary,
         unrecorded=presenter.unrecorded(result.unrecorded),
     )
+
+
+@admin_router.post("/{settlement_id}/reopen", response_model=SettlementSummary)
+async def reopen_settlement(
+    cohort_id: uuid.UUID,
+    settlement_id: uuid.UUID,
+    body: ReopenBody,
+    user: SettlementManager,
+    service: ServiceDep,
+    presenter: PresenterDep,
+) -> SettlementSummary:
+    """다시 열기 (A121): 마감한 정산서를 DRAFT로 되돌린다. 사유는 감사 로그에 남는다."""
+    settlement = await service.reopen(
+        cohort_id, settlement_id, reason=body.reason, actor_id=user.id
+    )
+    (summary,) = await presenter.summaries([settlement])
+    return summary
 
 
 # ---------------------------------------------------------------- 멘토 본인

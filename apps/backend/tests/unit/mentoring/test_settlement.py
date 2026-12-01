@@ -125,5 +125,13 @@ def test_settlement_totals_and_close() -> None:
     with pytest.raises(BusinessRuleViolation) as closed:
         settlement.replace_items([])
     assert closed.value.code == "settlement_closed"
+    # 다시 열기 (A121): DRAFT로 되돌리고 다시 집계할 수 있다
+    settlement.reopen()
+    assert (settlement.status, settlement.closed_at) == (MentoringSettlementStatus.DRAFT, None)
+    settlement.replace_items([])
+    with pytest.raises(BusinessRuleViolation) as not_closed:
+        settlement.reopen()
+    assert not_closed.value.code == "settlement_not_closed"
+    settlement.close(now)
     with pytest.raises(BusinessRuleViolation):
         settlement.close(now)

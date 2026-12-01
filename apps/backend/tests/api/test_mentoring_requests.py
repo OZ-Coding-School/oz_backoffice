@@ -1008,6 +1008,33 @@ async def test_settlement_aggregate_detail_close(
     again = await client.post(f"{base}/aggregate", json={"month": month}, headers=admin)
     assert again.json()["closed"] == [summary["id"]]
 
+    # 다시 열기 (A121): 마감 권한 + 사유 필수
+    reopen = f"{base}/{summary['id']}/reopen"
+    assert (await client.post(reopen, json={"reason": "x"}, headers=student_h)).status_code == 403
+    assert (await client.post(reopen, json={"reason": ""}, headers=admin)).status_code == 422
+    opened = await client.post(reopen, json={"reason": "늦은 기록 반영"}, headers=admin)
+    assert (opened.status_code, opened.json()["status"]) == (200, "DRAFT")
+    twice = await client.post(reopen, json={"reason": "다시"}, headers=admin)
+    assert twice.json()["error"]["code"] == "settlement_not_closed"
+
+    # 일괄 마감 (A121): 미제출을 모아 경고 → 확인하면 모두 마감, 이미 마감된 것은 건너뜀
+    ids_body = {"settlement_ids": [summary["id"]]}
+    many = (await client.post(f"{base}/close", json=ids_body, headers=admin)).json()
+    assert (many["applied"], [u["session_id"] for u in many["unrecorded"]]) == (False, [ids[1]])
+    assert many["unrecorded"][0]["mentor_id"] == summary["mentor_id"]
+    assert many["settlements"][0]["status"] == "DRAFT"
+    done = (
+        await client.post(f"{base}/close", json={**ids_body, "confirm": True}, headers=admin)
+    ).json()
+    assert (done["applied"], done["settlements"][0]["status"]) == (True, "CLOSED")
+    skipped = (
+        await client.post(f"{base}/close", json={**ids_body, "confirm": True}, headers=admin)
+    ).json()
+    assert skipped["already_closed"] == [summary["id"]]
+    empty = await client.post(f"{base}/close", json={"settlement_ids": []}, headers=admin)
+    assert empty.status_code == 422
+    assert (await client.post(f"{base}/close", json=ids_body, headers=student_h)).status_code == 403
+
 
 async def test_settlement_csv_and_mentor_view(
     app: Any, client: AsyncClient, settings: Settings

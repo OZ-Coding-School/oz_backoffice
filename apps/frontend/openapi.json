@@ -11257,7 +11257,7 @@
           "admin-mentoring-settlements"
         ],
         "summary": "Aggregate",
-        "description": "그 달 말까지 기록된, 아직 정산되지 않은 세션을 멘토별로 모은다 (DRAFT 다시 계산).",
+        "description": "그 달(KST)에 시작해 기록된, 정산 안 된 세션을 멘토별로 모은다 (DRAFT 다시 계산, A120).",
         "operationId": "aggregate_api_v1_admin_cohorts__cohort_id__mentoring_settlements_aggregate_post",
         "security": [
           {
@@ -11293,6 +11293,65 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AggregateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/mentoring/settlements/close": {
+      "post": {
+        "tags": [
+          "admin-mentoring-settlements"
+        ],
+        "summary": "Close Settlements",
+        "description": "일괄 마감 (A121): 미제출을 모아 경고하고, confirm이면 한 트랜잭션으로 모두 마감한다.",
+        "operationId": "close_settlements_api_v1_admin_cohorts__cohort_id__mentoring_settlements_close_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseManyBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseManyResponse"
                 }
               }
             }
@@ -11631,6 +11690,75 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CloseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/mentoring/settlements/{settlement_id}/reopen": {
+      "post": {
+        "tags": [
+          "admin-mentoring-settlements"
+        ],
+        "summary": "Reopen Settlement",
+        "description": "다시 열기 (A121): 마감한 정산서를 DRAFT로 되돌린다. 사유는 감사 로그에 남는다.",
+        "operationId": "reopen_settlement_api_v1_admin_cohorts__cohort_id__mentoring_settlements__settlement_id__reopen_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "settlement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Settlement Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementSummary"
                 }
               }
             }
@@ -16343,6 +16471,73 @@
         },
         "type": "object",
         "title": "CloseBody"
+      },
+      "CloseManyBody": {
+        "properties": {
+          "settlement_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Settlement Ids"
+          },
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm",
+            "description": "기록 미제출 세션이 있어도 모두 마감한다",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "settlement_ids"
+        ],
+        "title": "CloseManyBody"
+      },
+      "CloseManyResponse": {
+        "properties": {
+          "applied": {
+            "type": "boolean",
+            "title": "Applied",
+            "description": "false면 기록 미제출 세션이 있어 확인(confirm=true) 필요"
+          },
+          "settlements": {
+            "items": {
+              "$ref": "#/components/schemas/SettlementSummary"
+            },
+            "type": "array",
+            "title": "Settlements",
+            "description": "고른 정산서 (마감 결과 반영)"
+          },
+          "already_closed": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Already Closed",
+            "description": "이미 마감돼 건너뛴 정산서"
+          },
+          "unrecorded": {
+            "items": {
+              "$ref": "#/components/schemas/UnrecordedResponse"
+            },
+            "type": "array",
+            "title": "Unrecorded",
+            "description": "마감할 정산서들의 기록 미제출 세션"
+          }
+        },
+        "type": "object",
+        "required": [
+          "applied",
+          "settlements",
+          "already_closed",
+          "unrecorded"
+        ],
+        "title": "CloseManyResponse"
       },
       "CloseResponse": {
         "properties": {
@@ -22346,6 +22541,22 @@
         ],
         "title": "RejectStaffRegistrationRequest"
       },
+      "ReopenBody": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Reason",
+            "description": "다시 여는 사유 (감사 로그)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "ReopenBody"
+      },
       "RequestBalanceResponse": {
         "properties": {
           "state": {
@@ -26293,6 +26504,11 @@
             "format": "uuid",
             "title": "Session Id"
           },
+          "mentor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mentor Id"
+          },
           "starts_at": {
             "type": "string",
             "format": "date-time",
@@ -26306,6 +26522,7 @@
         "type": "object",
         "required": [
           "session_id",
+          "mentor_id",
           "starts_at",
           "title"
         ],
