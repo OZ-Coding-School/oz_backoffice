@@ -63,7 +63,17 @@ describe("운영진 틀 (FE-14a)", () => {
   });
 
   it("모듈 레일·모듈 메뉴·위치를 보여 주고, 사용자 메뉴에 역할을 보여 준다", async () => {
-    server.use(http.get(apiUrl("/api/v1/me/staff-access"), () => HttpResponse.json(MANAGER_ACCESS)));
+    server.use(
+      http.get(apiUrl("/api/v1/me/staff-access"), () => HttpResponse.json(MANAGER_ACCESS)),
+      http.get(apiUrl("/api/v1/admin/home"), () =>
+        HttpResponse.json({
+          approvals: { students: 2, mentors: null, staff: null },
+          mentoring: null,
+          contracts: null,
+          settlements: null,
+        }),
+      ),
+    );
     await renderRoute("/admin");
     expect(await screen.findByRole("heading", { name: "안녕하세요, 김운영님" })).toBeInTheDocument();
     const modules = screen.getByRole("navigation", { name: "모듈" });
@@ -71,7 +81,7 @@ describe("운영진 틀 (FE-14a)", () => {
     const menu = screen.getByRole("navigation", { name: "메뉴" });
     expect(within(menu).getByRole("link", { name: "홈" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("navigation", { name: "위치" })).toHaveTextContent("홈");
-    expect(screen.getByText("처리할 일 요약이 곧 여기에 모여요")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "가입 승인 대기" })).toBeInTheDocument();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "사용자 메뉴" }));

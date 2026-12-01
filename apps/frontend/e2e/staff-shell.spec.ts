@@ -43,3 +43,38 @@ test("운영진 틀: 모듈 레일·메뉴와 사용자 메뉴의 역할 (FE-14a
   await page.getByRole("button", { name: "사용자 메뉴" }).click();
   await expect(page.getByRole("menu")).toContainText("운영 매니저 · 담당 과정·기수");
 });
+
+test("운영진 홈: 처리할 일 건수를 누르면 해당 화면으로 간다 (FE-14b)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/api/v1/auth/refresh", (route) =>
+    route.fulfill({ json: { access_token: "t", expires_at: new Date(Date.now() + 900_000).toISOString() } }),
+  );
+  await page.route("**/api/v1/me", (route) => route.fulfill({ json: STAFF }));
+  await page.route("**/api/v1/me/staff-access", (route) => route.fulfill({ json: ACCESS }));
+  await page.route("**/api/v1/admin/home", (route) =>
+    route.fulfill({
+      json: {
+        approvals: { students: 3, mentors: null, staff: null },
+        mentoring: [
+          {
+            cohort: { id: "c12", bootcamp_name: "백엔드 부트캠프", cohort_number: 12 },
+            pending_requests: 2,
+            unrecorded: 0,
+            low_balance: 0,
+            ungranted: 0,
+            unassigned: 0,
+            recording_failed: 0,
+          },
+        ],
+        contracts: null,
+        settlements: null,
+      },
+    }),
+  );
+
+  await page.goto("/admin");
+  const approvals = page.getByRole("region", { name: "가입 승인 대기" });
+  await expect(approvals.getByRole("link", { name: /수강생/ })).toContainText("3건");
+  await page.getByRole("link", { name: "백엔드 부트캠프 12기 승인 대기 예약 2건" }).click();
+  await expect(page).toHaveURL(/\/admin\/mentoring\/reservations\?cohort=c12&tab=pending$/);
+});
