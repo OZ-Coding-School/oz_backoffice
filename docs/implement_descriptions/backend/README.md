@@ -124,4 +124,4 @@
 | 120 | [정산 목록 합계가 0으로 보이던 문제 수정](120_settlement_list_totals.md) | 완료 (#209) |
 | 121 | [멘토링 대시보드 집계 API (BE-6a, FE-23 선행)](121_mentoring_dashboard_api.md) | 완료 (#211) |
 | 122 | [대시보드 할 일·달력 멘토 필터 (BE-6b, FE-23 선행)](122_mentoring_dashboard_todos.md) | 완료 (#212) |
-| 123 | [운영진 홈 처리할 일 API (BE-7a, FE-14b 선행)](123_admin_home_api.md) | PR 진행 중 |
+| 123 | [운영진 홈 처리할 일 API (BE-7a, FE-14b 선행)](123_admin_home_api.md) | 완료 (#215) |
