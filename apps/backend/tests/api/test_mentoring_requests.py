@@ -1119,6 +1119,7 @@ async def test_settlement_csv_and_mentor_view(
         "가수강",
         None,
     )
+    assert row["request_id"] == rid  # 예약 패널을 열 id (A125)
     assert detail["cohort_number"] == summary["cohort_number"]
     assert (await client.get(mine, headers=student_h)).status_code == 404  # 멘토 아님
 

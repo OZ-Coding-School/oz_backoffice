@@ -63,6 +63,7 @@ const DEC_LAST_YEAR = summary({ id: "st4", month: "2025-12", total_amount: 10000
 function item(overrides: Partial<SettlementItem> = {}): SettlementItem {
   return {
     session_id: "s1",
+    request_id: "r1",
     session_starts_at: "2026-10-28T10:00:00Z",
     session_topic: "포트폴리오 방향",
     team_label: null,

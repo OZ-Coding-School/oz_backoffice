@@ -187,6 +187,9 @@ class SettlementSummary(BaseModel):
 
 class SettlementItemResponse(BaseModel):
     session_id: uuid.UUID
+    request_id: uuid.UUID | None = Field(
+        description="그 세션의 신청(예약). 예약 패널을 열 때 (A125)"
+    )
     session_starts_at: datetime | None
     session_topic: str | None = Field(description="세션 주제 (A80)")
     team_label: str | None = Field(description="팀 멘토링이면 팀 이름 (A80)")
@@ -291,6 +294,7 @@ class Presenter:
             who = people.get(session.request_id) if session else None
             return SettlementItemResponse(
                 session_id=i.session_id,
+                request_id=session.request_id if session else None,
                 session_starts_at=session.starts_at if session else None,
                 session_topic=session.topic if session else None,
                 team_label=who.team_label if who else None,
