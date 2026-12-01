@@ -373,7 +373,7 @@ describe("계약 추가 위저드 (F96)", () => {
       settlement_type: "UNIT_PRICE",
       unit_price: 50000,
       price_unit: "HOURLY",
-      no_show_pay_amount: 0,
+      no_show_pay_amount: null, // 비워 두면 정산에서 단가의 절반 (A120)
       mentoring_time_basis: "ACTUAL_DURATION",
       manager_employee_id: "e1",
       contract_file_id: null,

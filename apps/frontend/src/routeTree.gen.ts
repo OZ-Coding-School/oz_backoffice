@@ -44,6 +44,7 @@ import { Route as MemberMentoringSessionsSessionIdRouteImport } from './routes/_
 import { Route as StaffAdminAcademyBootcampsRouteImport } from './routes/_staff/admin/academy/bootcamps'
 import { Route as StaffAdminAcademyHrdRouteImport } from './routes/_staff/admin/academy/hrd'
 import { Route as StaffAdminAdministrationContractsRouteImport } from './routes/_staff/admin/administration/contracts'
+import { Route as StaffAdminAdministrationSettlementsRouteImport } from './routes/_staff/admin/administration/settlements'
 import { Route as StaffAdminMembersApprovalsRouteImport } from './routes/_staff/admin/members/approvals'
 import { Route as StaffAdminMembersUsersRouteImport } from './routes/_staff/admin/members/users'
 import { Route as StaffAdminMentoringOneOnOneRouteImport } from './routes/_staff/admin/mentoring/one-on-one'
@@ -258,6 +259,12 @@ const StaffAdminAdministrationContractsRoute =
     path: '/admin/administration/contracts',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffAdminAdministrationSettlementsRoute =
+  StaffAdminAdministrationSettlementsRouteImport.update({
+    id: '/admin/administration/settlements',
+    path: '/admin/administration/settlements',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffAdminMembersApprovalsRoute =
   StaffAdminMembersApprovalsRouteImport.update({
     id: '/admin/members/approvals',
@@ -418,6 +425,7 @@ export interface FileRoutesByFullPath {
   '/admin/academy/bootcamps': typeof StaffAdminAcademyBootcampsRoute
   '/admin/academy/hrd': typeof StaffAdminAcademyHrdRoute
   '/admin/administration/contracts': typeof StaffAdminAdministrationContractsRoute
+  '/admin/administration/settlements': typeof StaffAdminAdministrationSettlementsRoute
   '/admin/members/approvals': typeof StaffAdminMembersApprovalsRoute
   '/admin/members/users': typeof StaffAdminMembersUsersRoute
   '/admin/mentoring/one-on-one': typeof StaffAdminMentoringOneOnOneRoute
@@ -474,6 +482,7 @@ export interface FileRoutesByTo {
   '/admin/academy/bootcamps': typeof StaffAdminAcademyBootcampsRoute
   '/admin/academy/hrd': typeof StaffAdminAcademyHrdRoute
   '/admin/administration/contracts': typeof StaffAdminAdministrationContractsRoute
+  '/admin/administration/settlements': typeof StaffAdminAdministrationSettlementsRoute
   '/admin/members/approvals': typeof StaffAdminMembersApprovalsRoute
   '/admin/members/users': typeof StaffAdminMembersUsersRoute
   '/admin/mentoring/one-on-one': typeof StaffAdminMentoringOneOnOneRoute
@@ -535,6 +544,7 @@ export interface FileRoutesById {
   '/_staff/admin/academy/bootcamps': typeof StaffAdminAcademyBootcampsRoute
   '/_staff/admin/academy/hrd': typeof StaffAdminAcademyHrdRoute
   '/_staff/admin/administration/contracts': typeof StaffAdminAdministrationContractsRoute
+  '/_staff/admin/administration/settlements': typeof StaffAdminAdministrationSettlementsRoute
   '/_staff/admin/members/approvals': typeof StaffAdminMembersApprovalsRoute
   '/_staff/admin/members/users': typeof StaffAdminMembersUsersRoute
   '/_staff/admin/mentoring/one-on-one': typeof StaffAdminMentoringOneOnOneRoute
@@ -593,6 +603,7 @@ export interface FileRouteTypes {
     | '/admin/academy/bootcamps'
     | '/admin/academy/hrd'
     | '/admin/administration/contracts'
+    | '/admin/administration/settlements'
     | '/admin/members/approvals'
     | '/admin/members/users'
     | '/admin/mentoring/one-on-one'
@@ -649,6 +660,7 @@ export interface FileRouteTypes {
     | '/admin/academy/bootcamps'
     | '/admin/academy/hrd'
     | '/admin/administration/contracts'
+    | '/admin/administration/settlements'
     | '/admin/members/approvals'
     | '/admin/members/users'
     | '/admin/mentoring/one-on-one'
@@ -709,6 +721,7 @@ export interface FileRouteTypes {
     | '/_staff/admin/academy/bootcamps'
     | '/_staff/admin/academy/hrd'
     | '/_staff/admin/administration/contracts'
+    | '/_staff/admin/administration/settlements'
     | '/_staff/admin/members/approvals'
     | '/_staff/admin/members/users'
     | '/_staff/admin/mentoring/one-on-one'
@@ -997,6 +1010,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffAdminAdministrationContractsRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/admin/administration/settlements': {
+      id: '/_staff/admin/administration/settlements'
+      path: '/admin/administration/settlements'
+      fullPath: '/admin/administration/settlements'
+      preLoaderRoute: typeof StaffAdminAdministrationSettlementsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/admin/members/approvals': {
       id: '/_staff/admin/members/approvals'
       path: '/admin/members/approvals'
@@ -1239,6 +1259,7 @@ interface StaffRouteChildren {
   StaffAdminAcademyBootcampsRoute: typeof StaffAdminAcademyBootcampsRoute
   StaffAdminAcademyHrdRoute: typeof StaffAdminAcademyHrdRoute
   StaffAdminAdministrationContractsRoute: typeof StaffAdminAdministrationContractsRoute
+  StaffAdminAdministrationSettlementsRoute: typeof StaffAdminAdministrationSettlementsRoute
   StaffAdminMembersApprovalsRoute: typeof StaffAdminMembersApprovalsRoute
   StaffAdminMembersUsersRoute: typeof StaffAdminMembersUsersRoute
   StaffAdminMentoringOneOnOneRoute: typeof StaffAdminMentoringOneOnOneRoute
@@ -1268,6 +1289,8 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffAdminAcademyHrdRoute: StaffAdminAcademyHrdRoute,
   StaffAdminAdministrationContractsRoute:
     StaffAdminAdministrationContractsRoute,
+  StaffAdminAdministrationSettlementsRoute:
+    StaffAdminAdministrationSettlementsRoute,
   StaffAdminMembersApprovalsRoute: StaffAdminMembersApprovalsRoute,
   StaffAdminMembersUsersRoute: StaffAdminMembersUsersRoute,
   StaffAdminMentoringOneOnOneRoute: StaffAdminMentoringOneOnOneRoute,

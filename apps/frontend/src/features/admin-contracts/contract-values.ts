@@ -81,7 +81,6 @@ export const contractSchema = z
     over("no_show_pay_amount");
     if (mentor) {
       if (money(v.unit_price) === null) fail("unit_price", "단가를 적어 주세요");
-      if (money(v.no_show_pay_amount) === null) fail("no_show_pay_amount", "노쇼 금액을 적어 주세요(없으면 0)");
     } else if (v.settlement_type === "FIXED") {
       if (money(v.total_amount) === null) fail("total_amount", "계약 금액을 적어 주세요");
     } else if (v.settlement_type === "UNIT_PRICE") {
@@ -137,7 +136,7 @@ export function emptyValues(scope: { bootcampId?: string; cohortId?: string }): 
     price_unit: "HOURLY",
     vat_type: "NOT_APPLICABLE",
     amount_note: "",
-    no_show_pay_amount: "0",
+    no_show_pay_amount: "", // 비우면 정산에서 단가의 절반 (A120)
     mentoring_time_basis: "ACTUAL_DURATION",
     start_date: "",
     end_date: "",

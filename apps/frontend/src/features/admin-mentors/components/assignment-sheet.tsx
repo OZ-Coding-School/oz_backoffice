@@ -42,7 +42,8 @@ const UNITS: Record<string, string> = { HOURLY: "시간당", PER_SESSION: "회�
 const HELP = {
   start: "기수 기간 안의 날짜여야 해요.",
   end: "비우면 종료일 없이 이어져요. 종료일이 지나면 다음 날 00:00에 배정이 자동으로 끝나요.",
-  noShow: "수강생이 오지 않은 세션 1건마다 멘토에게 정산하는 금액이에요. 0이면 정산하지 않아요.",
+  noShow:
+    "수강생이 오지 않은 세션 1건마다 멘토에게 정산하는 금액이에요. 비어 있으면 단가의 절반, 0이면 정산하지 않아요.",
   policy: "실제 진행 시간은 멘토가 기록한 진행 시간으로, 신청 시간은 수강생이 신청한 시간으로 정산해요.",
 };
 
@@ -305,7 +306,11 @@ function ContractTerms({ contract: c, picker }: { contract?: AssignmentContract 
           <PanelRow label="단가 기준">{c.price_unit ? (UNITS[c.price_unit] ?? c.price_unit) : "—"}</PanelRow>
           <PanelRow label="단가">{c.unit_price != null ? won(c.unit_price) : "—"}</PanelRow>
           <PanelRow label="노쇼 단가" help={HELP.noShow}>
-            {c.no_show_pay_amount ? won(c.no_show_pay_amount) : "없음"}
+            {c.no_show_pay_amount == null
+              ? "단가의 절반"
+              : c.no_show_pay_amount > 0
+                ? won(c.no_show_pay_amount)
+                : "없음"}
           </PanelRow>
         </>
       ) : null}

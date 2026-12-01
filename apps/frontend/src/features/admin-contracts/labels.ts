@@ -115,7 +115,8 @@ export function amountText(
 
 /** 금액 아랫줄: 멘토는 노쇼, 그 밖은 부가세 */
 export function amountSub(c: Pick<Contract, "contract_type" | "no_show_pay_amount" | "vat_type">): string {
-  if (c.contract_type === "MENTOR" && c.no_show_pay_amount != null) return `노쇼 ${won(c.no_show_pay_amount)}`;
+  if (c.contract_type === "MENTOR")
+    return c.no_show_pay_amount != null ? `노쇼 ${won(c.no_show_pay_amount)}` : "노쇼 단가의 절반";
   return VAT_LABELS[c.vat_type];
 }
 
@@ -184,7 +185,7 @@ const ERRORS: Record<string, string> = {
   invalid_contract_period: "기간을 확인해 주세요. 종료일은 시작일보다 뒤여야 해요.",
   invalid_contract_title: "계약 명칭을 확인해 주세요.",
   invalid_contract_amount: "금액을 확인해 주세요.",
-  invalid_mentor_contract_terms: "멘토 계약은 시간당·회당 단가와 노쇼 금액, 정산 시간 기준이 필요해요.",
+  invalid_mentor_contract_terms: "멘토 계약은 시간당·회당 단가와 정산 시간 기준이 필요해요.",
   invalid_contract_party: "이름 또는 업체명과 연락처를 확인해 주세요.",
   invalid_business_registration_number: "사업자등록번호는 숫자 10자리예요.",
   invalid_email: "이메일을 확인해 주세요.",
