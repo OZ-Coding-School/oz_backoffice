@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { monthTitle, won } from "@/features/mentor-settlements/labels";
+import { ReservationPanel } from "@/features/admin-mentoring/components/reservations";
 import { hasPermissionIn, staffAccessQuery, type StaffCohort } from "@/features/staff/api";
 import { pickableCohorts, rememberedSettlementCohort } from "@/features/staff/current-cohort";
 import { formatKst, formatMinutes } from "@/lib/datetime";
@@ -47,6 +48,8 @@ export interface SettlementsSearch {
   month?: string;
   /** 정산서 패널 (F105) */
   settlement?: string;
+  /** 정산서 패널의 명세 항목에서 연 예약 패널 (F110). settlement와 함께 */
+  request?: string;
 }
 
 const COLUMNS = "grid grid-cols-[40px_minmax(0,1.4fr)_88px_112px_140px_minmax(0,1fr)_48px] items-center gap-3";
@@ -104,9 +107,11 @@ export function SettlementsPage({ search }: { search: SettlementsSearch }) {
   const openSettlement = (id: string | undefined) =>
     void navigate({
       to: "/admin/administration/settlements",
-      search: { ...search, settlement: id },
+      search: { ...search, settlement: id, request: undefined },
       replace: !id,
     });
+  const openRequest = (id: string | undefined) =>
+    void navigate({ to: "/admin/administration/settlements", search: { ...search, request: id } });
   const [csv, setCsv] = useState(false);
 
   const runAggregate = async () => {
@@ -268,11 +273,19 @@ export function SettlementsPage({ search }: { search: SettlementsSearch }) {
           onClose={() => setCsv(false)}
         />
       ) : null}
-      {search.settlement && search.cohort ? (
+      {search.settlement && search.cohort && search.request ? (
+        <ReservationPanel
+          cohortId={search.cohort}
+          requestId={search.request}
+          back={{ label: "정산서", onClick: () => openRequest(undefined) }}
+          onClose={() => openSettlement(undefined)}
+        />
+      ) : search.settlement && search.cohort ? (
         <SettlementSheet
           cohortId={search.cohort}
           settlementId={search.settlement}
           canClose={canClose}
+          onOpenRequest={can("mentoring.request.read") ? openRequest : undefined}
           onClose={() => openSettlement(undefined)}
         />
       ) : null}

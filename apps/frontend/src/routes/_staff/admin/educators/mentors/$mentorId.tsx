@@ -11,6 +11,8 @@ interface MentorSearch {
   month?: string;
   /** 배정 패널: 배정 id 또는 new (F85) */
   assignment?: string;
+  /** 계약 탭에서 제자리로 연 계약 패널 (F110) */
+  contract?: string;
 }
 
 /** 강사·멘토 > 멘토 상세 (F79·F83). 탭 `tab=assignments|contracts` (없으면 프로필) */
@@ -22,12 +24,22 @@ export const Route = createFileRoute("/_staff/admin/educators/mentors/$mentorId"
       out.month = search.month;
     if (out.tab === "assignments" && typeof search.assignment === "string" && search.assignment)
       out.assignment = search.assignment;
+    if (out.tab === "contracts" && typeof search.contract === "string" && search.contract)
+      out.contract = search.contract;
     return out;
   },
   loader: ({ context, params }) => context.queryClient.prefetchQuery(mentorQuery(params.mentorId)),
   component: function Mentor() {
     const { mentorId } = Route.useParams();
-    const { tab, assignment, month } = Route.useSearch();
-    return <MentorPage mentorId={mentorId} tab={tab ?? "profile"} assignment={assignment} month={month} />;
+    const { tab, assignment, month, contract } = Route.useSearch();
+    return (
+      <MentorPage
+        mentorId={mentorId}
+        tab={tab ?? "profile"}
+        assignment={assignment}
+        month={month}
+        contract={contract}
+      />
+    );
   },
 });

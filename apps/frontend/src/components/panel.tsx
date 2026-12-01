@@ -1,4 +1,5 @@
-import { X, type LucideIcon } from "lucide-react";
+import { Link, type LinkProps } from "@tanstack/react-router";
+import { ChevronLeft, Maximize2, X, type LucideIcon } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -14,17 +15,30 @@ export function PanelHead({
   description,
   badges,
   actions,
+  back,
   onClose,
 }: {
   title: string;
   description: string;
   badges?: ReactNode;
   actions?: ReactNode;
+  /** 같은 자리의 이전 패널로 돌아가기 (F110: 정산서 → 예약 패널) */
+  back?: { label: string; onClick: () => void };
   onClose: () => void;
 }) {
   return (
     <div className="flex items-start gap-3 border-b border-border bg-linear-to-b from-sidebar-accent/50 to-card py-5 pr-4 pl-6">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
+        {back ? (
+          <button
+            type="button"
+            onClick={back.onClick}
+            className="-ml-1 flex w-fit items-center gap-0.5 rounded px-1 text-caption text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ChevronLeft aria-hidden className="size-3.5" />
+            {back.label}
+          </button>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle className="text-h2 text-foreground">{title}</SheetTitle>
           {badges}
@@ -36,6 +50,18 @@ export function PanelHead({
         <X />
       </Button>
     </div>
+  );
+}
+
+/** 다른 메뉴의 패널을 제자리로 열었을 때 그 메뉴에서 보기 (F110). `PanelHead`의 `actions`에 둔다 */
+export function PanelFullView({ link }: { link: Pick<LinkProps, "to" | "params" | "search"> }) {
+  return (
+    <Button variant="ghost" size="sm" asChild>
+      <Link {...link}>
+        <Maximize2 aria-hidden />
+        전체 화면에서 보기
+      </Link>
+    </Button>
   );
 }
 

@@ -8,6 +8,8 @@ import { apiUrl } from "@/mocks/api";
 import { server } from "@/mocks/node";
 import { renderRoute } from "@/test/render";
 
+import type { AdminRequest } from "@/features/admin-mentoring/team-activity-api";
+
 import type { AdminSettlement } from "./api";
 import { addMonths, defaultMonth } from "./labels";
 
@@ -245,6 +247,7 @@ describe("정산서 패널·CSV (FE-22b·F105)", () => {
           items: [
             {
               session_id: "se1",
+              request_id: "r1",
               session_starts_at: "2026-11-03T05:00:00Z",
               session_topic: "포트폴리오 리뷰",
               team_label: null,
@@ -259,6 +262,7 @@ describe("정산서 패널·CSV (FE-22b·F105)", () => {
             },
             {
               session_id: "se2",
+              request_id: "r2",
               session_starts_at: "2026-11-17T05:00:00Z",
               session_topic: "이력서 첨삭",
               team_label: "알파",
@@ -301,6 +305,68 @@ describe("정산서 패널·CSV (FE-22b·F105)", () => {
     expect(items).toHaveTextContent("노쇼 1건 25,000원");
     await user.click(within(panel).getByRole("button", { name: "마감" }));
     expect(await screen.findByRole("dialog", { name: "정산서 1개를 마감할까요?" })).toBeInTheDocument();
+  });
+
+  it("명세 항목을 누르면 같은 자리가 예약 패널로 바뀌고 ‹ 정산서로 돌아온다 (F110)", async () => {
+    mockApi({ access: access([...ALL, "mentoring.request.read"]) });
+    mockDetail();
+    const reservation: AdminRequest = {
+      id: "r1",
+      status: "APPROVED",
+      team_id: null,
+      team_label: null,
+      requester_id: "s1",
+      requester_name: "가수강",
+      mentor_id: "m1",
+      mentor_display_name: "멘토K",
+      mentor_headline: null,
+      topic: "포트폴리오 리뷰",
+      detail: "포트폴리오 구조를 봐 주세요",
+      desired_times: ["2026-11-03T05:00:00Z"],
+      duration: 60,
+      reject_reason: null,
+      rejected_at: null,
+      cancel_reason: null,
+      canceled_at: null,
+      canceled_by: null,
+      session: null,
+      balance: { state: "USED", minutes: 60 },
+      replaced_request_id: null,
+      created_at: "2026-11-01T01:00:00Z",
+      cohort_id: "c12",
+      bootcamp_name: "백엔드 부트캠프",
+      cohort_number: 12,
+      requester_status: "ENROLLED",
+      mentor_name: "김멘토",
+    };
+    server.use(
+      http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/mentoring/requests/{request_id}"), () =>
+        HttpResponse.json(reservation),
+      ),
+    );
+    const { router } = await renderRoute("/admin/administration/settlements?cohort=c12&month=2026-11&settlement=st1");
+    const panel = await screen.findByRole("dialog", { name: "김멘토 정산서" });
+    const user = userEvent.setup();
+    await user.click(await within(panel).findByRole("button", { name: /가수강 · 1:1 예약 보기/ }));
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ settlement: "st1", request: "r1" }));
+    expect(router.state.location.pathname).toBe("/admin/administration/settlements");
+    const sheet = await screen.findByRole("dialog", { name: "포트폴리오 리뷰" });
+    expect(within(sheet).getByRole("link", { name: "전체 화면에서 보기" })).toHaveAttribute(
+      "href",
+      "/admin/mentoring/reservations?cohort=c12&request=r1",
+    );
+    await user.click(within(sheet).getByRole("button", { name: "정산서" }));
+    expect(await screen.findByRole("dialog", { name: "김멘토 정산서" })).toBeInTheDocument();
+    expect(router.state.location.search).not.toHaveProperty("request");
+  });
+
+  it("예약 조회 권한이 없으면 명세 항목은 누를 수 없다", async () => {
+    mockApi();
+    mockDetail();
+    await renderRoute("/admin/administration/settlements?cohort=c12&month=2026-11&settlement=st1");
+    const panel = await screen.findByRole("dialog", { name: "김멘토 정산서" });
+    await within(panel).findByRole("list", { name: "명세" });
+    expect(within(panel).queryByRole("button", { name: /예약 보기/ })).not.toBeInTheDocument();
   });
 
   it("마감한 정산서 패널은 [다시 열기]", async () => {

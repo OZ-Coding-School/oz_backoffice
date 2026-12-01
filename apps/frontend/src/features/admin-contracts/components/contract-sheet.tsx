@@ -16,7 +16,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { ErrorState } from "@/components/error-state";
-import { PanelHead, PanelRow, PanelSection } from "@/components/panel";
+import { PanelFullView, PanelHead, PanelRow, PanelSection } from "@/components/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -70,11 +70,14 @@ export function ContractSheet({
   contractId,
   canManage,
   scope,
+  fullView = false,
   onOpen,
   onClose,
 }: {
   contractId: string;
   canManage: boolean;
+  /** 다른 메뉴에서 제자리로 열었으면 계약 화면으로 가는 링크 (F110) */
+  fullView?: boolean;
   /** 상단에서 고른 과정·기수 (위저드에 미리 채운다) */
   scope: { bootcampId?: string; cohortId?: string };
   /** 추가한 계약을 같은 패널에서 연다 */
@@ -88,7 +91,7 @@ export function ContractSheet({
         {isNew ? (
           <ContractWizard scope={scope} onDone={(saved) => (saved ? onOpen(saved.id) : onClose())} />
         ) : (
-          <ContractView contractId={contractId} canManage={canManage} onClose={onClose} />
+          <ContractView contractId={contractId} canManage={canManage} fullView={fullView} onClose={onClose} />
         )}
       </SheetContent>
     </Sheet>
@@ -129,10 +132,12 @@ type Dialog = "step" | "cancel" | "terminate" | "delete" | "manager" | null;
 function ContractView({
   contractId,
   canManage,
+  fullView,
   onClose,
 }: {
   contractId: string;
   canManage: boolean;
+  fullView: boolean;
   onClose: () => void;
 }) {
   const contract = useQuery(contractQuery(contractId));
@@ -172,6 +177,9 @@ function ContractView({
         actions={
           canManage && (beforeSign || signed) ? (
             <div className="flex gap-2">
+              {fullView ? (
+                <PanelFullView link={{ to: "/admin/administration/contracts", search: { contract: c.id } }} />
+              ) : null}
               <Button variant="outline" size="sm" onClick={() => setEditing(beforeSign ? "edit" : "amend")}>
                 {beforeSign ? "수정" : "변경 등록"}
               </Button>
@@ -194,6 +202,8 @@ function ContractView({
                 </DropdownMenu>
               ) : null}
             </div>
+          ) : fullView ? (
+            <PanelFullView link={{ to: "/admin/administration/contracts", search: { contract: c.id } }} />
           ) : null
         }
         onClose={onClose}

@@ -25,6 +25,7 @@ const MESSAGE_PAGE = 50;
 export const activityKeys = {
   requests: (cohortId: string, owner: ReservationOwner) =>
     ["admin-mentoring", "owner-requests", cohortId, owner.kind, owner.id] as const,
+  request: (cohortId: string, requestId: string) => ["admin-mentoring", "request", cohortId, requestId] as const,
   session: (cohortId: string, sessionId: string) => ["admin-mentoring", "session", cohortId, sessionId] as const,
   note: (cohortId: string, sessionId: string) => ["admin-mentoring", "session", cohortId, sessionId, "note"] as const,
   artifacts: (cohortId: string, sessionId: string) =>
@@ -49,6 +50,19 @@ export function ownerRequestsQuery(cohortId: string, owner: ReservationOwner) {
         }),
       ),
     getNextPageParam: (last) => (last.offset + last.items.length < last.total ? last.offset + last.limit : undefined),
+  });
+}
+
+/** 예약 단건 (A127): 다른 메뉴에서 예약 패널을 제자리로 열 때 (F110) */
+export function requestQuery(cohortId: string, requestId: string) {
+  return queryOptions({
+    queryKey: activityKeys.request(cohortId, requestId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/admin/cohorts/{cohort_id}/mentoring/requests/{request_id}", {
+          params: { path: { cohort_id: cohortId, request_id: requestId } },
+        }),
+      ),
   });
 }
 

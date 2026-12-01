@@ -14,6 +14,7 @@ import { assignmentPeriod } from "@/features/mentor-profile/labels";
 import { SchedulePage } from "@/features/mentor-schedule/components/schedule-page";
 import { monthOf } from "@/features/mentor-schedule/schedule";
 import { ScheduleScopeContext } from "@/features/mentor-schedule/scope";
+import { ContractSheet } from "@/features/admin-contracts/components/contract-sheet";
 import { hasPermission, staffAccessQuery } from "@/features/staff/api";
 import { cn } from "@/lib/utils";
 
@@ -53,9 +54,12 @@ export function MentorPage({
   tab,
   assignment,
   month,
+  contract,
 }: {
   mentorId: string;
   tab: MentorTab;
+  /** 계약 탭에서 제자리로 연 계약 패널 (F110) */
+  contract?: string;
   /** 배정 패널: 배정 id 또는 new (F85) */
   assignment?: string;
   /** 일정 탭의 주(그 주의 아무 날) */
@@ -115,7 +119,7 @@ export function MentorPage({
           {tab === "profile" ? (
             <ProfileTab mentor={m} canManage={canManage} />
           ) : tab === "contracts" ? (
-            <ContractsTab mentorId={mentorId} />
+            <ContractsTab mentorId={mentorId} contract={contract} />
           ) : tab === "schedule" ? (
             <ScheduleTab mentor={m} month={month} canManage={canManage} />
           ) : (
@@ -264,8 +268,29 @@ function AssignmentCard({
 }
 
 /** 계약 탭 (F83): 조회만, 누르면 행정 업무 › 계약의 그 패널 */
-function ContractsTab({ mentorId }: { mentorId: string }) {
+function ContractsTab({ mentorId, contract }: { mentorId: string; contract?: string }) {
   const list = useQuery(mentorContractsQuery(mentorId));
+  const access = useQuery(staffAccessQuery);
+  const navigate = useNavigate();
+  const sheet = contract ? (
+    <ContractSheet
+      key={contract}
+      contractId={contract}
+      canManage={!!access.data && hasPermission(access.data, "educator.contract.manage")}
+      scope={{}}
+      fullView
+      onOpen={(id) =>
+        void navigate({
+          to: "/admin/educators/mentors/$mentorId",
+          params: { mentorId },
+          search: { tab: "contracts", contract: id },
+        })
+      }
+      onClose={() =>
+        void navigate({ to: "/admin/educators/mentors/$mentorId", params: { mentorId }, search: { tab: "contracts" } })
+      }
+    />
+  ) : null;
   if (list.isPending)
     return (
       <div className="flex justify-center py-10">
@@ -292,8 +317,9 @@ function ContractsTab({ mentorId }: { mentorId: string }) {
           return (
             <li key={c.id}>
               <Link
-                to="/admin/administration/contracts"
-                search={{ contract: c.id }}
+                to="/admin/educators/mentors/$mentorId"
+                params={{ mentorId }}
+                search={{ tab: "contracts", contract: c.id }}
                 aria-label={c.title}
                 className={cn(
                   "flex flex-col gap-2.5 rounded-xl border border-border p-5 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring",
@@ -325,6 +351,7 @@ function ContractsTab({ mentorId }: { mentorId: string }) {
           );
         })}
       </ul>
+      {sheet}
     </div>
   );
 }

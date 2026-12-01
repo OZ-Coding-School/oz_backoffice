@@ -281,6 +281,10 @@ function mockApi({ codes, item = KIM }: { codes?: string[]; item?: MentorItem } 
         });
       },
     ),
+    http.get(apiUrl("/api/v1/admin/contracts/{contract_id}"), ({ params }) =>
+      HttpResponse.json(CONTRACTS.find((c) => c.id === params.contract_id)),
+    ),
+    http.get(apiUrl("/api/v1/admin/contracts/{contract_id}/amendments"), () => HttpResponse.json([])),
     http.get(apiUrl("/api/v1/admin/contracts"), ({ request }) => {
       calls.push({ path: "contracts", body: new URL(request.url).searchParams.get("mentor_id") });
       return HttpResponse.json({ items: CONTRACTS, total: CONTRACTS.length, limit: 100, offset: 0 });
@@ -456,7 +460,7 @@ describe("강사·멘토 > 멘토 (FE-18a)", () => {
     expect(calls).toContainEqual({ path: "reactivate", body: { assignment_ids: ["a1"] } });
   });
 
-  it("계약 탭: 그 멘토의 계약 카드(과정 / 기수·단가), 누르면 행정 업무 › 계약 패널로", async () => {
+  it("계약 탭: 그 멘토의 계약 카드(과정 / 기수·단가), 누르면 이 화면에서 계약 패널이 열린다 (F110)", async () => {
     const calls = mockApi();
     const { router } = await renderRoute("/admin/educators/mentors/m1?tab=contracts");
     const list = await screen.findByRole("list", { name: "계약" });
@@ -465,8 +469,15 @@ describe("강사·멘토 > 멘토 (FE-18a)", () => {
     );
     expect(calls).toContainEqual({ path: "contracts", body: "m1" });
     await userEvent.setup().click(within(list).getByRole("link", { name: "2026 백엔드 멘토 계약" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/administration/contracts"));
-    expect(router.state.location.search).toEqual({ contract: "k1" });
+    await waitFor(() => expect(router.state.location.search).toEqual({ tab: "contracts", contract: "k1" }));
+    expect(router.state.location.pathname).toBe("/admin/educators/mentors/m1");
+    const sheet = await screen.findByRole("dialog", { name: "2026 백엔드 멘토 계약" });
+    expect(within(sheet).getByRole("link", { name: "전체 화면에서 보기" })).toHaveAttribute(
+      "href",
+      "/admin/administration/contracts?contract=k1",
+    );
+    await userEvent.setup().click(within(sheet).getByRole("button", { name: "닫기" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ tab: "contracts" }));
   });
 
   it("계약 조회 권한이 없으면 계약 탭이 없다", async () => {
