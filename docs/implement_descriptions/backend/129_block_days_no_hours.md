@@ -1,7 +1,7 @@
 # 129. 기수 운영시간 폐지, 금지 시간대를 날 종류별로 (A131·F114)
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 번호 기록 예정)
+- 상태: 완료
+- 관련 PR: #225
 - 관련 결정: `docs/decisions.md` A131, F114 (A34·A37 변경)
 - 이전 기록: [128. 기본 지급 시간 설정 폐기 (A130)](128_remove_default_grant.md)
 
@@ -30,7 +30,8 @@
 
 ## 검증
 - 백엔드: ruff, mypy(src·tests), lint-imports, pytest 995개 통과. DBML 파서 통과. 마이그레이션 upgrade → migrate(변경 없음) → downgrade -v 42 → upgrade(개발 DB 금지 시간대 3개 보존).
-- 프론트: lint, format:check, typecheck, vitest 481개(UTC·Asia/Seoul), build, E2E 60개 통과. 멘토링 설정 1440 라이트·다크 화면 확인.
+- 프론트: lint, format:check, typecheck, vitest 481개(UTC·Asia/Seoul), build, E2E 60개 통과. 멘토링 설정 1440 라이트·다크 화면 확인. CI 통과.
+- 사용자가 로컬에서 확인 후 병합.
 
 ## 남은 작업
 - 운영진 Figma 마무리.
