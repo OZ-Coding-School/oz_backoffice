@@ -74,4 +74,4 @@
 | 70 | [행정 업무 › 멘토링 정산 목록 (FE-22a)](70_admin_settlements.md) | 완료 (#207) |
 | 71 | [행정 업무 › 멘토링 정산서 상세·CSV (FE-22b)](71_admin_settlement_detail.md) | 완료 (#210) |
 | 72 | [멘토링 › 대시보드 (FE-23)](72_mentoring_dashboard.md) | 완료 (#213) |
-| 73 | [운영진 멘토링 화면 주소를 메뉴 단계로 (F108)](73_admin_mentoring_urls.md) | PR 진행 중 |
+| 73 | [운영진 멘토링 화면 주소를 메뉴 단계로 (F108)](73_admin_mentoring_urls.md) | 완료 (#214) |

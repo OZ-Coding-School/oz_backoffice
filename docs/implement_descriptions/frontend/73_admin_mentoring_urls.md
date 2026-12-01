@@ -1,6 +1,6 @@
 # 73. 운영진 멘토링 화면 주소를 메뉴 단계로 (F108)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #214
 - 관련 결정: `docs/decisions.md` F108 (F90·F91의 `/admin/cohorts/{id}/…` 주소 변경)
 - 이전 기록: [72. 멘토링 › 대시보드 (FE-23)](72_mentoring_dashboard.md)
@@ -27,7 +27,8 @@
 - 테스트 주소를 일괄로 바꿀 때 E2E 모킹의 API 경로까지 바뀌어 되돌렸다(API 경로 변경 없음을 diff로 확인).
 
 ## 검증
-- lint, format:check, typecheck, vitest(UTC·Asia/Seoul), build, E2E 통과.
+- lint, format:check, typecheck, vitest 465개(UTC·Asia/Seoul), build, E2E 59개 통과, CI 통과.
+- 사용자 확인 후 병합. 다른 모듈은 이미 메뉴 단계이고, 상세를 페이지(탭 있는 상세, F99)와 패널(F68)로 여는 방식은 그대로 두기로 했다.
 
 ## 남은 작업
 - FE-14b 운영진 홈(처리할 일), Figma 갱신(대시보드, 멘토링 주소).
