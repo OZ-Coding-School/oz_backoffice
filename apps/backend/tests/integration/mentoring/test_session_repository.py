@@ -514,9 +514,17 @@ async def test_settlement_repository_and_constraints() -> None:
 
     other.close(T)
     await repo.save(other)
-    assert [s.status for s in await repo.list_by_cohort(cohort.id, month=date(2026, 12, 1))] == [
-        MentoringSettlementStatus.CLOSED
-    ]
+    (listed,) = await repo.list_by_cohort(cohort.id, month=date(2026, 12, 1))
+    assert listed.status is MentoringSettlementStatus.CLOSED
+    # 목록은 명세 없이 불러와도 저장된 합계를 보여 준다 (예전엔 0이었다)
+    assert (listed.items, listed.session_count, listed.total_minutes, listed.total_amount) == (
+        [],
+        1,
+        60,
+        30000,
+    )
+    (closed_list,) = await repo.list_closed_by_mentor(mentor.id)
+    assert (closed_list.session_count, closed_list.total_amount) == (1, 30000)
     db = connections.get("default")
     for sql in ("status = 'CLOSED', closed_at = NULL", "settlement_month = '2026-11-15'"):
         with pytest.raises(IntegrityError):

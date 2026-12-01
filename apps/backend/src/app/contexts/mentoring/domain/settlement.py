@@ -90,6 +90,15 @@ class SettlementItem(Entity):
     created_at: datetime | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class SettlementTotals:
+    """저장된 합계. 명세를 불러오지 않은 조회(목록)와 마감 스냅샷에 쓴다."""
+
+    session_count: int
+    total_minutes: int
+    total_amount: int
+
+
 @dataclass(kw_only=True, eq=False)
 class MentoringSettlement(AggregateRoot):
     mentor_id: uuid.UUID
@@ -97,6 +106,8 @@ class MentoringSettlement(AggregateRoot):
     settlement_month: date
     status: MentoringSettlementStatus = MentoringSettlementStatus.DRAFT
     items: list[SettlementItem] = field(default_factory=list)
+    # 저장된 합계: 있으면 이 값을 쓰고, 다시 집계(replace_items)하면 명세로 새로 계산한다
+    stored_totals: SettlementTotals | None = None
     closed_at: datetime | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -106,15 +117,21 @@ class MentoringSettlement(AggregateRoot):
 
     @property
     def session_count(self) -> int:
+        if self.stored_totals is not None:
+            return self.stored_totals.session_count
         return len(self.items)
 
     @property
     def total_minutes(self) -> int:
+        if self.stored_totals is not None:
+            return self.stored_totals.total_minutes
         return sum(i.billable_minutes for i in self.items)
 
     @property
     def total_amount(self) -> int:
         """시급 세션은 같은 시급끼리 분을 모아 한 번에 반올림, 나머지(회당·노쇼)는 그대로 더한다."""
+        if self.stored_totals is not None:
+            return self.stored_totals.total_amount
         hourly_minutes: dict[int, int] = {}
         fixed = 0
         for item in self.items:
@@ -134,6 +151,7 @@ class MentoringSettlement(AggregateRoot):
         """다시 집계: DRAFT만 새로 계산한다."""
         _rule(not self.is_closed, "마감한 정산은 바꿀 수 없습니다.", "settlement_closed")
         self.items = list(items)
+        self.stored_totals = None  # 새 명세로 계산
 
     def close(self, now: datetime) -> None:
         _rule(not self.is_closed, "이미 마감한 정산입니다.", "settlement_closed")

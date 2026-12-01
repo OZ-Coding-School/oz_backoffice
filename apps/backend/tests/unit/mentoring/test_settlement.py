@@ -88,6 +88,29 @@ def test_total_rounds_hourly_once_per_rate() -> None:
     assert settlement.total_amount == 16667 + 20000 + 50000 + 16667
 
 
+def test_stored_totals_until_recomputed() -> None:
+    """저장된 합계(목록·마감 스냅샷)를 쓰고, 다시 집계하면 명세로 새로 계산한다."""
+    from app.contexts.mentoring.domain.settlement import SettlementTotals
+
+    settlement = MentoringSettlement(
+        mentor_id=new_id(),
+        cohort_id=new_id(),
+        settlement_month=date(2026, 11, 1),
+        stored_totals=SettlementTotals(session_count=5, total_minutes=330, total_amount=295000),
+    )
+    assert (settlement.session_count, settlement.total_minutes, settlement.total_amount) == (
+        5,
+        330,
+        295000,
+    )
+    settlement.replace_items([])
+    assert (settlement.session_count, settlement.total_minutes, settlement.total_amount) == (
+        0,
+        0,
+        0,
+    )
+
+
 def test_months() -> None:
     assert next_month(date(2026, 12, 15)) == date(2027, 1, 1)
     assert next_month(date(2026, 11, 1)) == date(2026, 12, 1)

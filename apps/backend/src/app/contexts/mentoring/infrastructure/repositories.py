@@ -45,7 +45,11 @@ from app.contexts.mentoring.domain.settings import (
     PublicHoliday,
     PublicHolidaySync,
 )
-from app.contexts.mentoring.domain.settlement import MentoringSettlement, SettlementItem
+from app.contexts.mentoring.domain.settlement import (
+    MentoringSettlement,
+    SettlementItem,
+    SettlementTotals,
+)
 from app.contexts.mentoring.domain.team import MentoringTeam, TeamActivity
 from app.contexts.mentoring.domain.transcript import TranscriptEntry
 from app.contexts.mentoring.infrastructure.models import (
@@ -1499,6 +1503,12 @@ class TortoiseMentoringSettlementRepository:
             closed_at=row.closed_at,
             created_at=row.created_at,
             updated_at=row.updated_at,
+            # 목록은 명세를 불러오지 않으므로 저장된 합계를 쓴다 (마감 정산은 스냅샷)
+            stored_totals=SettlementTotals(
+                session_count=row.session_count,
+                total_minutes=row.total_minutes,
+                total_amount=row.total_amount,
+            ),
             items=[
                 SettlementItem(
                     id=i.id,
