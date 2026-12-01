@@ -1,6 +1,6 @@
 # 74. 운영진 홈 처리할 일 (FE-14b)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #216
 - 관련 결정: `docs/decisions.md` F106, F109, A124
 - 이전 기록: [73. 운영진 멘토링 화면 주소를 메뉴 단계로 (F108)](73_admin_mentoring_urls.md)
@@ -25,7 +25,8 @@ FE-14a 운영진 홈은 임시 화면이었다(F60). 갈 화면이 다 생겨서
 
 ## 검증
 - lint, format:check, typecheck, vitest 469개(UTC·Asia/Seoul), build, E2E 60개 통과.
-- 1440 라이트·다크 화면 확인.
+- 1440 라이트·다크 화면 확인, CI 통과.
+- 사용자 확인 후 병합.
 
 ## 확인용 목데이터
 - 개발 DB(로컬 `oz_backoffice`): 가입 승인 대기 수강생 3(헬스케어 8기 신청, `mock.home.s1~s3@gmail.com`)·멘토 1(`mock.home.m1@gmail.com`)·운영진 1(`mock.home.staff@nextrunners.co.kr`), 헬스케어 7기에 1:1 멘토링 설정을 켜서 멘토링 표에 두 번째 기수(시간 미지급 36)가 보인다. 헬스케어 8기 할 일·계약·정산 대기(8월·10월 집계 안 된 세션)는 원래 데이터.
