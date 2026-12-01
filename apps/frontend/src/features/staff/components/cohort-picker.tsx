@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { staffAccessQuery, type StaffCohort } from "../api";
 import {
   cohortIdOf,
+  cohortSwitchPath,
   pickableCohorts,
   pushRecentCohort,
   recentCohortIds,
@@ -284,14 +285,14 @@ export function CohortChooser({
 }
 
 /**
- * 상단 막대의 현재 기수 선택기 (F59·F90·F94).
- * 기수 단위 화면(`/admin/cohorts/{id}/…`)에서만 보이고, 고르면 같은 화면의 그 기수 주소로 간다.
+ * 상단 막대의 현재 기수 선택기 (F59·F90·F94·F108).
+ * 멘토링 화면(`/admin/mentoring/…?cohort=`)에서만 보이고, 고르면 그 메뉴의 그 기수 화면으로 간다.
  */
 export function CohortPicker() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const location = useRouterState({ select: (s) => s.location });
   const navigate = useNavigate();
   const access = useQuery(staffAccessQuery);
-  const cohortId = cohortIdOf(pathname);
+  const cohortId = cohortIdOf(location.pathname, location.search as Record<string, unknown>);
 
   // 주소로 들어와도 마지막으로 본 기수로 기억한다
   useEffect(() => {
@@ -307,7 +308,7 @@ export function CohortPicker() {
         cohorts={access.data?.cohorts ?? []}
         value={cohortId}
         onPick={(c) => {
-          if (c) void navigate({ to: pathname.replace(`/admin/cohorts/${cohortId}/`, `/admin/cohorts/${c.id}/`) });
+          if (c) void navigate({ to: cohortSwitchPath(location.pathname), search: { cohort: c.id } });
         }}
       />
       <span aria-hidden className="mx-2 h-6 w-px bg-border" />

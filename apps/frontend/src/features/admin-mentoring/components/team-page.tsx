@@ -73,16 +73,16 @@ export function TeamPage({
   const tabs = TABS.filter((x) => !TAB_PERMISSION[x.value] || can(TAB_PERMISSION[x.value]!));
   const go = (search: { tab?: TeamTab; request?: string }, replace = false) =>
     void navigate({
-      to: "/admin/cohorts/$cohortId/mentoring/teams/$teamId",
-      params: { cohortId, teamId },
-      search: { ...search, tab: search.tab === "members" ? undefined : search.tab },
+      to: "/admin/mentoring/teams/$teamId",
+      params: { teamId },
+      search: { ...search, cohort: cohortId, tab: search.tab === "members" ? undefined : search.tab },
       replace,
     });
   return (
     <div className="flex flex-col gap-5">
       <Link
-        to="/admin/cohorts/$cohortId/mentoring/teams"
-        params={{ cohortId }}
+        to="/admin/mentoring/teams"
+        search={{ cohort: cohortId }}
         className="inline-flex w-fit items-center gap-1.5 text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ArrowLeft aria-hidden className="size-4" />팀 멘토링
@@ -124,9 +124,9 @@ export function TeamPage({
               {tabs.map((x) => (
                 <li key={x.value}>
                   <Link
-                    to="/admin/cohorts/$cohortId/mentoring/teams/$teamId"
-                    params={{ cohortId, teamId }}
-                    search={x.value === "members" ? {} : { tab: x.value }}
+                    to="/admin/mentoring/teams/$teamId"
+                    params={{ teamId }}
+                    search={x.value === "members" ? { cohort: cohortId } : { cohort: cohortId, tab: x.value }}
                     aria-current={x.value === tab ? "page" : undefined}
                     className={cn(
                       "-mb-px inline-flex h-10 items-center border-b-2 px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -239,7 +239,7 @@ function DeleteTeamDialog({ team, cohortId, onClose }: { team: AdminTeam; cohort
     try {
       await del.mutateAsync();
       toast.success(`${team.label}을 삭제했어요`);
-      void navigate({ to: "/admin/cohorts/$cohortId/mentoring/teams", params: { cohortId } });
+      void navigate({ to: "/admin/mentoring/teams", search: { cohort: cohortId } });
     } catch (e) {
       setError(
         e instanceof ApiError && e.code === "team_in_use"

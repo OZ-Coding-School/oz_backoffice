@@ -63,13 +63,8 @@ import { Route as StaffAdminAcademyStudentsIndexRouteImport } from './routes/_st
 import { Route as StaffAdminAcademyStudentsStudentIdRouteImport } from './routes/_staff/admin/academy/students/$studentId'
 import { Route as StaffAdminEducatorsMentorsIndexRouteImport } from './routes/_staff/admin/educators/mentors/index'
 import { Route as StaffAdminEducatorsMentorsMentorIdRouteImport } from './routes/_staff/admin/educators/mentors/$mentorId'
-import { Route as StaffAdminCohortsCohortIdMentoringDashboardRouteImport } from './routes/_staff/admin/cohorts/$cohortId/mentoring/dashboard'
-import { Route as StaffAdminCohortsCohortIdMentoringOneOnOneRouteImport } from './routes/_staff/admin/cohorts/$cohortId/mentoring/one-on-one'
-import { Route as StaffAdminCohortsCohortIdMentoringReservationsRouteImport } from './routes/_staff/admin/cohorts/$cohortId/mentoring/reservations'
-import { Route as StaffAdminCohortsCohortIdMentoringSettingsRouteImport } from './routes/_staff/admin/cohorts/$cohortId/mentoring/settings'
-import { Route as StaffAdminCohortsCohortIdMentoringTeamsRouteImport } from './routes/_staff/admin/cohorts/$cohortId/mentoring/teams'
-import { Route as StaffAdminCohortsCohortIdMentoringOneOnOneStudentIdRouteImport } from './routes/_staff/admin/cohorts/$cohortId/mentoring/one-on-one_.$studentId'
-import { Route as StaffAdminCohortsCohortIdMentoringTeamsTeamIdRouteImport } from './routes/_staff/admin/cohorts/$cohortId/mentoring/teams_.$teamId'
+import { Route as StaffAdminMentoringOneOnOneStudentIdRouteImport } from './routes/_staff/admin/mentoring/one-on-one_.$studentId'
+import { Route as StaffAdminMentoringTeamsTeamIdRouteImport } from './routes/_staff/admin/mentoring/teams_.$teamId'
 
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
@@ -372,46 +367,16 @@ const StaffAdminEducatorsMentorsMentorIdRoute =
     path: '/admin/educators/mentors/$mentorId',
     getParentRoute: () => StaffRoute,
   } as any)
-const StaffAdminCohortsCohortIdMentoringDashboardRoute =
-  StaffAdminCohortsCohortIdMentoringDashboardRouteImport.update({
-    id: '/admin/cohorts/$cohortId/mentoring/dashboard',
-    path: '/admin/cohorts/$cohortId/mentoring/dashboard',
+const StaffAdminMentoringOneOnOneStudentIdRoute =
+  StaffAdminMentoringOneOnOneStudentIdRouteImport.update({
+    id: '/admin/mentoring/one-on-one_/$studentId',
+    path: '/admin/mentoring/one-on-one/$studentId',
     getParentRoute: () => StaffRoute,
   } as any)
-const StaffAdminCohortsCohortIdMentoringOneOnOneRoute =
-  StaffAdminCohortsCohortIdMentoringOneOnOneRouteImport.update({
-    id: '/admin/cohorts/$cohortId/mentoring/one-on-one',
-    path: '/admin/cohorts/$cohortId/mentoring/one-on-one',
-    getParentRoute: () => StaffRoute,
-  } as any)
-const StaffAdminCohortsCohortIdMentoringReservationsRoute =
-  StaffAdminCohortsCohortIdMentoringReservationsRouteImport.update({
-    id: '/admin/cohorts/$cohortId/mentoring/reservations',
-    path: '/admin/cohorts/$cohortId/mentoring/reservations',
-    getParentRoute: () => StaffRoute,
-  } as any)
-const StaffAdminCohortsCohortIdMentoringSettingsRoute =
-  StaffAdminCohortsCohortIdMentoringSettingsRouteImport.update({
-    id: '/admin/cohorts/$cohortId/mentoring/settings',
-    path: '/admin/cohorts/$cohortId/mentoring/settings',
-    getParentRoute: () => StaffRoute,
-  } as any)
-const StaffAdminCohortsCohortIdMentoringTeamsRoute =
-  StaffAdminCohortsCohortIdMentoringTeamsRouteImport.update({
-    id: '/admin/cohorts/$cohortId/mentoring/teams',
-    path: '/admin/cohorts/$cohortId/mentoring/teams',
-    getParentRoute: () => StaffRoute,
-  } as any)
-const StaffAdminCohortsCohortIdMentoringOneOnOneStudentIdRoute =
-  StaffAdminCohortsCohortIdMentoringOneOnOneStudentIdRouteImport.update({
-    id: '/admin/cohorts/$cohortId/mentoring/one-on-one_/$studentId',
-    path: '/admin/cohorts/$cohortId/mentoring/one-on-one/$studentId',
-    getParentRoute: () => StaffRoute,
-  } as any)
-const StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute =
-  StaffAdminCohortsCohortIdMentoringTeamsTeamIdRouteImport.update({
-    id: '/admin/cohorts/$cohortId/mentoring/teams_/$teamId',
-    path: '/admin/cohorts/$cohortId/mentoring/teams/$teamId',
+const StaffAdminMentoringTeamsTeamIdRoute =
+  StaffAdminMentoringTeamsTeamIdRouteImport.update({
+    id: '/admin/mentoring/teams_/$teamId',
+    path: '/admin/mentoring/teams/$teamId',
     getParentRoute: () => StaffRoute,
   } as any)
 
@@ -464,15 +429,10 @@ export interface FileRoutesByFullPath {
   '/mentoring/reservations/$requestId/change': typeof MemberMentoringReservationsRequestIdChangeRoute
   '/admin/academy/students/$studentId': typeof StaffAdminAcademyStudentsStudentIdRoute
   '/admin/educators/mentors/$mentorId': typeof StaffAdminEducatorsMentorsMentorIdRoute
+  '/admin/mentoring/one-on-one/$studentId': typeof StaffAdminMentoringOneOnOneStudentIdRoute
+  '/admin/mentoring/teams/$teamId': typeof StaffAdminMentoringTeamsTeamIdRoute
   '/admin/academy/students/': typeof StaffAdminAcademyStudentsIndexRoute
   '/admin/educators/mentors/': typeof StaffAdminEducatorsMentorsIndexRoute
-  '/admin/cohorts/$cohortId/mentoring/dashboard': typeof StaffAdminCohortsCohortIdMentoringDashboardRoute
-  '/admin/cohorts/$cohortId/mentoring/one-on-one': typeof StaffAdminCohortsCohortIdMentoringOneOnOneRoute
-  '/admin/cohorts/$cohortId/mentoring/reservations': typeof StaffAdminCohortsCohortIdMentoringReservationsRoute
-  '/admin/cohorts/$cohortId/mentoring/settings': typeof StaffAdminCohortsCohortIdMentoringSettingsRoute
-  '/admin/cohorts/$cohortId/mentoring/teams': typeof StaffAdminCohortsCohortIdMentoringTeamsRoute
-  '/admin/cohorts/$cohortId/mentoring/one-on-one/$studentId': typeof StaffAdminCohortsCohortIdMentoringOneOnOneStudentIdRoute
-  '/admin/cohorts/$cohortId/mentoring/teams/$teamId': typeof StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof MemberIndexRoute
@@ -523,15 +483,10 @@ export interface FileRoutesByTo {
   '/mentoring/reservations/$requestId/change': typeof MemberMentoringReservationsRequestIdChangeRoute
   '/admin/academy/students/$studentId': typeof StaffAdminAcademyStudentsStudentIdRoute
   '/admin/educators/mentors/$mentorId': typeof StaffAdminEducatorsMentorsMentorIdRoute
+  '/admin/mentoring/one-on-one/$studentId': typeof StaffAdminMentoringOneOnOneStudentIdRoute
+  '/admin/mentoring/teams/$teamId': typeof StaffAdminMentoringTeamsTeamIdRoute
   '/admin/academy/students': typeof StaffAdminAcademyStudentsIndexRoute
   '/admin/educators/mentors': typeof StaffAdminEducatorsMentorsIndexRoute
-  '/admin/cohorts/$cohortId/mentoring/dashboard': typeof StaffAdminCohortsCohortIdMentoringDashboardRoute
-  '/admin/cohorts/$cohortId/mentoring/one-on-one': typeof StaffAdminCohortsCohortIdMentoringOneOnOneRoute
-  '/admin/cohorts/$cohortId/mentoring/reservations': typeof StaffAdminCohortsCohortIdMentoringReservationsRoute
-  '/admin/cohorts/$cohortId/mentoring/settings': typeof StaffAdminCohortsCohortIdMentoringSettingsRoute
-  '/admin/cohorts/$cohortId/mentoring/teams': typeof StaffAdminCohortsCohortIdMentoringTeamsRoute
-  '/admin/cohorts/$cohortId/mentoring/one-on-one/$studentId': typeof StaffAdminCohortsCohortIdMentoringOneOnOneStudentIdRoute
-  '/admin/cohorts/$cohortId/mentoring/teams/$teamId': typeof StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -587,15 +542,10 @@ export interface FileRoutesById {
   '/_member/mentoring/reservations/$requestId_/change': typeof MemberMentoringReservationsRequestIdChangeRoute
   '/_staff/admin/academy/students/$studentId': typeof StaffAdminAcademyStudentsStudentIdRoute
   '/_staff/admin/educators/mentors/$mentorId': typeof StaffAdminEducatorsMentorsMentorIdRoute
+  '/_staff/admin/mentoring/one-on-one_/$studentId': typeof StaffAdminMentoringOneOnOneStudentIdRoute
+  '/_staff/admin/mentoring/teams_/$teamId': typeof StaffAdminMentoringTeamsTeamIdRoute
   '/_staff/admin/academy/students/': typeof StaffAdminAcademyStudentsIndexRoute
   '/_staff/admin/educators/mentors/': typeof StaffAdminEducatorsMentorsIndexRoute
-  '/_staff/admin/cohorts/$cohortId/mentoring/dashboard': typeof StaffAdminCohortsCohortIdMentoringDashboardRoute
-  '/_staff/admin/cohorts/$cohortId/mentoring/one-on-one': typeof StaffAdminCohortsCohortIdMentoringOneOnOneRoute
-  '/_staff/admin/cohorts/$cohortId/mentoring/reservations': typeof StaffAdminCohortsCohortIdMentoringReservationsRoute
-  '/_staff/admin/cohorts/$cohortId/mentoring/settings': typeof StaffAdminCohortsCohortIdMentoringSettingsRoute
-  '/_staff/admin/cohorts/$cohortId/mentoring/teams': typeof StaffAdminCohortsCohortIdMentoringTeamsRoute
-  '/_staff/admin/cohorts/$cohortId/mentoring/one-on-one_/$studentId': typeof StaffAdminCohortsCohortIdMentoringOneOnOneStudentIdRoute
-  '/_staff/admin/cohorts/$cohortId/mentoring/teams_/$teamId': typeof StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -648,15 +598,10 @@ export interface FileRouteTypes {
     | '/mentoring/reservations/$requestId/change'
     | '/admin/academy/students/$studentId'
     | '/admin/educators/mentors/$mentorId'
+    | '/admin/mentoring/one-on-one/$studentId'
+    | '/admin/mentoring/teams/$teamId'
     | '/admin/academy/students/'
     | '/admin/educators/mentors/'
-    | '/admin/cohorts/$cohortId/mentoring/dashboard'
-    | '/admin/cohorts/$cohortId/mentoring/one-on-one'
-    | '/admin/cohorts/$cohortId/mentoring/reservations'
-    | '/admin/cohorts/$cohortId/mentoring/settings'
-    | '/admin/cohorts/$cohortId/mentoring/teams'
-    | '/admin/cohorts/$cohortId/mentoring/one-on-one/$studentId'
-    | '/admin/cohorts/$cohortId/mentoring/teams/$teamId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -707,15 +652,10 @@ export interface FileRouteTypes {
     | '/mentoring/reservations/$requestId/change'
     | '/admin/academy/students/$studentId'
     | '/admin/educators/mentors/$mentorId'
+    | '/admin/mentoring/one-on-one/$studentId'
+    | '/admin/mentoring/teams/$teamId'
     | '/admin/academy/students'
     | '/admin/educators/mentors'
-    | '/admin/cohorts/$cohortId/mentoring/dashboard'
-    | '/admin/cohorts/$cohortId/mentoring/one-on-one'
-    | '/admin/cohorts/$cohortId/mentoring/reservations'
-    | '/admin/cohorts/$cohortId/mentoring/settings'
-    | '/admin/cohorts/$cohortId/mentoring/teams'
-    | '/admin/cohorts/$cohortId/mentoring/one-on-one/$studentId'
-    | '/admin/cohorts/$cohortId/mentoring/teams/$teamId'
   id:
     | '__root__'
     | '/_auth'
@@ -770,15 +710,10 @@ export interface FileRouteTypes {
     | '/_member/mentoring/reservations/$requestId_/change'
     | '/_staff/admin/academy/students/$studentId'
     | '/_staff/admin/educators/mentors/$mentorId'
+    | '/_staff/admin/mentoring/one-on-one_/$studentId'
+    | '/_staff/admin/mentoring/teams_/$teamId'
     | '/_staff/admin/academy/students/'
     | '/_staff/admin/educators/mentors/'
-    | '/_staff/admin/cohorts/$cohortId/mentoring/dashboard'
-    | '/_staff/admin/cohorts/$cohortId/mentoring/one-on-one'
-    | '/_staff/admin/cohorts/$cohortId/mentoring/reservations'
-    | '/_staff/admin/cohorts/$cohortId/mentoring/settings'
-    | '/_staff/admin/cohorts/$cohortId/mentoring/teams'
-    | '/_staff/admin/cohorts/$cohortId/mentoring/one-on-one_/$studentId'
-    | '/_staff/admin/cohorts/$cohortId/mentoring/teams_/$teamId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1169,53 +1104,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffAdminEducatorsMentorsMentorIdRouteImport
       parentRoute: typeof StaffRoute
     }
-    '/_staff/admin/cohorts/$cohortId/mentoring/dashboard': {
-      id: '/_staff/admin/cohorts/$cohortId/mentoring/dashboard'
-      path: '/admin/cohorts/$cohortId/mentoring/dashboard'
-      fullPath: '/admin/cohorts/$cohortId/mentoring/dashboard'
-      preLoaderRoute: typeof StaffAdminCohortsCohortIdMentoringDashboardRouteImport
+    '/_staff/admin/mentoring/one-on-one_/$studentId': {
+      id: '/_staff/admin/mentoring/one-on-one_/$studentId'
+      path: '/admin/mentoring/one-on-one/$studentId'
+      fullPath: '/admin/mentoring/one-on-one/$studentId'
+      preLoaderRoute: typeof StaffAdminMentoringOneOnOneStudentIdRouteImport
       parentRoute: typeof StaffRoute
     }
-    '/_staff/admin/cohorts/$cohortId/mentoring/one-on-one': {
-      id: '/_staff/admin/cohorts/$cohortId/mentoring/one-on-one'
-      path: '/admin/cohorts/$cohortId/mentoring/one-on-one'
-      fullPath: '/admin/cohorts/$cohortId/mentoring/one-on-one'
-      preLoaderRoute: typeof StaffAdminCohortsCohortIdMentoringOneOnOneRouteImport
-      parentRoute: typeof StaffRoute
-    }
-    '/_staff/admin/cohorts/$cohortId/mentoring/reservations': {
-      id: '/_staff/admin/cohorts/$cohortId/mentoring/reservations'
-      path: '/admin/cohorts/$cohortId/mentoring/reservations'
-      fullPath: '/admin/cohorts/$cohortId/mentoring/reservations'
-      preLoaderRoute: typeof StaffAdminCohortsCohortIdMentoringReservationsRouteImport
-      parentRoute: typeof StaffRoute
-    }
-    '/_staff/admin/cohorts/$cohortId/mentoring/settings': {
-      id: '/_staff/admin/cohorts/$cohortId/mentoring/settings'
-      path: '/admin/cohorts/$cohortId/mentoring/settings'
-      fullPath: '/admin/cohorts/$cohortId/mentoring/settings'
-      preLoaderRoute: typeof StaffAdminCohortsCohortIdMentoringSettingsRouteImport
-      parentRoute: typeof StaffRoute
-    }
-    '/_staff/admin/cohorts/$cohortId/mentoring/teams': {
-      id: '/_staff/admin/cohorts/$cohortId/mentoring/teams'
-      path: '/admin/cohorts/$cohortId/mentoring/teams'
-      fullPath: '/admin/cohorts/$cohortId/mentoring/teams'
-      preLoaderRoute: typeof StaffAdminCohortsCohortIdMentoringTeamsRouteImport
-      parentRoute: typeof StaffRoute
-    }
-    '/_staff/admin/cohorts/$cohortId/mentoring/one-on-one_/$studentId': {
-      id: '/_staff/admin/cohorts/$cohortId/mentoring/one-on-one_/$studentId'
-      path: '/admin/cohorts/$cohortId/mentoring/one-on-one/$studentId'
-      fullPath: '/admin/cohorts/$cohortId/mentoring/one-on-one/$studentId'
-      preLoaderRoute: typeof StaffAdminCohortsCohortIdMentoringOneOnOneStudentIdRouteImport
-      parentRoute: typeof StaffRoute
-    }
-    '/_staff/admin/cohorts/$cohortId/mentoring/teams_/$teamId': {
-      id: '/_staff/admin/cohorts/$cohortId/mentoring/teams_/$teamId'
-      path: '/admin/cohorts/$cohortId/mentoring/teams/$teamId'
-      fullPath: '/admin/cohorts/$cohortId/mentoring/teams/$teamId'
-      preLoaderRoute: typeof StaffAdminCohortsCohortIdMentoringTeamsTeamIdRouteImport
+    '/_staff/admin/mentoring/teams_/$teamId': {
+      id: '/_staff/admin/mentoring/teams_/$teamId'
+      path: '/admin/mentoring/teams/$teamId'
+      fullPath: '/admin/mentoring/teams/$teamId'
+      preLoaderRoute: typeof StaffAdminMentoringTeamsTeamIdRouteImport
       parentRoute: typeof StaffRoute
     }
   }
@@ -1314,15 +1214,10 @@ interface StaffRouteChildren {
   StaffAdminSettingsHolidaysRoute: typeof StaffAdminSettingsHolidaysRoute
   StaffAdminAcademyStudentsStudentIdRoute: typeof StaffAdminAcademyStudentsStudentIdRoute
   StaffAdminEducatorsMentorsMentorIdRoute: typeof StaffAdminEducatorsMentorsMentorIdRoute
+  StaffAdminMentoringOneOnOneStudentIdRoute: typeof StaffAdminMentoringOneOnOneStudentIdRoute
+  StaffAdminMentoringTeamsTeamIdRoute: typeof StaffAdminMentoringTeamsTeamIdRoute
   StaffAdminAcademyStudentsIndexRoute: typeof StaffAdminAcademyStudentsIndexRoute
   StaffAdminEducatorsMentorsIndexRoute: typeof StaffAdminEducatorsMentorsIndexRoute
-  StaffAdminCohortsCohortIdMentoringDashboardRoute: typeof StaffAdminCohortsCohortIdMentoringDashboardRoute
-  StaffAdminCohortsCohortIdMentoringOneOnOneRoute: typeof StaffAdminCohortsCohortIdMentoringOneOnOneRoute
-  StaffAdminCohortsCohortIdMentoringReservationsRoute: typeof StaffAdminCohortsCohortIdMentoringReservationsRoute
-  StaffAdminCohortsCohortIdMentoringSettingsRoute: typeof StaffAdminCohortsCohortIdMentoringSettingsRoute
-  StaffAdminCohortsCohortIdMentoringTeamsRoute: typeof StaffAdminCohortsCohortIdMentoringTeamsRoute
-  StaffAdminCohortsCohortIdMentoringOneOnOneStudentIdRoute: typeof StaffAdminCohortsCohortIdMentoringOneOnOneStudentIdRoute
-  StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute: typeof StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute
 }
 
 const StaffRouteChildren: StaffRouteChildren = {
@@ -1349,22 +1244,11 @@ const StaffRouteChildren: StaffRouteChildren = {
     StaffAdminAcademyStudentsStudentIdRoute,
   StaffAdminEducatorsMentorsMentorIdRoute:
     StaffAdminEducatorsMentorsMentorIdRoute,
+  StaffAdminMentoringOneOnOneStudentIdRoute:
+    StaffAdminMentoringOneOnOneStudentIdRoute,
+  StaffAdminMentoringTeamsTeamIdRoute: StaffAdminMentoringTeamsTeamIdRoute,
   StaffAdminAcademyStudentsIndexRoute: StaffAdminAcademyStudentsIndexRoute,
   StaffAdminEducatorsMentorsIndexRoute: StaffAdminEducatorsMentorsIndexRoute,
-  StaffAdminCohortsCohortIdMentoringDashboardRoute:
-    StaffAdminCohortsCohortIdMentoringDashboardRoute,
-  StaffAdminCohortsCohortIdMentoringOneOnOneRoute:
-    StaffAdminCohortsCohortIdMentoringOneOnOneRoute,
-  StaffAdminCohortsCohortIdMentoringReservationsRoute:
-    StaffAdminCohortsCohortIdMentoringReservationsRoute,
-  StaffAdminCohortsCohortIdMentoringSettingsRoute:
-    StaffAdminCohortsCohortIdMentoringSettingsRoute,
-  StaffAdminCohortsCohortIdMentoringTeamsRoute:
-    StaffAdminCohortsCohortIdMentoringTeamsRoute,
-  StaffAdminCohortsCohortIdMentoringOneOnOneStudentIdRoute:
-    StaffAdminCohortsCohortIdMentoringOneOnOneStudentIdRoute,
-  StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute:
-    StaffAdminCohortsCohortIdMentoringTeamsTeamIdRoute,
 }
 
 const StaffRouteWithChildren = StaffRoute._addFileChildren(StaffRouteChildren)

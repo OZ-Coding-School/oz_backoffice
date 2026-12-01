@@ -95,7 +95,7 @@ test("멘토링 > 예약 관리: 메뉴 → 기록 미제출 탭 → 예약 패�
   await page.goto("/admin");
   await page.getByRole("navigation", { name: "모듈" }).getByRole("link", { name: "멘토링" }).click();
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "예약 관리" }).click();
-  await expect(page).toHaveURL(/\/admin\/cohorts\/c12\/mentoring\/reservations$/);
+  await expect(page).toHaveURL(/\/admin\/mentoring\/reservations\?cohort=c12$/);
   const tabs = page.getByRole("navigation", { name: "예약 상태" });
   await tabs.getByRole("link", { name: "기록 미제출 1" }).click();
   await expect.poll(() => views.at(-1)).toBe("unrecorded");

@@ -79,8 +79,8 @@ export function TeamsPage({ cohortId }: { cohortId: string }) {
           title="이 기수는 팀 멘토링을 받지 않아요"
           description={
             <Link
-              to="/admin/cohorts/$cohortId/mentoring/settings"
-              params={{ cohortId }}
+              to="/admin/mentoring/settings"
+              search={{ cohort: cohortId }}
               className="text-primary-text hover:underline"
             >
               멘토링 설정에서 팀 멘토링을 켜면 팀을 만들 수 있어요
@@ -205,8 +205,9 @@ function TeamTable({
             <span role="cell" className="flex min-w-0 flex-col">
               {/* 행 전체를 누르면 팀 상세 (F99): 링크를 행 크기로 늘린다 */}
               <Link
-                to="/admin/cohorts/$cohortId/mentoring/teams/$teamId"
-                params={{ cohortId: t.cohort_id, teamId: t.id }}
+                to="/admin/mentoring/teams/$teamId"
+                params={{ teamId: t.id }}
+                search={{ cohort: t.cohort_id }}
                 className="truncate text-body-strong text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
               >
                 {t.label}

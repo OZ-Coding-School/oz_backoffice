@@ -67,9 +67,8 @@ export function DashboardPage({ cohortId, search }: { cohortId: string; search: 
   const dashboard = useQuery(dashboardQuery(cohortId, month, search.mentor));
   const go = (next: Partial<DashboardSearch>) =>
     void navigate({
-      to: "/admin/cohorts/$cohortId/mentoring/dashboard",
-      params: { cohortId },
-      search: { ...search, ...next },
+      to: "/admin/mentoring/dashboard",
+      search: { ...search, cohort: cohortId, ...next },
       replace: true,
     });
   const d = dashboard.data;
@@ -324,9 +323,8 @@ function SessionCard({ cohortId, session: s }: { cohortId: string; session: Admi
   const style = STATUS_STYLE[s.status];
   return (
     <Link
-      to="/admin/cohorts/$cohortId/mentoring/reservations"
-      params={{ cohortId }}
-      search={{ request: s.request_id }}
+      to="/admin/mentoring/reservations"
+      search={{ cohort: cohortId, request: s.request_id }}
       className="relative flex flex-col gap-1 overflow-hidden rounded-xl border border-border py-2.5 pr-3 pl-4 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", style.bar)} />
@@ -347,9 +345,8 @@ function SessionCard({ cohortId, session: s }: { cohortId: string; session: Admi
 function Todos({ cohortId, todos: t }: { cohortId: string; todos: DashboardTodos }) {
   const reservation = (requestId: string, tab?: "unrecorded") =>
     ({
-      to: "/admin/cohorts/$cohortId/mentoring/reservations",
-      params: { cohortId },
-      search: { tab, request: requestId },
+      to: "/admin/mentoring/reservations",
+      search: { cohort: cohortId, tab, request: requestId },
     }) as const;
   return (
     <section aria-label="할 일" className="flex flex-col gap-3">
@@ -362,9 +359,8 @@ function Todos({ cohortId, todos: t }: { cohortId: string; todos: DashboardTodos
           empty="기록을 기다리는 세션이 없어요"
           more={
             <Link
-              to="/admin/cohorts/$cohortId/mentoring/reservations"
-              params={{ cohortId }}
-              search={{ tab: "unrecorded" }}
+              to="/admin/mentoring/reservations"
+              search={{ cohort: cohortId, tab: "unrecorded" }}
               className="text-caption text-primary-text hover:underline"
             >
               모두 보기
@@ -402,8 +398,8 @@ function Todos({ cohortId, todos: t }: { cohortId: string; todos: DashboardTodos
           empty="시간을 받지 않은 수강생·팀이 없어요"
           more={
             <Link
-              to="/admin/cohorts/$cohortId/mentoring/one-on-one"
-              params={{ cohortId }}
+              to="/admin/mentoring/one-on-one"
+              search={{ cohort: cohortId }}
               className="text-caption text-primary-text hover:underline"
             >
               1:1 멘토링
@@ -426,8 +422,8 @@ function Todos({ cohortId, todos: t }: { cohortId: string; todos: DashboardTodos
           empty="모든 수강생이 팀에 있어요"
           more={
             <Link
-              to="/admin/cohorts/$cohortId/mentoring/teams"
-              params={{ cohortId }}
+              to="/admin/mentoring/teams"
+              search={{ cohort: cohortId }}
               className="text-caption text-primary-text hover:underline"
             >
               팀 멘토링
@@ -465,17 +461,16 @@ function Todos({ cohortId, todos: t }: { cohortId: string; todos: DashboardTodos
 
 type TodoLink =
   | {
-      to: "/admin/cohorts/$cohortId/mentoring/reservations";
-      params: { cohortId: string };
-      search: { tab?: "unrecorded"; request: string };
+      to: "/admin/mentoring/reservations";
+      search: { cohort: string; tab?: "unrecorded"; request: string };
     }
-  | { to: "/admin/cohorts/$cohortId/mentoring/one-on-one/$studentId"; params: { cohortId: string; studentId: string } }
-  | { to: "/admin/cohorts/$cohortId/mentoring/teams/$teamId"; params: { cohortId: string; teamId: string } };
+  | { to: "/admin/mentoring/one-on-one/$studentId"; params: { studentId: string }; search: { cohort: string } }
+  | { to: "/admin/mentoring/teams/$teamId"; params: { teamId: string }; search: { cohort: string } };
 
 function ownerLink(cohortId: string, kind: "STUDENT" | "TEAM", id: string): TodoLink {
   return kind === "TEAM"
-    ? { to: "/admin/cohorts/$cohortId/mentoring/teams/$teamId", params: { cohortId, teamId: id } }
-    : { to: "/admin/cohorts/$cohortId/mentoring/one-on-one/$studentId", params: { cohortId, studentId: id } };
+    ? { to: "/admin/mentoring/teams/$teamId", params: { teamId: id }, search: { cohort: cohortId } }
+    : { to: "/admin/mentoring/one-on-one/$studentId", params: { studentId: id }, search: { cohort: cohortId } };
 }
 
 function TodoCard({

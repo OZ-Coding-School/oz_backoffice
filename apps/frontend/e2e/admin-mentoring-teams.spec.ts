@@ -94,7 +94,7 @@ test("멘토링 > 팀 멘토링: 메뉴로 현재 기수 팀 목록에 들어가
   await page.goto("/admin");
   await page.getByRole("navigation", { name: "모듈" }).getByRole("link", { name: "멘토링" }).click();
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "팀 멘토링" }).click();
-  await expect(page).toHaveURL(/\/admin\/cohorts\/c12\/mentoring\/teams$/);
+  await expect(page).toHaveURL(/\/admin\/mentoring\/teams\?cohort=c12$/);
   await page.getByRole("checkbox", { name: "알파 고르기" }).click();
   await page.getByRole("button", { name: "시간 지급" }).click();
   const panel = page.getByRole("dialog", { name: "팀 시간 지급" });
@@ -164,9 +164,9 @@ test("멘토링 > 팀 상세: 행을 눌러 들어가 시간 계좌 탭에서 �
     return route.fulfill({ json: { ...team.account, owner_type: "TEAM", owner_id: "t1", owner_name: "알파" } });
   });
 
-  await page.goto("/admin/cohorts/c12/mentoring/teams");
+  await page.goto("/admin/mentoring/teams?cohort=c12");
   await page.getByRole("link", { name: "알파" }).click();
-  await expect(page).toHaveURL(/\/mentoring\/teams\/t1$/);
+  await expect(page).toHaveURL(/\/admin\/mentoring\/teams\/t1\?cohort=c12$/);
   await expect(page.getByRole("heading", { level: 1, name: "알파" })).toBeVisible();
   await page.getByRole("navigation", { name: "팀 상세" }).getByRole("link", { name: "시간 계좌" }).click();
   await expect(page.getByRole("table", { name: "지급·차감 내역" }).getByText("팀 기본 지급")).toBeVisible();
@@ -309,7 +309,7 @@ test("멘토링 > 팀 상세: 예약 탭에서 확정된 예약을 취소하고 
     }),
   );
 
-  await page.goto("/admin/cohorts/c12/mentoring/teams/t1");
+  await page.goto("/admin/mentoring/teams/t1?cohort=c12");
   const tabs = page.getByRole("navigation", { name: "팀 상세" });
   await tabs.getByRole("link", { name: "예약" }).click();
   await page.getByRole("row", { name: "배포 점검" }).click();

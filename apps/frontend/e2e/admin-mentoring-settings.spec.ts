@@ -54,7 +54,7 @@ test("멘토링 > 멘토링 설정: 메뉴로 현재 기수 설정에 들어가 
 
   await page.goto("/admin");
   await page.getByRole("navigation", { name: "모듈" }).getByRole("link", { name: "멘토링" }).click();
-  await expect(page).toHaveURL(/\/admin\/cohorts\/c12\/mentoring\/settings$/);
+  await expect(page).toHaveURL(/\/admin\/mentoring\/settings\?cohort=c12$/);
   await expect(page.getByRole("button", { name: "현재 기수" })).toContainText("백엔드 부트캠프 12기");
   await expect(page.getByText("아직 저장하지 않은 기수예요")).toBeVisible();
   await page.getByRole("radio", { name: "60분" }).click();

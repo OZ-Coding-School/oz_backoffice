@@ -49,17 +49,17 @@ export function OneOnOneDetailPage({
   const owner = { kind: "student" as const, id: studentId };
   const go = (search: { tab?: OneOnOneTab; request?: string }, replace = false) =>
     void navigate({
-      to: "/admin/cohorts/$cohortId/mentoring/one-on-one/$studentId",
-      params: { cohortId, studentId },
-      search: { ...search, tab: search.tab === "account" ? undefined : search.tab },
+      to: "/admin/mentoring/one-on-one/$studentId",
+      params: { studentId },
+      search: { ...search, cohort: cohortId, tab: search.tab === "account" ? undefined : search.tab },
       replace,
     });
   const m = mentee.data;
   return (
     <div className="flex flex-col gap-5">
       <Link
-        to="/admin/cohorts/$cohortId/mentoring/one-on-one"
-        params={{ cohortId }}
+        to="/admin/mentoring/one-on-one"
+        search={{ cohort: cohortId }}
         className="inline-flex w-fit items-center gap-1.5 text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ArrowLeft aria-hidden className="size-4" />
@@ -94,8 +94,9 @@ export function OneOnOneDetailPage({
                   <>
                     {" · 소속 팀 "}
                     <Link
-                      to="/admin/cohorts/$cohortId/mentoring/teams/$teamId"
-                      params={{ cohortId, teamId: m.team.id }}
+                      to="/admin/mentoring/teams/$teamId"
+                      params={{ teamId: m.team.id }}
+                      search={{ cohort: cohortId }}
                       className="text-primary-text hover:underline"
                     >
                       {m.team.label}
@@ -128,9 +129,9 @@ export function OneOnOneDetailPage({
               {tabs.map((x) => (
                 <li key={x.value}>
                   <Link
-                    to="/admin/cohorts/$cohortId/mentoring/one-on-one/$studentId"
-                    params={{ cohortId, studentId }}
-                    search={x.value === "account" ? {} : { tab: x.value }}
+                    to="/admin/mentoring/one-on-one/$studentId"
+                    params={{ studentId }}
+                    search={x.value === "account" ? { cohort: cohortId } : { cohort: cohortId, tab: x.value }}
                     aria-current={x.value === tab ? "page" : undefined}
                     className={cn(
                       "-mb-px inline-flex h-10 items-center border-b-2 px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",

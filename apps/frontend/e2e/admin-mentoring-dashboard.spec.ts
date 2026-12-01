@@ -81,7 +81,7 @@ test("멘토링 > 대시보드: 레일 멘토링 → 대시보드, 날짜를 누
 
   await page.goto("/admin");
   await page.getByRole("navigation", { name: "모듈" }).getByRole("link", { name: "멘토링" }).click();
-  await expect(page).toHaveURL(/\/admin\/cohorts\/c12\/mentoring\/dashboard/);
+  await expect(page).toHaveURL(/\/admin\/mentoring\/dashboard\?cohort=c12/);
   await page.getByRole("gridcell", { name: /세션 1건/ }).click();
   await expect(page.getByRole("link", { name: /포트폴리오 리뷰/ })).toBeVisible();
 });
