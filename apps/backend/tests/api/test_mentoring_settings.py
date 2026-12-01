@@ -25,8 +25,6 @@ API = "/api/v1/admin"
 SETTINGS = {
     "allow_team_mentoring": False,
     "allow_1_on_1": True,
-    "default_1on1_minutes": 120,
-    "default_team_minutes": 0,
     "min_lead_hours": 12,
     "allowed_duration": 60,
     "max_pending_requests": 2,
@@ -80,7 +78,6 @@ async def test_settings_require_first_save(client: AsyncClient, admin: dict[str,
     ("changes", "code"),
     [
         ({"allow_1_on_1": False}, "mentoring_mode_required"),
-        ({"default_1on1_minutes": 90}, "invalid_default_minutes"),
     ],
 )
 async def test_settings_rules(

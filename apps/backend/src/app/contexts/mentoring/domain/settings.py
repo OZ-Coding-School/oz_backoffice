@@ -1,6 +1,6 @@
 """기수 멘토링 설정·금지 시간대·추가 휴일 (decisions A34).
 
-- 설정 값: 진행 단위 30·60분, 신청 마감 6·12·24시간, 대기 신청 1~3건, 기본 지급 시간 60분 단위,
+- 설정 값: 진행 단위 30·60분, 신청 마감 6·12·24시간, 대기 신청 1~3건,
   팀·1:1 중 하나 이상 허용.
 - 운영시간(A37): 평일, 주말·공휴일 각각 시작~끝(한국 시각, 30분 경계, 24:00까지)
   또는 운영 안 함(None).
@@ -21,7 +21,6 @@ from app.shared.errors import BusinessRuleViolation
 ALLOWED_DURATIONS = (30, 60)
 LEAD_HOURS_CHOICES = (6, 12, 24)
 MAX_PENDING_RANGE = (1, 3)
-GRANT_UNIT_MINUTES = 60
 REASON_MAX_LENGTH = 200
 HOLIDAY_NAME_MAX_LENGTH = 50
 
@@ -29,8 +28,6 @@ SETTINGS_FIELDS = frozenset(
     {
         "allow_team_mentoring",
         "allow_1_on_1",
-        "default_1on1_minutes",
-        "default_team_minutes",
         "min_lead_hours",
         "allowed_duration",
         "max_pending_requests",
@@ -90,8 +87,6 @@ class CohortMentoringSettings(AggregateRoot):
     cohort_id: uuid.UUID
     allow_team_mentoring: bool = False
     allow_1_on_1: bool = False
-    default_1on1_minutes: int = 0
-    default_team_minutes: int = 0
     min_lead_hours: int = 24
     allowed_duration: int = 30
     max_pending_requests: int = 1
@@ -122,12 +117,6 @@ class CohortMentoringSettings(AggregateRoot):
             f"대기 중 신청은 {low}~{high}건입니다.",
             "invalid_max_pending_requests",
         )
-        for minutes in (self.default_1on1_minutes, self.default_team_minutes):
-            _rule(
-                minutes >= 0 and minutes % GRANT_UNIT_MINUTES == 0,
-                "기본 지급 시간은 시간 단위(60분 단위)로 설정합니다.",
-                "invalid_default_minutes",
-            )
 
     def changed(self, values: dict[str, Any]) -> "CohortMentoringSettings":
         """설정 값을 바꾼 새 설정(같은 검증). 진행 중인 신청에는 소급하지 않는다."""

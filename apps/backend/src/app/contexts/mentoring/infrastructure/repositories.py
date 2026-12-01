@@ -88,8 +88,6 @@ class TortoiseCohortMentoringSettingsRepository(
         "cohort_id",
         "allow_team_mentoring",
         "allow_1_on_1",
-        "default_1on1_minutes",
-        "default_team_minutes",
         "min_lead_hours",
         "allowed_duration",
         "max_pending_requests",

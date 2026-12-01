@@ -141,9 +141,7 @@ class GrantRequest(BaseModel):
     ids: list[uuid.UUID] = Field(
         default_factory=list, max_length=500, description="STUDENTS·TEAMS일 때 대상 ID"
     )
-    minutes: int | None = Field(
-        default=None, description="60분 단위. 비우면 기수 설정의 기본 지급 시간"
-    )
+    minutes: int = Field(description="60분 단위. 운영진이 항상 정한다 (A130)")
     valid_from: date | None = Field(
         default=None, description="새 계좌 사용 시작일 (기본: 기수 시작일)"
     )

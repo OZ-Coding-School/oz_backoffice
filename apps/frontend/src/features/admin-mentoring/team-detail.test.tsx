@@ -27,8 +27,6 @@ const SETTINGS: MentoringSettings = {
   allow_1_on_1: true,
   allow_team_mentoring: true,
   allowed_duration: 60,
-  default_1on1_minutes: 240,
-  default_team_minutes: 360,
   max_pending_requests: 3,
   min_lead_hours: 24,
   weekday_hours: { start: "10:00", end: "22:00" },

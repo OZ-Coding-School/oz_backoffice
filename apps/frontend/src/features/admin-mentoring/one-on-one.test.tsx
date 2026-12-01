@@ -18,8 +18,6 @@ const SETTINGS: MentoringSettings = {
   allow_1_on_1: true,
   allow_team_mentoring: true,
   allowed_duration: 60,
-  default_1on1_minutes: 240,
-  default_team_minutes: 360,
   max_pending_requests: 3,
   min_lead_hours: 24,
   weekday_hours: { start: "10:00", end: "22:00" },
@@ -181,10 +179,15 @@ describe("멘토링 > 1:1 멘토링 (FE-20·F101)", () => {
     const panel = await screen.findByRole("dialog", { name: "1:1 시간 지급" });
     await user.type(within(panel).getByLabelText("사유"), "기본 지급");
     await user.click(within(panel).getByRole("button", { name: "지급" }));
+    // 시간은 운영진이 항상 정한다 (A130)
+    expect(await within(panel).findByText("지급 시간을 1시간 이상의 시간(정수)으로 적어 주세요.")).toBeInTheDocument();
+    await user.type(within(panel).getByLabelText("시간"), "4");
+    await user.click(within(panel).getByRole("button", { name: "지급" }));
     await waitFor(() =>
       expect(calls.find((c) => c.path === "grant")?.body).toMatchObject({
         target: "STUDENTS",
         ids: ["s2"],
+        minutes: 240,
         reason: "기본 지급",
       }),
     );

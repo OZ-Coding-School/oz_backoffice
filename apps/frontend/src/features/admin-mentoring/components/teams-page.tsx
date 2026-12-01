@@ -127,7 +127,6 @@ export function TeamsPage({ cohortId }: { cohortId: string }) {
           cohortTitle={title}
           targets={grant.teams?.map((t) => ({ id: t.id, label: t.label })) ?? null}
           allCount={items.length}
-          defaultMinutes={settings.data?.default_team_minutes ?? 0}
           onClose={(done) => {
             setGrant(null);
             if (done) setPicked([]);

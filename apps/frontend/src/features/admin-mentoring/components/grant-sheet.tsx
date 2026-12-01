@@ -19,7 +19,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_balance_validity: "사용 기간의 시작일이 종료일보다 앞이어야 해요.",
   balance_validity_outside_cohort: "사용 기간은 기수 기간 안이어야 해요.",
   invalid_balance_reason: "지급 사유를 다시 확인해 주세요.",
-  mentoring_settings_not_configured: "기수 기본 지급 시간이 없어요. 시간을 적거나 멘토링 설정을 먼저 저장해 주세요.",
   grant_target_required: "지급할 대상을 하나 이상 골라 주세요.",
 };
 
@@ -44,7 +43,6 @@ export function GrantSheet({
   cohortTitle,
   targets,
   allCount,
-  defaultMinutes,
   onClose,
 }: {
   kind: "team" | "student";
@@ -53,7 +51,6 @@ export function GrantSheet({
   /** null이면 전체 (팀은 전체 팀, 수강생은 수강 중 전체) */
   targets: GrantTarget[] | null;
   allCount: number;
-  defaultMinutes: number;
   onClose: (done: boolean) => void;
 }) {
   const id = useId();
@@ -78,8 +75,8 @@ export function GrantSheet({
   const submit = async () => {
     setError(null);
     const h = hours.trim();
-    if (h && !/^\d{1,3}$/.test(h)) {
-      setError("지급 시간은 0 이상의 시간(정수)으로 적어 주세요.");
+    if (!/^\d{1,3}$/.test(h) || Number(h) === 0) {
+      setError("지급 시간을 1시간 이상의 시간(정수)으로 적어 주세요.");
       return;
     }
     if (!reason.trim()) {
@@ -90,7 +87,7 @@ export function GrantSheet({
       const r = await grant.mutateAsync({
         kind,
         ids: teams ? teams.map((t) => t.id) : null,
-        minutes: h ? Number(h) * 60 : null,
+        minutes: Number(h) * 60,
         validFrom: from || null,
         validUntil: until || null,
         reason: reason.trim(),
@@ -159,16 +156,12 @@ export function GrantSheet({
           >
             <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
               <PanelSection title="지급">
-                <PanelRow
-                  label="시간"
-                  htmlFor={`${id}-hours`}
-                  help={`비우면 기수 기본 지급 시간(${formatMinutes(defaultMinutes)})을 줘요. 1시간 단위예요.`}
-                >
+                <PanelRow label="시간" htmlFor={`${id}-hours`} help="운영진이 매번 정해서 지급해요. 1시간 단위예요.">
                   <span className="flex items-center gap-2 font-normal">
                     <Input
                       id={`${id}-hours`}
                       inputMode="numeric"
-                      placeholder={String(defaultMinutes / 60)}
+                      placeholder="예: 4"
                       className="w-24"
                       value={hours}
                       onChange={(e) => setHours(e.target.value)}

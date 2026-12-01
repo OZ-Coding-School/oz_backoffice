@@ -26,8 +26,6 @@ const SETTINGS: MentoringSettings = {
   allow_1_on_1: true,
   allow_team_mentoring: true,
   allowed_duration: 60,
-  default_1on1_minutes: 240,
-  default_team_minutes: 360,
   max_pending_requests: 3,
   min_lead_hours: 24,
   weekday_hours: { start: "10:00", end: "22:00" },
@@ -188,6 +186,9 @@ describe("멘토링 > 팀 멘토링 (FE-19b·F100)", () => {
     await user.click(screen.getByRole("button", { name: "시간 지급" }));
     const panel = await screen.findByRole("dialog", { name: "팀 시간 지급" });
     await user.click(within(panel).getByRole("button", { name: "지급" }));
+    expect(await within(panel).findByText("지급 시간을 1시간 이상의 시간(정수)으로 적어 주세요.")).toBeInTheDocument();
+    await user.type(within(panel).getByLabelText("시간"), "6");
+    await user.click(within(panel).getByRole("button", { name: "지급" }));
     expect(await within(panel).findByText("지급 사유를 적어 주세요.")).toBeInTheDocument();
     await user.type(within(panel).getByLabelText("사유"), "프로젝트 기간");
     await user.click(within(panel).getByRole("button", { name: "지급" }));
@@ -196,7 +197,7 @@ describe("멘토링 > 팀 멘토링 (FE-19b·F100)", () => {
     expect(grant?.body).toEqual({
       target: "TEAMS",
       ids: ["t1", "t2"],
-      minutes: null,
+      minutes: 360,
       valid_from: null,
       valid_until: null,
       reason: "프로젝트 기간",

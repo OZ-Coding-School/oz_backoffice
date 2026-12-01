@@ -163,7 +163,6 @@ export function OneOnOnePage({ cohortId, search }: { cohortId: string; search: O
           cohortTitle={title}
           targets={grant.targets}
           allCount={enrolled.data?.pages[0]?.total ?? 0}
-          defaultMinutes={settings.data?.default_1on1_minutes ?? 0}
           onClose={(done) => {
             setGrant(null);
             if (done) setPicked([]);

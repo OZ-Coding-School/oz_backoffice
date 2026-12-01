@@ -95,8 +95,6 @@ function mockApi({ codes = ALL, settings = true } = {}) {
             cohort_id: String(params.cohort_id),
             allow_team_mentoring: true,
             allow_1_on_1: true,
-            default_1on1_minutes: 120,
-            default_team_minutes: 0,
             min_lead_hours: 24,
             allowed_duration: 60,
             max_pending_requests: 1,

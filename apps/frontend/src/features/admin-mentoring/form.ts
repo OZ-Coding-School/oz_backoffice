@@ -14,21 +14,13 @@ export const END_TIMES = slots(1, 48); // 00:30 ~ 24:00
 export const BLOCK_END_TIMES = slots(1, 47);
 
 export const REASON_MAX_LENGTH = 200;
-const MAX_GRANT_HOURS = 999;
 
-const hours = z
-  .string()
-  .trim()
-  .regex(/^\d{1,3}$/, "0 이상의 시간(정수)으로 적어 주세요.");
-
-/** 기수 멘토링 설정 입력 (A34·A37). 지급 시간은 시간 단위로 받아 분으로 보낸다 */
+/** 기수 멘토링 설정 입력 (A34·A37). 기본 지급 시간은 없앴다 (A130) */
 export const settingsSchema = z
   .object({
     allow1on1: z.boolean(),
     allowTeam: z.boolean(),
     duration: z.enum(["30", "60"]),
-    grant1on1: hours,
-    grantTeam: hours,
     pending: z.enum(["1", "2", "3"]),
     lead: z.enum(["6", "12", "24"]),
     weekdayOn: z.boolean(),
@@ -46,9 +38,6 @@ export const settingsSchema = z
       [v.weekendOn, v.weekendStart, v.weekendEnd, "weekendEnd"],
     ] as const)
       if (on && end <= start) ctx.addIssue({ code: "custom", path: [path], message: "끝은 시작보다 뒤여야 해요." });
-    for (const path of ["grant1on1", "grantTeam"] as const)
-      if (Number(v[path]) > MAX_GRANT_HOURS)
-        ctx.addIssue({ code: "custom", path: [path], message: `${MAX_GRANT_HOURS}시간까지 적을 수 있어요.` });
   });
 
 export type SettingsForm = z.infer<typeof settingsSchema>;
@@ -59,8 +48,6 @@ export function settingsForm(s: MentoringSettings | null): SettingsForm {
     allow1on1: s ? s.allow_1_on_1 : true,
     allowTeam: s?.allow_team_mentoring ?? false,
     duration: String(s?.allowed_duration ?? 30) as SettingsForm["duration"],
-    grant1on1: String((s?.default_1on1_minutes ?? 0) / 60),
-    grantTeam: String((s?.default_team_minutes ?? 0) / 60),
     pending: String(s?.max_pending_requests ?? 1) as SettingsForm["pending"],
     lead: String(s?.min_lead_hours ?? 24) as SettingsForm["lead"],
     weekdayOn: s ? s.weekday_hours !== null : true,
@@ -77,8 +64,6 @@ export function settingsBody(v: SettingsForm): SettingsBody {
     allow_1_on_1: v.allow1on1,
     allow_team_mentoring: v.allowTeam,
     allowed_duration: Number(v.duration) as SettingsBody["allowed_duration"],
-    default_1on1_minutes: Number(v.grant1on1) * 60,
-    default_team_minutes: Number(v.grantTeam) * 60,
     max_pending_requests: Number(v.pending),
     min_lead_hours: Number(v.lead) as SettingsBody["min_lead_hours"],
     weekday_hours: v.weekdayOn ? { start: v.weekdayStart, end: v.weekdayEnd } : null,

@@ -69,7 +69,8 @@ export interface GrantInput {
   kind: "team" | "student";
   /** 비우면 기수 전체 (팀은 전체 팀, 수강생은 수강 중 전체) */
   ids: string[] | null;
-  minutes: number | null;
+  /** 60분 단위, 운영진이 항상 정한다 (A130) */
+  minutes: number;
   validFrom: string | null;
   validUntil: string | null;
   reason: string;

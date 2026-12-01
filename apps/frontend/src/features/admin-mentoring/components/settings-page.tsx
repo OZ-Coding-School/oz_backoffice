@@ -17,7 +17,6 @@ import {
   Timer,
   UserRound,
   Users,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -31,7 +30,6 @@ import { SaveBar } from "@/components/save-bar";
 import { SectionCard, SettingRow } from "@/components/section-card";
 import { Alert } from "@/components/ui/alert";
 import { HelpTip } from "@/components/ui/help-tip";
-import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
@@ -59,7 +57,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_allowed_duration: "진행 단위는 30분 또는 60분이에요.",
   invalid_min_lead_hours: "신청 마감은 6·12·24시간 중에서 골라 주세요.",
   invalid_max_pending_requests: "대기 신청 수는 1~3건이에요.",
-  invalid_default_minutes: "기본 지급 시간은 시간 단위로 적어 주세요.",
   invalid_operating_hours: "운영시간을 다시 확인해 주세요.",
 };
 
@@ -287,7 +284,6 @@ function ModeCard({
 }
 
 function Rules({ form }: { form: UseFormReturn<SettingsForm> }) {
-  const errors = form.formState.errors;
   const segment = <N extends "duration" | "pending" | "lead">(
     name: N,
     label: string,
@@ -315,14 +311,6 @@ function Rules({ form }: { form: UseFormReturn<SettingsForm> }) {
           "w-44",
         )}
       </SettingRow>
-      <SettingRow
-        title="기본 지급 시간"
-        description="일괄 지급에서 시간을 비우면 이만큼 줘요."
-        error={errors.grant1on1?.message ?? errors.grantTeam?.message}
-      >
-        <HoursInput form={form} name="grant1on1" label="기본 지급 · 1:1" prefix="1:1" />
-        <HoursInput form={form} name="grantTeam" label="기본 지급 · 팀" prefix="팀" />
-      </SettingRow>
       <SettingRow title="대기 신청 수" description="한 번에 기다릴 수 있는 신청 수 (1:1은 수강생, 팀은 팀마다)">
         {segment(
           "pending",
@@ -348,34 +336,6 @@ function Rules({ form }: { form: UseFormReturn<SettingsForm> }) {
         )}
       </SettingRow>
     </>
-  );
-}
-
-/** 입력 묶음: 앞에 '1:1'·'팀', 뒤에 '시간' */
-function HoursInput({
-  form,
-  name,
-  label,
-  prefix,
-}: {
-  form: UseFormReturn<SettingsForm>;
-  name: "grant1on1" | "grantTeam";
-  label: string;
-  prefix: string;
-}) {
-  return (
-    <label className="flex h-9 items-center overflow-hidden rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring">
-      <span className="flex h-full items-center border-r border-input bg-muted px-2.5 text-caption-strong text-muted-foreground">
-        {prefix}
-      </span>
-      <Input
-        aria-label={label}
-        inputMode="numeric"
-        className="h-full w-14 rounded-none border-0 text-right shadow-none focus-visible:ring-0"
-        {...form.register(name)}
-      />
-      <span className="pr-2.5 text-body-sm text-muted-foreground">시간</span>
-    </label>
   );
 }
 
@@ -520,7 +480,6 @@ function Summary({ values: v }: { values: SettingsForm }) {
   const rows: [LucideIcon, string, string][] = [
     [Users, "신청 받는 멘토링", modes],
     [Timer, "신청 길이", `${v.duration}분 단위`],
-    [Wallet, "기본 지급", `1:1 ${v.grant1on1 || 0}시간 · 팀 ${v.grantTeam || 0}시간`],
     [Hourglass, "대기 신청", `최대 ${v.pending}건`],
     [CalendarClock, "신청·취소 마감", `시작 ${v.lead}시간 전`],
     [Sun, "평일", hours(v.weekdayOn, v.weekdayStart, v.weekdayEnd)],
