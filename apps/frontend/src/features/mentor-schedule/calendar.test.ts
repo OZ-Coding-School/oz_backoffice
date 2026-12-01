@@ -39,9 +39,10 @@ const VACATION: UnavailablePeriod = {
 };
 
 describe("달 도우미 (F89)", () => {
-  it("6주 격자는 1일이 든 주의 월요일부터", () => {
-    const days = monthGridDays("2026-11");
-    expect([days[0], days[6], days.at(-1), days.length]).toEqual(["2026-10-26", "2026-11-01", "2026-12-06", 42]);
+  it("6주 격자는 1일이 든 주의 일요일부터", () => {
+    const days = monthGridDays("2026-11"); // 11/1은 일요일
+    expect([days[0], days[6], days.at(-1), days.length]).toEqual(["2026-11-01", "2026-11-07", "2026-12-12", 42]);
+    expect(monthGridDays("2026-12")[0]).toBe("2026-11-29"); // 12/1(화) → 그 주 일요일
     expect([addMonths("2026-12", 1), addMonths("2026-01", -1), monthTitle("2026-03")]).toEqual([
       "2027-01",
       "2025-12",

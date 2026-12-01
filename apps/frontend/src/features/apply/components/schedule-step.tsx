@@ -1,5 +1,5 @@
 import { TZDate } from "@date-fns/tz";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { addDays } from "date-fns";
 import { X } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -9,6 +9,8 @@ import { Calendar } from "@/components/ui/calendar";
 import { Spinner } from "@/components/ui/spinner";
 import { formatKst, formatMinutes, TIME_ZONE } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
+
+import { holidaysQuery } from "@/features/mentor-schedule/api";
 
 import { availableTimesQuery, type MentorCard } from "../api";
 import { MAX_DESIRED } from "../draft";
@@ -44,6 +46,12 @@ export function ScheduleStep({
     return new TZDate(t.getFullYear(), t.getMonth(), 1, TIME_ZONE);
   });
   const ranges = monthRanges(month, today);
+  // 달력 참고용 휴일 (A107): 앞뒤 달의 보이는 날까지
+  const [hFrom, hTo] = visibleRange(month);
+  const holidays = useQuery(holidaysQuery(hFrom, hTo));
+  const holidayDates = (holidays.data?.items ?? []).map(
+    (h) => new TZDate(`${h.holiday_date}T12:00:00+09:00`, TIME_ZONE),
+  );
   const mentorId = mentor?.mentor_id ?? "";
   const results = useQueries({
     queries: ranges.map(([from, to]) => ({
@@ -107,6 +115,7 @@ export function ScheduleStep({
             onSelect={(d) => d && setDay(kstDateKey(d))}
             disabled={(d) => !byDay.has(kstDateKey(d))}
             modifiers={{ available: (d) => byDay.has(kstDateKey(d)) }}
+            holidays={holidayDates}
             className="w-full md:w-75 md:shrink-0"
           />
           <div className="flex min-w-0 flex-1 flex-col gap-3">
@@ -207,4 +216,11 @@ export function ScheduleStep({
       </aside>
     </div>
   );
+}
+
+/** 그 달 달력에 보이는 날의 범위 (앞뒤 7일 여유, KST 키) */
+function visibleRange(month: Date): [string, string] {
+  const [y, m] = kstDateKey(month).split("-").map(Number) as [number, number];
+  const key = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return [key(Date.UTC(y, m - 1, 1 - 7)), key(Date.UTC(y, m, 7))];
 }

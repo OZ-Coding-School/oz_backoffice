@@ -11,10 +11,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { errorText } from "@/features/admin-org/text";
 import { hasPermission, staffAccessQuery } from "@/features/staff/api";
 import { formatKst } from "@/lib/datetime";
+import { dayTone, weekdayTone } from "@/lib/calendar-tone";
 import { cn } from "@/lib/utils";
 
 import { holidaysQuery, useSyncHolidays, type Holiday } from "../api";
-import { kstYear, monthCells, weekday, WEEKDAY_LABELS } from "../calendar";
+import { kstYear, monthCells, WEEKDAY_LABELS } from "../calendar";
 import { DayPanel, HolidayList } from "./day-panel";
 
 export interface HolidaysSearch {
@@ -156,7 +157,7 @@ function MonthCard({
       <h3 className="px-1 text-body-strong text-foreground">{month}월</h3>
       <div className="grid grid-cols-7 gap-y-0.5 text-center">
         {WEEKDAY_LABELS.map((w, i) => (
-          <span key={w} className={cn("text-caption", i === 0 ? "text-destructive-text" : "text-muted-foreground")}>
+          <span key={w} className={cn("text-caption", weekdayTone(i) ?? "text-muted-foreground")}>
             {w}
           </span>
         ))}
@@ -192,9 +193,7 @@ function DayCell({ day, holidays, selected }: { day: string; holidays: Holiday[]
             ? "bg-destructive-subtle text-destructive-text"
             : isCustom
               ? "bg-accent text-primary-text"
-              : weekday(day) === 0
-                ? "text-destructive-text"
-                : "text-foreground",
+              : (dayTone(day) ?? "text-foreground"),
       )}
     >
       {number}

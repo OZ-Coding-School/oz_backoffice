@@ -27,8 +27,10 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { addMonths } from "@/features/admin-settlements/labels";
+import { holidaysQuery } from "@/features/mentor-schedule/api";
 import { monthTitle } from "@/features/mentor-settlements/labels";
 import { STATUS_STYLE } from "@/features/sessions/labels";
+import { dayTone, weekdayTone } from "@/lib/calendar-tone";
 import { formatKst, formatKstDay, formatKstDayTime, formatMinutes } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
@@ -225,6 +227,8 @@ function Calendar({
   onMentor: (mentor: string | undefined) => void;
 }) {
   const byDay = new Map(d.days.map((day) => [day.date, day]));
+  const holidayList = useQuery(holidaysQuery(`${month}-01`, monthEnd(month)));
+  const holidays = new Set((holidayList.data?.items ?? []).map((h) => h.holiday_date));
   return (
     <Card
       title="월 달력"
@@ -246,8 +250,12 @@ function Calendar({
       }
     >
       <div role="grid" aria-label={`${monthTitle(month)} 달력`} className="grid grid-cols-7 gap-1.5">
-        {WEEKDAYS.map((w) => (
-          <span key={w} role="columnheader" className="pb-1 text-center text-caption text-muted-foreground">
+        {WEEKDAYS.map((w, i) => (
+          <span
+            key={w}
+            role="columnheader"
+            className={cn("pb-1 text-center text-caption text-muted-foreground", weekdayTone(i))}
+          >
             {w}
           </span>
         ))}
@@ -273,7 +281,7 @@ function Calendar({
                   "text-caption",
                   day === today
                     ? "inline-flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"
-                    : "text-foreground",
+                    : (dayTone(day, holidays.has(day)) ?? "text-foreground"),
                 )}
               >
                 {Number(day.slice(8))}
@@ -646,4 +654,10 @@ function BalanceBar({ label, totals: b }: { label: string; totals: BalanceTotals
       </span>
     </div>
   );
+}
+
+/** 'YYYY-MM'의 마지막 날 'YYYY-MM-DD' */
+function monthEnd(month: string): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 }
