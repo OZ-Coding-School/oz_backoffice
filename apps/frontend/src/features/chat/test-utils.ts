@@ -39,6 +39,30 @@ export function makeMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
   };
 }
 
+/** 안내 정보 (A128·A129): 기본은 수강생이 한 1:1 신청 */
+export function makeNotice(
+  overrides: Partial<NonNullable<ChatMessage["notice"]>> = {},
+): NonNullable<ChatMessage["notice"]> {
+  return {
+    type: "REQUESTED",
+    request_id: "r1",
+    actor: "STUDENT",
+    actor_name: "가수강",
+    request_status: "PENDING",
+    session_status: null,
+    topic: "포트폴리오 리뷰",
+    duration: 60,
+    desired_times: ["2026-11-20T05:00:00Z", "2026-11-21T05:00:00Z"],
+    requester_name: "가수강",
+    session_starts_at: null,
+    session_ends_at: null,
+    record_duration_minutes: null,
+    reject_reason: null,
+    cancel_reason: null,
+    ...overrides,
+  };
+}
+
 /** 방 목록·단건·메시지(최신부터, before 커서)·보내기·삭제·읽음 */
 export function mockChat(threads: ChatThread[], messages: Record<string, ChatMessage[]> = {}) {
   const calls = {

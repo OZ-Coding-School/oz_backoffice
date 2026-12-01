@@ -8,6 +8,7 @@ import { LoadMore } from "@/components/load-more";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { Avatar } from "@/components/ui/avatar";
+import { NoticeCard } from "@/features/chat/components/notice-card";
 import { messageTime, preview } from "@/features/chat/labels";
 import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
@@ -19,7 +20,7 @@ import {
   type AdminMessage,
   type ReservationOwner,
 } from "../team-activity-api";
-import { ReservationSheet, ReservationTable } from "./reservations";
+import { ReservationPanel, ReservationSheet, ReservationTable } from "./reservations";
 
 /** 채팅 상자 아래 여백과 최소 높이 */
 const FIT_GAP_PX = 24;
@@ -220,6 +221,8 @@ export function ChatTab({ cohortId, owner }: { cohortId: string; owner: Reservat
  */
 function Messages({ cohortId, threadId }: { cohortId: string; threadId: string }) {
   const list = useInfiniteQuery(threadMessagesQuery(cohortId, threadId));
+  // 안내 카드의 [예약 보기] → 제자리 예약 패널 (F110·F112)
+  const [opened, setOpened] = useState<string | null>(null);
   // 응답은 최신부터 → 화면은 오래된 것부터
   const items = [...(list.data?.pages.flatMap((p) => p.items) ?? [])].reverse();
   const scroller = useRef<HTMLDivElement>(null);
@@ -252,15 +255,19 @@ function Messages({ cohortId, threadId }: { cohortId: string; threadId: string }
       <ol aria-label="메시지" className="flex flex-col gap-3">
         {items.map((m) => (
           <li key={m.id}>
-            <MessageItem message={m} />
+            <MessageItem message={m} onOpen={setOpened} />
           </li>
         ))}
       </ol>
+      {opened ? <ReservationPanel cohortId={cohortId} requestId={opened} onClose={() => setOpened(null)} /> : null}
     </div>
   );
 }
 
-function MessageItem({ message: m }: { message: AdminMessage }) {
+function MessageItem({ message: m, onOpen }: { message: AdminMessage; onOpen: (requestId: string) => void }) {
+  if (m.sender_kind === "SYSTEM" && m.notice) {
+    return <NoticeCard message={m} notice={m.notice} viewer="STAFF" onOpen={onOpen} />;
+  }
   if (m.sender_kind === "SYSTEM") {
     return (
       <p className="mx-auto w-fit max-w-full rounded-full bg-muted px-3 py-1.5 text-center text-caption text-muted-foreground">
