@@ -75,3 +75,66 @@ export function useReopen(cohortId: string) {
     onSuccess: invalidate,
   });
 }
+
+export type AdminSettlementDetail = components["schemas"]["SettlementDetail"];
+export type AdminSettlementItem = components["schemas"]["SettlementItemResponse"];
+
+/** 정산서 명세 (A55·A80) */
+export function settlementDetailQuery(cohortId: string, settlementId: string) {
+  return queryOptions({
+    queryKey: ["admin-settlements", "detail", cohortId, settlementId] as const,
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/admin/cohorts/{cohort_id}/mentoring/settlements/{settlement_id}", {
+          params: { path: { cohort_id: cohortId, settlement_id: settlementId } },
+        }),
+      ),
+  });
+}
+
+/** CSV 선택 열 (A56). 기본 열은 항상 들어간다 */
+export const CSV_COLUMNS = [
+  { key: "topic", label: "주제" },
+  { key: "summary", label: "요약" },
+  { key: "recorded_minutes", label: "기록한 진행 시간" },
+  { key: "meet_started_at", label: "Meet 실제 시작" },
+  { key: "meet_ended_at", label: "Meet 실제 종료" },
+] as const;
+export type CsvColumn = (typeof CSV_COLUMNS)[number]["key"];
+
+export type CsvTarget = { kind: "month"; month: string } | { kind: "one"; settlementId: string };
+
+/** CSV를 내려받아 브라우저에 저장한다 (F105). 파일 이름은 화면이 정한다 */
+export async function downloadSettlementCsv(
+  cohortId: string,
+  target: CsvTarget,
+  columns: readonly CsvColumn[],
+  filename: string,
+): Promise<void> {
+  const picked = columns.length ? columns.join(",") : undefined;
+  const result =
+    target.kind === "one"
+      ? await api.GET("/api/v1/admin/cohorts/{cohort_id}/mentoring/settlements/{settlement_id}/export.csv", {
+          params: {
+            path: { cohort_id: cohortId, settlement_id: target.settlementId },
+            query: picked ? { columns: picked } : {},
+          },
+          parseAs: "blob",
+        })
+      : await api.GET("/api/v1/admin/cohorts/{cohort_id}/mentoring/settlements/export.csv", {
+          params: {
+            path: { cohort_id: cohortId },
+            query: { month: target.month, ...(picked ? { columns: picked } : {}) },
+          },
+          parseAs: "blob",
+        });
+  if (!result.response.ok || !(result.data instanceof Blob)) throw new Error("csv_download_failed");
+  const url = URL.createObjectURL(result.data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

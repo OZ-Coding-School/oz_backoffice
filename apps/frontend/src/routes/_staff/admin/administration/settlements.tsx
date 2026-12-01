@@ -5,7 +5,7 @@ import { SettlementsPage, type SettlementsSearch } from "@/features/admin-settle
 
 const text = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 
-/** 행정 업무 > 멘토링 정산 (F104). 기수 `cohort`(상단 선택기, 필수), 월 `month`(없으면 지난달) */
+/** 행정 업무 > 멘토링 정산 (F104·F105). 기수 `cohort`(상단 선택기, 필수), 월 `month`(없으면 지난달), 패널 `settlement` */
 export const Route = createFileRoute("/_staff/admin/administration/settlements")({
   validateSearch: (search: Record<string, unknown>): SettlementsSearch => {
     const out: SettlementsSearch = {};
@@ -13,6 +13,8 @@ export const Route = createFileRoute("/_staff/admin/administration/settlements")
     if (cohort) out.cohort = cohort;
     const month = text(search.month);
     if (month && MONTH_PATTERN.test(month)) out.month = month;
+    const settlement = text(search.settlement);
+    if (settlement) out.settlement = settlement;
     return out;
   },
   component: function Settlements() {
