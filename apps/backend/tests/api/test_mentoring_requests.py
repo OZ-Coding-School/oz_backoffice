@@ -1286,6 +1286,27 @@ async def test_chat_notices_follow_request_events(
     assert items[5]["body"].endswith("사유: 개인 사정")
     assert "자동 취소" in items[7]["body"]
     assert items[8]["body"].endswith("진행 60분")
+    # 안내 정보 (A128): 종류·행동한 사람·지금 상태. 자동 취소는 SYSTEM
+    assert [(m["notice"]["type"], m["notice"]["actor"]) for m in items] == [
+        ("REQUESTED", "STUDENT"),
+        ("APPROVED", "MENTOR"),
+        ("REQUESTED", "STUDENT"),
+        ("REJECTED", "MENTOR"),
+        ("REQUESTED", "STUDENT"),
+        ("CANCELED", "STUDENT"),
+        ("REQUESTED", "STUDENT"),
+        ("CANCELED", "SYSTEM"),
+        ("COMPLETED", "MENTOR"),
+    ]
+    first = items[0]["notice"]
+    assert (first["actor_name"], first["request_status"], first["session_status"]) == (
+        "가수강",
+        "APPROVED",
+        "COMPLETED",
+    )  # 처음 신청의 지금 상태: 승인 → 세션 완료
+    assert items[1]["notice"]["actor_name"]  # 멘토 표시 이름
+    assert items[7]["notice"]["actor_name"] is None
+    assert items[3]["notice"]["request_status"] == "REJECTED"
 
 
 async def test_team_session_lists_team_members(client: AsyncClient, settings: Settings) -> None:

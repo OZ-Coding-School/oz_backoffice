@@ -118,7 +118,9 @@ class RequestCleanup:
             )
             if self._notices:
                 await (
-                    self._notices.rejected(request) if reject else self._notices.canceled(request)
+                    self._notices.rejected(request, automatic=True)
+                    if reject
+                    else self._notices.canceled(request)
                 )
         await self._flush(changed, entries)
         return len(entries)

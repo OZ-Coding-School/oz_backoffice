@@ -16714,6 +16714,31 @@
         ],
         "title": "ChangeResponse"
       },
+      "ChatNoticeActor": {
+        "type": "string",
+        "enum": [
+          "STUDENT",
+          "MENTOR",
+          "STAFF",
+          "SYSTEM"
+        ],
+        "title": "ChatNoticeActor",
+        "description": "안내를 만든 행동의 주인 (A128). 화면이 카드를 그 사람 쪽에 둔다."
+      },
+      "ChatNoticeType": {
+        "type": "string",
+        "enum": [
+          "REQUESTED",
+          "CHANGED",
+          "APPROVED",
+          "REJECTED",
+          "CANCELED",
+          "COMPLETED",
+          "NO_SHOW"
+        ],
+        "title": "ChatNoticeType",
+        "description": "멘토링 안내 종류 (A128)."
+      },
       "ChatThreadKind": {
         "type": "string",
         "enum": [
@@ -21779,6 +21804,17 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoticeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "멘토링 안내면 안내 정보 (A128). 예전 안내는 null"
           }
         },
         "type": "object",
@@ -22024,6 +22060,60 @@
           "updated_at"
         ],
         "title": "NoteResponse"
+      },
+      "NoticeResponse": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/ChatNoticeType"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/ChatNoticeActor",
+            "description": "행동한 사람. 화면이 카드를 그쪽에 둔다"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name",
+            "description": "수강생은 신청자 이름, 멘토는 표시 이름, 운영진·자동은 null"
+          },
+          "request_status": {
+            "$ref": "#/components/schemas/MentoringRequestStatus",
+            "description": "그 신청의 지금 상태"
+          },
+          "session_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MentoringSessionStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "확정 세션의 지금 상태"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "request_id",
+          "actor",
+          "actor_name",
+          "request_status",
+          "session_status"
+        ],
+        "title": "NoticeResponse",
+        "description": "멘토링 안내의 안내 정보 (A128). 화면이 카드로 그린다 (F112)."
       },
       "OrgImpactResponse": {
         "properties": {

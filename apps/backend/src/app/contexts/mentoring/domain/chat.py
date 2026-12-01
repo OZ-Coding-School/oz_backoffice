@@ -57,6 +57,36 @@ class ChatThread(AggregateRoot):
             self.last_message_at = at
 
 
+class ChatNoticeType(StrEnum):
+    """멘토링 안내 종류 (A128)."""
+
+    REQUESTED = "REQUESTED"  # 신청
+    CHANGED = "CHANGED"  # 변경 (기존 취소 + 새 신청)
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CANCELED = "CANCELED"
+    COMPLETED = "COMPLETED"  # 기록: 완료
+    NO_SHOW = "NO_SHOW"  # 기록: 노쇼
+
+
+class ChatNoticeActor(StrEnum):
+    """안내를 만든 행동의 주인 (A128). 화면이 카드를 그 사람 쪽에 둔다."""
+
+    STUDENT = "STUDENT"
+    MENTOR = "MENTOR"
+    STAFF = "STAFF"
+    SYSTEM = "SYSTEM"  # 자동 처리
+
+
+@dataclass(frozen=True, slots=True)
+class ChatNotice:
+    """안내 메시지의 안내 정보 (A128): 종류·그 신청·행동한 사람."""
+
+    type: ChatNoticeType
+    request_id: uuid.UUID
+    actor: ChatNoticeActor
+
+
 @dataclass(kw_only=True, eq=False)
 class ChatMessage(AggregateRoot):
     thread_id: uuid.UUID
@@ -64,13 +94,24 @@ class ChatMessage(AggregateRoot):
     body: str | None
     created_at: datetime
     deleted_at: datetime | None = None
+    notice: ChatNotice | None = None  # 안내 메시지만 (A128). 예전 안내는 없음
 
     @classmethod
     def write(
-        cls, thread_id: uuid.UUID, sender_id: uuid.UUID | None, body: str, *, now: datetime
+        cls,
+        thread_id: uuid.UUID,
+        sender_id: uuid.UUID | None,
+        body: str,
+        *,
+        now: datetime,
+        notice: ChatNotice | None = None,
     ) -> "ChatMessage":
         return cls(
-            thread_id=thread_id, sender_id=sender_id, body=clean_message(body), created_at=now
+            thread_id=thread_id,
+            sender_id=sender_id,
+            body=clean_message(body),
+            created_at=now,
+            notice=notice,
         )
 
     @property

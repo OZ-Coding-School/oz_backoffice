@@ -12,7 +12,7 @@ from tortoise import connections
 from tortoise.expressions import F, Q
 from tortoise.functions import Coalesce
 
-from app.contexts.mentoring.domain.chat import ChatMessage, ChatRead, ChatThread
+from app.contexts.mentoring.domain.chat import ChatMessage, ChatNotice, ChatRead, ChatThread
 from app.contexts.mentoring.infrastructure.models import (
     MentoringChatMessageModel,
     MentoringChatThreadModel,
@@ -36,6 +36,12 @@ def _thread(row: MentoringChatThreadModel) -> ChatThread:
 
 
 def _message(row: MentoringChatMessageModel) -> ChatMessage:
+    request_id = row.request_id  # type: ignore[attr-defined]  # FK 컬럼 속성
+    notice = (
+        ChatNotice(type=row.notice_type, request_id=request_id, actor=row.notice_actor)
+        if row.notice_type is not None and request_id is not None and row.notice_actor is not None
+        else None
+    )
     return ChatMessage(
         id=row.id,
         thread_id=row.thread_id,  # type: ignore[attr-defined]
@@ -43,6 +49,7 @@ def _message(row: MentoringChatMessageModel) -> ChatMessage:
         body=row.body,
         created_at=row.created_at,
         deleted_at=row.deleted_at,
+        notice=notice,
     )
 
 
@@ -199,6 +206,9 @@ class TortoiseChatMessageRepository:
             body=message.body,
             created_at=message.created_at,
             deleted_at=message.deleted_at,
+            notice_type=message.notice.type if message.notice else None,
+            request_id=message.notice.request_id if message.notice else None,
+            notice_actor=message.notice.actor if message.notice else None,
         )
 
     async def save(self, message: ChatMessage) -> None:

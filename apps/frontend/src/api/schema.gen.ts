@@ -4949,6 +4949,18 @@ export interface components {
             conflicts: components["schemas"]["ConflictResponse"][];
         };
         /**
+         * ChatNoticeActor
+         * @description 안내를 만든 행동의 주인 (A128). 화면이 카드를 그 사람 쪽에 둔다.
+         * @enum {string}
+         */
+        ChatNoticeActor: "STUDENT" | "MENTOR" | "STAFF" | "SYSTEM";
+        /**
+         * ChatNoticeType
+         * @description 멘토링 안내 종류 (A128).
+         * @enum {string}
+         */
+        ChatNoticeType: "REQUESTED" | "CHANGED" | "APPROVED" | "REJECTED" | "CANCELED" | "COMPLETED" | "NO_SHOW";
+        /**
          * ChatThreadKind
          * @enum {string}
          */
@@ -6935,6 +6947,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** @description 멘토링 안내면 안내 정보 (A128). 예전 안내는 null */
+            notice?: components["schemas"]["NoticeResponse"] | null;
         };
         /** MonthBody */
         MonthBody: {
@@ -7020,6 +7034,29 @@ export interface components {
             body: string | null;
             /** Updated At */
             updated_at: string | null;
+        };
+        /**
+         * NoticeResponse
+         * @description 멘토링 안내의 안내 정보 (A128). 화면이 카드로 그린다 (F112).
+         */
+        NoticeResponse: {
+            type: components["schemas"]["ChatNoticeType"];
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** @description 행동한 사람. 화면이 카드를 그쪽에 둔다 */
+            actor: components["schemas"]["ChatNoticeActor"];
+            /**
+             * Actor Name
+             * @description 수강생은 신청자 이름, 멘토는 표시 이름, 운영진·자동은 null
+             */
+            actor_name: string | null;
+            /** @description 그 신청의 지금 상태 */
+            request_status: components["schemas"]["MentoringRequestStatus"];
+            /** @description 확정 세션의 지금 상태 */
+            session_status: components["schemas"]["MentoringSessionStatus"] | null;
         };
         /**
          * OrgImpactResponse
