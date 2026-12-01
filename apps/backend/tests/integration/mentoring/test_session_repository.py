@@ -462,12 +462,18 @@ async def test_settlement_repository_and_constraints() -> None:
         await sessions.add(session)
     done.submit_completed(duration=60, topic="주제", summary="요약", now=T)
     await sessions.save(done)
-    settleable = await sessions.list_settleable(cohort.id, before=T)
+    settleable = await sessions.list_settleable(cohort.id, since=T - timedelta(days=2), before=T)
     assert [s.id for s in settleable] == [done.id]
+    # 시작 시각 하한(A120: 세션 시작 월): 하한 뒤에 시작한 세션만
+    assert await sessions.list_settleable(cohort.id, since=T - timedelta(hours=20), before=T) == []
     _, unrecorded = await sessions.list_unrecorded(
         cohort.id, before=T, limit=10, offset=0, mentor_id=mentor.id
     )
     assert unrecorded == 1
+    _, unrecorded = await sessions.list_unrecorded(
+        cohort.id, before=T, limit=10, offset=0, mentor_id=mentor.id, since=T - timedelta(hours=2)
+    )
+    assert unrecorded == 0
 
     repo = TortoiseMentoringSettlementRepository()
 

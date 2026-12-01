@@ -1303,12 +1303,13 @@ class TortoiseMentoringSessionRepository:
         return await self._page(base, query)
 
     async def list_settleable(
-        self, cohort_id: uuid.UUID, *, before: datetime
+        self, cohort_id: uuid.UUID, *, since: datetime, before: datetime
     ) -> list[MentoringSession]:
         rows = await MentoringSessionModel.filter(
             request__requester__cohort_id=cohort_id,
             status__in=[MentoringSessionStatus.COMPLETED, MentoringSessionStatus.NO_SHOW],
             recorded_at__isnull=False,
+            starts_at__gte=since,
             starts_at__lt=before,
         ).order_by("starts_at", "id")
         return [self._entity(row) for row in rows]
@@ -1321,12 +1322,15 @@ class TortoiseMentoringSessionRepository:
         limit: int,
         offset: int,
         mentor_id: uuid.UUID | None = None,
+        since: datetime | None = None,
     ) -> tuple[list[MentoringSession], int]:
         query = MentoringSessionModel.filter(
             request__requester__cohort_id=cohort_id,
             status__in=[MentoringSessionStatus.SCHEDULED, MentoringSessionStatus.IN_PROGRESS],
             starts_at__lt=before,
         )
+        if since is not None:
+            query = query.filter(starts_at__gte=since)
         if mentor_id is not None:
             query = query.filter(mentor_id=mentor_id)
         total = await query.count()

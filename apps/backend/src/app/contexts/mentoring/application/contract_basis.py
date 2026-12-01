@@ -75,12 +75,7 @@ def ensure_basis(
 def terms_of(contract: EducatorContract) -> AssignmentTerms | None:
     """계약의 멘토링 정산 조건. 멘토 계약이 아니거나 칸이 비면 None."""
     unit = _PAY_UNITS.get(contract.price_unit) if contract.price_unit else None
-    if (
-        unit is None
-        or contract.unit_price is None
-        or contract.mentoring_time_basis is None
-        or contract.no_show_pay_amount is None
-    ):
+    if unit is None or contract.unit_price is None or contract.mentoring_time_basis is None:
         return None
     return AssignmentTerms(
         settlement_policy=MentoringSettlementPolicy(contract.mentoring_time_basis.value),

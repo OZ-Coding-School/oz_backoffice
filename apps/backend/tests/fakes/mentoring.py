@@ -684,7 +684,7 @@ class InMemorySessionRepository:
         return result
 
     async def list_settleable(
-        self, cohort_id: uuid.UUID, *, before: datetime
+        self, cohort_id: uuid.UUID, *, since: datetime, before: datetime
     ) -> list[MentoringSession]:
         return [
             dataclasses.replace(s)
@@ -693,7 +693,7 @@ class InMemorySessionRepository:
             == cohort_id
             and s.status in (MentoringSessionStatus.COMPLETED, MentoringSessionStatus.NO_SHOW)
             and s.recorded_at is not None
-            and s.starts_at < before
+            and since <= s.starts_at < before
         ]
 
     async def list_unrecorded(
@@ -704,6 +704,7 @@ class InMemorySessionRepository:
         limit: int,
         offset: int,
         mentor_id: uuid.UUID | None = None,
+        since: datetime | None = None,
     ) -> tuple[list[MentoringSession], int]:
         found = sorted(
             (
@@ -714,6 +715,7 @@ class InMemorySessionRepository:
                 and s.status
                 in (MentoringSessionStatus.SCHEDULED, MentoringSessionStatus.IN_PROGRESS)
                 and s.starts_at < before
+                and (since is None or since <= s.starts_at)
                 and (mentor_id is None or s.mentor_id == mentor_id)
             ),
             key=lambda s: (s.starts_at, s.id),

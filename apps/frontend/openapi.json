@@ -15167,7 +15167,7 @@
               }
             ],
             "title": "No Show Pay Amount",
-            "description": "노쇼 1건당 정산 금액 (원)"
+            "description": "노쇼 1건당 정산 금액 (원). 없으면 정산에서 단가의 절반 (A120)"
           },
           "mentoring_time_basis": {
             "anyOf": [
@@ -17048,7 +17048,7 @@
               }
             ],
             "title": "No Show Pay Amount",
-            "description": "멘토 계약만 필수: 노쇼 1건 금액"
+            "description": "멘토 계약만(선택): 노쇼 1건 금액. 비우면 정산에서 단가의 절반 (A120)"
           },
           "mentoring_time_basis": {
             "anyOf": [

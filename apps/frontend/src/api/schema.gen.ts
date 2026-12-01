@@ -4339,7 +4339,7 @@ export interface components {
             price_unit: components["schemas"]["PriceUnit"] | null;
             /**
              * No Show Pay Amount
-             * @description 노쇼 1건당 정산 금액 (원)
+             * @description 노쇼 1건당 정산 금액 (원). 없으면 정산에서 단가의 절반 (A120)
              */
             no_show_pay_amount: number | null;
             /** @description 정산 시간 기준: 신청 시간 / 실제 진행 시간 */
@@ -5129,7 +5129,7 @@ export interface components {
             amount_note?: string | null;
             /**
              * No Show Pay Amount
-             * @description 멘토 계약만 필수: 노쇼 1건 금액
+             * @description 멘토 계약만(선택): 노쇼 1건 금액. 비우면 정산에서 단가의 절반 (A120)
              */
             no_show_pay_amount?: number | null;
             /** @description 멘토 계약만 필수: 멘토링 정산 시간 기준 */

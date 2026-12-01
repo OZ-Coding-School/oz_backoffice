@@ -156,7 +156,9 @@ class AssignmentContract(BaseModel):
     end_date: date | None
     unit_price: int | None = Field(description="단가 (원)")
     price_unit: PriceUnit | None = Field(description="멘토 계약은 HOURLY / PER_SESSION")
-    no_show_pay_amount: int | None = Field(description="노쇼 1건당 정산 금액 (원)")
+    no_show_pay_amount: int | None = Field(
+        description="노쇼 1건당 정산 금액 (원). 없으면 정산에서 단가의 절반 (A120)"
+    )
     mentoring_time_basis: MentoringTimeBasis | None = Field(
         description="정산 시간 기준: 신청 시간 / 실제 진행 시간"
     )

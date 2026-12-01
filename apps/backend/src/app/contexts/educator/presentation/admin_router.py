@@ -179,7 +179,9 @@ class ContractTerms(BaseModel):
     vat_type: VatType = VatType.NOT_APPLICABLE
     amount_note: str | None = Field(default=None, max_length=500)
     no_show_pay_amount: int | None = Field(
-        default=None, ge=0, description="멘토 계약만 필수: 노쇼 1건 금액"
+        default=None,
+        ge=0,
+        description="멘토 계약만(선택): 노쇼 1건 금액. 비우면 정산에서 단가의 절반 (A120)",
     )
     mentoring_time_basis: MentoringTimeBasis | None = Field(
         default=None, description="멘토 계약만 필수: 멘토링 정산 시간 기준"

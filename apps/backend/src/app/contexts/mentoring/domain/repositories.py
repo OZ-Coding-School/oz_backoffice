@@ -387,9 +387,9 @@ class MentoringSessionRepository(Protocol):
         ...
 
     async def list_settleable(
-        self, cohort_id: uuid.UUID, *, before: datetime
+        self, cohort_id: uuid.UUID, *, since: datetime, before: datetime
     ) -> list[MentoringSession]:
-        """기록된(완료·노쇼) 세션 중 예정 시작이 before 이전인 것 (정산 집계 대상 후보)."""
+        """기록된(완료·노쇼) 세션 중 예정 시작이 [since, before)인 것 (정산 집계 대상 후보)."""
         ...
 
     async def list_unrecorded(
@@ -400,8 +400,9 @@ class MentoringSessionRepository(Protocol):
         limit: int,
         offset: int,
         mentor_id: uuid.UUID | None = None,
+        since: datetime | None = None,
     ) -> tuple[list[MentoringSession], int]:
-        """예정 시작이 before 이전인데 기록이 없는 세션(예정·진행 중), 시작 오래된 순."""
+        """예정 시작이 [since, before)인데 기록이 없는 세션(예정·진행 중), 시작 오래된 순."""
         ...
 
 
