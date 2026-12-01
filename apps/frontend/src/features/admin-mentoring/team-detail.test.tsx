@@ -186,10 +186,10 @@ beforeEach(() => {
 describe("멘토링 > 팀 상세 (FE-19c-1)", () => {
   it("팀 멘토링 표의 행을 누르면 팀 상세: 머리·요약과 팀원 탭", async () => {
     mockApi();
-    const { router } = await renderRoute("/admin/cohorts/c12/mentoring/teams");
+    const { router } = await renderRoute("/admin/mentoring/teams?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("link", { name: "알파" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/cohorts/c12/mentoring/teams/t1"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/mentoring/teams/t1"));
     expect(await screen.findByRole("heading", { level: 1, name: "알파" })).toBeInTheDocument();
     expect(screen.getByText("백엔드 부트캠프 12기 · 담당 멘토 멘토K (김멘토)")).toBeInTheDocument();
     expect(screen.getByText("3시간")).toBeInTheDocument();
@@ -204,7 +204,7 @@ describe("멘토링 > 팀 상세 (FE-19c-1)", () => {
 
   it("팀원 추가는 고른 수강생을 차례로 넣고, 빼기는 확인 후 뺀다", async () => {
     const calls = mockApi();
-    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1");
+    await renderRoute("/admin/mentoring/teams/t1?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "팀원 추가" }));
     const panel = await screen.findByRole("dialog", { name: "팀원 추가" });
@@ -228,7 +228,7 @@ describe("멘토링 > 팀 상세 (FE-19c-1)", () => {
 
   it("수정 패널에서 담당 멘토를 바꾸면 대기 예약 취소를 알리고 저장한다", async () => {
     const calls = mockApi();
-    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1");
+    await renderRoute("/admin/mentoring/teams/t1?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "수정" }));
     const panel = await screen.findByRole("dialog", { name: "알파 수정" });
@@ -242,7 +242,7 @@ describe("멘토링 > 팀 상세 (FE-19c-1)", () => {
 
   it("삭제: 계좌·신청이 있는 팀은 지울 수 없다는 이유를 보여 준다", async () => {
     mockApi({ deleteError: "team_in_use" });
-    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1");
+    await renderRoute("/admin/mentoring/teams/t1?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "더보기" }));
     await user.click(await screen.findByRole("menuitem", { name: "팀 삭제" }));
@@ -253,18 +253,18 @@ describe("멘토링 > 팀 상세 (FE-19c-1)", () => {
 
   it("삭제하면 팀 멘토링으로 돌아간다", async () => {
     const calls = mockApi();
-    const { router } = await renderRoute("/admin/cohorts/c12/mentoring/teams/t1");
+    const { router } = await renderRoute("/admin/mentoring/teams/t1?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "더보기" }));
     await user.click(await screen.findByRole("menuitem", { name: "팀 삭제" }));
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "삭제" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/cohorts/c12/mentoring/teams"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/mentoring/teams"));
     expect(calls.map((c) => c.path)).toContain("delete");
   });
 
   it("시간 계좌 탭: 요약·원장, 지급·차감 조정과 기간 수정", async () => {
     const calls = mockApi();
-    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=account");
+    await renderRoute("/admin/mentoring/teams/t1?cohort=c12&tab=account");
     const user = userEvent.setup();
     const ledger = await screen.findByRole("table", { name: "지급·차감 내역" });
     expect(within(ledger).getByText("팀 기본 지급")).toBeInTheDocument();
@@ -298,7 +298,7 @@ describe("멘토링 > 팀 상세 (FE-19c-1)", () => {
 
   it("계좌가 없으면 [시간 지급], 조회 권한만 있으면 버튼이 없다", async () => {
     mockApi({ team: { ...TEAM, account: null }, access: access(["mentoring.team.read"]) });
-    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=account");
+    await renderRoute("/admin/mentoring/teams/t1?cohort=c12&tab=account");
     expect(await screen.findByText("아직 팀 시간을 지급하지 않았어요")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "시간 지급" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "수정" })).not.toBeInTheDocument();
@@ -306,7 +306,7 @@ describe("멘토링 > 팀 상세 (FE-19c-1)", () => {
 
   it("없는 팀이면 안내한다", async () => {
     mockApi({ team: null });
-    await renderRoute("/admin/cohorts/c12/mentoring/teams/t9");
+    await renderRoute("/admin/mentoring/teams/t9?cohort=c12");
     expect(await screen.findByText("팀을 찾을 수 없어요")).toBeInTheDocument();
   });
 });

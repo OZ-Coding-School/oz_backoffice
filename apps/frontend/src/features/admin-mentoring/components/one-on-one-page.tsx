@@ -59,9 +59,8 @@ export function OneOnOnePage({ cohortId, search }: { cohortId: string; search: O
   useEffect(() => {
     if ((search.q ?? "") === debounced) return;
     void navigate({
-      to: "/admin/cohorts/$cohortId/mentoring/one-on-one",
-      params: { cohortId },
-      search: { ...search, q: debounced || undefined },
+      to: "/admin/mentoring/one-on-one",
+      search: { ...search, cohort: cohortId, q: debounced || undefined },
       replace: true,
     });
   }, [debounced, search, navigate, cohortId]);
@@ -93,9 +92,8 @@ export function OneOnOnePage({ cohortId, search }: { cohortId: string; search: O
           value={search.scope === "all" ? "all" : "enrolled"}
           onChange={(v) =>
             void navigate({
-              to: "/admin/cohorts/$cohortId/mentoring/one-on-one",
-              params: { cohortId },
-              search: { ...search, scope: v === "all" ? "all" : undefined },
+              to: "/admin/mentoring/one-on-one",
+              search: { ...search, cohort: cohortId, scope: v === "all" ? "all" : undefined },
             })
           }
           options={[
@@ -253,8 +251,9 @@ function MenteeTable({
               <Avatar name={m.name} size="sm" />
               {/* 행 전체를 누르면 상세 (F101): 링크를 행 크기로 늘린다 */}
               <Link
-                to="/admin/cohorts/$cohortId/mentoring/one-on-one/$studentId"
-                params={{ cohortId, studentId: m.student_id }}
+                to="/admin/mentoring/one-on-one/$studentId"
+                params={{ studentId: m.student_id }}
+                search={{ cohort: cohortId }}
                 className="truncate text-body-strong text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
               >
                 {m.name}

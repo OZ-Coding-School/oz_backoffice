@@ -6,6 +6,7 @@ import { makeMe, mockSignedIn, resetAuth } from "@/features/auth/test-utils";
 import type { StaffAccess, StaffCohort } from "@/features/staff/api";
 import { apiUrl, errorBody } from "@/mocks/api";
 import { server } from "@/mocks/node";
+import { cohortIdOf, cohortSwitchPath } from "@/features/staff/current-cohort";
 import { renderRoute } from "@/test/render";
 
 import type { BlockTime, MentoringSettings } from "./api";
@@ -125,7 +126,7 @@ describe("멘토링 > 멘토링 설정 (FE-19a)", () => {
   it("메뉴 주소는 진행 중인 첫 기수로 보내고, 저장한 설정을 보여 준 뒤 바꾼 것을 저장한다", async () => {
     const calls = mockApi();
     const { router } = await renderRoute("/admin/mentoring/settings");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/cohorts/c12/mentoring/settings"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/mentoring/settings"));
     expect(await screen.findByRole("heading", { level: 1, name: "멘토링 설정" })).toBeInTheDocument();
     expect(screen.getByText("마지막 저장 11월 2일 14:10")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "현재 기수" })).toHaveTextContent("백엔드 부트캠프 12기");
@@ -162,7 +163,7 @@ describe("멘토링 > 멘토링 설정 (FE-19a)", () => {
 
   it("아직 저장하지 않은 기수는 기본값과 안내를 보여 주고 그대로 저장할 수 있다. 방식은 하나 이상", async () => {
     const calls = mockApi({ settings: null });
-    await renderRoute("/admin/cohorts/c12/mentoring/settings");
+    await renderRoute("/admin/mentoring/settings?cohort=c12");
     expect(await screen.findByText("아직 저장하지 않은 기수예요")).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("switch", { name: "1:1 멘토링" }));
@@ -178,21 +179,30 @@ describe("멘토링 > 멘토링 설정 (FE-19a)", () => {
 
   it("현재 기수를 바꾸면 같은 화면의 그 기수로 간다", async () => {
     mockApi();
-    const { router } = await renderRoute("/admin/cohorts/c12/mentoring/settings");
+    const { router } = await renderRoute("/admin/mentoring/settings?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "현재 기수" }));
     const popover = await screen.findByRole("dialog", { name: "기수 고르기" });
     await user.type(within(popover).getByRole("textbox", { name: "과정·기수 검색" }), "데이터");
     expect(within(popover).queryByRole("button", { name: "백엔드 부트캠프 11기" })).not.toBeInTheDocument();
     await user.click(within(popover).getByRole("button", { name: "데이터 분석 부트캠프 3기" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/cohorts/c3/mentoring/settings"));
+    await waitFor(() => expect(router.state.location.search).toEqual({ cohort: "c3" }));
+    expect(router.state.location.pathname).toBe("/admin/mentoring/settings");
     expect(localStorage.getItem("oz.admin.current-cohort")).toBe("c3");
+  });
+
+  it("기수를 바꿀 때 상세(팀·수강생)는 그 메뉴의 목록으로 간다 (F108)", () => {
+    expect(cohortSwitchPath("/admin/mentoring/teams/t1")).toBe("/admin/mentoring/teams");
+    expect(cohortSwitchPath("/admin/mentoring/one-on-one/s1")).toBe("/admin/mentoring/one-on-one");
+    expect(cohortSwitchPath("/admin/mentoring/settings")).toBe("/admin/mentoring/settings");
+    expect(cohortIdOf("/admin/mentoring/teams", { cohort: "c12" })).toBe("c12");
+    expect(cohortIdOf("/admin/academy/students", { cohort: "c12" })).toBeNull();
   });
 
   it("기수 선택기: 왼쪽 과정 · 오른쪽 기수, 종료 기수는 켜야 보이고 최근 고른 기수는 칩으로 (F94)", async () => {
     mockApi();
     localStorage.setItem("oz.admin.recent-cohorts", JSON.stringify(["c3"]));
-    await renderRoute("/admin/cohorts/c12/mentoring/settings");
+    await renderRoute("/admin/mentoring/settings?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "현재 기수" }));
     const popover = await screen.findByRole("dialog", { name: "기수 고르기" });
@@ -215,7 +225,7 @@ describe("멘토링 > 멘토링 설정 (FE-19a)", () => {
 
   it("금지 시간대: 점선 카드로 추가하고(겹치면 안내), 항목 패널에서 지운다", async () => {
     const calls = mockApi();
-    await renderRoute("/admin/cohorts/c12/mentoring/settings");
+    await renderRoute("/admin/mentoring/settings?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "금지 시간대 추가" }));
     const panel = await screen.findByRole("dialog", { name: "금지 시간대 추가" });
@@ -241,7 +251,7 @@ describe("멘토링 > 멘토링 설정 (FE-19a)", () => {
 
   it("관리 권한이 없는 기수는 조회만 (저장·추가·수정 없음)", async () => {
     mockApi({ access: access(["mentoring.settings.read"]) });
-    await renderRoute("/admin/cohorts/c12/mentoring/settings");
+    await renderRoute("/admin/mentoring/settings?cohort=c12");
     expect(await screen.findByRole("heading", { level: 1, name: "멘토링 설정" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "금지 시간대 추가" })).not.toBeInTheDocument();

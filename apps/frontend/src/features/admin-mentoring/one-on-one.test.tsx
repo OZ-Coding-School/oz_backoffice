@@ -161,7 +161,7 @@ describe("멘토링 > 1:1 멘토링 (FE-20·F101)", () => {
   it("메뉴는 현재 기수로 보내고, 수강 중 수강생의 1:1 잔여·대기 예약·세션 수를 보여 준다", async () => {
     const calls = mockApi();
     const { router } = await renderRoute("/admin/mentoring/one-on-one");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/cohorts/c12/mentoring/one-on-one"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/mentoring/one-on-one"));
     expect(await screen.findByRole("heading", { level: 1, name: "1:1 멘토링" })).toBeInTheDocument();
     const ga = await screen.findByRole("row", { name: "가수강" });
     expect(within(ga).getByText("2시간")).toBeInTheDocument();
@@ -173,7 +173,7 @@ describe("멘토링 > 1:1 멘토링 (FE-20·F101)", () => {
 
   it("고른 수강생에게 1:1 시간을 지급한다", async () => {
     const calls = mockApi();
-    await renderRoute("/admin/cohorts/c12/mentoring/one-on-one");
+    await renderRoute("/admin/mentoring/one-on-one?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("checkbox", { name: "나수강 고르기" }));
     expect(screen.getByText("1명 선택")).toBeInTheDocument();
@@ -193,12 +193,12 @@ describe("멘토링 > 1:1 멘토링 (FE-20·F101)", () => {
 
   it("행을 누르면 상세: 머리·요약, 시간 계좌 탭이 먼저, 예약 탭은 그 수강생의 1:1 예약만", async () => {
     const calls = mockApi();
-    const { router } = await renderRoute("/admin/cohorts/c12/mentoring/one-on-one");
+    const { router } = await renderRoute("/admin/mentoring/one-on-one?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("link", { name: "가수강" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/cohorts/c12/mentoring/one-on-one/s1"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/mentoring/one-on-one/s1"));
     expect(await screen.findByRole("heading", { level: 1, name: "가수강" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "알파" })).toHaveAttribute("href", "/admin/cohorts/c12/mentoring/teams/t1");
+    expect(screen.getByRole("link", { name: "알파" })).toHaveAttribute("href", "/admin/mentoring/teams/t1?cohort=c12");
     expect(await screen.findByRole("region", { name: "1:1 계좌" })).toBeInTheDocument();
     const tabs = screen.getByRole("navigation", { name: "1:1 멘토링 상세" });
     await user.click(within(tabs).getByRole("link", { name: "예약" }));
@@ -208,7 +208,7 @@ describe("멘토링 > 1:1 멘토링 (FE-20·F101)", () => {
 
   it("채팅 탭: 대화 중인 멘토 방 목록과 고른 방을 나란히 보여 준다", async () => {
     mockApi();
-    await renderRoute("/admin/cohorts/c12/mentoring/one-on-one/s1?tab=chat");
+    await renderRoute("/admin/mentoring/one-on-one/s1?cohort=c12&tab=chat");
     const chat = await screen.findByRole("region", { name: "1:1 채팅" });
     expect(await within(chat).findByText("th1 메시지")).toBeInTheDocument();
     const rooms = within(chat).getByRole("navigation", { name: "대화 목록" });
@@ -220,7 +220,7 @@ describe("멘토링 > 1:1 멘토링 (FE-20·F101)", () => {
 
   it("계좌가 없으면 [시간 지급], 조회 권한만 있으면 지급·체크가 없다", async () => {
     mockApi({ detail: NA, access: access(["mentoring.request.read"]) });
-    await renderRoute("/admin/cohorts/c12/mentoring/one-on-one/s2");
+    await renderRoute("/admin/mentoring/one-on-one/s2?cohort=c12");
     expect(await screen.findByText("아직 1:1 시간을 지급하지 않았어요")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "시간 지급" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "채팅" })).not.toBeInTheDocument();
@@ -228,7 +228,7 @@ describe("멘토링 > 1:1 멘토링 (FE-20·F101)", () => {
 
   it("다른 기수의 수강생이면 찾을 수 없다고 알려 준다", async () => {
     mockApi({ detail: null });
-    await renderRoute("/admin/cohorts/c12/mentoring/one-on-one/s9");
+    await renderRoute("/admin/mentoring/one-on-one/s9?cohort=c12");
     expect(await screen.findByText("수강생을 찾을 수 없어요")).toBeInTheDocument();
   });
 });

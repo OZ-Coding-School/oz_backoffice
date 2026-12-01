@@ -4,9 +4,16 @@ const KEY = "oz.admin.current-cohort";
 const RECENT_KEY = "oz.admin.recent-cohorts";
 const RECENT_MAX = 3;
 
-/** 기수 단위 화면 주소 `/admin/cohorts/{id}/…`의 기수 id (F59·F90) */
-export function cohortIdOf(pathname: string): string | null {
-  return /^\/admin\/cohorts\/([^/]+)\//.exec(pathname)?.[1] ?? null;
+/** 기수 단위(멘토링) 화면 `/admin/mentoring/…?cohort={id}`의 기수 id (F59·F90·F108) */
+export function cohortIdOf(pathname: string, search: Record<string, unknown>): string | null {
+  if (!pathname.startsWith("/admin/mentoring/")) return null;
+  return typeof search.cohort === "string" && search.cohort ? search.cohort : null;
+}
+
+/** 기수를 바꿀 때 갈 화면: 그 메뉴의 목록 (상세의 팀·수강생은 다른 기수에 없다) */
+export function cohortSwitchPath(pathname: string): string {
+  const menu = pathname.split("/")[3]; // ["", "admin", "mentoring", 메뉴, …]
+  return menu ? `/admin/mentoring/${menu}` : pathname;
 }
 
 /** 선택기 목록: 보관한 기수는 뺀다 (F90). 서버가 진행 중 → 예정 → 종료 → 비활성 순으로 준다 (A81) */

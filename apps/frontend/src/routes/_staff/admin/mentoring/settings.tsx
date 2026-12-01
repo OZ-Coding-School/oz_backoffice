@@ -1,20 +1,29 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
+import { cohortSettingsQuery } from "@/features/admin-academy/api";
+import { blockTimesQuery } from "@/features/admin-mentoring/api";
+import { cohortOf, fallbackCohortId } from "@/features/admin-mentoring/cohort-search";
 import { NoCohort } from "@/features/admin-mentoring/components/no-cohort";
-import { staffAccessQuery } from "@/features/staff/api";
-import { defaultCohort } from "@/features/staff/current-cohort";
+import { SettingsPage } from "@/features/admin-mentoring/components/settings-page";
 
-/** 멘토링 > 멘토링 설정 메뉴: 현재 기수 화면으로 보낸다 (F90) */
+/** 멘토링 > 멘토링 설정 (F90·F108·A34·A37). 기수 `cohort` */
 export const Route = createFileRoute("/_staff/admin/mentoring/settings")({
-  beforeLoad: async ({ context }) => {
-    const access = await context.queryClient.ensureQueryData(staffAccessQuery);
-    const cohort = defaultCohort(access.cohorts);
-    if (cohort)
-      throw redirect({
-        to: "/admin/cohorts/$cohortId/mentoring/settings",
-        params: { cohortId: cohort.id },
-        replace: true,
-      });
+  validateSearch: cohortOf,
+  beforeLoad: async ({ context, search }) => {
+    if (search.cohort) return;
+    const cohort = await fallbackCohortId(context.queryClient);
+    if (cohort) throw redirect({ to: "/admin/mentoring/settings", search: { cohort }, replace: true });
   },
-  component: NoCohort,
+  loaderDeps: ({ search }) => ({ cohort: search.cohort }),
+  loader: ({ context, deps }) =>
+    deps.cohort
+      ? Promise.all([
+          context.queryClient.prefetchQuery(cohortSettingsQuery(deps.cohort)),
+          context.queryClient.prefetchQuery(blockTimesQuery(deps.cohort)),
+        ])
+      : undefined,
+  component: function MentoringSettings() {
+    const { cohort } = Route.useSearch();
+    return cohort ? <SettingsPage key={cohort} cohortId={cohort} /> : <NoCohort />;
+  },
 });

@@ -147,7 +147,7 @@ describe("멘토링 > 팀 멘토링 (FE-19b·F100)", () => {
   it("메뉴 주소는 현재 기수로 보내고, 팀마다 계좌 잔여·대기 신청·세션 수를 보여 준다", async () => {
     mockApi();
     const { router } = await renderRoute("/admin/mentoring/teams");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/cohorts/c12/mentoring/teams"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/mentoring/teams"));
     expect(await screen.findByRole("heading", { level: 1, name: "팀 멘토링" })).toBeInTheDocument();
     // 상단 선택기가 기수를 보여 주므로 머리에는 기수·건수를 두지 않는다 (F96 보완)
     expect(screen.queryByText("팀 2개 · 팀원 3명")).not.toBeInTheDocument();
@@ -161,7 +161,7 @@ describe("멘토링 > 팀 멘토링 (FE-19b·F100)", () => {
 
   it("팀 만들기 패널: 담당 멘토와 팀원을 골라 만든다", async () => {
     const calls = mockApi();
-    await renderRoute("/admin/cohorts/c12/mentoring/teams");
+    await renderRoute("/admin/mentoring/teams?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "팀 만들기" }));
     const panel = await screen.findByRole("dialog", { name: "팀 만들기" });
@@ -180,7 +180,7 @@ describe("멘토링 > 팀 멘토링 (FE-19b·F100)", () => {
 
   it("팀을 골라 떠오르는 막대에서 시간을 지급하고, 건너뛴 팀은 사유로 보여 준다", async () => {
     const calls = mockApi();
-    await renderRoute("/admin/cohorts/c12/mentoring/teams");
+    await renderRoute("/admin/mentoring/teams?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("checkbox", { name: "알파 고르기" }));
     await user.click(screen.getByRole("checkbox", { name: "2팀 고르기" }));
@@ -209,14 +209,14 @@ describe("멘토링 > 팀 멘토링 (FE-19b·F100)", () => {
 
   it("팀 멘토링을 받지 않는 기수는 안내만, 관리 권한이 없으면 버튼·체크가 없다", async () => {
     mockApi({ settings: { ...SETTINGS, allow_team_mentoring: false }, teams: [] });
-    await renderRoute("/admin/cohorts/c12/mentoring/teams");
+    await renderRoute("/admin/mentoring/teams?cohort=c12");
     expect(await screen.findByText("이 기수는 팀 멘토링을 받지 않아요")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "팀 만들기" })).not.toBeInTheDocument();
   });
 
   it("조회 권한만 있으면 만들기·지급이 없다", async () => {
     mockApi({ access: access(["mentoring.team.read"]) });
-    await renderRoute("/admin/cohorts/c12/mentoring/teams");
+    await renderRoute("/admin/mentoring/teams?cohort=c12");
     expect(await screen.findByRole("row", { name: "알파" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "팀 만들기" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "전체 팀 지급" })).not.toBeInTheDocument();

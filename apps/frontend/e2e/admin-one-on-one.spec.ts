@@ -87,7 +87,7 @@ test("멘토링 > 1:1 멘토링: 메뉴 → 수강생 행 → 시간 계좌 탭 
   await page.goto("/admin");
   await page.getByRole("navigation", { name: "모듈" }).getByRole("link", { name: "멘토링" }).click();
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "1:1 멘토링" }).click();
-  await expect(page).toHaveURL(/\/admin\/cohorts\/c12\/mentoring\/one-on-one$/);
+  await expect(page).toHaveURL(/\/admin\/mentoring\/one-on-one\?cohort=c12$/);
   await page.getByRole("link", { name: "가수강" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "가수강" })).toBeVisible();
   await expect(page.getByRole("table", { name: "지급·차감 내역" }).getByText("기본 1:1 지급")).toBeVisible();
@@ -160,7 +160,7 @@ test("멘토링 > 1:1 멘토링 채팅: 처음엔 최신 메시지, 위로 올�
     return route.fulfill({ json: { items, next_before: start > 1 ? `m${start}` : null } });
   });
 
-  await page.goto("/admin/cohorts/c12/mentoring/one-on-one/s1?tab=chat");
+  await page.goto("/admin/mentoring/one-on-one/s1?cohort=c12&tab=chat");
   const chat = page.getByRole("region", { name: "1:1 채팅" });
   await expect(chat.getByText("메시지 120", { exact: true })).toBeInViewport();
   await page.waitForTimeout(500);

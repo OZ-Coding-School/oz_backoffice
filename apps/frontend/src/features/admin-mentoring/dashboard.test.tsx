@@ -163,7 +163,9 @@ describe("멘토링 > 대시보드 (FE-23·F107)", () => {
   it("메뉴는 현재 기수로, 이번 달·오늘: 요약·오늘 일정(이른 순)·할 일·멘토별·계좌", async () => {
     const calls = mockApi();
     const { router } = await renderRoute("/admin/mentoring/dashboard");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/cohorts/c12/mentoring/dashboard"));
+    // 메뉴 주소에 기수가 없으면 현재 기수를 붙인다 (F108)
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ cohort: "c12" }));
+    expect(router.state.location.pathname).toBe("/admin/mentoring/dashboard");
     expect(await screen.findByRole("heading", { level: 2, name: "2026년 11월" })).toBeInTheDocument();
     expect(calls[0]).toBe("dashboard?month=2026-11");
     expect(screen.getByText("64%")).toBeInTheDocument();
@@ -175,20 +177,20 @@ describe("멘토링 > 대시보드 (FE-23·F107)", () => {
       expect.stringContaining("14:00 ~ 15:00예정포트폴리오 리뷰"),
       expect.stringContaining("17:00 ~ 18:00취소진로 상담"),
     ]);
-    expect(cards[0]).toHaveAttribute("href", "/admin/cohorts/c12/mentoring/reservations?request=r1");
+    expect(cards[0]).toHaveAttribute("href", "/admin/mentoring/reservations?cohort=c12&request=r1");
 
     const todo = screen.getByRole("region", { name: "기록 미제출 세션" });
     expect(within(todo).getByText("2건")).toBeInTheDocument();
     expect(within(todo).getByRole("link", { name: /ERD 리뷰/ })).toHaveAttribute(
       "href",
-      "/admin/cohorts/c12/mentoring/reservations?tab=unrecorded&request=r9",
+      "/admin/mentoring/reservations?cohort=c12&tab=unrecorded&request=r9",
     );
     expect(
       within(screen.getByRole("region", { name: "남은 시간 부족" })).getByRole("link", { name: /가수강/ }),
-    ).toHaveAttribute("href", "/admin/cohorts/c12/mentoring/one-on-one/s1");
+    ).toHaveAttribute("href", "/admin/mentoring/one-on-one/s1?cohort=c12");
     expect(
       within(screen.getByRole("region", { name: "시간 미지급" })).getByRole("link", { name: /팀 베타/ }),
-    ).toHaveAttribute("href", "/admin/cohorts/c12/mentoring/teams/t2");
+    ).toHaveAttribute("href", "/admin/mentoring/teams/t2?cohort=c12");
     expect(
       within(screen.getByRole("region", { name: "시간 미지급" })).getByRole("link", { name: "1:1 멘토링" }),
     ).toBeInTheDocument();
@@ -201,7 +203,7 @@ describe("멘토링 > 대시보드 (FE-23·F107)", () => {
 
   it("날짜를 누르면 그날 일정, 멘토를 고르면 달력·그날 일정을 그 멘토로", async () => {
     const calls = mockApi();
-    const { router } = await renderRoute("/admin/cohorts/c12/mentoring/dashboard");
+    const { router } = await renderRoute("/admin/mentoring/dashboard?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("gridcell", { name: /11\/3\(화\) 세션 2건/ }));
     await waitFor(() => expect(router.state.location.search).toMatchObject({ date: "2026-11-03" }));
@@ -218,10 +220,10 @@ describe("멘토링 > 대시보드 (FE-23·F107)", () => {
 
   it("달을 옮기면 그 달 1일을 고른다", async () => {
     const calls = mockApi();
-    const { router } = await renderRoute("/admin/cohorts/c12/mentoring/dashboard?date=2026-11-03");
+    const { router } = await renderRoute("/admin/mentoring/dashboard?cohort=c12&date=2026-11-03");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "다음 달" }));
-    await waitFor(() => expect(router.state.location.search).toEqual({ month: "2026-12" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ cohort: "c12", month: "2026-12" }));
     await waitFor(() => expect(calls).toContain("dashboard?month=2026-12"));
     expect(await screen.findByRole("region", { name: "12/1(화) 일정" })).toBeInTheDocument();
   });
@@ -239,7 +241,7 @@ describe("멘토링 > 대시보드 (FE-23·F107)", () => {
         }),
       ),
     );
-    await renderRoute("/admin/cohorts/c12/mentoring/reservations");
+    await renderRoute("/admin/mentoring/reservations?cohort=c12");
     const menu = await screen.findByRole("navigation", { name: "메뉴" });
     expect(within(menu).queryByRole("link", { name: "대시보드" })).not.toBeInTheDocument();
   });

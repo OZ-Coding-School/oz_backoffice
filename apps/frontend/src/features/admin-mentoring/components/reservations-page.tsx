@@ -59,9 +59,8 @@ export function ReservationsPage({ cohortId, search }: { cohortId: string; searc
 
   const go = (next: Partial<ReservationsSearch>, replace = false) =>
     void navigate({
-      to: "/admin/cohorts/$cohortId/mentoring/reservations",
-      params: { cohortId },
-      search: { ...search, request: undefined, ...next },
+      to: "/admin/mentoring/reservations",
+      search: { ...search, cohort: cohortId, request: undefined, ...next },
       replace,
     });
 
@@ -69,9 +68,8 @@ export function ReservationsPage({ cohortId, search }: { cohortId: string; searc
   useEffect(() => {
     if ((search.q ?? "") === debounced) return;
     void navigate({
-      to: "/admin/cohorts/$cohortId/mentoring/reservations",
-      params: { cohortId },
-      search: { ...search, request: undefined, q: debounced || undefined },
+      to: "/admin/mentoring/reservations",
+      search: { ...search, cohort: cohortId, request: undefined, q: debounced || undefined },
       replace: true,
     });
   }, [debounced, search, navigate, cohortId]);
@@ -147,9 +145,13 @@ export function ReservationsPage({ cohortId, search }: { cohortId: string; searc
             return (
               <li key={t.value}>
                 <Link
-                  to="/admin/cohorts/$cohortId/mentoring/reservations"
-                  params={{ cohortId }}
-                  search={{ ...search, request: undefined, tab: t.value === "all" ? undefined : t.value }}
+                  to="/admin/mentoring/reservations"
+                  search={{
+                    ...search,
+                    cohort: cohortId,
+                    request: undefined,
+                    tab: t.value === "all" ? undefined : t.value,
+                  }}
                   aria-current={t.value === tab ? "page" : undefined}
                   aria-label={n === null ? t.label : `${t.label} ${n}`}
                   className={cn(

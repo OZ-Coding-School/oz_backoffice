@@ -94,42 +94,37 @@ const MODULES: StaffModule[] = [
     label: "멘토링",
     description: "기수 단위",
     icon: Video,
-    // F90: 기수 단위 화면은 `/admin/cohorts/{id}/mentoring/…`. 메뉴 주소는 현재 기수로 보낸다
+    // F90·F108: 기수 단위 화면은 `/admin/mentoring/{메뉴}?cohort={기수}` (없으면 현재 기수를 붙인다)
     items: [
       {
         to: "/admin/mentoring/dashboard",
         label: "대시보드",
         icon: LayoutDashboard,
         permissions: ["mentoring.dashboard.read"],
-        match: /^\/admin\/cohorts\/[^/]+\/mentoring\/dashboard(\/|$)/,
       },
       {
         to: "/admin/mentoring/teams",
         label: "팀 멘토링",
         icon: Users,
         permissions: ["mentoring.team.read"],
-        match: /^\/admin\/cohorts\/[^/]+\/mentoring\/teams(\/|$)/,
       },
       {
         to: "/admin/mentoring/one-on-one",
         label: "1:1 멘토링",
         icon: UserRound,
         permissions: ["mentoring.request.read"],
-        match: /^\/admin\/cohorts\/[^/]+\/mentoring\/one-on-one(\/|$)/,
       },
       {
         to: "/admin/mentoring/reservations",
         label: "예약 관리",
         icon: CalendarCheck,
         permissions: ["mentoring.request.read"],
-        match: /^\/admin\/cohorts\/[^/]+\/mentoring\/reservations(\/|$)/,
       },
       {
         to: "/admin/mentoring/settings",
         label: "멘토링 설정",
         icon: SlidersHorizontal,
         permissions: ["mentoring.settings.read"],
-        match: /^\/admin\/cohorts\/[^/]+\/mentoring\/settings(\/|$)/,
       },
     ],
   },

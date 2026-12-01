@@ -232,7 +232,7 @@ beforeEach(() => {
 describe("멘토링 > 팀 상세 예약·채팅 (FE-19c-2·F102)", () => {
   it("예약 탭: 행을 누르면 패널에 희망 일시·내용, 확정된 예약은 환불이 기본으로 켜진 채 취소한다", async () => {
     const calls = mockApi();
-    const { router } = await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=reservations");
+    const { router } = await renderRoute("/admin/mentoring/teams/t1?cohort=c12&tab=reservations");
     const user = userEvent.setup();
     const table = await screen.findByRole("table", { name: "팀 예약" });
     expect(within(within(table).getByRole("row", { name: "배포 점검" })).getByText("확정")).toBeInTheDocument();
@@ -262,7 +262,7 @@ describe("멘토링 > 팀 상세 예약·채팅 (FE-19c-2·F102)", () => {
 
   it("확정된 예약 패널 아래쪽에 연결된 세션: 일정·참여자·기록·내부 메모·녹화", async () => {
     mockApi();
-    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=reservations&request=r2");
+    await renderRoute("/admin/mentoring/teams/t1?cohort=c12&tab=reservations&request=r2");
     const panel = await screen.findByRole("dialog", { name: "배포 점검" });
     const linked = await within(panel).findByRole("region", { name: "연결된 세션" });
     expect(await within(linked).findByText("배포 스크립트를 점검했어요")).toBeInTheDocument();
@@ -281,7 +281,7 @@ describe("멘토링 > 팀 상세 예약·채팅 (FE-19c-2·F102)", () => {
         recorded_at: null,
       }),
     });
-    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=reservations&request=r2");
+    await renderRoute("/admin/mentoring/teams/t1?cohort=c12&tab=reservations&request=r2");
     const linked = await within(await screen.findByRole("dialog", { name: "배포 점검" })).findByRole("region", {
       name: "연결된 세션",
     });
@@ -294,7 +294,7 @@ describe("멘토링 > 팀 상세 예약·채팅 (FE-19c-2·F102)", () => {
 
   it("기록 조회 권한이 없으면 연결된 세션에 내부 메모·녹화가 없다", async () => {
     mockApi({ access: access(["mentoring.team.read", "mentoring.request.read"]) });
-    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=reservations&request=r2");
+    await renderRoute("/admin/mentoring/teams/t1?cohort=c12&tab=reservations&request=r2");
     const panel = await screen.findByRole("dialog", { name: "배포 점검" });
     expect(await within(panel).findByText("배포 스크립트를 점검했어요")).toBeInTheDocument();
     expect(within(panel).queryByText("멘토 내부 메모")).not.toBeInTheDocument();
@@ -303,7 +303,7 @@ describe("멘토링 > 팀 상세 예약·채팅 (FE-19c-2·F102)", () => {
 
   it("채팅 탭: 팀 채팅방을 오래된 순으로 읽기 전용으로 보여 준다", async () => {
     mockApi();
-    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=chat");
+    await renderRoute("/admin/mentoring/teams/t1?cohort=c12&tab=chat");
     const chat = await screen.findByRole("region", { name: "팀 채팅" });
     expect(within(chat).getByText("읽기 전용")).toBeInTheDocument();
     const items = within(await within(chat).findByRole("list", { name: "메시지" })).getAllByRole("listitem");
@@ -317,7 +317,7 @@ describe("멘토링 > 팀 상세 예약·채팅 (FE-19c-2·F102)", () => {
 
   it("채팅방이 없으면 안내하고, 권한이 없는 탭은 숨긴다", async () => {
     mockApi({ threads: [], access: access(["mentoring.team.read", "mentoring.chat.read"]) });
-    await renderRoute("/admin/cohorts/c12/mentoring/teams/t1?tab=chat");
+    await renderRoute("/admin/mentoring/teams/t1?cohort=c12&tab=chat");
     expect(await screen.findByText("아직 팀 채팅이 없어요")).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "팀 상세" });
     expect(within(nav).queryByRole("link", { name: "예약" })).not.toBeInTheDocument();

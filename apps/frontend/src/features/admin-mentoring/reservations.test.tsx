@@ -135,7 +135,7 @@ describe("멘토링 > 예약 관리 (FE-21·F102-2)", () => {
   it("메뉴는 현재 기수로 보내고, 전체 탭이 먼저이며 탭마다 건수, 확정 예약은 기록 미제출 표시", async () => {
     mockApi();
     const { router } = await renderRoute("/admin/mentoring/reservations");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/cohorts/c12/mentoring/reservations"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/mentoring/reservations"));
     const tabs = await screen.findByRole("navigation", { name: "예약 상태" });
     expect(await within(tabs).findByRole("link", { name: "전체 4" })).toHaveAttribute("aria-current", "page");
     expect(within(tabs).getByRole("link", { name: "반려·취소 2" })).toBeInTheDocument();
@@ -147,7 +147,7 @@ describe("멘토링 > 예약 관리 (FE-21·F102-2)", () => {
 
   it("탭·종류·멘토·검색을 조회 조건과 주소에 남긴다", async () => {
     const queries = mockApi();
-    const { router } = await renderRoute("/admin/cohorts/c12/mentoring/reservations");
+    const { router } = await renderRoute("/admin/mentoring/reservations?cohort=c12");
     const user = userEvent.setup();
     const tabs = await screen.findByRole("navigation", { name: "예약 상태" });
     await user.click(within(tabs).getByRole("link", { name: "반려·취소 2" }));
@@ -167,7 +167,7 @@ describe("멘토링 > 예약 관리 (FE-21·F102-2)", () => {
 
   it("기록 미제출 탭은 view=unrecorded로 조회하고, 행을 누르면 예약 패널", async () => {
     const queries = mockApi();
-    const { router } = await renderRoute("/admin/cohorts/c12/mentoring/reservations?tab=unrecorded");
+    const { router } = await renderRoute("/admin/mentoring/reservations?cohort=c12&tab=unrecorded");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("row", { name: "ERD 리뷰" }));
     expect(queries.at(-1)?.get("view")).toBe("unrecorded");
@@ -177,7 +177,7 @@ describe("멘토링 > 예약 관리 (FE-21·F102-2)", () => {
 
   it("배정 조회 권한이 없으면 멘토 선택을 숨긴다", async () => {
     mockApi({ access: access(["mentoring.request.read"]) });
-    await renderRoute("/admin/cohorts/c12/mentoring/reservations");
+    await renderRoute("/admin/mentoring/reservations?cohort=c12");
     expect(await screen.findByRole("row", { name: "이력서 첨삭" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "멘토" })).not.toBeInTheDocument();
   });
