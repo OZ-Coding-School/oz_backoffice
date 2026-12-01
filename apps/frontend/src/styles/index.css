@@ -62,6 +62,7 @@
 
 /* ── 색: 다크 ───────────────────────────────────────────── */
 .dark {
+  /* 회색 중심 + 엷은 보라 틴트 (F113): 강조 바탕은 회색에 보라를 살짝, 색은 글자·아이콘에 */
   --background: #1f1f23;
   --foreground: #fafafa;
   --card: #27272a;
@@ -71,15 +72,15 @@
   --muted: #323238;
   --muted-foreground: #a1a1aa;
 
-  --primary: #7c3aed;
-  --primary-hover: #6d28d9;
+  --primary: #8b5cf6;
+  --primary-hover: #7c3aed;
   --primary-foreground: #ffffff;
   --primary-text: #c4b5fd;
   --secondary: #323238;
   --secondary-foreground: #fafafa;
-  --accent: #2e1065;
-  --accent-foreground: #ddd6fe;
-  --brand-panel: #4c1d95;
+  --accent: #2c2838;
+  --accent-foreground: #c4b5fd;
+  --brand-panel: #3b2f5c;
 
   --border: #3f3f46;
   --input: #3f3f46;
@@ -87,22 +88,22 @@
 
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
-  --destructive-subtle: #450a0a;
+  --destructive-subtle: #3a2326;
   --destructive-text: #f87171;
   --success: #22c55e;
-  --success-subtle: #052e16;
+  --success-subtle: #1f3327;
   --success-text: #4ade80;
   --warning: #fbbf24;
-  --warning-subtle: #451a03;
+  --warning-subtle: #3a2f1c;
   --warning-text: #fbbf24;
   --info: #3b82f6;
-  --info-subtle: #172554;
+  --info-subtle: #1f2a3d;
   --info-text: #60a5fa;
 
   --sidebar: #27272a;
   --sidebar-foreground: #d4d4d8;
-  --sidebar-accent: #2e1065;
-  --sidebar-accent-foreground: #ddd6fe;
+  --sidebar-accent: #2c2838;
+  --sidebar-accent-foreground: #c4b5fd;
   --sidebar-border: #3f3f46;
 }
 
