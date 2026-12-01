@@ -1,10 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Clock, Ellipsis, FileStack, Receipt, RefreshCw, Wallet } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Download,
+  Ellipsis,
+  FileStack,
+  Receipt,
+  RefreshCw,
+  Wallet,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { ApiError } from "@/api/errors";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { PageHeader } from "@/components/page-header";
@@ -13,7 +22,6 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,30 +29,26 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
-import { Textarea } from "@/components/ui/textarea";
 import { monthTitle, won } from "@/features/mentor-settlements/labels";
 import { hasPermissionIn, staffAccessQuery, type StaffCohort } from "@/features/staff/api";
 import { pickableCohorts, rememberedSettlementCohort } from "@/features/staff/current-cohort";
-import { formatKst, formatKstDayTime, formatMinutes } from "@/lib/datetime";
+import { formatKst, formatMinutes } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
-import {
-  cohortSettlementsQuery,
-  useAggregate,
-  useCloseMany,
-  useReopen,
-  type AdminSettlement,
-  type UnrecordedSession,
-} from "../api";
+import { cohortSettlementsQuery, useAggregate, type AdminSettlement } from "../api";
 import { addMonths, defaultMonth, SKIP_REASONS } from "../labels";
+import { CsvDialog } from "./csv-dialog";
+import { CloseDialog, ReopenDialog } from "./dialogs";
+import { SettlementSheet } from "./settlement-sheet";
 
 export interface SettlementsSearch {
   cohort?: string;
   /** YYYY-MM, 없으면 지난달(KST) */
   month?: string;
+  /** 정산서 패널 (F105) */
+  settlement?: string;
 }
 
-const REOPEN_REASON_MAX = 300;
 const COLUMNS = "grid grid-cols-[40px_minmax(0,1.4fr)_88px_112px_140px_minmax(0,1fr)_48px] items-center gap-3";
 
 /** 처음 기수: 이 화면에서 마지막으로 고른 기수 → 진행 중인 첫 기수 → 첫 기수 (F104) */
@@ -93,7 +97,17 @@ export function SettlementsPage({ search }: { search: SettlementsSearch }) {
   }
 
   const goMonth = (next: string) =>
-    void navigate({ to: "/admin/administration/settlements", search: { ...search, month: next } });
+    void navigate({
+      to: "/admin/administration/settlements",
+      search: { ...search, month: next, settlement: undefined },
+    });
+  const openSettlement = (id: string | undefined) =>
+    void navigate({
+      to: "/admin/administration/settlements",
+      search: { ...search, settlement: id },
+      replace: !id,
+    });
+  const [csv, setCsv] = useState(false);
 
   const runAggregate = async () => {
     try {
@@ -125,11 +139,21 @@ export function SettlementsPage({ search }: { search: SettlementsSearch }) {
         title="멘토링 정산"
         description="기수의 멘토별 정산서를 월마다 집계하고 마감해요. 세션은 시작한 달로 정산해요."
         actions={
-          canClose && search.cohort ? (
-            <Button disabled={aggregate.isPending} onClick={() => void runAggregate()}>
-              <RefreshCw aria-hidden />
-              집계하기
-            </Button>
+          search.cohort ? (
+            <>
+              {items.length > 0 ? (
+                <Button variant="outline" onClick={() => setCsv(true)}>
+                  <Download aria-hidden />
+                  CSV 내보내기
+                </Button>
+              ) : null}
+              {canClose ? (
+                <Button disabled={aggregate.isPending} onClick={() => void runAggregate()}>
+                  <RefreshCw aria-hidden />
+                  집계하기
+                </Button>
+              ) : null}
+            </>
           ) : null
         }
       />
@@ -205,6 +229,7 @@ export function SettlementsPage({ search }: { search: SettlementsSearch }) {
               onToggle={toggle}
               onAll={(all) => setPicked(all ? drafts.map((s) => s.id) : [])}
               onReopen={setReopening}
+              onOpen={openSettlement}
             />
           )}
         </>
@@ -234,6 +259,23 @@ export function SettlementsPage({ search }: { search: SettlementsSearch }) {
           }}
         />
       ) : null}
+      {csv && search.cohort ? (
+        <CsvDialog
+          cohortId={search.cohort}
+          target={{ kind: "month", month }}
+          title={`${monthTitle(month)} 전체`}
+          filename={`멘토링정산_${month}.csv`}
+          onClose={() => setCsv(false)}
+        />
+      ) : null}
+      {search.settlement && search.cohort ? (
+        <SettlementSheet
+          cohortId={search.cohort}
+          settlementId={search.settlement}
+          canClose={canClose}
+          onClose={() => openSettlement(undefined)}
+        />
+      ) : null}
       {reopening && search.cohort ? (
         <ReopenDialog cohortId={search.cohort} settlement={reopening} onClose={() => setReopening(null)} />
       ) : null}
@@ -248,6 +290,7 @@ function SettlementTable({
   onToggle,
   onAll,
   onReopen,
+  onOpen,
 }: {
   items: AdminSettlement[];
   picked: string[];
@@ -255,6 +298,7 @@ function SettlementTable({
   onToggle: (id: string) => void;
   onAll: (all: boolean) => void;
   onReopen: (s: AdminSettlement) => void;
+  onOpen: (id: string) => void;
 }) {
   const drafts = items.filter((s) => s.status === "DRAFT");
   const all = drafts.length > 0 && drafts.every((s) => picked.includes(s.id));
@@ -302,17 +346,24 @@ function SettlementTable({
             aria-label={s.mentor_name}
             className={cn(
               COLUMNS,
-              "border-b border-border px-4 py-3 last:border-b-0 hover:bg-muted/50",
+              "relative border-b border-border px-4 py-3 last:border-b-0 hover:bg-muted/50",
               on && "bg-sidebar-accent/40",
             )}
           >
-            <span role="cell">
+            <span role="cell" className="relative z-10">
               {canClose && !closed ? (
                 <Checkbox aria-label={`${s.mentor_name} 고르기`} checked={on} onCheckedChange={() => onToggle(s.id)} />
               ) : null}
             </span>
-            <span role="cell" className="truncate text-body-strong text-foreground">
-              {s.mentor_name}
+            <span role="cell" className="min-w-0">
+              {/* 행 전체를 누르면 정산서 패널 (F105): 버튼을 행 크기로 늘린다 */}
+              <button
+                type="button"
+                onClick={() => onOpen(s.id)}
+                className="block max-w-full truncate text-left text-body-strong text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+              >
+                {s.mentor_name}
+              </button>
             </span>
             <span role="cell" className="text-right text-body text-foreground">
               {s.session_count}회
@@ -329,7 +380,7 @@ function SettlementTable({
                 <span className="text-caption text-muted-foreground">{formatKst(s.closed_at, "MM/dd")}</span>
               ) : null}
             </span>
-            <span role="cell" className="flex justify-end">
+            <span role="cell" className="relative z-10 flex justify-end">
               {canClose && closed ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -347,138 +398,5 @@ function SettlementTable({
         );
       })}
     </div>
-  );
-}
-
-/** 일괄 마감 (A121): 먼저 확인 → 미제출이 있으면 같은 창에 목록 → [그래도 마감] */
-function CloseDialog({
-  cohortId,
-  ids,
-  names,
-  onClose,
-}: {
-  cohortId: string;
-  ids: string[];
-  names: Record<string, string>;
-  onClose: (done: boolean) => void;
-}) {
-  const close = useCloseMany(cohortId);
-  const [unrecorded, setUnrecorded] = useState<UnrecordedSession[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const run = async (confirm: boolean) => {
-    setError(null);
-    try {
-      const result = await close.mutateAsync({ ids, confirm });
-      if (!result.applied) {
-        setUnrecorded(result.unrecorded);
-        return;
-      }
-      const count = ids.length - result.already_closed.length;
-      toast.success(count > 0 ? `정산서 ${count}개를 마감했어요` : "이미 모두 마감된 정산서예요");
-      onClose(true);
-    } catch (e) {
-      const code = e instanceof ApiError ? e.code : undefined;
-      setError(code === "settlement_not_found" ? "정산서를 찾을 수 없어요. 새로고침해 주세요." : "마감하지 못했어요.");
-    }
-  };
-  return (
-    <Dialog open onOpenChange={(o) => (o ? undefined : onClose(false))}>
-      <DialogContent className="flex max-w-120 flex-col gap-4 p-6">
-        <DialogTitle className="text-h2 text-foreground">
-          {unrecorded ? "기록 미제출 세션이 있어요" : `정산서 ${ids.length}개를 마감할까요?`}
-        </DialogTitle>
-        <DialogDescription className="text-body text-muted-foreground">
-          {unrecorded
-            ? "아직 기록을 내지 않은 세션은 이 정산에 들어가지 않아요. 나중에 기록되면 정산서를 다시 열어 넣을 수 있어요."
-            : "마감하면 멘토가 정산서를 볼 수 있어요. 마감한 뒤에도 다시 열 수 있어요."}
-        </DialogDescription>
-        {unrecorded ? (
-          <ul aria-label="기록 미제출 세션" className="flex max-h-60 flex-col gap-1 overflow-y-auto">
-            {unrecorded.map((u) => (
-              <li key={u.session_id} className="flex gap-2 rounded-lg bg-muted px-3 py-2 text-body">
-                <span className="shrink-0 text-body-strong text-foreground">{names[u.mentor_id] ?? "멘토"}</span>
-                <span className="min-w-0 flex-1 truncate text-foreground">{u.title}</span>
-                <span className="shrink-0 text-muted-foreground">{formatKstDayTime(u.starts_at)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {error ? <Alert variant="error" title={error} /> : null}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => onClose(false)}>
-            돌아가기
-          </Button>
-          <Button disabled={close.isPending} onClick={() => void run(!!unrecorded)}>
-            {unrecorded ? "그래도 마감" : "마감"}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** 다시 열기 (A121): 사유 필수(300자), 감사 로그에 남는다 */
-function ReopenDialog({
-  cohortId,
-  settlement: s,
-  onClose,
-}: {
-  cohortId: string;
-  settlement: AdminSettlement;
-  onClose: () => void;
-}) {
-  const id = useId();
-  const reopen = useReopen(cohortId);
-  const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const run = async () => {
-    setError(null);
-    if (!reason.trim()) {
-      setError("다시 여는 사유를 적어 주세요.");
-      return;
-    }
-    try {
-      await reopen.mutateAsync({ id: s.id, reason: reason.trim() });
-      toast.success(`${s.mentor_name} 정산서를 다시 열었어요`);
-      onClose();
-    } catch {
-      setError("다시 열지 못했어요. 잠시 후 다시 시도해 주세요.");
-    }
-  };
-  return (
-    <Dialog open onOpenChange={(o) => (o ? undefined : onClose())}>
-      <DialogContent className="flex max-w-120 flex-col gap-4 p-6">
-        <DialogTitle className="text-h2 text-foreground">정산서를 다시 열까요?</DialogTitle>
-        <DialogDescription className="text-body text-muted-foreground">
-          {s.mentor_name} · {monthTitle(s.month)} 정산서가 집계 중으로 돌아가요. 다시 마감할 때까지 멘토에게 보이지
-          않아요.
-        </DialogDescription>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-reason`} className="text-label text-foreground">
-            다시 여는 사유
-          </label>
-          <Textarea
-            id={`${id}-reason`}
-            maxLength={REOPEN_REASON_MAX}
-            rows={3}
-            placeholder="예: 마감 뒤 늦게 기록된 세션 반영"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <span className="self-end text-caption text-muted-foreground">
-            {reason.length}/{REOPEN_REASON_MAX}
-          </span>
-        </div>
-        {error ? <Alert variant="error" title={error} /> : null}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            돌아가기
-          </Button>
-          <Button disabled={reopen.isPending} onClick={() => void run()}>
-            다시 열기
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }
