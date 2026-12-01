@@ -1,7 +1,7 @@
 # 72. 멘토링 › 대시보드 (FE-23)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #213
 - 관련 결정: `docs/decisions.md` F106, F107, A122, A123
 - 이전 기록: [71. 행정 업무 › 멘토링 정산서 상세·CSV (FE-22b)](71_admin_settlement_detail.md)
 
