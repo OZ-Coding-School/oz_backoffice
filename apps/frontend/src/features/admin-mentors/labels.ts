@@ -15,8 +15,9 @@ export function payText(a: MentorAssignment): string {
           `시간당 ${won(c.unit_price)}`,
         ]
       : [`세션당 ${won(c.unit_price)}`];
-  const noShow = c.no_show_pay_amount ?? 0;
-  parts.push(noShow > 0 ? `노쇼 ${won(noShow)}` : "노쇼 없음");
+  // 노쇼 금액이 비면 정산에서 단가의 절반 (A120), 0이면 지급하지 않는다
+  const noShow = c.no_show_pay_amount;
+  parts.push(noShow == null ? "노쇼 단가의 절반" : noShow > 0 ? `노쇼 ${won(noShow)}` : "노쇼 없음");
   return parts.join(" · ");
 }
 

@@ -388,7 +388,9 @@ function AmountView({ contract: c }: { contract: Contract }) {
       ) : null}
       {c.contract_type === "MENTOR" ? (
         <>
-          <PanelRow label="노쇼">{c.no_show_pay_amount != null ? `1건 ${won(c.no_show_pay_amount)}` : "—"}</PanelRow>
+          <PanelRow label="노쇼">
+            {c.no_show_pay_amount != null ? `1건 ${won(c.no_show_pay_amount)}` : "단가의 절반"}
+          </PanelRow>
           <PanelRow label="정산 시간">
             {c.mentoring_time_basis ? TIME_BASIS_LABELS[c.mentoring_time_basis] : "—"}
           </PanelRow>

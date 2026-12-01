@@ -424,9 +424,10 @@ export function AmountSection({ form }: { form: Form }) {
             form={form}
             name="no_show_pay_amount"
             label="노쇼 금액"
+            help="수강생이 오지 않은 세션 1건에 지급할 금액이에요. 비우면 단가의 절반을 지급해요."
             money
             suffix="원 / 노쇼 1건"
-            props={{ placeholder: "0" }}
+            props={{ placeholder: "비우면 단가의 절반" }}
           />
           <PanelRow label="정산 시간" help="시간당 단가일 때 몇 시간으로 계산할지예요. 회당이면 차이가 없어요.">
             <Controller

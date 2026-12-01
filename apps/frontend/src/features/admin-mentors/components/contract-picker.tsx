@@ -91,7 +91,11 @@ export function ContractPicker({
                   {c.unit_price != null
                     ? ` · ${UNITS[c.price_unit ?? ""] ?? ""} ${c.unit_price.toLocaleString("ko-KR")}원`
                     : ""}
-                  {c.no_show_pay_amount ? ` · 노쇼 ${c.no_show_pay_amount.toLocaleString("ko-KR")}원` : ""}
+                  {c.no_show_pay_amount == null
+                    ? " · 노쇼 단가의 절반"
+                    : c.no_show_pay_amount > 0
+                      ? ` · 노쇼 ${c.no_show_pay_amount.toLocaleString("ko-KR")}원`
+                      : ""}
                 </span>
               </span>
             </button>
