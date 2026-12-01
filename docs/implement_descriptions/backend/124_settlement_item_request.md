@@ -1,7 +1,7 @@
 # 124. 정산 명세 항목에 예약 id (BE-8a, F110 선행)
 
 - 상태: 완료
-- 관련 PR: (PR 번호 기록 예정)
+- 관련 PR: #217
 - 관련 결정: `docs/decisions.md` A125, F110
 - 이전 기록: [123. 운영진 홈 처리할 일 API (BE-7a, FE-14b 선행)](123_admin_home_api.md)
 
