@@ -54,7 +54,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_max_pending_requests: "대기 신청 수는 1~3건이에요.",
 };
 
-/** 멘토링 설정 (Figma `멘토링 설정 (FE-19a)`, F90·A34·A37). 기본 규칙·운영시간은 아래 저장 막대, 금지 시간대는 패널 */
+/** 멘토링 설정 (Figma `멘토링 설정 (FE-19a)`, F90·A34·A37). 기본 규칙은 아래 저장 막대, 금지 시간대는 패널(A131) */
 export function SettingsPage({ cohortId }: { cohortId: string }) {
   const access = useQuery(staffAccessQuery);
   const settings = useQuery(cohortSettingsQuery(cohortId));
