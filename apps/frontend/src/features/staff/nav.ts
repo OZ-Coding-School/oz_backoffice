@@ -8,6 +8,7 @@ import {
   GraduationCap,
   KeyRound,
   Layers,
+  LayoutDashboard,
   LayoutGrid,
   Network,
   Receipt,
@@ -95,6 +96,13 @@ const MODULES: StaffModule[] = [
     icon: Video,
     // F90: 기수 단위 화면은 `/admin/cohorts/{id}/mentoring/…`. 메뉴 주소는 현재 기수로 보낸다
     items: [
+      {
+        to: "/admin/mentoring/dashboard",
+        label: "대시보드",
+        icon: LayoutDashboard,
+        permissions: ["mentoring.dashboard.read"],
+        match: /^\/admin\/cohorts\/[^/]+\/mentoring\/dashboard(\/|$)/,
+      },
       {
         to: "/admin/mentoring/teams",
         label: "팀 멘토링",
