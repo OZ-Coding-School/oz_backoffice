@@ -16,35 +16,35 @@ Figma 값을 바꾸면 `index.css`의 `:root`(라이트)·`.dark`(다크)와 이
 | surface/popover-foreground | `--popover-foreground` | `text-popover-foreground` | #09090b | #fafafa |
 | surface/muted | `--muted` | `bg-muted` | #f4f4f5 | #323238 |
 | surface/muted-foreground | `--muted-foreground` | `text-muted-foreground` | #71717a | #a1a1aa |
-| brand/primary | `--primary` | `bg-primary` | #7c3aed | #7c3aed |
-| brand/primary-hover | `--primary-hover` (추가) | `bg-primary-hover` | #6d28d9 | #6d28d9 |
+| brand/primary | `--primary` | `bg-primary` | #7c3aed | #8b5cf6 |
+| brand/primary-hover | `--primary-hover` (추가) | `bg-primary-hover` | #6d28d9 | #7c3aed |
 | brand/primary-foreground | `--primary-foreground` | `text-primary-foreground` | #ffffff | #ffffff |
 | brand/primary-text | `--primary-text` (추가) | `text-primary-text` | #6d28d9 | #c4b5fd |
 | brand/secondary | `--secondary` | `bg-secondary` | #f4f4f5 | #323238 |
 | brand/secondary-foreground | `--secondary-foreground` | `text-secondary-foreground` | #18181b | #fafafa |
-| brand/accent | `--accent` | `bg-accent` | #f5f3ff | #2e1065 |
-| brand/accent-foreground | `--accent-foreground` | `text-accent-foreground` | #6d28d9 | #ddd6fe |
-| brand/brand-panel | `--brand-panel` (추가) | `bg-brand-panel` | #7c3aed | #4c1d95 |
+| brand/accent | `--accent` | `bg-accent` | #f5f3ff | #2c2838 |
+| brand/accent-foreground | `--accent-foreground` | `text-accent-foreground` | #6d28d9 | #c4b5fd |
+| brand/brand-panel | `--brand-panel` (추가) | `bg-brand-panel` | #7c3aed | #3b2f5c |
 | line/border | `--border` | `border-border` | #e4e4e7 | #3f3f46 |
 | line/input | `--input` | `border-input` | #d4d4d8 | #3f3f46 |
 | line/ring | `--ring` | `ring-ring` | #8b5cf6 | #a78bfa |
 | status/destructive | `--destructive` | `bg-destructive` | #dc2626 | #ef4444 |
 | status/destructive-foreground | `--destructive-foreground` | `text-destructive-foreground` | #ffffff | #ffffff |
-| status/destructive-subtle | `--destructive-subtle` (추가) | `bg-destructive-subtle` | #fef2f2 | #450a0a |
+| status/destructive-subtle | `--destructive-subtle` (추가) | `bg-destructive-subtle` | #fef2f2 | #3a2326 |
 | status/destructive-text | `--destructive-text` (추가) | `text-destructive-text` | #dc2626 | #f87171 |
 | status/success | `--success` (추가) | `bg-success` | #16a34a | #22c55e |
-| status/success-subtle | `--success-subtle` (추가) | `bg-success-subtle` | #f0fdf4 | #052e16 |
+| status/success-subtle | `--success-subtle` (추가) | `bg-success-subtle` | #f0fdf4 | #1f3327 |
 | status/success-text | `--success-text` (추가) | `text-success-text` | #16a34a | #4ade80 |
 | status/warning | `--warning` (추가) | `bg-warning` | #f59e0b | #fbbf24 |
-| status/warning-subtle | `--warning-subtle` (추가) | `bg-warning-subtle` | #fffbeb | #451a03 |
+| status/warning-subtle | `--warning-subtle` (추가) | `bg-warning-subtle` | #fffbeb | #3a2f1c |
 | status/warning-text | `--warning-text` (추가) | `text-warning-text` | #d97706 | #fbbf24 |
 | status/info | `--info` (추가) | `bg-info` | #2563eb | #3b82f6 |
-| status/info-subtle | `--info-subtle` (추가) | `bg-info-subtle` | #eff6ff | #172554 |
+| status/info-subtle | `--info-subtle` (추가) | `bg-info-subtle` | #eff6ff | #1f2a3d |
 | status/info-text | `--info-text` (추가) | `text-info-text` | #2563eb | #60a5fa |
 | sidebar/sidebar | `--sidebar` | `bg-sidebar` | #fafafa | #27272a |
 | sidebar/sidebar-foreground | `--sidebar-foreground` | `text-sidebar-foreground` | #3f3f46 | #d4d4d8 |
-| sidebar/sidebar-accent | `--sidebar-accent` | `bg-sidebar-accent` | #ede9fe | #2e1065 |
-| sidebar/sidebar-accent-foreground | `--sidebar-accent-foreground` | `text-sidebar-accent-foreground` | #6d28d9 | #ddd6fe |
+| sidebar/sidebar-accent | `--sidebar-accent` | `bg-sidebar-accent` | #ede9fe | #2c2838 |
+| sidebar/sidebar-accent-foreground | `--sidebar-accent-foreground` | `text-sidebar-accent-foreground` | #6d28d9 | #c4b5fd |
 | sidebar/sidebar-border | `--sidebar-border` | `border-sidebar-border` | #e4e4e7 | #3f3f46 |
 
 Tailwind 기본 색 팔레트(`bg-violet-600` 등)는 지웠다. `white`·`black`만 남긴다. `Primitives` 컬렉션(violet·zinc …)은 위 의미 색의 원본이라 코드에 따로 두지 않는다.
