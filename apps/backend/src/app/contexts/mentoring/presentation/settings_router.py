@@ -11,8 +11,8 @@ GET              /mentoring/holidays?from=&to=                (로그인한 누�
 """
 
 import uuid
-from datetime import date, datetime, time
-from typing import Annotated, Literal, cast
+from datetime import date, datetime
+from typing import Annotated, Any, Literal, cast
 
 import httpx
 from fastapi import APIRouter, Depends, Query, Request, Response, status
@@ -28,10 +28,12 @@ from app.contexts.mentoring.application.settings_service import (
     MentoringSettingsService,
 )
 from app.contexts.mentoring.domain.settings import (
+    BlockDays,
     CohortMentoringSettings,
     MentoringBlockTime,
     MentoringHoliday,
-    OperatingHours,
+    minute_label,
+    minute_of,
 )
 from app.contexts.mentoring.infrastructure.repositories import (
     TortoiseCohortMentoringSettingsRepository,
@@ -93,25 +95,6 @@ SyncServiceDep = Annotated[PublicHolidaySyncService, Depends(get_holiday_sync_se
 
 
 # ---------------------------------------------------------------- 스키마
-class HoursBody(BaseModel):
-    """운영시간 (한국 시각, 정각·30분, 끝은 24:00까지)."""
-
-    start: str = Field(pattern=r"^\d{2}:\d{2}$", examples=["10:00"])
-    end: str = Field(pattern=r"^\d{2}:\d{2}$", examples=["19:00"])
-
-    def to_hours(self) -> OperatingHours:
-        return OperatingHours.of(self.start, self.end)
-
-    @classmethod
-    def of(cls, hours: OperatingHours | None) -> "HoursBody | None":
-        if hours is None:
-            return None
-        return cls(
-            start=OperatingHours.label(hours.start_minute),
-            end=OperatingHours.label(hours.end_minute),
-        )
-
-
 class SettingsFields(BaseModel):
     """설정 전체 (PUT). 값 제한은 서비스·DB가 검사한다."""
 
@@ -120,19 +103,9 @@ class SettingsFields(BaseModel):
     min_lead_hours: Literal[6, 12, 24] = 24
     allowed_duration: Literal[30, 60] = 30
     max_pending_requests: int = Field(default=1, ge=1, le=3)
-    weekday_hours: HoursBody | None = Field(
-        default_factory=lambda: HoursBody(start="10:00", end="19:00"),
-        description="평일 운영시간 (null = 운영 안 함). 수강생은 이 시간 안에서만 신청한다 (A37)",
-    )
-    weekend_hours: HoursBody | None = Field(
-        default=None, description="주말·공휴일 운영시간 (null = 운영 안 함)"
-    )
 
     def to_values(self) -> dict[str, object]:
-        values = self.model_dump(exclude={"weekday_hours", "weekend_hours"})
-        values["weekday_hours"] = self.weekday_hours.to_hours() if self.weekday_hours else None
-        values["weekend_hours"] = self.weekend_hours.to_hours() if self.weekend_hours else None
-        return values
+        return self.model_dump()
 
 
 class SettingsResponse(SettingsFields):
@@ -148,34 +121,44 @@ class SettingsResponse(SettingsFields):
             min_lead_hours=cast("Literal[6, 12, 24]", s.min_lead_hours),
             allowed_duration=cast("Literal[30, 60]", s.allowed_duration),
             max_pending_requests=s.max_pending_requests,
-            weekday_hours=HoursBody.of(s.weekday_hours),
-            weekend_hours=HoursBody.of(s.weekend_hours),
             updated_at=s.updated_at,
         )
+
+
+TIME_PATTERN = r"^\d{2}:\d{2}$"
 
 
 class BlockTimeFields(BaseModel):
     period_start: date
     period_end: date
-    start_time: time = Field(description="한국 시각 (예: 09:00)")
-    end_time: time
+    start_time: str = Field(pattern=TIME_PATTERN, description="한국 시각 HH:MM (30분 단위)")
+    end_time: str = Field(pattern=TIME_PATTERN, description="한국 시각 HH:MM, 24:00까지")
+    days: BlockDays = Field(description="적용 날: 매일·평일·주말/공휴일 (A131)")
     reason: str | None = Field(default=None, max_length=200)
 
 
 class BlockTimeUpdate(BaseModel):
     period_start: date | None = None
     period_end: date | None = None
-    start_time: time | None = None
-    end_time: time | None = None
+    start_time: str | None = Field(default=None, pattern=TIME_PATTERN)
+    end_time: str | None = Field(default=None, pattern=TIME_PATTERN)
+    days: BlockDays | None = None
     reason: str | None = Field(default=None, max_length=200)
+
+
+def _block_values(values: dict[str, Any]) -> dict[str, Any]:
+    """요청의 "HH:MM" 시각을 분으로 (도메인은 자정부터 지난 분)."""
+    out = {k: v for k, v in values.items() if k not in ("start_time", "end_time")}
+    if values.get("start_time") is not None:
+        out["start_minute"] = minute_of(values["start_time"])
+    if values.get("end_time") is not None:
+        out["end_minute"] = minute_of(values["end_time"])
+    return out
 
 
 class BlockTimeResponse(BlockTimeFields):
     id: uuid.UUID
     cohort_id: uuid.UUID
-    weekdays_only: bool = Field(
-        default=True, description="평일(월~금)에만 적용, 주말·공휴일 제외 (A34)"
-    )
 
     @classmethod
     def of(cls, b: MentoringBlockTime) -> "BlockTimeResponse":
@@ -184,8 +167,9 @@ class BlockTimeResponse(BlockTimeFields):
             cohort_id=b.cohort_id,
             period_start=b.period_start,
             period_end=b.period_end,
-            start_time=b.start_time,
-            end_time=b.end_time,
+            start_time=minute_label(b.start_minute),
+            end_time=minute_label(b.end_minute),
+            days=b.days,
             reason=b.reason,
         )
 
@@ -257,7 +241,9 @@ async def list_block_times(
 async def create_block_time(
     cohort_id: uuid.UUID, body: BlockTimeFields, user: CohortManager, service: ServiceDep
 ) -> BlockTimeResponse:
-    block = await service.create_block(cohort_id, body.model_dump(), actor_id=user.id)
+    block = await service.create_block(
+        cohort_id, _block_values(body.model_dump()), actor_id=user.id
+    )
     return BlockTimeResponse.of(block)
 
 
@@ -273,7 +259,9 @@ async def update_block_time(
 ) -> BlockTimeResponse:
     changes = body.model_dump(exclude_unset=True)
     changes = {k: v for k, v in changes.items() if v is not None or k == "reason"}
-    block = await service.update_block(cohort_id, block_id, changes, actor_id=user.id)
+    block = await service.update_block(
+        cohort_id, block_id, _block_values(changes), actor_id=user.id
+    )
     return BlockTimeResponse.of(block)
 
 

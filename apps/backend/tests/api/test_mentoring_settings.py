@@ -102,7 +102,10 @@ async def test_settings_reject_unlisted_choices(client: AsyncClient, admin: dict
         assert response.status_code == 422
 
 
-async def test_block_times_crud_and_overlap(client: AsyncClient, admin: dict[str, str]) -> None:
+async def test_block_times_crud_days_and_overlap(
+    client: AsyncClient, admin: dict[str, str]
+) -> None:
+    """적용 날·24:00·겹침 허용 (A131)."""
     cohort = await create_cohort()
     path = f"{API}/cohorts/{cohort.id}/mentoring-block-times"
     body = {
@@ -110,32 +113,43 @@ async def test_block_times_crud_and_overlap(client: AsyncClient, admin: dict[str
         "period_end": "2026-11-30",
         "start_time": "09:00",
         "end_time": "12:00",
+        "days": "WEEKDAY",
         "reason": "오전 수업",
     }
     created = await client.post(path, json=body, headers=admin)
     assert created.status_code == 201, created.text
-    assert created.json()["weekdays_only"] is True
+    assert (created.json()["days"], created.json()["start_time"]) == ("WEEKDAY", "09:00")
     block_id = created.json()["id"]
 
-    afternoon = await client.post(
-        path, json={**body, "start_time": "12:00", "end_time": "18:00"}, headers=admin
+    night = await client.post(
+        path,
+        json={**body, "start_time": "22:00", "end_time": "24:00", "days": "EVERYDAY"},
+        headers=admin,
     )
-    assert afternoon.status_code == 201  # 맞닿기만 하면 허용
-    overlap = await client.post(
+    assert night.status_code == 201
+    assert night.json()["end_time"] == "24:00"
+    afternoon = await client.post(
         path, json={**body, "start_time": "11:00", "end_time": "13:00"}, headers=admin
     )
-    assert overlap.status_code == 409
-    assert overlap.json()["error"]["code"] == "block_time_overlap"
+    assert afternoon.status_code == 201  # 겹쳐도 된다
+    over = await client.post(
+        path, json={**body, "start_time": "23:00", "end_time": "24:30"}, headers=admin
+    )
+    assert over.json()["error"]["code"] == "invalid_block_time"
+    no_days = await client.post(
+        path, json={k: v for k, v in body.items() if k != "days"}, headers=admin
+    )
+    assert no_days.status_code == 422
 
     moved = await client.patch(
-        f"{path}/{block_id}", json={"start_time": "08:00", "end_time": "11:00"}, headers=admin
+        f"{path}/{block_id}",
+        json={"start_time": "08:00", "end_time": "11:00", "days": "WEEKEND_HOLIDAY"},
+        headers=admin,
     )
-    assert moved.json()["start_time"] == "08:00:00"
-    clash = await client.patch(f"{path}/{block_id}", json={"end_time": "13:00"}, headers=admin)
-    assert clash.status_code == 409
+    assert (moved.json()["start_time"], moved.json()["days"]) == ("08:00", "WEEKEND_HOLIDAY")
 
     assert (await client.delete(f"{path}/{block_id}", headers=admin)).status_code == 204
-    assert len((await client.get(path, headers=admin)).json()) == 1
+    assert len((await client.get(path, headers=admin)).json()) == 2
     other = await create_cohort()
     wrong_cohort = await client.delete(
         f"{API}/cohorts/{other.id}/mentoring-block-times/{afternoon.json()['id']}", headers=admin

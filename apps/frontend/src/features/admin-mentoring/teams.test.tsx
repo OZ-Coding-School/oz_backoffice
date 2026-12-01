@@ -28,8 +28,6 @@ const SETTINGS: MentoringSettings = {
   allowed_duration: 60,
   max_pending_requests: 3,
   min_lead_hours: 24,
-  weekday_hours: { start: "10:00", end: "22:00" },
-  weekend_hours: null,
   updated_at: "2026-11-02T05:10:00Z",
 };
 const MENTOR = { mentor_id: "m1", name: "김멘토", display_name: "멘토K" };

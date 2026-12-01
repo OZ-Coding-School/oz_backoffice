@@ -98,8 +98,6 @@ function mockApi({ codes = ALL, settings = true } = {}) {
             min_lead_hours: 24,
             allowed_duration: 60,
             max_pending_requests: 1,
-            weekday_hours: { start: "10:00", end: "19:00" },
-            weekend_hours: null,
             updated_at: "2026-11-20T01:00:00Z",
           })
         : HttpResponse.json(
@@ -185,7 +183,7 @@ describe("학사 > 과정·기수 (FE-17a)", () => {
       "박매니저운영 매니저 · 기수최팀장팀장 · 과정",
     );
     expect(await within(sheet).findByRole("region", { name: "멘토링 설정" })).toHaveTextContent(
-      "신청 유형1:1 · 팀진행 단위60분신청 마감24시간 전평일10:00~19:00주말·공휴일운영 안 함",
+      "신청 유형1:1 · 팀진행 단위60분신청 마감24시간 전",
     );
   });
 

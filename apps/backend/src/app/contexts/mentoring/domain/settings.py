@@ -2,17 +2,16 @@
 
 - 설정 값: 진행 단위 30·60분, 신청 마감 6·12·24시간, 대기 신청 1~3건,
   팀·1:1 중 하나 이상 허용.
-- 운영시간(A37): 평일, 주말·공휴일 각각 시작~끝(한국 시각, 30분 경계, 24:00까지)
-  또는 운영 안 함(None).
-  수강생은 이 시간 안에서만 신청한다. 기본값은 평일 10:00~19:00, 주말·공휴일 운영 안 함.
-- 금지 시간대: 기간(시작일~종료일) 안의 평일(월~금)에만 적용하고 주말·공휴일에는 적용하지 않는다.
-  같은 기수에서 기간과 시간대가 모두 겹치면 안 된다.
+- 운영시간은 없앴다(A131): 신청 가능 시간은 하루 24시간에서 금지 시간대 등을 뺀다.
+- 금지 시간대(A131): 기간(시작일~종료일) 안에서 적용 날(매일·평일·주말/공휴일)의 시간대
+  (한국 시각, 30분 단위, 00:00~24:00)를 막는다. 금지 시간대끼리 겹쳐도 된다.
 """
 
 import dataclasses
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime
+from enum import StrEnum
 from typing import Any
 
 from app.shared.domain import AggregateRoot, Entity
@@ -31,8 +30,6 @@ SETTINGS_FIELDS = frozenset(
         "min_lead_hours",
         "allowed_duration",
         "max_pending_requests",
-        "weekday_hours",
-        "weekend_hours",
     }
 )
 MINUTES_PER_DAY = 24 * 60
@@ -43,43 +40,27 @@ def _rule(condition: bool, message: str, code: str) -> None:
         raise BusinessRuleViolation(message, code=code)
 
 
-@dataclass(frozen=True, slots=True)
-class OperatingHours:
-    """하루 운영시간. 자정부터 지난 분(0~1440)으로 두어 24:00을 표현한다."""
+class BlockDays(StrEnum):
+    """금지 시간대를 적용하는 날 (A131). 평일 = 법정공휴일·추가 휴일을 뺀 월~금."""
 
-    start_minute: int
-    end_minute: int
-
-    def __post_init__(self) -> None:
-        _rule(
-            0 <= self.start_minute < self.end_minute <= MINUTES_PER_DAY
-            and self.start_minute % 30 == 0
-            and self.end_minute % 30 == 0,
-            "운영시간은 00:00~24:00 안에서 30분 단위로, 시작이 끝보다 빨라야 합니다.",
-            "invalid_operating_hours",
-        )
-
-    @classmethod
-    def of(cls, start: str, end: str) -> "OperatingHours":
-        """ "HH:MM" (끝은 "24:00" 가능)."""
-        return cls(start_minute=_minutes(start), end_minute=_minutes(end))
-
-    @staticmethod
-    def label(minute: int) -> str:
-        return f"{minute // 60:02d}:{minute % 60:02d}"
+    EVERYDAY = "EVERYDAY"
+    WEEKDAY = "WEEKDAY"
+    WEEKEND_HOLIDAY = "WEEKEND_HOLIDAY"
 
 
-def _minutes(text: str) -> int:
+def minute_of(text: str) -> int:
+    """ "HH:MM" → 자정부터 지난 분 ("24:00" = 1440)."""
     hour, _, minute = text.partition(":")
     _rule(
         hour.isdigit() and minute.isdigit() and len(minute) == 2,
         "시각은 HH:MM 형식입니다.",
-        "invalid_operating_hours",
+        "invalid_block_time",
     )
     return int(hour) * 60 + int(minute)
 
 
-DEFAULT_WEEKDAY_HOURS = OperatingHours(start_minute=10 * 60, end_minute=19 * 60)
+def minute_label(minute: int) -> str:
+    return f"{minute // 60:02d}:{minute % 60:02d}"
 
 
 @dataclass(kw_only=True, eq=False)
@@ -90,8 +71,6 @@ class CohortMentoringSettings(AggregateRoot):
     min_lead_hours: int = 24
     allowed_duration: int = 30
     max_pending_requests: int = 1
-    weekday_hours: OperatingHours | None = DEFAULT_WEEKDAY_HOURS
-    weekend_hours: OperatingHours | None = None  # 주말·공휴일, None = 운영 안 함
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -129,8 +108,9 @@ class MentoringBlockTime(Entity):
     cohort_id: uuid.UUID
     period_start: date
     period_end: date
-    start_time: time
-    end_time: time
+    start_minute: int  # 자정부터 지난 분, 30분 단위
+    end_minute: int  # 1440 = 24:00
+    days: BlockDays = BlockDays.EVERYDAY
     reason: str | None = None
 
     def __post_init__(self) -> None:
@@ -140,8 +120,10 @@ class MentoringBlockTime(Entity):
             "invalid_block_period",
         )
         _rule(
-            self.start_time < self.end_time,
-            "금지 시작 시각은 끝 시각보다 빨라야 합니다.",
+            0 <= self.start_minute < self.end_minute <= MINUTES_PER_DAY
+            and self.start_minute % 30 == 0
+            and self.end_minute % 30 == 0,
+            "금지 시간대는 00:00~24:00 안에서 30분 단위로, 시작이 끝보다 빨라야 합니다.",
             "invalid_block_time",
         )
         reason = (self.reason or "").strip()
@@ -152,21 +134,18 @@ class MentoringBlockTime(Entity):
         )
         self.reason = reason or None
 
-    def overlaps(self, other: "MentoringBlockTime") -> bool:
-        """기간과 시간대가 모두 겹치는지 (같은 기수 안의 등록 제한)."""
-        return (
-            self.period_start <= other.period_end
-            and other.period_start <= self.period_end
-            and self.start_time < other.end_time
-            and other.start_time < self.end_time
-        )
-
     def applies_on(self, day: date, *, is_business_day: bool) -> bool:
-        """그날 이 금지 시간대가 적용되는지. 평일(영업일)에만 적용한다."""
-        return is_business_day and self.period_start <= day <= self.period_end
+        """그날 이 금지 시간대가 적용되는지: 기간 안이고 적용 날이 맞을 때 (A131)."""
+        if not self.period_start <= day <= self.period_end:
+            return False
+        if self.days is BlockDays.WEEKDAY:
+            return is_business_day
+        if self.days is BlockDays.WEEKEND_HOLIDAY:
+            return not is_business_day
+        return True
 
     def revised(self, values: dict[str, Any]) -> "MentoringBlockTime":
-        allowed = {"period_start", "period_end", "start_time", "end_time", "reason"}
+        allowed = {"period_start", "period_end", "start_minute", "end_minute", "days", "reason"}
         _rule(set(values) <= allowed, "바꿀 수 없는 항목입니다.", "invalid_block_field")
         return dataclasses.replace(self, **values)
 

@@ -177,25 +177,11 @@ async def test_admin_proxy_and_permissions(
     assert missing.json()["error"]["code"] == "mentor_profile_not_found"
 
 
-async def test_cohort_operating_hours(client: AsyncClient, admin: dict[str, str]) -> None:
+async def test_settings_have_no_operating_hours(client: AsyncClient, admin: dict[str, str]) -> None:
+    """운영시간은 없앴다 (A131): 응답에 없고 보내도 무시한다."""
     cohort = await create_cohort()
     path = f"/api/v1/admin/cohorts/{cohort.id}/mentoring-settings"
-    base = {"allow_1_on_1": True}
-    defaults = await client.put(path, json=base, headers=admin)
-    assert defaults.status_code == 200, defaults.text
-    assert defaults.json()["weekday_hours"] == {"start": "10:00", "end": "19:00"}
-    assert defaults.json()["weekend_hours"] is None
-
-    custom = await client.put(
-        path,
-        json={**base, "weekday_hours": None, "weekend_hours": {"start": "13:00", "end": "24:00"}},
-        headers=admin,
-    )
-    assert custom.json()["weekday_hours"] is None
-    assert custom.json()["weekend_hours"] == {"start": "13:00", "end": "24:00"}
-    assert (await client.get(path, headers=admin)).json()["weekend_hours"]["end"] == "24:00"
-
-    bad = await client.put(
-        path, json={**base, "weekday_hours": {"start": "10:15", "end": "19:00"}}, headers=admin
-    )
-    assert bad.json()["error"]["code"] == "invalid_operating_hours"
+    saved = await client.put(path, json={"allow_1_on_1": True}, headers=admin)
+    assert saved.status_code == 200, saved.text
+    assert "weekday_hours" not in saved.json()
+    assert "weekend_hours" not in saved.json()

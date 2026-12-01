@@ -1,6 +1,6 @@
 """기수 멘토링 설정·금지 시간대·추가 휴일 저장과 DB 제약."""
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -8,6 +8,7 @@ from tortoise import connections
 from tortoise.exceptions import IntegrityError
 
 from app.contexts.mentoring.domain.settings import (
+    BlockDays,
     CohortMentoringSettings,
     MentoringBlockTime,
     MentoringHoliday,
@@ -58,49 +59,48 @@ async def test_settings_db_checks(values: dict[str, Any]) -> None:
         await CohortMentoringSettingsModel.create(cohort_id=cohort.id, **values)
 
 
-async def test_block_time_round_trip_keeps_naive_time() -> None:
+async def test_block_time_round_trip_and_checks() -> None:
+    """분·적용 날 저장, 겹쳐도 되고 시각·적용 날은 DB가 막는다 (A131)."""
     cohort = await create_cohort()
     block = MentoringBlockTime(
         cohort_id=cohort.id,
         period_start=date(2026, 11, 1),
         period_end=date(2026, 11, 30),
-        start_time=time(9, 0),
-        end_time=time(18, 0),
-        reason="수업 시간",
+        start_minute=22 * 60,
+        end_minute=24 * 60,
+        days=BlockDays.WEEKEND_HOLIDAY,
+        reason="야간",
     )
     await blocks.add(block)
     loaded = await blocks.get(block.id)
     assert loaded is not None
-    assert (loaded.start_time, loaded.end_time) == (time(9, 0), time(18, 0))
-    assert loaded.start_time.tzinfo is None
+    assert (loaded.start_minute, loaded.end_minute, loaded.days) == (
+        1320,
+        1440,
+        BlockDays.WEEKEND_HOLIDAY,
+    )
 
-
-async def test_overlapping_block_times_are_excluded_in_db() -> None:
-    cohort = await create_cohort()
-
-    async def create(start: date, end: date, t1: time, t2: time) -> None:
+    async def create(start: int, end: int, days: str = "EVERYDAY") -> None:
         await CohortMentoringBlockTimeModel.create(
-            cohort_id=cohort.id, period_start=start, period_end=end, start_time=t1, end_time=t2
+            cohort_id=cohort.id,
+            period_start=date(2026, 11, 1),
+            period_end=date(2026, 11, 30),
+            start_minute=start,
+            end_minute=end,
+            days=days,
         )
 
-    await create(date(2026, 11, 1), date(2026, 11, 30), time(9), time(12))
-    await create(date(2026, 11, 1), date(2026, 11, 30), time(12), time(18))  # 시간대가 맞닿음
-    await create(date(2026, 12, 1), date(2026, 12, 31), time(9), time(12))  # 기간이 다름
+    await create(9 * 60, 12 * 60)
+    await create(11 * 60, 13 * 60)  # 겹쳐도 된다
+    for bad in ((600, 600), (700, 760), (0, 1470)):
+        with pytest.raises(IntegrityError):
+            await create(*bad)
     with pytest.raises(IntegrityError):
-        await create(date(2026, 11, 30), date(2026, 12, 5), time(11), time(13))
-    other = await create_cohort()
-    await CohortMentoringBlockTimeModel.create(  # 다른 기수는 겹쳐도 된다
-        cohort_id=other.id,
-        period_start=date(2026, 11, 1),
-        period_end=date(2026, 11, 30),
-        start_time=time(9),
-        end_time=time(12),
-    )
-    assert [b.start_time for b in await blocks.list_by_cohort(cohort.id)] == [
-        time(9),
-        time(12),
-        time(9),
-    ]
+        await connections.get("default").execute_query(
+            "UPDATE cohort_mentoring_block_times SET days = 'SOMEDAY' WHERE id = $1",
+            [str(block.id)],
+        )
+    assert [b.start_minute for b in await blocks.list_by_cohort(cohort.id)] == [540, 660, 1320]
 
 
 async def test_holidays() -> None:

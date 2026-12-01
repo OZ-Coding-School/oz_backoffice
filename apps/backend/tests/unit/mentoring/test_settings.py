@@ -1,9 +1,10 @@
-from datetime import date, time
+from datetime import date
 from typing import Any
 
 import pytest
 
 from app.contexts.mentoring.domain.settings import (
+    BlockDays,
     CohortMentoringSettings,
     MentoringBlockTime,
     MentoringHoliday,
@@ -47,9 +48,15 @@ def test_settings_rules(overrides: dict[str, Any], code: str) -> None:
     assert exc.value.code == code
 
 
-def block(start: date, end: date, t1: time, t2: time, **kw: Any) -> MentoringBlockTime:
+def block(start: date, end: date, t1: int, t2: int, **kw: Any) -> MentoringBlockTime:
+    """시각은 시 단위."""
     return MentoringBlockTime(
-        cohort_id=new_id(), period_start=start, period_end=end, start_time=t1, end_time=t2, **kw
+        cohort_id=new_id(),
+        period_start=start,
+        period_end=end,
+        start_minute=t1 * 60,
+        end_minute=t2 * 60,
+        **kw,
     )
 
 
@@ -57,38 +64,46 @@ NOV = (date(2026, 11, 1), date(2026, 11, 30))
 
 
 def test_block_validation_and_reason() -> None:
-    assert block(*NOV, time(9), time(18), reason="  ").reason is None
+    assert block(*NOV, 9, 18, reason="  ").reason is None
+    assert block(*NOV, 22, 24).end_minute == 1440  # 24:00까지 (A131)
     for args, code in (
-        ((date(2026, 12, 1), date(2026, 11, 1), time(9), time(18)), "invalid_block_period"),
-        ((*NOV, time(18), time(9)), "invalid_block_time"),
-        ((*NOV, time(9), time(9)), "invalid_block_time"),
+        ((date(2026, 12, 1), date(2026, 11, 1), 9, 18), "invalid_block_period"),
+        ((*NOV, 18, 9), "invalid_block_time"),
+        ((*NOV, 9, 9), "invalid_block_time"),
+        ((*NOV, 23, 25), "invalid_block_time"),  # 자정을 넘기면 두 개로 나눈다
     ):
         with pytest.raises(BusinessRuleViolation) as exc:
             block(*args)
         assert exc.value.code == code
+    with pytest.raises(BusinessRuleViolation) as half:
+        MentoringBlockTime(
+            cohort_id=new_id(),
+            period_start=NOV[0],
+            period_end=NOV[1],
+            start_minute=15,
+            end_minute=60,
+        )
+    assert half.value.code == "invalid_block_time"  # 30분 단위
     with pytest.raises(BusinessRuleViolation) as reason:
-        block(*NOV, time(9), time(18), reason="가" * 201)
+        block(*NOV, 9, 18, reason="가" * 201)
     assert reason.value.code == "invalid_block_reason"
 
 
 @pytest.mark.parametrize(
-    ("other", "expected"),
+    ("days", "business", "expected"),
     [
-        ((*NOV, time(12), time(18)), False),  # 시간대가 맞닿기만 함
-        ((date(2026, 12, 1), date(2026, 12, 31), time(9), time(12)), False),  # 기간이 다름
-        ((date(2026, 11, 30), date(2026, 12, 5), time(11), time(13)), True),
-        ((date(2026, 10, 1), date(2026, 11, 1), time(8), time(10)), True),  # 경계일 겹침
+        (BlockDays.EVERYDAY, True, True),
+        (BlockDays.EVERYDAY, False, True),
+        (BlockDays.WEEKDAY, True, True),
+        (BlockDays.WEEKDAY, False, False),
+        (BlockDays.WEEKEND_HOLIDAY, False, True),
+        (BlockDays.WEEKEND_HOLIDAY, True, False),
     ],
 )
-def test_block_overlap(other: tuple[date, date, time, time], expected: bool) -> None:
-    assert block(*NOV, time(9), time(12)).overlaps(block(*other)) is expected
-
-
-def test_block_applies_only_on_business_days_in_period() -> None:
-    b = block(*NOV, time(9), time(18))
-    assert b.applies_on(date(2026, 11, 2), is_business_day=True)
-    assert not b.applies_on(date(2026, 11, 7), is_business_day=False)  # 주말·공휴일
-    assert not b.applies_on(date(2026, 12, 1), is_business_day=True)  # 기간 밖
+def test_block_applies_by_days(days: BlockDays, business: bool, expected: bool) -> None:
+    b = block(*NOV, 9, 18, days=days)
+    assert b.applies_on(date(2026, 11, 2), is_business_day=business) is expected
+    assert not b.applies_on(date(2026, 12, 1), is_business_day=business)  # 기간 밖
 
 
 def test_holiday_name() -> None:

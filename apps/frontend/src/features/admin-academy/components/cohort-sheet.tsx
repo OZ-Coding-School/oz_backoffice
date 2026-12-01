@@ -29,7 +29,7 @@ import {
   type Cohort,
   type CohortStatus,
 } from "../api";
-import { COHORT_STATUS, COHORT_STATUS_ORDER, hoursLabel, hrdLabel, periodLabel } from "../labels";
+import { COHORT_STATUS, COHORT_STATUS_ORDER, hrdLabel, periodLabel } from "../labels";
 
 const SYNC_HELP = "과정·기수·기간·HRD 회차는 Airtable 명단 동기화가 정해요. 여기서는 바꿀 수 없어요.";
 const STATUS_HELP =
@@ -177,8 +177,6 @@ function CohortView({ cohort: c, bootcamp, access }: { cohort: Cohort; bootcamp:
               </PanelRow>
               <PanelRow label="진행 단위">{settings.data.allowed_duration}분</PanelRow>
               <PanelRow label="신청 마감">{settings.data.min_lead_hours}시간 전</PanelRow>
-              <PanelRow label="평일">{hoursLabel(settings.data.weekday_hours)}</PanelRow>
-              <PanelRow label="주말·공휴일">{hoursLabel(settings.data.weekend_hours)}</PanelRow>
             </>
           ) : settings.isError ? (
             <p className="text-body text-muted-foreground">멘토링 설정을 볼 수 없어요.</p>

@@ -50,8 +50,6 @@ const SETTINGS: MentoringSettings = {
   allowed_duration: 60,
   max_pending_requests: 3,
   min_lead_hours: 24,
-  weekday_hours: { start: "10:00", end: "22:00" },
-  weekend_hours: null,
   updated_at: "2026-11-02T05:10:00Z",
 };
 
@@ -62,8 +60,8 @@ const BLOCK: BlockTime = {
   period_end: "2026-12-20",
   start_time: "09:00",
   end_time: "18:00",
+  days: "WEEKDAY",
   reason: "정규 수업",
-  weekdays_only: true,
 };
 
 function access(codes = ["mentoring.settings.read", "mentoring.settings.manage"], cohortIds?: string[]): StaffAccess {
@@ -98,8 +96,7 @@ function mockApi(opts: { settings?: MentoringSettings | null; access?: StaffAcce
     http.post(apiUrl("/api/v1/admin/cohorts/{cohort_id}/mentoring-block-times"), async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       calls.push({ method: "POST", body });
-      if (body.period_start === "2026-11-03")
-        return HttpResponse.json(errorBody("block_time_overlap"), { status: 409 });
+      if (body.start_time === "23:00") return HttpResponse.json(errorBody("invalid_block_time"), { status: 400 });
       return HttpResponse.json({ ...BLOCK, ...body, id: "bt2" }, { status: 201 });
     }),
     http.delete(apiUrl("/api/v1/admin/cohorts/{cohort_id}/mentoring-block-times/{block_id}"), ({ params }) => {
@@ -133,11 +130,10 @@ describe("멘토링 > 멘토링 설정 (FE-19a)", () => {
     expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "60분" })).toBeChecked();
     expect(screen.queryByText("기본 지급 시간")).not.toBeInTheDocument(); // 운영진이 매번 정한다 (A130)
-    expect(screen.getByRole("switch", { name: "주말·공휴일 운영" })).not.toBeChecked();
+    expect(screen.queryByRole("region", { name: "운영시간" })).not.toBeInTheDocument(); // 운영시간 폐지 (A131)
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("radio", { name: "2건" }));
-    await user.click(screen.getByRole("switch", { name: "주말·공휴일 운영" }));
     expect(screen.getByText("저장하지 않은 변경이 있어요")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "저장" }));
     await waitFor(() => expect(calls).toHaveLength(1));
@@ -147,8 +143,6 @@ describe("멘토링 > 멘토링 설정 (FE-19a)", () => {
       allowed_duration: 60,
       max_pending_requests: 2,
       min_lead_hours: 24,
-      weekday_hours: { start: "10:00", end: "22:00" },
-      weekend_hours: { start: "10:00", end: "18:00" },
     });
     expect(await screen.findByText("멘토링 설정을 저장했어요")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument());
@@ -166,7 +160,13 @@ describe("멘토링 > 멘토링 설정 (FE-19a)", () => {
     await user.click(screen.getByRole("switch", { name: "1:1 멘토링" }));
     await user.click(screen.getByRole("button", { name: "저장" }));
     await waitFor(() =>
-      expect(calls[0]?.body).toMatchObject({ allow_1_on_1: true, weekday_hours: { start: "10:00", end: "19:00" } }),
+      expect(calls[0]?.body).toEqual({
+        allow_1_on_1: true,
+        allow_team_mentoring: false,
+        allowed_duration: 30,
+        max_pending_requests: 1,
+        min_lead_hours: 24,
+      }),
     );
   });
 
@@ -216,23 +216,44 @@ describe("멘토링 > 멘토링 설정 (FE-19a)", () => {
     ).toBeInTheDocument();
   });
 
-  it("금지 시간대: 점선 카드로 추가하고(겹치면 안내), 항목 패널에서 지운다", async () => {
+  it("금지 시간대: 점선 카드로 추가(기간은 기수 기간, 적용 날·24:00), 항목 패널에서 지운다 (A131·F114)", async () => {
     const calls = mockApi();
     await renderRoute("/admin/mentoring/settings?cohort=c12");
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "금지 시간대 추가" }));
     const panel = await screen.findByRole("dialog", { name: "금지 시간대 추가" });
-    await user.type(within(panel).getByLabelText("시작 날짜"), "2026-11-03");
-    await user.type(within(panel).getByLabelText("끝 날짜"), "2026-11-10");
+    expect(within(panel).getByLabelText("시작 날짜")).toHaveValue("2026-09-01");
+    expect(within(panel).getByLabelText("끝 날짜")).toHaveValue("2027-02-28");
+    expect(within(panel).getByRole("radio", { name: "매일" })).toBeChecked();
+    await user.click(within(panel).getByRole("radio", { name: "주말·공휴일" }));
+    await user.click(within(panel).getByRole("combobox", { name: "시작 시각" }));
+    await user.click(await screen.findByRole("option", { name: "22:00" }));
+    await user.click(within(panel).getByRole("combobox", { name: "끝 시각" }));
+    await user.click(await screen.findByRole("option", { name: "24:00" }));
     await user.click(within(panel).getByRole("button", { name: "저장" }));
-    expect(await within(panel).findByText("같은 기간·시간대에 이미 금지 시간대가 있어요.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "POST",
+        body: {
+          period_start: "2026-09-01",
+          period_end: "2027-02-28",
+          days: "WEEKEND_HOLIDAY",
+          start_time: "22:00",
+          end_time: "24:00",
+          reason: null,
+        },
+      }),
+    );
     // 설정 폼은 제출되지 않는다
     expect(calls.map((c) => c.method)).toEqual(["POST"]);
-    await user.click(within(panel).getByRole("button", { name: "닫기" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "금지 시간대" })).getByRole("button", { name: "닫기" }),
+    );
 
-    await user.click(screen.getByRole("button", { name: /11.1 ~ 12.20 · 09:00 ~ 18:00/ }));
+    await user.click(screen.getByRole("button", { name: /11.1 ~ 12.20 · 평일 09:00 ~ 18:00/ }));
     const view = await screen.findByRole("dialog", { name: "금지 시간대" });
     expect(within(view).getByText("2026.11.01 ~ 2026.12.20")).toBeInTheDocument();
+    expect(within(view).getByText("평일")).toBeInTheDocument();
     await user.click(within(view).getByRole("button", { name: "삭제" }));
     await user.click(
       within(await screen.findByRole("dialog", { name: "이 금지 시간대를 지울까요?" })).getByRole("button", {

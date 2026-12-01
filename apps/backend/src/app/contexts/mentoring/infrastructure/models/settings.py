@@ -7,6 +7,7 @@ from typing import Any
 
 from tortoise import fields, models
 
+from app.contexts.mentoring.domain.settings import BlockDays
 from app.shared.ids import new_id
 
 
@@ -21,10 +22,6 @@ class CohortMentoringSettingsModel(models.Model):
     allowed_duration = fields.SmallIntField(default=30)
     max_pending_requests = fields.SmallIntField(default=1)
     # 운영시간: 자정부터 지난 분(0~1440). 시작·끝이 모두 NULL이면 운영 안 함 (A37)
-    weekday_open_minute = fields.SmallIntField(null=True, default=600)
-    weekday_close_minute = fields.SmallIntField(null=True, default=1140)
-    weekend_open_minute = fields.SmallIntField(null=True)
-    weekend_close_minute = fields.SmallIntField(null=True)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 
@@ -39,8 +36,10 @@ class CohortMentoringBlockTimeModel(models.Model):
     )
     period_start = fields.DateField()
     period_end = fields.DateField()
-    start_time = fields.TimeField()
-    end_time = fields.TimeField()
+    # 한국 시각, 자정부터 지난 분 (30분 단위, 1440 = 24:00), 적용 날 (A131)
+    start_minute = fields.SmallIntField()
+    end_minute = fields.SmallIntField()
+    days = fields.CharEnumField(BlockDays, max_length=20)
     reason = fields.CharField(max_length=200, null=True)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)

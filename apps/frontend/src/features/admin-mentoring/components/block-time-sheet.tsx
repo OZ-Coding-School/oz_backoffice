@@ -11,13 +11,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Segmented } from "@/components/ui/segmented";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { formatKst } from "@/lib/datetime";
 
 import { useDeleteBlockTime, useSaveBlockTime, type BlockTime } from "../api";
 import {
+  BLOCK_DAYS,
   BLOCK_END_TIMES,
   blockBody,
+  blockDaysLabel,
   blockForm,
   blockLabel,
   blockSchema,
@@ -29,14 +32,14 @@ import {
 export type BlockSheetState = { mode: "view"; block: BlockTime } | { mode: "edit"; block: BlockTime } | { mode: "add" };
 
 const HELP = {
-  period: "이 기간의 평일(월~금)에만 적용돼요. 주말·공휴일은 빼요.",
-  time: "이 시간에는 수강생이 신청할 수 없어요. 등록 전 신청·세션은 그대로예요.",
+  period: "이 기간 안에서 고른 날에 적용돼요. 처음에는 기수 기간으로 채워져요.",
+  days: "평일은 공휴일·추가 휴일을 뺀 월~금이에요. 공휴일은 설정 > 공휴일에서 관리해요.",
+  time: "이 시간에는 수강생이 신청할 수 없어요. 자정을 넘기면 두 개로 나눠 넣어 주세요(예: 22:00~24:00, 00:00~10:00). 등록 전 신청·세션은 그대로예요.",
 };
 
 const ERROR_MESSAGES: Record<string, string> = {
-  block_time_overlap: "같은 기간·시간대에 이미 금지 시간대가 있어요.",
   invalid_block_period: "시작 날짜가 끝 날짜보다 늦어요.",
-  invalid_block_time: "시작 시각은 끝 시각보다 빨라야 해요.",
+  invalid_block_time: "시각은 00:00~24:00 안에서 30분 단위로, 시작이 끝보다 빨라야 해요.",
   invalid_block_reason: `사유는 ${REASON_MAX_LENGTH}자까지 적을 수 있어요.`,
   block_time_not_found: "이미 지워진 금지 시간대예요. 화면을 새로 불러와 주세요.",
 };
@@ -45,16 +48,19 @@ function day(key: string): string {
   return formatKst(new Date(`${key}T00:00:00+09:00`), "yyyy.MM.dd");
 }
 
-/** 금지 시간대 패널 (Figma `멘토링 설정 · 금지 시간대 패널 (FE-19a)`, F68·F90·A34) */
+/** 금지 시간대 패널 (Figma `멘토링 설정 · 금지 시간대 패널 (FE-19a)`, F68·F90·A34·A131·F114) */
 export function BlockTimeSheet({
   cohortId,
   cohortTitle,
+  cohortPeriod,
   state,
   canManage,
   onChange,
 }: {
   cohortId: string;
   cohortTitle: string;
+  /** 새 금지 시간대의 기간을 미리 채운다 (A131) */
+  cohortPeriod?: { start_date: string; end_date: string };
   state: BlockSheetState | null;
   canManage: boolean;
   onChange: (state: BlockSheetState | null) => void;
@@ -85,8 +91,11 @@ export function BlockTimeSheet({
                   <PanelRow label="기간" help={HELP.period}>
                     {day(state.block.period_start)} ~ {day(state.block.period_end)}
                   </PanelRow>
+                  <PanelRow label="적용 날" help={HELP.days}>
+                    {blockDaysLabel(state.block.days)}
+                  </PanelRow>
                   <PanelRow label="시간" help={HELP.time}>
-                    {state.block.start_time.slice(0, 5)} ~ {state.block.end_time.slice(0, 5)}
+                    {state.block.start_time} ~ {state.block.end_time}
                   </PanelRow>
                 </PanelSection>
                 <PanelSection title="기타">
@@ -99,6 +108,7 @@ export function BlockTimeSheet({
               key={state.mode === "edit" ? state.block.id : "add"}
               cohortId={cohortId}
               cohortTitle={cohortTitle}
+              cohortPeriod={cohortPeriod}
               block={state.mode === "edit" ? state.block : null}
               onCancel={() => (state.mode === "edit" ? onChange({ mode: "view", block: state.block }) : close())}
               onSaved={(saved) => onChange({ mode: "view", block: saved })}
@@ -160,6 +170,7 @@ function FieldError({ message }: { message?: string }) {
 function BlockEditor({
   cohortId,
   cohortTitle,
+  cohortPeriod,
   block,
   onCancel,
   onSaved,
@@ -167,6 +178,7 @@ function BlockEditor({
 }: {
   cohortId: string;
   cohortTitle: string;
+  cohortPeriod?: { start_date: string; end_date: string };
   block: BlockTime | null;
   onCancel: () => void;
   onSaved: (saved: BlockTime) => void;
@@ -174,7 +186,10 @@ function BlockEditor({
 }) {
   const save = useSaveBlockTime(cohortId, block?.id ?? null);
   const [error, setError] = useState<string | null>(null);
-  const form = useForm<BlockForm>({ resolver: zodResolver(blockSchema), defaultValues: blockForm(block) });
+  const form = useForm<BlockForm>({
+    resolver: zodResolver(blockSchema),
+    defaultValues: blockForm(block, cohortPeriod),
+  });
   const errors = form.formState.errors;
   const onSubmit = form.handleSubmit(async (v) => {
     setError(null);
@@ -212,6 +227,15 @@ function BlockEditor({
                 <Input type="date" aria-label="끝 날짜" {...form.register("periodEnd")} />
               </div>
               <FieldError message={errors.periodStart?.message ?? errors.periodEnd?.message} />
+            </PanelRow>
+            <PanelRow label="적용 날" help={HELP.days}>
+              <Controller
+                control={form.control}
+                name="days"
+                render={({ field }) => (
+                  <Segmented label="적용 날" value={field.value} onChange={field.onChange} options={BLOCK_DAYS} />
+                )}
+              />
             </PanelRow>
             <PanelRow label="시간" help={HELP.time}>
               <div className="flex items-center gap-2">

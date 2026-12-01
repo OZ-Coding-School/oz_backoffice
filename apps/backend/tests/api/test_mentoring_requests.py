@@ -41,17 +41,27 @@ async def _setup(client: AsyncClient, settings: Settings) -> dict[str, Any]:
     )
     cohort = await create_cohort()
     api = f"/api/v1/admin/cohorts/{cohort.id}"
-    hours = {"start": "10:00", "end": "19:00"}
     await client.put(
         f"{api}/mentoring-settings",
         json={
             "allow_1_on_1": True,
             "max_pending_requests": 3,
-            "weekday_hours": hours,
-            "weekend_hours": hours,
         },
         headers=admin,
     )
+    # 신청 가능 시간은 금지 시간대로 10~19시만 (운영시간 폐지, A131)
+    for start_time, end_time in (("00:00", "10:00"), ("19:00", "24:00")):
+        await client.post(
+            f"{api}/mentoring-block-times",
+            json={
+                "period_start": "2026-11-01",
+                "period_end": "2027-04-30",
+                "start_time": start_time,
+                "end_time": end_time,
+                "days": "EVERYDAY",
+            },
+            headers=admin,
+        )
     mentor_user = await _approved("김멘토")
     mentor = await create_mentor(mentor_user, headline="백엔드 10년차")
     await client.post(
@@ -1325,15 +1335,12 @@ async def test_team_session_lists_team_members(client: AsyncClient, settings: Se
     ctx = await _setup(client, settings)
     admin, cohort = ctx["admin"], ctx["cohort"]
     api = f"/api/v1/admin/cohorts/{cohort.id}"
-    hours = {"start": "10:00", "end": "19:00"}
     await client.put(
         f"{api}/mentoring-settings",
         json={
             "allow_1_on_1": True,
             "allow_team_mentoring": True,
             "max_pending_requests": 3,
-            "weekday_hours": hours,
-            "weekend_hours": hours,
         },
         headers=admin,
     )
