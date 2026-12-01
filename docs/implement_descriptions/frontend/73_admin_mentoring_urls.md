@@ -1,7 +1,7 @@
 # 73. 운영진 멘토링 화면 주소를 메뉴 단계로 (F108)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호 기록 예정)
+- 관련 PR: #214
 - 관련 결정: `docs/decisions.md` F108 (F90·F91의 `/admin/cohorts/{id}/…` 주소 변경)
 - 이전 기록: [72. 멘토링 › 대시보드 (FE-23)](72_mentoring_dashboard.md)
 
