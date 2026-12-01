@@ -75,3 +75,28 @@ test("행정 업무 > 멘토링 정산: 메뉴 → 정산서 고르기 → 마�
   await expect(page.getByText("정산서 1개를 마감했어요")).toBeVisible();
   await expect(row.getByText("마감", { exact: true })).toBeVisible();
 });
+
+test("멘토링 정산: 행 → 정산서 패널 → CSV 내려받기 (FE-22b)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/api/v1/auth/refresh", (route) =>
+    route.fulfill({ json: { access_token: "t", expires_at: new Date(Date.now() + 900_000).toISOString() } }),
+  );
+  await page.route("**/api/v1/me", (route) => route.fulfill({ json: ADMIN }));
+  await page.route("**/api/v1/me/staff-access", (route) => route.fulfill({ json: ACCESS }));
+  await page.route("**/api/v1/admin/cohorts/c12/mentoring/settlements?**", (route) => route.fulfill({ json: [DRAFT] }));
+  await page.route("**/api/v1/admin/cohorts/c12/mentoring/settlements/st1", (route) =>
+    route.fulfill({ json: { ...DRAFT, items: [] } }),
+  );
+  await page.route("**/api/v1/admin/cohorts/c12/mentoring/settlements/st1/export.csv**", (route) =>
+    route.fulfill({ body: "﻿과정,기수\n", headers: { "content-type": "text/csv; charset=utf-8" } }),
+  );
+
+  await page.goto("/admin/administration/settlements?cohort=c12&month=2026-11");
+  await page.getByRole("button", { name: "김멘토" }).click();
+  const panel = page.getByRole("dialog", { name: "김멘토 정산서" });
+  await expect(panel.getByText("정산서에 들어간 세션이 없어요.")).toBeVisible();
+  await panel.getByRole("button", { name: "CSV" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("dialog", { name: "CSV 내보내기" }).getByRole("button", { name: "내려받기" }).click();
+  expect((await download).suggestedFilename()).toBe("멘토링정산_2026-11_김멘토.csv");
+});
