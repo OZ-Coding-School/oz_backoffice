@@ -1,7 +1,7 @@
 # 71. 행정 업무 › 멘토링 정산서 상세·CSV (FE-22b)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #208
 - 관련 결정: `docs/decisions.md` F105, F104, A56, A78
 - 이전 기록: [70. 행정 업무 › 멘토링 정산 목록 (FE-22a)](70_admin_settlements.md)
 
