@@ -129,3 +129,4 @@
 | 125 | [운영진 예약 단건 조회 (BE-8a2, F110 선행)](125_admin_request_detail.md) | 완료 (#218) |
 | 126 | [채팅 안내 메시지에 안내 정보 (BE-8c, F112 선행)](126_chat_notice_meta.md) | 완료 (#220) |
 | 127 | [채팅 안내에 예약 요약 (BE-8d, A128 보완)](127_chat_notice_summary.md) | 완료 (#221) |
+| 128 | [기본 지급 시간 설정 폐기 (A130)](128_remove_default_grant.md) | 완료 (#224) |

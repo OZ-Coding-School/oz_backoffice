@@ -17,8 +17,6 @@ class CohortMentoringSettingsModel(models.Model):
     )
     allow_team_mentoring = fields.BooleanField(default=False)
     allow_1_on_1 = fields.BooleanField(default=False)
-    default_1on1_minutes = fields.IntField(default=0)
-    default_team_minutes = fields.IntField(default=0)
     min_lead_hours = fields.SmallIntField(default=24)
     allowed_duration = fields.SmallIntField(default=30)
     max_pending_requests = fields.SmallIntField(default=1)

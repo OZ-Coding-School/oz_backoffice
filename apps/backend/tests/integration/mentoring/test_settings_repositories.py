@@ -50,7 +50,6 @@ async def test_settings_round_trip_and_one_per_cohort() -> None:
         {"allow_1_on_1": True, "allowed_duration": 45},
         {"allow_1_on_1": True, "min_lead_hours": 48},
         {"allow_1_on_1": True, "max_pending_requests": 4},
-        {"allow_1_on_1": True, "default_1on1_minutes": 90},
     ],
 )
 async def test_settings_db_checks(values: dict[str, Any]) -> None:

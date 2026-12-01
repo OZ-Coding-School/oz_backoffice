@@ -21,7 +21,7 @@ def settings(**overrides: Any) -> CohortMentoringSettings:
 
 
 def test_valid_settings_and_change() -> None:
-    current = settings(default_1on1_minutes=120, allowed_duration=60, min_lead_hours=6)
+    current = settings(allowed_duration=60, min_lead_hours=6)
     changed = current.changed({"max_pending_requests": 3, "allow_team_mentoring": True})
     assert (changed.id, changed.max_pending_requests) == (current.id, 3)
     with pytest.raises(BusinessRuleViolation) as exc:
@@ -39,8 +39,6 @@ def test_valid_settings_and_change() -> None:
         ({"min_lead_hours": 0}, "invalid_min_lead_hours"),
         ({"max_pending_requests": 0}, "invalid_max_pending_requests"),
         ({"max_pending_requests": 4}, "invalid_max_pending_requests"),
-        ({"default_1on1_minutes": 90}, "invalid_default_minutes"),
-        ({"default_team_minutes": -60}, "invalid_default_minutes"),
     ],
 )
 def test_settings_rules(overrides: dict[str, Any], code: str) -> None:

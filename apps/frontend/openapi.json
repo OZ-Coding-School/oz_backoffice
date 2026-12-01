@@ -19132,16 +19132,9 @@
             "description": "STUDENTS·TEAMS일 때 대상 ID"
           },
           "minutes": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "integer",
             "title": "Minutes",
-            "description": "60분 단위. 비우면 기수 설정의 기본 지급 시간"
+            "description": "60분 단위. 운영진이 항상 정한다 (A130)"
           },
           "valid_from": {
             "anyOf": [
@@ -19179,6 +19172,7 @@
         "type": "object",
         "required": [
           "target",
+          "minutes",
           "reason"
         ],
         "title": "GrantRequest"
@@ -24806,20 +24800,6 @@
             "title": "Allow 1 On 1",
             "default": false
           },
-          "default_1on1_minutes": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Default 1On1 Minutes",
-            "description": "60분 단위",
-            "default": 0
-          },
-          "default_team_minutes": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Default Team Minutes",
-            "description": "60분 단위",
-            "default": 0
-          },
           "min_lead_hours": {
             "type": "integer",
             "enum": [
@@ -24884,20 +24864,6 @@
             "type": "boolean",
             "title": "Allow 1 On 1",
             "default": false
-          },
-          "default_1on1_minutes": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Default 1On1 Minutes",
-            "description": "60분 단위",
-            "default": 0
-          },
-          "default_team_minutes": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Default Team Minutes",
-            "description": "60분 단위",
-            "default": 0
           },
           "min_lead_hours": {
             "type": "integer",

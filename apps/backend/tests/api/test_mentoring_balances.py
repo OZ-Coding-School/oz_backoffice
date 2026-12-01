@@ -43,7 +43,7 @@ async def _setup(client: AsyncClient, settings: Settings) -> dict[str, Any]:
     cohort = await create_cohort()
     await client.put(
         f"/api/v1/admin/cohorts/{cohort.id}/mentoring-settings",
-        json={"allow_1_on_1": True, "default_1on1_minutes": 180},
+        json={"allow_1_on_1": True},
         headers=admin,
     )
     student_user = await _approved()
@@ -66,10 +66,16 @@ async def _setup(client: AsyncClient, settings: Settings) -> dict[str, Any]:
 async def test_grant_adjust_and_view(client: AsyncClient, settings: Settings) -> None:
     ctx = await _setup(client, settings)
     path, admin = ctx["path"], ctx["admin"]
-    body = {"target": "ALL_STUDENTS", "reason": "기본 지급"}
+    body = {"target": "ALL_STUDENTS", "minutes": 180, "reason": "기본 지급"}
 
     missing_key = await client.post(f"{path}/grants", json=body, headers=admin)
     assert missing_key.status_code == 422
+    no_minutes = await client.post(  # 지급 시간은 항상 정한다 (A130)
+        f"{path}/grants",
+        json={"target": "ALL_STUDENTS", "reason": "지급"},
+        headers={**admin, **key()},
+    )
+    assert no_minutes.status_code == 422
     idem = key()
     granted = await client.post(f"{path}/grants", json=body, headers={**admin, **idem})
     assert granted.status_code == 200, granted.text

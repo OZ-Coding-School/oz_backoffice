@@ -117,8 +117,6 @@ class SettingsFields(BaseModel):
 
     allow_team_mentoring: bool = False
     allow_1_on_1: bool = False
-    default_1on1_minutes: int = Field(default=0, ge=0, description="60분 단위")
-    default_team_minutes: int = Field(default=0, ge=0, description="60분 단위")
     min_lead_hours: Literal[6, 12, 24] = 24
     allowed_duration: Literal[30, 60] = 30
     max_pending_requests: int = Field(default=1, ge=1, le=3)
@@ -147,8 +145,6 @@ class SettingsResponse(SettingsFields):
             cohort_id=s.cohort_id,
             allow_team_mentoring=s.allow_team_mentoring,
             allow_1_on_1=s.allow_1_on_1,
-            default_1on1_minutes=s.default_1on1_minutes,
-            default_team_minutes=s.default_team_minutes,
             min_lead_hours=cast("Literal[6, 12, 24]", s.min_lead_hours),
             allowed_duration=cast("Literal[30, 60]", s.allowed_duration),
             max_pending_requests=s.max_pending_requests,

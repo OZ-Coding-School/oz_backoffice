@@ -126,15 +126,14 @@ class BalanceService:
         *,
         target: GrantTarget,
         ids: list[uuid.UUID],
-        minutes: int | None,
+        minutes: int,
         valid_from: date | None,
         valid_until: date | None,
         reason: str,
         actor_id: uuid.UUID,
     ) -> GrantResult:
         cohort = await self._cohort(cohort_id)
-        is_team = target in (GrantTarget.ALL_TEAMS, GrantTarget.TEAMS)
-        amount = minutes if minutes is not None else await self._default_minutes(cohort_id, is_team)
+        amount = minutes
         start, end = valid_from or cohort.start_date, valid_until or cohort.end_date
         ensure_validity(start, end, cohort_start=cohort.start_date, cohort_end=cohort.end_date)
         ensure_grant_minutes(amount)  # 요청 전체의 오류는 대상별로 건너뛰지 않고 거부한다
@@ -296,15 +295,6 @@ class BalanceService:
         if cohort is None:
             raise NotFoundError("기수를 찾을 수 없습니다.", code="cohort_not_found")
         return cohort
-
-    async def _default_minutes(self, cohort_id: uuid.UUID, is_team: bool) -> int:
-        settings = await self._settings.get_by_cohort(cohort_id)
-        if settings is None:
-            raise NotFoundError(
-                "기본 지급 시간을 쓰려면 기수 멘토링 설정이 필요합니다.",
-                code="mentoring_settings_not_configured",
-            )
-        return settings.default_team_minutes if is_team else settings.default_1on1_minutes
 
     async def _resolve(
         self,

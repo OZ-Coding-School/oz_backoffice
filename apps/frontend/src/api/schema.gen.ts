@@ -5837,9 +5837,9 @@ export interface components {
             ids?: string[];
             /**
              * Minutes
-             * @description 60분 단위. 비우면 기수 설정의 기본 지급 시간
+             * @description 60분 단위. 운영진이 항상 정한다 (A130)
              */
-            minutes?: number | null;
+            minutes: number;
             /**
              * Valid From
              * @description 새 계좌 사용 시작일 (기본: 기수 시작일)
@@ -8117,18 +8117,6 @@ export interface components {
              */
             allow_1_on_1: boolean;
             /**
-             * Default 1On1 Minutes
-             * @description 60분 단위
-             * @default 0
-             */
-            default_1on1_minutes: number;
-            /**
-             * Default Team Minutes
-             * @description 60분 단위
-             * @default 0
-             */
-            default_team_minutes: number;
-            /**
              * Min Lead Hours
              * @default 24
              * @enum {integer}
@@ -8162,18 +8150,6 @@ export interface components {
              * @default false
              */
             allow_1_on_1: boolean;
-            /**
-             * Default 1On1 Minutes
-             * @description 60분 단위
-             * @default 0
-             */
-            default_1on1_minutes: number;
-            /**
-             * Default Team Minutes
-             * @description 60분 단위
-             * @default 0
-             */
-            default_team_minutes: number;
             /**
              * Min Lead Hours
              * @default 24

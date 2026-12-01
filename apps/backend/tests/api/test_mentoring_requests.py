@@ -46,7 +46,6 @@ async def _setup(client: AsyncClient, settings: Settings) -> dict[str, Any]:
         f"{api}/mentoring-settings",
         json={
             "allow_1_on_1": True,
-            "default_1on1_minutes": 180,
             "max_pending_requests": 3,
             "weekday_hours": hours,
             "weekend_hours": hours,
@@ -79,7 +78,7 @@ async def _setup(client: AsyncClient, settings: Settings) -> dict[str, Any]:
     await TortoiseStudentRepository().add(student)
     granted = await client.post(
         f"{api}/mentoring-balances/grants",
-        json={"target": "ALL_STUDENTS", "reason": "기본 지급"},
+        json={"target": "ALL_STUDENTS", "minutes": 180, "reason": "기본 지급"},
         headers={**admin, "Idempotency-Key": str(new_id())},
     )
     assert granted.status_code == 200, granted.text
@@ -1332,8 +1331,6 @@ async def test_team_session_lists_team_members(client: AsyncClient, settings: Se
         json={
             "allow_1_on_1": True,
             "allow_team_mentoring": True,
-            "default_1on1_minutes": 180,
-            "default_team_minutes": 180,
             "max_pending_requests": 3,
             "weekday_hours": hours,
             "weekend_hours": hours,
@@ -1353,7 +1350,7 @@ async def test_team_session_lists_team_members(client: AsyncClient, settings: Se
     assert team.status_code == 201, team.text
     granted = await client.post(
         f"{api}/mentoring-balances/grants",
-        json={"target": "ALL_TEAMS", "reason": "팀 지급"},
+        json={"target": "ALL_TEAMS", "minutes": 180, "reason": "팀 지급"},
         headers={**admin, "Idempotency-Key": str(new_id())},
     )
     assert granted.status_code == 200, granted.text

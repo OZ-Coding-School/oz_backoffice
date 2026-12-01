@@ -554,8 +554,6 @@ Table cohort_mentoring_settings {
   cohort_id uuid [not null, unique, ref: - cohorts.id]
   allow_team_mentoring bool [not null, default: false, note: "팀 멘토링 허용 여부"]
   allow_1_on_1 bool [not null, default: false, note: "1대1 멘토링 허용 여부"]
-  default_1on1_minutes integer [not null, default: 0, note: "수강생 계좌 생성 시 자동 지급 시간(분) → STAFF_GRANT"]
-  default_team_minutes integer [not null, default: 0, note: "팀 계좌 생성 시 자동 지급 시간(분) → STAFF_GRANT"]
   min_lead_hours smallint [not null, default: 24, note: "희망 일시 N시간 전까지만 신청 가능"]
   allowed_duration smallint [not null, default: 30, note: "멘토링 진행 시간 단위(분). 신청 시간은 이 값의 배수만 허용, 상한은 잔여 시간"]
   max_pending_requests smallint [not null, default: 1, note: "수강생(또는 팀)당 대기 중 신청 최대 개수"]
@@ -567,12 +565,10 @@ Table cohort_mentoring_settings {
   updated_at timestamptz [not null, default: `now()`]
 
   checks {
-    `default_1on1_minutes >= 0 AND default_team_minutes >= 0` [name: "check_settings_default_minutes"]
     `min_lead_hours >= 0 AND max_pending_requests > 0 AND allowed_duration > 0` [name: "check_settings_rules"]
     `allowed_duration IN (30, 60)` [name: "check_settings_allowed_duration"]
     `min_lead_hours IN (6, 12, 24)` [name: "check_settings_min_lead_hours"]
     `max_pending_requests BETWEEN 1 AND 3` [name: "check_settings_max_pending"]
-    `default_1on1_minutes % 60 = 0 AND default_team_minutes % 60 = 0` [name: "check_settings_default_hours"]
     `allow_team_mentoring OR allow_1_on_1` [name: "check_settings_some_mode"]
     `(weekday_open_minute IS NULL AND weekday_close_minute IS NULL) OR (weekday_open_minute IS NOT NULL AND weekday_close_minute IS NOT NULL AND weekday_open_minute >= 0 AND weekday_open_minute < weekday_close_minute AND weekday_close_minute <= 1440 AND weekday_open_minute % 30 = 0 AND weekday_close_minute % 30 = 0)` [name: "check_settings_weekday_hours"]
     `(weekend_open_minute IS NULL AND weekend_close_minute IS NULL) OR (weekend_open_minute IS NOT NULL AND weekend_close_minute IS NOT NULL AND weekend_open_minute >= 0 AND weekend_open_minute < weekend_close_minute AND weekend_close_minute <= 1440 AND weekend_open_minute % 30 = 0 AND weekend_close_minute % 30 = 0)` [name: "check_settings_weekend_hours"]

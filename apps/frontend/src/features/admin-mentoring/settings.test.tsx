@@ -48,8 +48,6 @@ const SETTINGS: MentoringSettings = {
   allow_1_on_1: true,
   allow_team_mentoring: true,
   allowed_duration: 60,
-  default_1on1_minutes: 240,
-  default_team_minutes: 360,
   max_pending_requests: 3,
   min_lead_hours: 24,
   weekday_hours: { start: "10:00", end: "22:00" },
@@ -134,14 +132,11 @@ describe("멘토링 > 멘토링 설정 (FE-19a)", () => {
     // 바뀐 것이 없으면 저장 막대가 없다
     expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "60분" })).toBeChecked();
-    expect(screen.getByLabelText("기본 지급 · 1:1")).toHaveValue("4");
+    expect(screen.queryByText("기본 지급 시간")).not.toBeInTheDocument(); // 운영진이 매번 정한다 (A130)
     expect(screen.getByRole("switch", { name: "주말·공휴일 운영" })).not.toBeChecked();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("radio", { name: "2건" }));
-    const grant = screen.getByLabelText("기본 지급 · 팀");
-    await user.clear(grant);
-    await user.type(grant, "8");
     await user.click(screen.getByRole("switch", { name: "주말·공휴일 운영" }));
     expect(screen.getByText("저장하지 않은 변경이 있어요")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "저장" }));
@@ -150,8 +145,6 @@ describe("멘토링 > 멘토링 설정 (FE-19a)", () => {
       allow_1_on_1: true,
       allow_team_mentoring: true,
       allowed_duration: 60,
-      default_1on1_minutes: 240,
-      default_team_minutes: 480,
       max_pending_requests: 2,
       min_lead_hours: 24,
       weekday_hours: { start: "10:00", end: "22:00" },

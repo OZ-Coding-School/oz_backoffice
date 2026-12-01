@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { CalendarRange, History, Plus, SlidersHorizontal, Wallet } from "lucide-react";
 import { useState } from "react";
 
@@ -9,7 +9,6 @@ import { SectionCard, SettingRow } from "@/components/section-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { cohortSettingsQuery } from "@/features/admin-academy/api";
 import { deltaText, remainingDelta, typeLabel } from "@/features/balances/labels";
 import { formatKst, formatMinutes } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
@@ -58,7 +57,6 @@ export function AccountTab({
   cohortTitle: string;
   canManage: boolean;
 }) {
-  const settings = useQuery(cohortSettingsQuery(cohortId));
   const [granting, setGranting] = useState(false);
   const copy = COPY[kind];
   if (!account) {
@@ -86,9 +84,6 @@ export function AccountTab({
             cohortTitle={cohortTitle}
             targets={[{ id: ownerId, label }]}
             allCount={1}
-            defaultMinutes={
-              (kind === "team" ? settings.data?.default_team_minutes : settings.data?.default_1on1_minutes) ?? 0
-            }
             onClose={() => setGranting(false)}
           />
         ) : null}

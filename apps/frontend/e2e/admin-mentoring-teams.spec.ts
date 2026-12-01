@@ -98,10 +98,11 @@ test("멘토링 > 팀 멘토링: 메뉴로 현재 기수 팀 목록에 들어가
   await page.getByRole("checkbox", { name: "알파 고르기" }).click();
   await page.getByRole("button", { name: "시간 지급" }).click();
   const panel = page.getByRole("dialog", { name: "팀 시간 지급" });
+  await panel.getByRole("textbox", { name: "시간" }).fill("6"); // 지급 시간은 운영진이 항상 정한다 (A130)
   await panel.getByLabel("사유").fill("프로젝트 기간");
   await panel.getByRole("button", { name: "지급" }).click();
   await expect(page.getByText("1팀에 시간을 지급했어요")).toBeVisible();
-  expect(grant).toMatchObject({ target: "TEAMS", ids: ["t1"], reason: "프로젝트 기간" });
+  expect(grant).toMatchObject({ target: "TEAMS", ids: ["t1"], minutes: 360, reason: "프로젝트 기간" });
 });
 
 test("멘토링 > 팀 상세: 행을 눌러 들어가 시간 계좌 탭에서 차감 조정한다 (FE-19c-1)", async ({ page }) => {

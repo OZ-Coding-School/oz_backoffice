@@ -86,8 +86,6 @@ class Harness:
                 cohort_id=self.cohort.id,
                 allow_1_on_1=True,
                 allow_team_mentoring=True,
-                default_1on1_minutes=240,
-                default_team_minutes=120,
             )
         )
         self.clock = FixedClock(NOW)
@@ -117,7 +115,7 @@ class Harness:
         values: dict[str, Any] = {
             "target": target,
             "ids": list(ids),
-            "minutes": None,
+            "minutes": 240,
             "valid_from": None,
             "valid_until": None,
             "reason": "기본 지급",
@@ -181,7 +179,7 @@ async def test_grant_teams(h: Harness) -> None:
     first = await h.team()
     second = await h.team()
     elsewhere = await h.team(new_id())  # 다른 기수의 팀
-    result = await h.grant(GrantTarget.ALL_TEAMS)
+    result = await h.grant(GrantTarget.ALL_TEAMS, minutes=120)
     assert [(g.owner_id, g.minutes) for g in result.granted] == [(first.id, 120), (second.id, 120)]
     picked = await h.grant(GrantTarget.TEAMS, elsewhere.id, first.id)
     assert [g.owner_id for g in picked.granted] == [first.id]
@@ -202,9 +200,7 @@ async def test_grant_validation(h: Harness) -> None:
         await h.grant(GrantTarget.ALL_STUDENTS, minutes=90)
     assert odd.value.code == "invalid_balance_minutes"
     del h.settings.items[h.cohort.id]
-    with pytest.raises(NotFoundError):  # 기본 분을 쓰려면 설정 필요
-        await h.grant(GrantTarget.ALL_STUDENTS)
-    await h.grant(GrantTarget.ALL_STUDENTS, minutes=60)  # 분을 주면 설정 없이도 된다
+    await h.grant(GrantTarget.ALL_STUDENTS, minutes=60)  # 지급은 기수 설정이 없어도 된다 (A130)
     with pytest.raises(NotFoundError):
         await h.service.grant(
             new_id(),
