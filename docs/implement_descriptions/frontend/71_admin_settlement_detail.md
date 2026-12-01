@@ -1,7 +1,7 @@
 # 71. 행정 업무 › 멘토링 정산서 상세·CSV (FE-22b)
 
-- 상태: PR 진행 중
-- 관련 PR: #208
+- 상태: 완료
+- 관련 PR: #210 (#207 병합 때 base가 지워져 닫힌 #208을 다시 염)
 - 관련 결정: `docs/decisions.md` F105, F104, A56, A78
 - 이전 기록: [70. 행정 업무 › 멘토링 정산 목록 (FE-22a)](70_admin_settlements.md)
 
@@ -26,6 +26,8 @@ FE-22a 정산 목록에 이어 정산서 한 장의 명세를 보고, 기수·�
 
 ## 검증
 - lint, format:check, typecheck, vitest 459개(UTC·Asia/Seoul), build, E2E 58개 통과.
+
+- 사용자 확인 후 병합.
 
 ## 확인용 목데이터
 - 개발 DB 헬스케어 8기 (FE-22a 데이터에 더함):
