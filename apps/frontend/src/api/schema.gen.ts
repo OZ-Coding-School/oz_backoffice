@@ -2862,6 +2862,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/mentoring/requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cohort Request
+         * @description 예약 단건 (A127): 목록 항목과 같은 응답. 다른 기수의 신청이면 404.
+         */
+        get: operations["cohort_request_api_v1_admin_cohorts__cohort_id__mentoring_requests__request_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/cohorts/{cohort_id}/mentoring/requests/{request_id}/cancel": {
         parameters: {
             query?: never;
@@ -15371,6 +15391,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminRequestListPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cohort_request_api_v1_admin_cohorts__cohort_id__mentoring_requests__request_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRequestResponse"];
                 };
             };
             /** @description Validation Error */
