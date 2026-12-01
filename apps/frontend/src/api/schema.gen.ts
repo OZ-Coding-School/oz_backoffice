@@ -7057,6 +7057,42 @@ export interface components {
             request_status: components["schemas"]["MentoringRequestStatus"];
             /** @description 확정 세션의 지금 상태 */
             session_status: components["schemas"]["MentoringSessionStatus"] | null;
+            /** Topic */
+            topic: string;
+            /**
+             * Duration
+             * @description 신청한 진행 시간(분)
+             */
+            duration: number;
+            /**
+             * Desired Times
+             * @description 희망 시작 일시, 1순위부터
+             */
+            desired_times: string[];
+            /**
+             * Requester Name
+             * @description 신청자 이름 (팀 신청이면 신청한 팀원)
+             */
+            requester_name: string | null;
+            /**
+             * Session Starts At
+             * @description 확정 세션 시작
+             */
+            session_starts_at: string | null;
+            /**
+             * Session Ends At
+             * @description 확정 세션 끝
+             */
+            session_ends_at: string | null;
+            /**
+             * Record Duration Minutes
+             * @description 기록한 실제 진행 시간(분)
+             */
+            record_duration_minutes: number | null;
+            /** Reject Reason */
+            reject_reason: string | null;
+            /** Cancel Reason */
+            cancel_reason: string | null;
         };
         /**
          * OrgImpactResponse
