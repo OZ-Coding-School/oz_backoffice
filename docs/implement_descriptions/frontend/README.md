@@ -72,3 +72,4 @@
 | 68 | [멘토링 › 1:1 멘토링 (FE-20)](68_one_on_one.md) | 완료 (#203) |
 | 69 | [멘토링 › 예약 관리 (FE-21)](69_reservations.md) | 완료 (#204) |
 | 70 | [행정 업무 › 멘토링 정산 목록 (FE-22a)](70_admin_settlements.md) | 완료 (#207) |
+| 71 | [행정 업무 › 멘토링 정산서 상세·CSV (FE-22b)](71_admin_settlement_detail.md) | PR 진행 중 |
