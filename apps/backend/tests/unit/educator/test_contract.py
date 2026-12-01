@@ -98,7 +98,6 @@ def test_vendor_contract_party() -> None:
         ({"contractor_name": ""}, "invalid_name"),
         ({"business_registration_number": "1234567890"}, "invalid_contract_party"),
         ({"price_unit": PriceUnit.MONTHLY}, "invalid_mentor_contract_terms"),
-        ({"no_show_pay_amount": None}, "invalid_mentor_contract_terms"),
         ({"mentoring_time_basis": None}, "invalid_mentor_contract_terms"),
         ({"unit_price": -1}, "invalid_contract_amount"),
         ({"unit_price": None}, "invalid_contract_amount"),
@@ -117,6 +116,11 @@ def test_contract_validation(overrides: dict[str, Any], code: str) -> None:
     with pytest.raises(BusinessRuleViolation) as exc:
         make_contract(**overrides)
     assert exc.value.code == code
+
+
+def test_mentor_contract_no_show_amount_is_optional() -> None:
+    """멘토 계약의 노쇼 금액은 선택 칸이다 (A120: 비우면 정산에서 단가의 절반)."""
+    assert make_contract(no_show_pay_amount=None).no_show_pay_amount is None
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
-"""정산 집계·마감 서비스 (인메모리 + 고정 시계, M16·M29·M30·A55)."""
+"""정산 집계·마감 서비스 (인메모리 + 고정 시계, M16·M29·M30·A55·A120)."""
 
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -41,7 +41,9 @@ NOV = date(2026, 11, 1)
 
 class Harness:
     def __init__(
-        self, policy: MentoringSettlementPolicy = MentoringSettlementPolicy.ACTUAL_DURATION
+        self,
+        policy: MentoringSettlementPolicy = MentoringSettlementPolicy.ACTUAL_DURATION,
+        no_show_pay_amount: int | None = 10000,
     ) -> None:
         self.cohort_id = new_id()
         self.mentor = Mentor(user_id=new_id())
@@ -57,7 +59,7 @@ class Harness:
             bootcamp_id=new_id(),
             cohort_id=self.cohort_id,
             unit_price=30000,
-            no_show_pay_amount=10000,
+            no_show_pay_amount=no_show_pay_amount,
             mentoring_time_basis=MentoringTimeBasis(policy.value),
         )
         self.contracts = InMemoryContractRepository()
@@ -151,10 +153,25 @@ async def test_student_request_policy() -> None:
     assert (settlement.total_minutes, settlement.total_amount) == (60, 30000)  # 신청 시간 기준
 
 
-async def test_close_warns_unrecorded_and_late_sessions_go_next() -> None:
+async def test_no_show_without_fixed_amount_pays_half_rate() -> None:
+    """계약에 노쇼 금액이 없으면 단가의 절반 (A120)."""
+    h = Harness(no_show_pay_amount=None)
+    await h.session(10, no_show=True)
+    (settlement,) = (await h.service.aggregate(h.cohort_id, NOV, actor_id=new_id())).settlements
+    (no_show,) = settlement.items
+    assert (no_show.item_type, no_show.pay_rate, no_show.amount) == (
+        SettlementItemType.NO_SHOW,
+        15000,
+        15000,
+    )
+    assert settlement.total_amount == 15000
+
+
+async def test_close_warns_unrecorded_and_late_sessions_stay_in_start_month() -> None:
     h = Harness()
     await h.session(3)
     late = await h.session(20, recorded=None)  # 기록 미제출
+    await h.session(2, month=12, recorded=None)  # 다른 달의 미제출은 경고하지 않는다
     (settlement,) = (await h.service.aggregate(h.cohort_id, NOV, actor_id=new_id())).settlements
     preview = await h.service.close(h.cohort_id, settlement.id, confirm=False, actor_id=new_id())
     assert (preview.applied, [s.id for s in preview.unrecorded]) == (False, [late.id])
@@ -164,7 +181,8 @@ async def test_close_warns_unrecorded_and_late_sessions_go_next() -> None:
     with pytest.raises(BusinessRuleViolation):
         await h.service.close(h.cohort_id, settlement.id, confirm=True, actor_id=new_id())
 
-    # 마감 뒤 늦게 기록 → 11월은 다시 집계하지 않고, 12월 정산에 들어간다
+    # 마감 뒤 늦게 기록해도 시작 월(11월) 정산 대상이다: 마감된 11월은 다시 집계하지 않고,
+    # 12월 정산에도 들어가지 않는다 (A120 — 11월을 다시 열어 넣는다)
     stored = h.sessions.items[late.id]
     stored.submit_completed(
         duration=60, topic="주제", summary="요약", now=datetime(2026, 12, 3, tzinfo=UTC)
@@ -172,7 +190,7 @@ async def test_close_warns_unrecorded_and_late_sessions_go_next() -> None:
     nov = await h.service.aggregate(h.cohort_id, NOV, actor_id=new_id())
     assert ([s.id for s in nov.closed], nov.settlements) == ([settlement.id], [])
     dec = await h.service.aggregate(h.cohort_id, date(2026, 12, 1), actor_id=new_id())
-    assert [i.session_id for i in dec.settlements[0].items] == [late.id]
+    assert dec.settlements == []
 
 
 async def test_missing_assignment_is_skipped_and_scope() -> None:

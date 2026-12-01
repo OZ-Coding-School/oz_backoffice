@@ -119,3 +119,4 @@
 | 115 | [운영진 멘티 단건 조회 (FE-20 선행)](115_admin_mentee_detail.md) | 완료 (#198) |
 | 116 | [운영진 예약(신청) 목록 보완 (FE-21 선행)](116_admin_request_list_filters.md) | 완료 (#199) |
 | 117 | [수강생 내 예약 보기 (F103 선행)](117_me_reservation_views.md) | 완료 (#201) |
+| 118 | [정산 계산을 기존 툴에 맞춤 (BE-5a, FE-22 선행)](118_settlement_legacy_calc.md) | 완료 (#205) |

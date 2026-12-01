@@ -1,9 +1,12 @@
-"""멘토링 정산 (decisions M16·M29·M30·A55).
+"""멘토링 정산 (decisions M16·M29·M30·A55·A120).
 
-- 단위: 멘토 × 월(KST) × 기수. DRAFT에서 집계하고 CLOSED로 마감한다. 마감하면 바꿀 수 없다.
+- 단위: 멘토 × 월(KST, 세션 시작 월) × 기수. DRAFT에서 집계하고 CLOSED로 마감한다.
 - 명세(세션 단위)에 정산 시점 단가·정산 기준을 스냅샷한다. 세션은 한 번만 정산된다(DB 유니크).
-- 정산 시간: 배정의 정산 기준이 실제 진행이면 기록한 진행 시간, 신청 시간이면 신청 시간.
-- 금액: 시급 = floor(단가 × 분 / 60), 회당 = 단가 (원 미만 내림, M30). 노쇼 = 배정의 노쇼 고정 금액.
+- 정산 시간: 근거 계약의 정산 기준이 실제 진행이면 기록한 진행 시간, 신청 시간이면 신청 시간.
+- 금액(A120, 기존 멘토링 툴과 같은 계산): 시급 세션은 정산서에서 **같은 시급끼리 분을 모아
+  한 번에 반올림**(round(분 / 60 × 시급))하고, 회당 단가·노쇼 금액은 그대로 더한다. 명세의 세션별
+  금액은 참고용(세션마다 반올림)이다.
+- 노쇼: 계약의 노쇼 고정 금액, 비어 있으면 계약 단가의 절반(반올림).
 """
 
 import uuid
@@ -33,7 +36,18 @@ def billable_minutes(
     return recorded or 0
 
 
+def _round_half_up(numerator: int, denominator: int) -> int:
+    """양수 나눗셈의 반올림 (기존 툴의 Math.round와 같게, 0.5는 올림)."""
+    return (2 * numerator + denominator) // (2 * denominator)
+
+
+def hourly_amount(pay_rate: int, minutes: int) -> int:
+    """시급 × 분 / 60 을 원 단위로 반올림."""
+    return _round_half_up(pay_rate * minutes, 60)
+
+
 def session_amount(pay_unit: PayUnit, pay_rate: int, minutes: int) -> int:
+    """명세 한 줄의 참고 금액. 정산서 총액은 `MentoringSettlement.total_amount`가 따로 계산한다."""
     _rule(
         pay_unit in (PayUnit.HOURLY, PayUnit.PER_SESSION),
         "멘토링 정산은 시급·회당 단가만 씁니다.",
@@ -41,7 +55,12 @@ def session_amount(pay_unit: PayUnit, pay_rate: int, minutes: int) -> int:
     )
     if pay_unit is PayUnit.PER_SESSION:
         return pay_rate
-    return pay_rate * minutes // 60  # 원 미만 내림
+    return hourly_amount(pay_rate, minutes)
+
+
+def no_show_amount(fixed: int | None, pay_rate: int) -> int:
+    """노쇼 지급액: 계약의 노쇼 고정 금액, 없으면 단가의 절반 (A120)."""
+    return fixed if fixed is not None else _round_half_up(pay_rate, 2)
 
 
 def month_start(value: date) -> date:
@@ -95,7 +114,17 @@ class MentoringSettlement(AggregateRoot):
 
     @property
     def total_amount(self) -> int:
-        return sum(i.amount for i in self.items)
+        """시급 세션은 같은 시급끼리 분을 모아 한 번에 반올림, 나머지(회당·노쇼)는 그대로 더한다."""
+        hourly_minutes: dict[int, int] = {}
+        fixed = 0
+        for item in self.items:
+            if item.item_type is SettlementItemType.SESSION and item.pay_unit is PayUnit.HOURLY:
+                hourly_minutes[item.pay_rate] = (
+                    hourly_minutes.get(item.pay_rate, 0) + item.billable_minutes
+                )
+            else:
+                fixed += item.amount
+        return fixed + sum(hourly_amount(rate, m) for rate, m in hourly_minutes.items())
 
     @property
     def is_closed(self) -> bool:

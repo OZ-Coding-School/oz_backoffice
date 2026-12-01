@@ -253,9 +253,10 @@ class EducatorContract(AggregateRoot):
                 raise _invalid(
                     "멘토 계약은 시간 또는 회 단가여야 합니다.", "invalid_mentor_contract_terms"
                 )
-            if self.no_show_pay_amount is None or self.mentoring_time_basis is None:
+            # 노쇼 금액은 선택: 비우면 정산에서 단가의 절반을 쓴다 (A120)
+            if self.mentoring_time_basis is None:
                 raise _invalid(
-                    "멘토 계약은 노쇼 금액과 정산 시간 기준이 필요합니다.",
+                    "멘토 계약은 정산 시간 기준이 필요합니다.",
                     "invalid_mentor_contract_terms",
                 )
         elif self.no_show_pay_amount is not None or self.mentoring_time_basis is not None:

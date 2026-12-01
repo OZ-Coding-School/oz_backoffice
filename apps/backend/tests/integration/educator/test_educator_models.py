@@ -154,7 +154,7 @@ _VENDOR: dict[str, Any] = {
         {"start_date": date(2026, 2, 1), "end_date": date(2026, 1, 31)},  # 기간 역전
         {"contractor_email": "Mentor@Example.com"},  # 소문자 정규화
         {"price_unit": PriceUnit.MONTHLY},  # 멘토는 시간·회 단가만
-        {"no_show_pay_amount": None},  # 멘토 전용 칸 필수
+        {"mentoring_time_basis": None},  # 멘토는 정산 시간 기준 필수
         {"unit_price": None},  # 단가 계약은 단가 필수
         {"unit_price": -1},
         {"contractor_phone": "021234567"},  # 멘토는 휴대폰
@@ -180,6 +180,12 @@ async def test_contract_checks(overrides: dict[str, Any]) -> None:
         }
     with pytest.raises(IntegrityError):
         await _contract(**overrides)
+
+
+async def test_mentor_contract_without_no_show_amount() -> None:
+    """멘토 계약의 노쇼 금액은 선택 칸 (A120)."""
+    row = await _contract(no_show_pay_amount=None)
+    assert row.no_show_pay_amount is None
 
 
 async def test_vendor_contract_rows() -> None:

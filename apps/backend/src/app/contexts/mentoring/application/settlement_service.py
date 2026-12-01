@@ -1,8 +1,8 @@
-"""멘토링 정산 집계·조회·마감 (decisions M16·M29·M30·A55, P14-1).
+"""멘토링 정산 집계·조회·마감 (decisions M16·M29·M30·A55·A120, P14-1).
 
 - 운영진이 기수·월을 골라 수동으로 집계한다. 멘토마다 DRAFT 정산서를 만들거나 새로 계산한다.
-- 대상: 그 기수에서 그 달(KST) 말까지 시작했고 기록(완료·노쇼)이 끝난 세션 중 다른 정산에 들어가지
-  않은 것. 그래서 마감 뒤 늦게 기록된 지난달 세션은 다음 정산에 들어간다.
+- 대상: 그 기수에서 **그 달(KST)에 시작했고** 기록(완료·노쇼)이 끝난 세션 중 다른 정산에 들어가지
+  않은 것(A120: 세션 시작 월 기준). 마감 뒤 늦게 기록된 세션은 그 달 정산을 다시 열어 넣는다.
 - 명세: 세션 시작일에 유효한 기수 배정의 **근거 계약**에서 정산 기준·단가·노쇼 금액을 읽어
   스냅샷한다(A110). 마감되지 않은 정산은 다시 집계할 때 그때의 계약 값(변경 계약 반영)을 쓴다.
   배정이나 계약 조건을 못 찾은 세션은 건너뛰고 알린다.
@@ -35,6 +35,7 @@ from app.contexts.mentoring.domain.settlement import (
     billable_minutes,
     month_start,
     next_month,
+    no_show_amount,
     session_amount,
 )
 from app.core.clock import Clock
@@ -66,6 +67,11 @@ class CloseResult:
     applied: bool
     settlement: MentoringSettlement
     unrecorded: list[MentoringSession]
+
+
+def _month_start(month: date) -> datetime:
+    """그 달이 시작하는 순간(1일 00:00 KST)."""
+    return datetime.combine(month_start(month), time(), KST)
 
 
 def _month_end(month: date) -> datetime:
@@ -122,7 +128,9 @@ class SettlementService:
         self, cohort_id: uuid.UUID, month: date, *, actor_id: uuid.UUID
     ) -> AggregateResult:
         month = month_start(month)
-        candidates = await self._sessions.list_settleable(cohort_id, before=_month_end(month))
+        candidates = await self._sessions.list_settleable(
+            cohort_id, since=_month_start(month), before=_month_end(month)
+        )
         by_mentor: dict[uuid.UUID, list[MentoringSession]] = defaultdict(list)
         for session in candidates:
             by_mentor[session.mentor_id].append(session)
@@ -188,6 +196,7 @@ class SettlementService:
         if term is None:
             return "contract_terms_not_found"
         if session.status is MentoringSessionStatus.NO_SHOW:
+            amount = no_show_amount(term.no_show_pay_amount, term.pay_rate)
             return SettlementItem(
                 session_id=session.id,
                 cohort_id=cohort_id,
@@ -195,8 +204,8 @@ class SettlementService:
                 settlement_policy=term.settlement_policy,
                 billable_minutes=0,
                 pay_unit=term.pay_unit,
-                pay_rate=term.no_show_pay_amount,
-                amount=term.no_show_pay_amount,
+                pay_rate=amount,
+                amount=amount,
                 session_starts_at=session.starts_at,
             )
         minutes = billable_minutes(
@@ -260,6 +269,7 @@ class SettlementService:
         settlement = await self.get(cohort_id, settlement_id)
         unrecorded, _ = await self._sessions.list_unrecorded(
             cohort_id,
+            since=_month_start(settlement.settlement_month),
             before=_month_end(settlement.settlement_month),
             limit=UNRECORDED_LIMIT,
             offset=0,

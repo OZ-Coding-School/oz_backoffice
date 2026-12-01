@@ -38,7 +38,7 @@ class AssignmentTerms:
     settlement_policy: MentoringSettlementPolicy
     pay_unit: PayUnit  # HOURLY·PER_SESSION만
     pay_rate: int
-    no_show_pay_amount: int
+    no_show_pay_amount: int | None  # 없으면 단가의 절반 (A120)
 
 
 @dataclass(kw_only=True, eq=False)
