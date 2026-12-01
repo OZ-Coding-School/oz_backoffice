@@ -993,6 +993,12 @@ async def test_settlement_aggregate_detail_close(
     assert summary["mentor_name"] == "김멘토"
     listed = (await client.get(base, params={"month": month}, headers=admin)).json()
     assert [s["id"] for s in listed] == [summary["id"]]
+    # 목록도 저장된 합계를 보여 준다 (명세를 불러오지 않는 조회에서 0이던 문제)
+    assert (listed[0]["session_count"], listed[0]["total_minutes"], listed[0]["total_amount"]) == (
+        1,
+        90,
+        45000,
+    )
     detail = (await client.get(f"{base}/{summary['id']}", headers=admin)).json()
     assert [(i["session_id"], i["amount"]) for i in detail["items"]] == [(ids[0], 45000)]
 
@@ -1098,6 +1104,7 @@ async def test_settlement_csv_and_mentor_view(
     await client.post(f"{base}/{summary['id']}/close", json={"confirm": True}, headers=admin)
     listed = (await client.get(mine, headers=mentor_h)).json()
     assert [s["id"] for s in listed] == [summary["id"]]
+    assert (listed[0]["session_count"], listed[0]["total_amount"]) == (1, 30000)  # 0이던 문제
     assert (listed[0]["bootcamp_name"], listed[0]["cohort_number"]) == (
         summary["bootcamp_name"],
         summary["cohort_number"],
