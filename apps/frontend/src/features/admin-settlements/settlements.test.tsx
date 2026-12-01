@@ -303,6 +303,11 @@ describe("정산서 패널·CSV (FE-22b·F105)", () => {
     expect(items).toHaveTextContent("미차감 초과 30분");
     expect(items).toHaveTextContent("알파 · 팀 · 이력서 첨삭");
     expect(items).toHaveTextContent("노쇼 1건 25,000원");
+    // 정상 진행한 세션은 '진행 완료', 노쇼는 '노쇼' 배지
+    const [done, noShow] = within(items).getAllByRole("listitem");
+    expect(done).toHaveTextContent("진행 완료");
+    expect(noShow).toHaveTextContent("노쇼");
+    expect(noShow).not.toHaveTextContent("진행 완료");
     await user.click(within(panel).getByRole("button", { name: "마감" }));
     expect(await screen.findByRole("dialog", { name: "정산서 1개를 마감할까요?" })).toBeInTheDocument();
   });
@@ -351,7 +356,7 @@ describe("정산서 패널·CSV (FE-22b·F105)", () => {
     await waitFor(() => expect(router.state.location.search).toMatchObject({ settlement: "st1", request: "r1" }));
     expect(router.state.location.pathname).toBe("/admin/administration/settlements");
     const sheet = await screen.findByRole("dialog", { name: "포트폴리오 리뷰" });
-    expect(within(sheet).getByRole("link", { name: "전체 화면에서 보기" })).toHaveAttribute(
+    expect(within(sheet).getByRole("link", { name: "해당 메뉴로 이동" })).toHaveAttribute(
       "href",
       "/admin/mentoring/reservations?cohort=c12&request=r1",
     );

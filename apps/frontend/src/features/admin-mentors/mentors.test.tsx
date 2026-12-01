@@ -472,7 +472,7 @@ describe("강사·멘토 > 멘토 (FE-18a)", () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ tab: "contracts", contract: "k1" }));
     expect(router.state.location.pathname).toBe("/admin/educators/mentors/m1");
     const sheet = await screen.findByRole("dialog", { name: "2026 백엔드 멘토 계약" });
-    expect(within(sheet).getByRole("link", { name: "전체 화면에서 보기" })).toHaveAttribute(
+    expect(within(sheet).getByRole("link", { name: "해당 메뉴로 이동" })).toHaveAttribute(
       "href",
       "/admin/administration/contracts?contract=k1",
     );

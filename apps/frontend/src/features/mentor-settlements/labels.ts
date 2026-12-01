@@ -110,6 +110,7 @@ export function counterpartLabel(item: SettlementItem): string {
   return `${item.requester_name ?? "—"} · 1:1`;
 }
 
-export function itemTypeLabel(item: SettlementItem): { label: string; badge: "secondary" | "warning" } {
-  return item.item_type === "NO_SHOW" ? { label: "노쇼", badge: "warning" } : { label: "세션", badge: "secondary" };
+/** 명세 항목 구분: 정상 진행한 세션은 '진행 완료', 노쇼는 '노쇼' */
+export function itemTypeLabel(item: SettlementItem): { label: string; badge: "success" | "warning" } {
+  return item.item_type === "NO_SHOW" ? { label: "노쇼", badge: "warning" } : { label: "진행 완료", badge: "success" };
 }

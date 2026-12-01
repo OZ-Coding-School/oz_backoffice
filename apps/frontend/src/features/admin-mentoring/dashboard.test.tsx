@@ -274,7 +274,7 @@ describe("멘토링 > 대시보드 (FE-23·F107)", () => {
     const sheet = await screen.findByRole("dialog", { name: "포트폴리오 리뷰" });
     expect(router.state.location.pathname).toBe("/admin/mentoring/dashboard");
     expect(asked).toEqual(["r1"]);
-    expect(within(sheet).getByRole("link", { name: "전체 화면에서 보기" })).toHaveAttribute(
+    expect(within(sheet).getByRole("link", { name: "해당 메뉴로 이동" })).toHaveAttribute(
       "href",
       "/admin/mentoring/reservations?cohort=c12&request=r1",
     );

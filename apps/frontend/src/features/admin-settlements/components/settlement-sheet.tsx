@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Download, ListChecks, Wallet } from "lucide-react";
+import { ChevronRight, Download, ListChecks, Wallet } from "lucide-react";
 import { useState } from "react";
 
 import { ErrorState } from "@/components/error-state";
@@ -195,10 +195,14 @@ function ItemRow({ item, onOpen }: { item: AdminSettlementItem; onOpen?: () => v
           aria-label={`${item.session_starts_at ? formatKstDayTime(item.session_starts_at) : ""} ${counterpartLabel(item)} 예약 보기`}
           className={cn(
             box,
-            "w-full text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
+            "group relative w-full cursor-pointer pr-9 text-left outline-none transition-colors hover:border-primary/50 hover:bg-accent hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring",
           )}
         >
           {body}
+          <ChevronRight
+            aria-hidden
+            className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary-text"
+          />
         </button>
       ) : (
         <div className={box}>{body}</div>

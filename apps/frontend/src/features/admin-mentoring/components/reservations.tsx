@@ -239,7 +239,7 @@ export function ReservationSheet({
 
 /**
  * 예약 id로 여는 예약 패널 (F110): 다른 메뉴(대시보드·정산)에서 화면을 옮기지 않고 제자리로 연다.
- * 권한은 그 기수 기준, 머리에 '전체 화면에서 보기'(예약 관리)
+ * 권한은 그 기수 기준, 머리에 '해당 메뉴로 이동'(예약 관리)
  */
 export function ReservationPanel({
   cohortId,

@@ -121,7 +121,7 @@ test("멘토링 > 대시보드: 레일 멘토링 → 대시보드, 날짜를 누
   );
   await page.getByRole("link", { name: /포트폴리오 리뷰/ }).click();
   const sheet = page.getByRole("dialog", { name: "포트폴리오 리뷰" });
-  await expect(sheet.getByRole("link", { name: "전체 화면에서 보기" })).toBeVisible();
+  await expect(sheet.getByRole("link", { name: "해당 메뉴로 이동" })).toBeVisible();
   await expect(page).toHaveURL(/\/admin\/mentoring\/dashboard\?.*request=r1/);
   await sheet.getByRole("button", { name: "닫기" }).click();
   await expect(sheet).toHaveCount(0);

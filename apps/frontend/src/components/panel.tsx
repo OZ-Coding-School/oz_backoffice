@@ -1,5 +1,5 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { ChevronLeft, Maximize2, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, X, type LucideIcon } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -53,13 +53,13 @@ export function PanelHead({
   );
 }
 
-/** 다른 메뉴의 패널을 제자리로 열었을 때 그 메뉴에서 보기 (F110). `PanelHead`의 `actions`에 둔다 */
+/** 다른 메뉴의 패널을 제자리로 열었을 때 그 메뉴로 이동 (F110). `PanelHead`의 `actions`에 둔다 */
 export function PanelFullView({ link }: { link: Pick<LinkProps, "to" | "params" | "search"> }) {
   return (
     <Button variant="ghost" size="sm" asChild>
       <Link {...link}>
-        <Maximize2 aria-hidden />
-        전체 화면에서 보기
+        <ArrowUpRight aria-hidden />
+        해당 메뉴로 이동
       </Link>
     </Button>
   );
