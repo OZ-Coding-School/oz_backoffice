@@ -46,6 +46,9 @@ from app.contexts.mentoring.presentation.balance_router import me_router as bala
 from app.contexts.mentoring.presentation.chat_router import admin_router as chat_admin_router
 from app.contexts.mentoring.presentation.chat_router import me_router as chat_me_router
 from app.contexts.mentoring.presentation.chat_router import router as chat_router
+from app.contexts.mentoring.presentation.dashboard_router import (
+    router as mentoring_dashboard_router,
+)
 from app.contexts.mentoring.presentation.mentee_router import admin_router as mentee_admin_router
 from app.contexts.mentoring.presentation.record_router import (
     admin_router as record_admin_router,
@@ -113,6 +116,7 @@ router.include_router(my_enrollments_router)
 router.include_router(contract_router)
 router.include_router(mentor_me_router)
 router.include_router(mentor_admin_router)
+router.include_router(mentoring_dashboard_router)
 router.include_router(mentoring_settings_router)
 router.include_router(mentoring_calendar_router)
 router.include_router(mentor_assignment_admin_router)

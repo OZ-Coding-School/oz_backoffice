@@ -159,6 +159,10 @@ class BalanceAccountRepository(Protocol):
         """기수의 계좌 (수강생·팀 소유, owner = STUDENT | TEAM | None)."""
         ...
 
+    async def list_by_cohort(self, cohort_id: uuid.UUID) -> list[BalanceAccount]:
+        """기수의 모든 계좌 (1:1·팀, 대시보드 합계, A122)."""
+        ...
+
 
 class BalanceTransactionRepository(Protocol):
     async def add_many(self, entries: list[BalanceTransaction]) -> None: ...
@@ -384,6 +388,16 @@ class MentoringSessionRepository(Protocol):
         team_id: uuid.UUID | None = None,
     ) -> tuple[list[MentoringSession], int]:
         """신청의 신청자로 거른다: student_id는 1:1만, team_id는 그 팀만 (A59)."""
+        ...
+
+    async def list_started_between(
+        self, cohort_id: uuid.UUID, *, since: datetime, before: datetime
+    ) -> list[MentoringSession]:
+        """기수의 세션 중 예정 시작이 [since, before)인 것, 모든 상태 (대시보드, A122)."""
+        ...
+
+    async def count_active_by_mentor(self, cohort_id: uuid.UUID) -> dict[uuid.UUID, int]:
+        """기수의 멘토별 세션 수, 취소 제외 (대시보드 누적, A122)."""
         ...
 
     async def list_settleable(

@@ -1123,6 +1123,77 @@ async def test_settlement_csv_and_mentor_view(
     assert (await client.get(mine, headers=student_h)).status_code == 404  # 멘토 아님
 
 
+async def test_mentoring_dashboard(app: Any, client: AsyncClient, settings: Settings) -> None:
+    """대시보드 (A122): 그 달 세션 상태·멘토별·날짜별·대기 예약·미제출·계좌 합계, 권한."""
+    from app.core.clock import FixedClock
+
+    ctx = await _setup(client, settings)
+    student_h, mentor_h, admin = ctx["student_h"], ctx["mentor_h"], ctx["admin"]
+    at = ctx["at"]
+    ids = []
+    for offset in (0, 3):
+        rid = (
+            await client.post(
+                URL,
+                json=_body(ctx, desired_times=[(at + timedelta(hours=offset)).isoformat()]),
+                headers=student_h,
+            )
+        ).json()["id"]
+        session = (
+            await client.post(
+                f"{URL}/{rid}/approve",
+                json={"starts_at": (at + timedelta(hours=offset)).isoformat()},
+                headers=mentor_h,
+            )
+        ).json()["session"]
+        ids.append(session["id"])
+    pending = await client.post(
+        URL,
+        json=_body(ctx, desired_times=[(at + timedelta(hours=1)).isoformat()]),
+        headers=student_h,
+    )
+    assert pending.status_code == 201, pending.text  # 승인 대기 1건
+    app.state.clock = FixedClock(at + timedelta(hours=5))
+    await client.post(
+        f"/api/v1/mentoring/sessions/{ids[0]}/record",
+        json={"status": "COMPLETED", "duration": 60, "summary": "요약"},
+        headers=mentor_h,
+    )  # 두 번째 세션은 지났는데 미제출
+
+    url = f"/api/v1/admin/cohorts/{ctx['cohort'].id}/mentoring/dashboard"
+    month = at.astimezone(KST).strftime("%Y-%m")
+    assert (await client.get(url, params={"month": month}, headers=student_h)).status_code == 403
+    assert (await client.get(url, params={"month": "2026-13"}, headers=admin)).status_code == 422
+    body = (await client.get(url, params={"month": month}, headers=admin)).json()
+    summary = body["summary"]
+    assert (summary["total"], summary["completed"], summary["scheduled"]) == (2, 1, 1)
+    assert (summary["completion_rate"], summary["pending_requests"], summary["unrecorded"]) == (
+        50,
+        1,
+        1,
+    )
+    (mentor,) = body["mentors"]
+    assert (mentor["mentor_name"], mentor["month"]["total"], mentor["cohort_total"]) == (
+        "김멘토",
+        2,
+        2,
+    )
+    assert [d["total"] for d in body["days"]] == [2]
+    assert body["one_on_one"]["account_count"] == 1
+    assert body["one_on_one"]["used_minutes"] + body["one_on_one"]["held_minutes"] > 0
+    assert body["team"]["account_count"] == 0
+    other = (await client.get(url, params={"month": "2020-01"}, headers=admin)).json()
+    assert (
+        other["summary"]["total"],
+        other["days"],
+        [m["cohort_total"] for m in other["mentors"]],
+    ) == (
+        0,
+        [],
+        [],
+    )  # 그 달에 걸친 배정이 없으면 멘토도 없다
+
+
 async def test_chat_notices_follow_request_events(
     app: Any, client: AsyncClient, settings: Settings
 ) -> None:
