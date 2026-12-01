@@ -8166,6 +8166,11 @@ export interface components {
              * Format: uuid
              */
             session_id: string;
+            /**
+             * Request Id
+             * @description 그 세션의 신청(예약). 예약 패널을 열 때 (A125)
+             */
+            request_id: string | null;
             /** Session Starts At */
             session_starts_at: string | null;
             /**
