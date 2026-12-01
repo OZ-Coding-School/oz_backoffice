@@ -15,7 +15,7 @@ pytestmark = pytest.mark.unit
 
 
 def test_definitions_are_consistent() -> None:
-    assert len(PERMISSIONS) == len(PERMISSION_DEFINITIONS) == 42
+    assert len(PERMISSIONS) == len(PERMISSION_DEFINITIONS) == 43
     for p in PERMISSION_DEFINITIONS:
         if p.requires is not None:
             assert PERMISSIONS_BY_CODE[p.requires].entity == p.entity
@@ -25,6 +25,7 @@ def test_definitions_are_consistent() -> None:
         "academy.roster",
         "member.approval",
         "educator.contract",  # 계약은 과정·기수에 속한다 (A109⑦)
+        "mentoring.dashboard",
         "mentoring.settings",
         "mentoring.assignment",
         "mentoring.team",

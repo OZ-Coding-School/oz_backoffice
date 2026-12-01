@@ -252,6 +252,9 @@ class InMemoryBalanceAccountRepository:
         found = [dataclasses.replace(a) for a in self.items.values()]
         return found[offset : offset + limit], len(found)
 
+    async def list_by_cohort(self, cohort_id: uuid.UUID) -> list[BalanceAccount]:
+        return [dataclasses.replace(a) for a in self.items.values()]
+
 
 class InMemoryBalanceLedger:
     def __init__(self) -> None:
@@ -682,6 +685,26 @@ class InMemorySessionRepository:
         for view in SessionView:
             result[view.value] = sum(1 for s in mine if _in_view(s, view, now))
         return result
+
+    def _in_cohort(self, s: MentoringSession, cohort_id: uuid.UUID) -> bool:
+        requester = self._requests.items[s.request_id].requester_id
+        return self.cohort_of_student.get(requester) == cohort_id
+
+    async def list_started_between(
+        self, cohort_id: uuid.UUID, *, since: datetime, before: datetime
+    ) -> list[MentoringSession]:
+        return [
+            dataclasses.replace(s)
+            for s in sorted(self.items.values(), key=lambda s: (s.starts_at, s.id))
+            if self._in_cohort(s, cohort_id) and since <= s.starts_at < before
+        ]
+
+    async def count_active_by_mentor(self, cohort_id: uuid.UUID) -> dict[uuid.UUID, int]:
+        counts: dict[uuid.UUID, int] = {}
+        for s in self._active():
+            if self._in_cohort(s, cohort_id):
+                counts[s.mentor_id] = counts.get(s.mentor_id, 0) + 1
+        return counts
 
     async def list_settleable(
         self, cohort_id: uuid.UUID, *, since: datetime, before: datetime

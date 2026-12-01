@@ -6330,6 +6330,66 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/mentoring/dashboard": {
+      "get": {
+        "tags": [
+          "admin-mentoring-dashboard"
+        ],
+        "summary": "Get Dashboard",
+        "operationId": "get_dashboard_api_v1_admin_cohorts__cohort_id__mentoring_dashboard_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "description": "YYYY-MM (KST)",
+              "title": "Month"
+            },
+            "description": "YYYY-MM (KST)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/cohorts/{cohort_id}/mentoring-settings": {
       "get": {
         "tags": [
@@ -15786,6 +15846,41 @@
         ],
         "title": "AvailableTimesResponse"
       },
+      "BalanceTotalsResponse": {
+        "properties": {
+          "account_count": {
+            "type": "integer",
+            "title": "Account Count"
+          },
+          "total_minutes": {
+            "type": "integer",
+            "title": "Total Minutes",
+            "description": "지급(조정 포함)"
+          },
+          "held_minutes": {
+            "type": "integer",
+            "title": "Held Minutes",
+            "description": "차감 예정"
+          },
+          "used_minutes": {
+            "type": "integer",
+            "title": "Used Minutes"
+          },
+          "remaining_minutes": {
+            "type": "integer",
+            "title": "Remaining Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_count",
+          "total_minutes",
+          "held_minutes",
+          "used_minutes",
+          "remaining_minutes"
+        ],
+        "title": "BalanceTotalsResponse"
+      },
       "BlockTimeFields": {
         "properties": {
           "period_start": {
@@ -18130,6 +18225,52 @@
         "title": "ContractUpdate",
         "description": "보낸 필드만 바꾼다. 서명 전(DRAFT·IN_PROGRESS)은 모든 항목, 서명 후는 담당 직원만."
       },
+      "DashboardResponse": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month",
+            "description": "YYYY-MM"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SummaryResponse"
+          },
+          "mentors": {
+            "items": {
+              "$ref": "#/components/schemas/MentorProgressResponse"
+            },
+            "type": "array",
+            "title": "Mentors",
+            "description": "누적 많은 순, 배정된 멘토는 0도"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayResponse"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "세션이 있는 날짜만, 날짜 순"
+          },
+          "one_on_one": {
+            "$ref": "#/components/schemas/BalanceTotalsResponse",
+            "description": "1:1 계좌 합계 (달과 무관)"
+          },
+          "team": {
+            "$ref": "#/components/schemas/BalanceTotalsResponse",
+            "description": "팀 계좌 합계 (달과 무관)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "summary",
+          "mentors",
+          "days",
+          "one_on_one",
+          "team"
+        ],
+        "title": "DashboardResponse"
+      },
       "DataScope": {
         "type": "string",
         "enum": [
@@ -18147,6 +18288,47 @@
           "HYBRID"
         ],
         "title": "DayNightSeType"
+      },
+      "DayResponse": {
+        "properties": {
+          "scheduled": {
+            "type": "integer",
+            "title": "Scheduled",
+            "description": "예정 (진행 중 포함)"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "no_show": {
+            "type": "integer",
+            "title": "No Show"
+          },
+          "canceled": {
+            "type": "integer",
+            "title": "Canceled"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "취소를 뺀 세션 수"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scheduled",
+          "completed",
+          "no_show",
+          "canceled",
+          "total",
+          "date"
+        ],
+        "title": "DayResponse"
       },
       "DeactivateRequest": {
         "properties": {
@@ -20934,6 +21116,41 @@
           "is_registered"
         ],
         "title": "MentorListItem"
+      },
+      "MentorProgressResponse": {
+        "properties": {
+          "mentor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mentor Id"
+          },
+          "mentor_name": {
+            "type": "string",
+            "title": "Mentor Name",
+            "description": "실명 (가입 전 멘토는 빈 문자열)"
+          },
+          "mentor_display_name": {
+            "type": "string",
+            "title": "Mentor Display Name"
+          },
+          "month": {
+            "$ref": "#/components/schemas/StatusCountsResponse"
+          },
+          "cohort_total": {
+            "type": "integer",
+            "title": "Cohort Total",
+            "description": "이 기수 누적 세션 수 (취소 제외)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mentor_id",
+          "mentor_name",
+          "mentor_display_name",
+          "month",
+          "cohort_total"
+        ],
+        "title": "MentorProgressResponse"
       },
       "MentorSessionListPage": {
         "properties": {
@@ -25065,6 +25282,41 @@
         "title": "StartBody",
         "description": "상대 하나: 팀(`team_id`), 수강생→멘토(`cohort_id`·`mentor_id`), 멘토→수강생(`student_id`)."
       },
+      "StatusCountsResponse": {
+        "properties": {
+          "scheduled": {
+            "type": "integer",
+            "title": "Scheduled",
+            "description": "예정 (진행 중 포함)"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "no_show": {
+            "type": "integer",
+            "title": "No Show"
+          },
+          "canceled": {
+            "type": "integer",
+            "title": "Canceled"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "취소를 뺀 세션 수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scheduled",
+          "completed",
+          "no_show",
+          "canceled",
+          "total"
+        ],
+        "title": "StatusCountsResponse"
+      },
       "StudentAccountResponse": {
         "properties": {
           "id": {
@@ -25619,6 +25871,59 @@
         ],
         "title": "StudentTeamResponse",
         "description": "수강생이 보는 내 팀 (멘토 실명·가입 여부 제외)."
+      },
+      "SummaryResponse": {
+        "properties": {
+          "scheduled": {
+            "type": "integer",
+            "title": "Scheduled",
+            "description": "예정 (진행 중 포함)"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "no_show": {
+            "type": "integer",
+            "title": "No Show"
+          },
+          "canceled": {
+            "type": "integer",
+            "title": "Canceled"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "취소를 뺀 세션 수"
+          },
+          "completion_rate": {
+            "type": "integer",
+            "title": "Completion Rate",
+            "description": "완료 ÷ 합계 (%, 반올림)"
+          },
+          "pending_requests": {
+            "type": "integer",
+            "title": "Pending Requests",
+            "description": "지금 승인 대기 중인 예약 (달과 무관)"
+          },
+          "unrecorded": {
+            "type": "integer",
+            "title": "Unrecorded",
+            "description": "그 달에 시작했는데 기록이 없는 세션 (지금 기준)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scheduled",
+          "completed",
+          "no_show",
+          "canceled",
+          "total",
+          "completion_rate",
+          "pending_requests",
+          "unrecorded"
+        ],
+        "title": "SummaryResponse"
       },
       "SuperAdminRequest": {
         "properties": {

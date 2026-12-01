@@ -539,6 +539,12 @@ class TortoiseBalanceAccountRepository(
         rows = await query.order_by("id").offset(offset).limit(limit)
         return [self.to_entity(row) for row in rows], total
 
+    async def list_by_cohort(self, cohort_id: uuid.UUID) -> list[BalanceAccount]:
+        rows = await MentoringBalanceAccountModel.filter(
+            Q(student__cohort_id=cohort_id) | Q(team__cohort_id=cohort_id)
+        ).order_by("id")
+        return [self.to_entity(row) for row in rows]
+
 
 class TortoiseBalanceTransactionRepository:
     async def add_many(self, entries: list[BalanceTransaction]) -> None:
@@ -1305,6 +1311,24 @@ class TortoiseMentoringSessionRepository:
         if team_id is not None:
             base = base.filter(request__team_id=team_id)
         return await self._page(base, query)
+
+    async def list_started_between(
+        self, cohort_id: uuid.UUID, *, since: datetime, before: datetime
+    ) -> list[MentoringSession]:
+        rows = await MentoringSessionModel.filter(
+            request__requester__cohort_id=cohort_id, starts_at__gte=since, starts_at__lt=before
+        ).order_by("starts_at", "id")
+        return [self._entity(row) for row in rows]
+
+    async def count_active_by_mentor(self, cohort_id: uuid.UUID) -> dict[uuid.UUID, int]:
+        rows = (
+            await MentoringSessionModel.filter(request__requester__cohort_id=cohort_id)
+            .exclude(status=MentoringSessionStatus.CANCELED)
+            .annotate(count=Count("id"))
+            .group_by("mentor_id")
+            .values("mentor_id", "count")
+        )
+        return {cast("uuid.UUID", r["mentor_id"]): int(r["count"]) for r in rows}
 
     async def list_settleable(
         self, cohort_id: uuid.UUID, *, since: datetime, before: datetime

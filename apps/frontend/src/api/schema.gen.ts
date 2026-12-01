@@ -1871,6 +1871,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/mentoring/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dashboard */
+        get: operations["get_dashboard_api_v1_admin_cohorts__cohort_id__mentoring_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/cohorts/{cohort_id}/mentoring-settings": {
         parameters: {
             query?: never;
@@ -4588,6 +4605,25 @@ export interface components {
              */
             intervals: components["schemas"]["IntervalResponse"][];
         };
+        /** BalanceTotalsResponse */
+        BalanceTotalsResponse: {
+            /** Account Count */
+            account_count: number;
+            /**
+             * Total Minutes
+             * @description 지급(조정 포함)
+             */
+            total_minutes: number;
+            /**
+             * Held Minutes
+             * @description 차감 예정
+             */
+            held_minutes: number;
+            /** Used Minutes */
+            used_minutes: number;
+            /** Remaining Minutes */
+            remaining_minutes: number;
+        };
         /** BlockTimeFields */
         BlockTimeFields: {
             /**
@@ -5427,6 +5463,29 @@ export interface components {
             /** Contract File Id */
             contract_file_id?: string | null;
         };
+        /** DashboardResponse */
+        DashboardResponse: {
+            /**
+             * Month
+             * @description YYYY-MM
+             */
+            month: string;
+            summary: components["schemas"]["SummaryResponse"];
+            /**
+             * Mentors
+             * @description 누적 많은 순, 배정된 멘토는 0도
+             */
+            mentors: components["schemas"]["MentorProgressResponse"][];
+            /**
+             * Days
+             * @description 세션이 있는 날짜만, 날짜 순
+             */
+            days: components["schemas"]["DayResponse"][];
+            /** @description 1:1 계좌 합계 (달과 무관) */
+            one_on_one: components["schemas"]["BalanceTotalsResponse"];
+            /** @description 팀 계좌 합계 (달과 무관) */
+            team: components["schemas"]["BalanceTotalsResponse"];
+        };
         /**
          * DataScope
          * @description 직위의 데이터 범위 (A87): 기수에 속한 엔터티에 미치는 범위.
@@ -5438,6 +5497,30 @@ export interface components {
          * @enum {string}
          */
         DayNightSeType: "DAY" | "NIGHT" | "HYBRID";
+        /** DayResponse */
+        DayResponse: {
+            /**
+             * Scheduled
+             * @description 예정 (진행 중 포함)
+             */
+            scheduled: number;
+            /** Completed */
+            completed: number;
+            /** No Show */
+            no_show: number;
+            /** Canceled */
+            canceled: number;
+            /**
+             * Total
+             * @description 취소를 뺀 세션 수
+             */
+            total: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+        };
         /** DeactivateRequest */
         DeactivateRequest: {
             /** Reason */
@@ -6519,6 +6602,27 @@ export interface components {
              * @description 활성 배정 기수, 최근 배정부터 (A100)
              */
             active_cohorts?: components["schemas"]["MentorCohortItem"][];
+        };
+        /** MentorProgressResponse */
+        MentorProgressResponse: {
+            /**
+             * Mentor Id
+             * Format: uuid
+             */
+            mentor_id: string;
+            /**
+             * Mentor Name
+             * @description 실명 (가입 전 멘토는 빈 문자열)
+             */
+            mentor_name: string;
+            /** Mentor Display Name */
+            mentor_display_name: string;
+            month: components["schemas"]["StatusCountsResponse"];
+            /**
+             * Cohort Total
+             * @description 이 기수 누적 세션 수 (취소 제외)
+             */
+            cohort_total: number;
         };
         /** MentorSessionListPage */
         MentorSessionListPage: {
@@ -8228,6 +8332,25 @@ export interface components {
             /** Student Id */
             student_id?: string | null;
         };
+        /** StatusCountsResponse */
+        StatusCountsResponse: {
+            /**
+             * Scheduled
+             * @description 예정 (진행 중 포함)
+             */
+            scheduled: number;
+            /** Completed */
+            completed: number;
+            /** No Show */
+            no_show: number;
+            /** Canceled */
+            canceled: number;
+            /**
+             * Total
+             * @description 취소를 뺀 세션 수
+             */
+            total: number;
+        };
         /** StudentAccountResponse */
         StudentAccountResponse: {
             /**
@@ -8448,6 +8571,40 @@ export interface components {
             /** Members */
             members: components["schemas"]["StudentTeamMember"][];
             stats: components["schemas"]["TeamStats"];
+        };
+        /** SummaryResponse */
+        SummaryResponse: {
+            /**
+             * Scheduled
+             * @description 예정 (진행 중 포함)
+             */
+            scheduled: number;
+            /** Completed */
+            completed: number;
+            /** No Show */
+            no_show: number;
+            /** Canceled */
+            canceled: number;
+            /**
+             * Total
+             * @description 취소를 뺀 세션 수
+             */
+            total: number;
+            /**
+             * Completion Rate
+             * @description 완료 ÷ 합계 (%, 반올림)
+             */
+            completion_rate: number;
+            /**
+             * Pending Requests
+             * @description 지금 승인 대기 중인 예약 (달과 무관)
+             */
+            pending_requests: number;
+            /**
+             * Unrecorded
+             * @description 그 달에 시작했는데 기록이 없는 세션 (지금 기준)
+             */
+            unrecorded: number;
         };
         /** SuperAdminRequest */
         SuperAdminRequest: {
@@ -12888,6 +13045,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["app__contexts__educator__presentation__mentor_router__MentorProfileResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dashboard_api_v1_admin_cohorts__cohort_id__mentoring_dashboard_get: {
+        parameters: {
+            query: {
+                /** @description YYYY-MM (KST) */
+                month: string;
+            };
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardResponse"];
                 };
             };
             /** @description Validation Error */

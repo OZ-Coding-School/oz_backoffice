@@ -62,6 +62,7 @@ PERMISSION_DEFINITIONS: tuple[PermissionDefinition, ...] = (
     *_entity("member.user", "회원 관리", "회원", "전체 회원 목록·상세 조회", "계정 비활성화·활성화"),
     *_entity("educator.contract", "강사·멘토", "계약", "계약·계약서 조회", "계약 등록·진행·완료·취소·해지·변경, 회원 연결", cohort_bound=True),
     *_entity("educator.mentor", "강사·멘토", "멘토", "멘토 목록·프로필·일정 조회", "프로필 대리 수정, 활성화·비활성화, 일정 대리"),
+    _action("mentoring.dashboard.read", "대시보드", "조회", "멘토링 진행 현황(세션·예약·멘토·시간 계좌 집계) 조회"),
     *_entity("mentoring.settings", "멘토링", "멘토링 설정", "기수 설정·금지 시간대·추가 휴일 조회", "설정·금지 시간대·추가 휴일 변경", cohort_bound=True),
     *_entity("mentoring.assignment", "멘토링", "멘토 배정", "배정·단가 조회", "배정·단가 변경", cohort_bound=True),
     *_entity("mentoring.team", "멘토링", "멘토링 팀", "팀 조회", "팀 구성·팀원 변경", cohort_bound=True),
@@ -85,6 +86,7 @@ def _all(*prefixes: str) -> frozenset[str]:
 
 _ASSISTANT = _all(
     "member.approval",
+    "mentoring.dashboard",
     "academy.roster",
     "mentoring.team",
     "mentoring.balance",
