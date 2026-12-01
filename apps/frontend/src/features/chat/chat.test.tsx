@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { makeMe, mockSignedIn, resetAuth } from "@/features/auth/test-utils";
 import { renderRoute } from "@/test/render";
 
-import { makeMessage, makeThread, mockChat } from "./test-utils";
+import { makeMessage, makeNotice, makeThread, mockChat } from "./test-utils";
 
 const TEAM = makeThread({
   id: "th2",
@@ -74,7 +74,12 @@ describe("채팅 (F40·A74)", () => {
   });
 
   it("멘토링 안내는 행동한 사람 쪽 카드: 수강생은 [내 예약 확인], 지금 예약 상태 (F112)", async () => {
-    const notice = { request_id: "r1", request_status: "APPROVED" as const, session_status: "SCHEDULED" as const };
+    const notice = {
+      request_status: "APPROVED" as const,
+      session_status: "SCHEDULED" as const,
+      session_starts_at: "2026-11-20T05:00:00Z",
+      session_ends_at: "2026-11-20T06:00:00Z",
+    };
     mockChat([makeThread({ unread_count: 0 })], {
       th1: [
         makeMessage({
@@ -82,21 +87,22 @@ describe("채팅 (F40·A74)", () => {
           sender_id: null,
           sender_name: null,
           body: "[멘토링 신청] 주제: 포트폴리오 리뷰 · 60분",
-          notice: { ...notice, type: "REQUESTED", actor: "STUDENT", actor_name: "가수강" },
+          notice: makeNotice({ ...notice }),
         }),
         makeMessage({
           sender_kind: "SYSTEM",
           sender_id: null,
           sender_name: null,
           body: "[멘토링 승인] 11/20(금) 14:00~15:00 · 주제: 포트폴리오 리뷰",
-          notice: { ...notice, type: "APPROVED", actor: "MENTOR", actor_name: "멘토K" },
+          notice: makeNotice({ ...notice, type: "APPROVED", actor: "MENTOR", actor_name: "멘토K" }),
         }),
       ],
     });
     await renderRoute("/mentoring/chat/th1");
     const convo = await screen.findByRole("region", { name: "멘토K" });
     const requested = within(convo).getByRole("article", { name: "멘토링 신청" });
-    expect(requested).toHaveTextContent("주제: 포트폴리오 리뷰");
+    expect(requested).toHaveTextContent("주제포트폴리오 리뷰");
+    expect(requested).toHaveTextContent("희망 일시1순위 11/20(금) 14:00 ~ 15:00");
     expect(requested).toHaveTextContent("예약 상태 확정");
     expect(within(requested).getByRole("link", { name: "내 예약 확인" })).toHaveAttribute(
       "href",
@@ -106,7 +112,7 @@ describe("채팅 (F40·A74)", () => {
     expect(requested.parentElement).toHaveTextContent(/^나 · /);
     const approved = within(convo).getByRole("article", { name: "멘토링 승인" });
     expect(approved.parentElement).toHaveTextContent(/^멘토K · /);
-    expect(approved).toHaveTextContent("11/20(금) 14:00~15:00");
+    expect(approved).toHaveTextContent("확정 일시11/20(금) 14:00 ~ 15:00");
   });
 
   it("멘토가 보면 대기 중 신청은 [예약 요청 확인]으로 받은 신청 상세에 간다 (F112)", async () => {
@@ -118,14 +124,7 @@ describe("채팅 (F40·A74)", () => {
           sender_id: null,
           sender_name: null,
           body: "[멘토링 신청] 주제: 포트폴리오 리뷰",
-          notice: {
-            type: "REQUESTED",
-            request_id: "r1",
-            actor: "STUDENT",
-            actor_name: "가수강",
-            request_status: "PENDING",
-            session_status: null,
-          },
+          notice: makeNotice(),
         }),
       ],
     });

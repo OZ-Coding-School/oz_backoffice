@@ -1,12 +1,31 @@
-import { noticeLines, noticeSide, noticeStatus } from "./notice";
+import { noticeRows, noticeSide, noticeStatus } from "./notice";
+import { makeNotice } from "./test-utils";
 
 describe("채팅 안내 카드 도우미 (F112)", () => {
-  it("본문에서 태그를 떼고 · 로 나눈다", () => {
-    expect(noticeLines("[멘토링 승인] 11/20(금) 14:00~15:00 · 주제: 포트폴리오")).toEqual([
-      "11/20(금) 14:00~15:00",
-      "주제: 포트폴리오",
+  it("카드 줄은 예약 데이터로: 신청은 주제·진행 시간·희망 일시(순위), 신청자는 멘토·운영진에게만 (A129)", () => {
+    const requested = makeNotice();
+    expect(noticeRows(requested, "STUDENT")).toEqual([
+      { label: "주제", value: "포트폴리오 리뷰" },
+      { label: "진행 시간", value: "1시간" },
+      { label: "희망 일시", value: ["1순위 11/20(금) 14:00 ~ 15:00", "2순위 11/21(토) 14:00 ~ 15:00"] },
     ]);
-    expect(noticeLines(null)).toEqual([]);
+    expect(noticeRows(requested, "MENTOR").at(-1)).toEqual({ label: "신청자", value: "가수강" });
+
+    const session = { session_starts_at: "2026-11-20T05:00:00Z", session_ends_at: "2026-11-20T06:00:00Z" };
+    expect(noticeRows(makeNotice({ type: "APPROVED", ...session }), "STUDENT")).toEqual([
+      { label: "확정 일시", value: "11/20(금) 14:00 ~ 15:00" },
+      { label: "주제", value: "포트폴리오 리뷰" },
+    ]);
+    expect(noticeRows(makeNotice({ type: "REJECTED", reject_reason: "일정 불가" }), "STUDENT")).toEqual([
+      { label: "주제", value: "포트폴리오 리뷰" },
+      { label: "반려 사유", value: "일정 불가" },
+    ]);
+    expect(
+      noticeRows(makeNotice({ type: "COMPLETED", ...session, record_duration_minutes: 90 }), "STUDENT").at(-1),
+    ).toEqual({ label: "진행 시간", value: "1시간 30분" });
+    expect(noticeRows(makeNotice({ type: "CANCELED" }), "STUDENT")).toEqual([
+      { label: "주제", value: "포트폴리오 리뷰" },
+    ]);
   });
 
   it("지금 상태: 세션이 끝났으면 세션 결과, 아니면 예약 상태", () => {

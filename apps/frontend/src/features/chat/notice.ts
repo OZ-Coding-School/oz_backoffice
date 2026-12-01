@@ -1,4 +1,6 @@
 import type { components } from "@/api/schema.gen";
+import { slotLabel } from "@/features/requests/labels";
+import { formatKst, formatKstDay, formatMinutes } from "@/lib/datetime";
 
 /** 채팅 멘토링 안내 카드 도우미 (F112·A128) */
 type Message = components["schemas"]["MessageResponse"];
@@ -38,10 +40,58 @@ export function noticeStatus(n: Pick<ChatNotice, "request_status" | "session_sta
   }
 }
 
-/** 카드 본문 줄: '[멘토링 승인] 11/20(금) 14:00~15:00 · 주제: …' → ['11/20(금) 14:00~15:00', '주제: …'] */
-export function noticeLines(body: string | null): string[] {
-  const text = (body ?? "").replace(/^\[[^\]]*\]\s*/, "");
-  return text ? text.split(" · ") : [];
+export interface NoticeRow {
+  label: string;
+  /** 여러 값(희망 일시)은 줄마다 */
+  value: string | string[];
+}
+
+/**
+ * 카드 본문 '라벨 | 값' 줄 (A129: 메시지 글이 아니라 예약 데이터로).
+ * 신청·변경은 주제·진행 시간·희망 일시(순위)·신청자, 승인은 확정 일시·주제, 반려는 주제·사유,
+ * 취소는 일시(확정됐으면)·주제·사유, 완료는 일시·주제·진행 시간, 노쇼는 일시·주제.
+ * 신청자는 멘토·운영진에게만 보인다.
+ */
+export function noticeRows(n: ChatNotice, viewer: NoticeViewer): NoticeRow[] {
+  const when =
+    n.session_starts_at && n.session_ends_at
+      ? `${formatKstDay(n.session_starts_at)} ${formatKst(n.session_starts_at, "HH:mm")} ~ ${formatKst(n.session_ends_at, "HH:mm")}`
+      : null;
+  const topic = { label: "주제", value: n.topic };
+  const rows: (NoticeRow | null)[] = (() => {
+    switch (n.type) {
+      case "REQUESTED":
+      case "CHANGED":
+        return [
+          topic,
+          { label: "진행 시간", value: formatMinutes(n.duration) },
+          {
+            label: "희망 일시",
+            value: n.desired_times.map((t, i) => `${i + 1}순위 ${slotLabel(t, n.duration)}`),
+          },
+          viewer !== "STUDENT" && n.requester_name ? { label: "신청자", value: n.requester_name } : null,
+        ];
+      case "APPROVED":
+        return [when ? { label: "확정 일시", value: when } : null, topic];
+      case "REJECTED":
+        return [topic, n.reject_reason ? { label: "반려 사유", value: n.reject_reason } : null];
+      case "CANCELED":
+        return [
+          when ? { label: "일시", value: when } : null,
+          topic,
+          n.cancel_reason ? { label: "취소 사유", value: n.cancel_reason } : null,
+        ];
+      case "COMPLETED":
+        return [
+          when ? { label: "일시", value: when } : null,
+          topic,
+          n.record_duration_minutes ? { label: "진행 시간", value: formatMinutes(n.record_duration_minutes) } : null,
+        ];
+      case "NO_SHOW":
+        return [when ? { label: "일시", value: when } : null, topic];
+    }
+  })();
+  return rows.filter((r): r is NoticeRow => r !== null);
 }
 
 /** 카드를 둘 쪽 (F112): 행동한 사람 쪽. 운영진·자동 처리는 왼쪽 */

@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { CalendarCheck, ChevronRight } from "lucide-react";
+import { Fragment } from "react";
 
 import type { components } from "@/api/schema.gen";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { messageTime } from "../labels";
 import {
   NOTICE_TITLE as TITLE,
-  noticeLines,
+  noticeRows,
   noticeSide,
   noticeStatus,
   type ChatNotice,
@@ -92,13 +93,22 @@ export function NoticeCard({
           <CalendarCheck aria-hidden className="size-4 text-primary-text" />
           {TITLE[n.type]}
         </h4>
-        <ul className="flex flex-col gap-0.5">
-          {noticeLines(message.body).map((line) => (
-            <li key={line} className="text-body-sm break-words text-foreground">
-              {line}
-            </li>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+          {noticeRows(n, viewer).map((row) => (
+            <Fragment key={row.label}>
+              <dt className="text-body-sm text-muted-foreground">{row.label}</dt>
+              <dd className="text-body-sm break-words text-foreground">
+                {Array.isArray(row.value)
+                  ? row.value.map((v) => (
+                      <span key={v} className="block">
+                        {v}
+                      </span>
+                    ))
+                  : row.value}
+              </dd>
+            </Fragment>
           ))}
-        </ul>
+        </dl>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
           <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
             예약 상태 <Badge variant={status.badge}>{status.label}</Badge>

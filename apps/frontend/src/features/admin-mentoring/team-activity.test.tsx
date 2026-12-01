@@ -6,6 +6,7 @@ import { makeMe, mockSignedIn, resetAuth } from "@/features/auth/test-utils";
 import type { StaffAccess } from "@/features/staff/api";
 import { apiUrl } from "@/mocks/api";
 import { server } from "@/mocks/node";
+import { makeNotice } from "@/features/chat/test-utils";
 import { renderRoute } from "@/test/render";
 
 import type { AdminMessage, AdminRequest, AdminSession, AdminThread } from "./team-activity-api";
@@ -330,14 +331,14 @@ describe("멘토링 > 팀 상세 예약·채팅 (FE-19c-2·F102)", () => {
                 "2026-11-15T00:30:00Z",
               ),
               sender_name: null,
-              notice: {
+              notice: makeNotice({
                 type: "APPROVED",
                 request_id: APPROVED.id,
                 actor: "MENTOR",
                 actor_name: "멘토K",
                 request_status: "APPROVED",
                 session_status: "SCHEDULED",
-              },
+              }),
             },
           ],
           next_before: null,
