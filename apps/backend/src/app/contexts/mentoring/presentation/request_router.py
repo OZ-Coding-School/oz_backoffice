@@ -553,6 +553,19 @@ async def cohort_requests(
     )
 
 
+@admin_router.get("/{request_id}", response_model=AdminRequestResponse)
+async def cohort_request(
+    cohort_id: uuid.UUID,
+    request_id: uuid.UUID,
+    _: RequestReader,
+    service: ServiceDep,
+    presenter: PresenterDep,
+) -> AdminRequestResponse:
+    """예약 단건 (A127): 목록 항목과 같은 응답. 다른 기수의 신청이면 404."""
+    found = await service.get_in_cohort(cohort_id, request_id)
+    return (await presenter.admin([found]))[0]
+
+
 @admin_router.post("/{request_id}/cancel", response_model=AdminRequestResponse)
 async def staff_cancel_request(
     cohort_id: uuid.UUID,

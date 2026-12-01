@@ -10217,6 +10217,65 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/mentoring/requests/{request_id}": {
+      "get": {
+        "tags": [
+          "admin-mentoring-requests"
+        ],
+        "summary": "Cohort Request",
+        "description": "예약 단건 (A127): 목록 항목과 같은 응답. 다른 기수의 신청이면 404.",
+        "operationId": "cohort_request_api_v1_admin_cohorts__cohort_id__mentoring_requests__request_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRequestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/cohorts/{cohort_id}/mentoring/requests/{request_id}/cancel": {
       "post": {
         "tags": [

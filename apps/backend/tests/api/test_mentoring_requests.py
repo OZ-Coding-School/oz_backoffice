@@ -149,6 +149,20 @@ async def test_create_cancel_and_lists(client: AsyncClient, settings: Settings) 
         assert (filtered["total"], filtered["counts"]["PENDING"]) == (total, total)
     staff = (await client.get(ctx["admin_path"], headers=ctx["admin"])).json()
     assert staff["items"][0]["mentor_name"] == "김멘토"
+    # 단건 (A127): 목록 항목과 같은 응답, 다른 기수 주소·없는 id는 404, 수강생은 403
+    first = staff["items"][0]
+    one = await client.get(f"{ctx['admin_path']}/{first['id']}", headers=ctx["admin"])
+    assert one.json() == first
+    other_cohort = (await create_cohort()).id
+    wrong = f"/api/v1/admin/cohorts/{other_cohort}/mentoring/requests/{first['id']}"
+    assert (await client.get(wrong, headers=ctx["admin"])).status_code == 404
+    missing = f"{ctx['admin_path']}/{new_id()}"
+    assert (await client.get(missing, headers=ctx["admin"])).json()["error"]["code"] == (
+        "request_not_found"
+    )
+    assert (
+        await client.get(f"{ctx['admin_path']}/{first['id']}", headers=ctx["student_h"])
+    ).status_code == 403
     for params, total in (  # 신청자 1:1만 / 팀만 (A59)
         ({"student_id": str(ctx["student"].id)}, 1),
         ({"student_id": str(new_id())}, 0),

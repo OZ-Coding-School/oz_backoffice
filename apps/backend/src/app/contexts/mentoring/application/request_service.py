@@ -221,6 +221,14 @@ class MentoringRequestService:
                 await self._notices.canceled(request, session)
         return request
 
+    async def get_in_cohort(self, cohort_id: uuid.UUID, request_id: uuid.UUID) -> MentoringRequest:
+        """운영진 단건 조회 (A127): 그 기수 수강생의 신청만, 아니면 404."""
+        request = await self._get(request_id)
+        requester = await self._requester(request)
+        if requester is None or requester.cohort_id != cohort_id:
+            raise NotFoundError("신청을 찾을 수 없습니다.", code="request_not_found")
+        return request
+
     async def staff_cancel(
         self,
         cohort_id: uuid.UUID,
