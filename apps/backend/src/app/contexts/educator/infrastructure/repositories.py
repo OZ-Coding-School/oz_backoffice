@@ -348,6 +348,9 @@ def _filtered(
             )
         else:
             query = query.filter(cohort_id=contract_filter.cohort_id)
+    if contract_filter.ends_between is not None:
+        first, last = contract_filter.ends_between
+        query = query.filter(end_date__gte=first, end_date__lte=last)
     if contract_filter.visible is not None:
         visible = contract_filter.visible
         if not (visible.bootcamp_ids or visible.cohort_ids):

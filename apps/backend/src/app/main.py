@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from tortoise.contrib.fastapi import RegisterTortoise
 
 from app.api import health, v1
+from app.composition.admin_home import AdminHomeComposer
 from app.composition.assignment_contracts import AssignmentContractListener
 from app.composition.cohort_summary import CohortSummaryComposer
 from app.composition.contract_people import ContractPeopleComposer
@@ -134,6 +135,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.mentor_cohorts = MentorCohortComposer()
     app.state.contract_people = ContractPeopleComposer()
     app.state.student_detail = StudentDetailComposer(app.state.student_queries)
+    # 운영진 홈 처리할 일(A124)
+    app.state.admin_home = AdminHomeComposer(
+        cohorts=app.state.academy_catalog, roster=app.state.student_queries
+    )
     app.state.audit_queries = AuditQueries(TortoiseAuditLogRepository())
 
     app.add_middleware(

@@ -769,6 +769,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Home */
+        get: operations["admin_home_api_v1_admin_home_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/departments": {
         parameters: {
             query?: never;
@@ -3706,6 +3723,22 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** AdminHomeResponse */
+        AdminHomeResponse: {
+            approvals: components["schemas"]["HomeApprovalsResponse"] | null;
+            /**
+             * Mentoring
+             * @description 담당 진행 중 기수 중 할 일이 있는 기수 (`mentoring.dashboard.read`)
+             */
+            mentoring: components["schemas"]["HomeMentoringTodoResponse"][] | null;
+            /** @description `educator.contract.read` */
+            contracts: components["schemas"]["HomeContractsResponse"] | null;
+            /**
+             * Settlements
+             * @description 이번 달 이전 (기수, 월)별, 오래된 달부터 (`mentoring.settlement.read`)
+             */
+            settlements: components["schemas"]["HomeSettlementTodoResponse"][] | null;
+        };
         /**
          * AdminRequestCounts
          * @description 운영진 예약 목록 건수 (A118): 상태·기록 미제출 조건과 무관, 나머지 필터는 따른다.
@@ -5890,6 +5923,107 @@ export interface components {
             synced_at: string;
             /** Holiday Count */
             holiday_count: number;
+        };
+        /** HomeApprovalsResponse */
+        HomeApprovalsResponse: {
+            /**
+             * Students
+             * @description 수강생 가입 대기 (볼 수 없으면 null)
+             */
+            students: number | null;
+            /**
+             * Mentors
+             * @description 멘토 가입 대기 (볼 수 없으면 null)
+             */
+            mentors: number | null;
+            /**
+             * Staff
+             * @description 운영진 가입 대기 (`staff.registration.read` 없으면 null)
+             */
+            staff: number | null;
+        };
+        /** HomeCohortResponse */
+        HomeCohortResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Bootcamp Name */
+            bootcamp_name: string;
+            /** Cohort Number */
+            cohort_number: number;
+        };
+        /** HomeContractsResponse */
+        HomeContractsResponse: {
+            /**
+             * Draft
+             * @description 작성 중
+             */
+            draft: number;
+            /**
+             * In Progress
+             * @description 진행 중 (서명 대기)
+             */
+            in_progress: number;
+            /**
+             * Ending Soon
+             * @description 서명 완료·이행 중이면서 종료일이 오늘부터 30일 안
+             */
+            ending_soon: number;
+        };
+        /** HomeMentoringTodoResponse */
+        HomeMentoringTodoResponse: {
+            cohort: components["schemas"]["HomeCohortResponse"];
+            /**
+             * Pending Requests
+             * @description 승인 대기 예약
+             */
+            pending_requests: number;
+            /**
+             * Unrecorded
+             * @description 기록 미제출 세션
+             */
+            unrecorded: number;
+            /**
+             * Low Balance
+             * @description 남은 시간 부족
+             */
+            low_balance: number;
+            /**
+             * Ungranted
+             * @description 시간 미지급
+             */
+            ungranted: number;
+            /**
+             * Unassigned
+             * @description 팀 미배정 수강생
+             */
+            unassigned: number;
+            /**
+             * Recording Failed
+             * @description 녹화 수집 실패 세션
+             */
+            recording_failed: number;
+        };
+        /** HomeSettlementTodoResponse */
+        HomeSettlementTodoResponse: {
+            cohort: components["schemas"]["HomeCohortResponse"];
+            /**
+             * Month
+             * @description YYYY-MM
+             */
+            month: string;
+            /**
+             * Open Settlements
+             * @description 마감 안 한 정산서
+             */
+            open_settlements: number;
+            /**
+             * Unsettled Sessions
+             * @description 어떤 정산서에도 들지 않은 기록된 세션 (집계 필요)
+             */
+            unsettled_sessions: number;
         };
         /**
          * HoursBody
@@ -10655,6 +10789,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffAccessResponse"];
+                };
+            };
+        };
+    };
+    admin_home_api_v1_admin_home_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminHomeResponse"];
                 };
             };
         };

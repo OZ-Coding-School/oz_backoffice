@@ -2141,6 +2141,32 @@
         ]
       }
     },
+    "/api/v1/admin/home": {
+      "get": {
+        "tags": [
+          "admin-home"
+        ],
+        "summary": "Admin Home",
+        "operationId": "admin_home_api_v1_admin_home_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminHomeResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/departments": {
       "get": {
         "tags": [
@@ -13549,6 +13575,69 @@
         ],
         "title": "AdjustRequest"
       },
+      "AdminHomeResponse": {
+        "properties": {
+          "approvals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomeApprovalsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mentoring": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HomeMentoringTodoResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mentoring",
+            "description": "담당 진행 중 기수 중 할 일이 있는 기수 (`mentoring.dashboard.read`)"
+          },
+          "contracts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomeContractsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`educator.contract.read`"
+          },
+          "settlements": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/HomeSettlementTodoResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlements",
+            "description": "이번 달 이전 (기수, 월)별, 오래된 달부터 (`mentoring.settlement.read`)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "approvals",
+          "mentoring",
+          "contracts",
+          "settlements"
+        ],
+        "title": "AdminHomeResponse"
+      },
       "AdminRequestCounts": {
         "properties": {
           "PENDING": {
@@ -19232,6 +19321,181 @@
           "holiday_count"
         ],
         "title": "HolidaySyncYear"
+      },
+      "HomeApprovalsResponse": {
+        "properties": {
+          "students": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Students",
+            "description": "수강생 가입 대기 (볼 수 없으면 null)"
+          },
+          "mentors": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mentors",
+            "description": "멘토 가입 대기 (볼 수 없으면 null)"
+          },
+          "staff": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff",
+            "description": "운영진 가입 대기 (`staff.registration.read` 없으면 null)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "students",
+          "mentors",
+          "staff"
+        ],
+        "title": "HomeApprovalsResponse"
+      },
+      "HomeCohortResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "bootcamp_name": {
+            "type": "string",
+            "title": "Bootcamp Name"
+          },
+          "cohort_number": {
+            "type": "integer",
+            "title": "Cohort Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bootcamp_name",
+          "cohort_number"
+        ],
+        "title": "HomeCohortResponse"
+      },
+      "HomeContractsResponse": {
+        "properties": {
+          "draft": {
+            "type": "integer",
+            "title": "Draft",
+            "description": "작성 중"
+          },
+          "in_progress": {
+            "type": "integer",
+            "title": "In Progress",
+            "description": "진행 중 (서명 대기)"
+          },
+          "ending_soon": {
+            "type": "integer",
+            "title": "Ending Soon",
+            "description": "서명 완료·이행 중이면서 종료일이 오늘부터 30일 안"
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft",
+          "in_progress",
+          "ending_soon"
+        ],
+        "title": "HomeContractsResponse"
+      },
+      "HomeMentoringTodoResponse": {
+        "properties": {
+          "cohort": {
+            "$ref": "#/components/schemas/HomeCohortResponse"
+          },
+          "pending_requests": {
+            "type": "integer",
+            "title": "Pending Requests",
+            "description": "승인 대기 예약"
+          },
+          "unrecorded": {
+            "type": "integer",
+            "title": "Unrecorded",
+            "description": "기록 미제출 세션"
+          },
+          "low_balance": {
+            "type": "integer",
+            "title": "Low Balance",
+            "description": "남은 시간 부족"
+          },
+          "ungranted": {
+            "type": "integer",
+            "title": "Ungranted",
+            "description": "시간 미지급"
+          },
+          "unassigned": {
+            "type": "integer",
+            "title": "Unassigned",
+            "description": "팀 미배정 수강생"
+          },
+          "recording_failed": {
+            "type": "integer",
+            "title": "Recording Failed",
+            "description": "녹화 수집 실패 세션"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cohort",
+          "pending_requests",
+          "unrecorded",
+          "low_balance",
+          "ungranted",
+          "unassigned",
+          "recording_failed"
+        ],
+        "title": "HomeMentoringTodoResponse"
+      },
+      "HomeSettlementTodoResponse": {
+        "properties": {
+          "cohort": {
+            "$ref": "#/components/schemas/HomeCohortResponse"
+          },
+          "month": {
+            "type": "string",
+            "title": "Month",
+            "description": "YYYY-MM"
+          },
+          "open_settlements": {
+            "type": "integer",
+            "title": "Open Settlements",
+            "description": "마감 안 한 정산서"
+          },
+          "unsettled_sessions": {
+            "type": "integer",
+            "title": "Unsettled Sessions",
+            "description": "어떤 정산서에도 들지 않은 기록된 세션 (집계 필요)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cohort",
+          "month",
+          "open_settlements",
+          "unsettled_sessions"
+        ],
+        "title": "HomeSettlementTodoResponse"
       },
       "HoursBody": {
         "properties": {

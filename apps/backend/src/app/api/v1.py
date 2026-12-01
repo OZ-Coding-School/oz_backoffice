@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.contexts.academy.presentation.admin_router import router as academy_router
 from app.contexts.academy.presentation.me_router import router as my_enrollments_router
 from app.contexts.academy.presentation.roster_router import router as roster_router
+from app.contexts.access.presentation.admin_home_router import router as admin_home_router
 from app.contexts.access.presentation.me_router import router as staff_access_router
 from app.contexts.access.presentation.permission_router import router as permission_router
 from app.contexts.access.presentation.super_admin_router import router as super_admin_router
@@ -109,6 +110,7 @@ router.include_router(staff_router)
 router.include_router(permission_router)
 router.include_router(super_admin_router)
 router.include_router(staff_access_router)
+router.include_router(admin_home_router)
 router.include_router(organization_router)
 router.include_router(academy_router)
 router.include_router(roster_router)

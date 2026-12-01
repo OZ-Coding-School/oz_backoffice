@@ -81,6 +81,10 @@ class InMemoryContractRepository:
             and in_cohort(c)
             and (f.mentor_id is None or c.mentor_id == f.mentor_id)
             and (f.visible is None or f.visible.allows(c))
+            and (
+                f.ends_between is None
+                or (c.end_date is not None and f.ends_between[0] <= c.end_date <= f.ends_between[1])
+            )
         ]
 
     async def list_page(

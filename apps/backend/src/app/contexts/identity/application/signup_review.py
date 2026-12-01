@@ -166,6 +166,48 @@ def _denied() -> PermissionDeniedError:
     return PermissionDeniedError("이 작업을 할 권한이 없습니다.", code="permission_denied")
 
 
+async def signup_visibility(permissions: PermissionGate, actor_id: uuid.UUID) -> SignupVisibility:
+    """운영진이 볼 수 있는 가입 신청: 수강생은 `member.approval.read` 범위, 멘토는
+    `educator.contract.read`가 있을 때."""
+    scope = await permissions.scope_of(actor_id, APPROVAL_READ)
+    return SignupVisibility(
+        all_students=scope.is_global,
+        student_cohort_ids=scope.cohort_ids,
+        student_bootcamp_ids=scope.bootcamp_ids,
+        mentors=await permissions.has(actor_id, CONTRACT_READ, PermissionTarget.any_scope()),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class PendingSignupCounts:
+    students: int
+    mentors: int
+
+
+class PendingSignupQueries:
+    """운영진 홈의 가입 승인 대기 건수 (A124). 목록(`list_pending`)과 같은 범위."""
+
+    def __init__(self, *, signups: MemberSignupRepository, permissions: PermissionGate) -> None:
+        self._signups = signups
+        self._permissions = permissions
+
+    async def counts(self, actor_id: uuid.UUID) -> PendingSignupCounts:
+        visibility = await signup_visibility(self._permissions, actor_id)
+
+        async def total(signup_type: MemberSignupType) -> int:
+            _, n = await self._signups.list_pending(
+                PendingSignupFilter(visibility=visibility, signup_type=signup_type, cohort_id=None),
+                limit=1,
+                offset=0,
+            )
+            return n
+
+        return PendingSignupCounts(
+            students=await total(MemberSignupType.STUDENT),
+            mentors=await total(MemberSignupType.MENTOR),
+        )
+
+
 class SignupReviewService:
     def __init__(
         self,
@@ -203,15 +245,7 @@ class SignupReviewService:
         limit: int,
         offset: int,
     ) -> tuple[list[SignupView], int]:
-        scope = await self._permissions.scope_of(actor_id, APPROVAL_READ)
-        visibility = SignupVisibility(
-            all_students=scope.is_global,
-            student_cohort_ids=scope.cohort_ids,
-            student_bootcamp_ids=scope.bootcamp_ids,
-            mentors=await self._permissions.has(
-                actor_id, CONTRACT_READ, PermissionTarget.any_scope()
-            ),
-        )
+        visibility = await signup_visibility(self._permissions, actor_id)
         signups, total = await self._signups.list_pending(
             PendingSignupFilter(
                 visibility=visibility, signup_type=signup_type, cohort_id=cohort_id
