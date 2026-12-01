@@ -127,3 +127,4 @@
 | 123 | [운영진 홈 처리할 일 API (BE-7a, FE-14b 선행)](123_admin_home_api.md) | 완료 (#215) |
 | 124 | [정산 명세 항목에 예약 id (BE-8a, F110 선행)](124_settlement_item_request.md) | 완료 (#217) |
 | 125 | [운영진 예약 단건 조회 (BE-8a2, F110 선행)](125_admin_request_detail.md) | 완료 (#218) |
+| 126 | [채팅 안내 메시지에 안내 정보 (BE-8c, F112 선행)](126_chat_notice_meta.md) | 완료 |
