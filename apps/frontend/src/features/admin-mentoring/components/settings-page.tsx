@@ -1,19 +1,16 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useBlocker } from "@tanstack/react-router";
+import { useBlocker } from "@tanstack/react-router";
 import {
   CalendarClock,
   CalendarOff,
   Check,
   CircleCheck,
-  Clock,
   Hourglass,
   ListChecks,
-  Moon,
   Plus,
   SlidersHorizontal,
   Sparkles,
-  Sun,
   Timer,
   UserRound,
   Users,
@@ -29,11 +26,10 @@ import { PageHeader } from "@/components/page-header";
 import { SaveBar } from "@/components/save-bar";
 import { SectionCard, SettingRow } from "@/components/section-card";
 import { Alert } from "@/components/ui/alert";
-import { HelpTip } from "@/components/ui/help-tip";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
 import { cohortSettingsQuery } from "@/features/admin-academy/api";
 import { DiscardDialog } from "@/features/admin-org/components/shared";
 import { hasPermissionIn, staffAccessQuery } from "@/features/staff/api";
@@ -41,15 +37,14 @@ import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
 import { blockTimesQuery, useSaveSettings, type BlockTime, type MentoringSettings } from "../api";
-import { END_TIMES, settingsBody, settingsForm, settingsSchema, START_TIMES, type SettingsForm } from "../form";
+import { blockDaysLabel, settingsBody, settingsForm, settingsSchema, type SettingsForm } from "../form";
 import { BlockTimeSheet, type BlockSheetState } from "./block-time-sheet";
 
 const FORM_ID = "mentoring-settings-form";
 
 const HELP = {
   blocks:
-    "수업 시간처럼 신청을 막을 시간이에요. 평일(월~금)에만 적용되고 주말·공휴일은 빼요. 등록 전 신청·세션에는 영향이 없어요.",
-  weekend: "토·일과 공휴일에 적용돼요. 공휴일은 설정 > 공휴일에서 관리해요.",
+    "야간·정규 강의·기수 일정처럼 신청을 막을 시간이에요. 기간 안에서 매일·평일·주말·공휴일 중 고른 날에 적용돼요. 금지 시간대가 없으면 24시간 신청할 수 있어요. 등록 전 신청·세션에는 영향이 없어요.",
 };
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -57,7 +52,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_allowed_duration: "진행 단위는 30분 또는 60분이에요.",
   invalid_min_lead_hours: "신청 마감은 6·12·24시간 중에서 골라 주세요.",
   invalid_max_pending_requests: "대기 신청 수는 1~3건이에요.",
-  invalid_operating_hours: "운영시간을 다시 확인해 주세요.",
 };
 
 /** 멘토링 설정 (Figma `멘토링 설정 (FE-19a)`, F90·A34·A37). 기본 규칙·운영시간은 아래 저장 막대, 금지 시간대는 패널 */
@@ -140,39 +134,25 @@ function SettingsForm({
       {error ? <Alert variant="error" title={error} /> : null}
 
       <div className="grid grid-cols-[minmax(0,1fr)_22rem] items-start gap-6">
-        {/* 금지 시간대 패널의 폼이 이 폼으로 제출되지 않게 폼은 왼쪽 열만 감싼다 */}
-        <form id={FORM_ID} aria-label="멘토링 설정" noValidate onSubmit={(e) => void onSubmit(e)}>
-          <fieldset disabled={!canManage} className="flex min-w-0 flex-col gap-6">
-            <SectionCard rows icon={ListChecks} title="기본 규칙" description="수강생이 멘토링을 신청하는 방법이에요.">
-              <ModeRow control={form.control} error={form.formState.errors.allow1on1?.message} />
-              <Rules form={form} />
-            </SectionCard>
-            <SectionCard rows icon={Clock} title="운영시간" description="수강생은 이 시간 안에서만 신청할 수 있어요.">
-              <HoursRow
-                form={form}
-                icon={Sun}
-                label="평일"
-                sub="월~금"
-                on="weekdayOn"
-                start="weekdayStart"
-                end="weekdayEnd"
-              />
-              <HoursRow
-                form={form}
-                icon={Moon}
-                label="주말·공휴일"
-                sub="토·일·공휴일"
-                help={HELP.weekend}
-                on="weekendOn"
-                start="weekendStart"
-                end="weekendEnd"
-              />
-            </SectionCard>
-          </fieldset>
-        </form>
-        <div className="sticky top-20 flex flex-col gap-6">
-          <Summary values={values} />
+        <div className="flex min-w-0 flex-col gap-6">
+          {/* 금지 시간대 패널의 폼이 이 폼으로 제출되지 않게 설정 폼은 기본 규칙만 감싼다 */}
+          <form id={FORM_ID} aria-label="멘토링 설정" noValidate onSubmit={(e) => void onSubmit(e)}>
+            <fieldset disabled={!canManage} className="flex min-w-0 flex-col gap-6">
+              <SectionCard
+                rows
+                icon={ListChecks}
+                title="기본 규칙"
+                description="수강생이 멘토링을 신청하는 방법이에요."
+              >
+                <ModeRow control={form.control} error={form.formState.errors.allow1on1?.message} />
+                <Rules form={form} />
+              </SectionCard>
+            </fieldset>
+          </form>
           <BlockTimes cohortId={cohortId} title={title} canManage={canManage} />
+        </div>
+        <div className="sticky top-20 flex flex-col gap-6">
+          <Summary values={values} cohortId={cohortId} />
         </div>
       </div>
 
@@ -339,151 +319,15 @@ function Rules({ form }: { form: UseFormReturn<SettingsForm> }) {
   );
 }
 
-function TimeSelect({
-  control,
-  name,
-  label,
-  options,
-}: {
-  control: Control<SettingsForm>;
-  name: "weekdayStart" | "weekdayEnd" | "weekendStart" | "weekendEnd";
-  label: string;
-  options: string[];
-}) {
-  return (
-    <Controller
-      control={control}
-      name={name}
-      render={({ field }) => (
-        <Select value={field.value} onValueChange={field.onChange}>
-          <SelectTrigger aria-label={label} className="w-24">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((t) => (
-              <SelectItem key={t} value={t}>
-                {t}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
-    />
-  );
-}
-
-function minutesOf(t: string): number {
-  const [h = 0, m = 0] = t.split(":").map(Number);
-  return h * 60 + m;
-}
-
-/** 0~24시 막대에 운영 구간을 칠한다 */
-function HoursTrack({ on, start, end }: { on: boolean; start: string; end: string }) {
-  const s = (minutesOf(start) / 1440) * 100;
-  const e = (minutesOf(end) / 1440) * 100;
-  return (
-    <div aria-hidden className="flex flex-col gap-1">
-      <div className="relative h-2.5 overflow-hidden rounded-full bg-muted">
-        {on && e > s ? (
-          <div
-            className="absolute inset-y-0 rounded-full bg-primary/70"
-            // 운영 구간 위치는 값으로 계산 (인라인 스타일)
-            style={{ left: `${s}%`, width: `${e - s}%` }}
-          />
-        ) : null}
-        {[25, 50, 75].map((p) => (
-          <span key={p} className="absolute inset-y-0 w-px bg-background/70" style={{ left: `${p}%` }} />
-        ))}
-      </div>
-      <div className="flex justify-between text-caption text-muted-foreground">
-        <span>0시</span>
-        <span>6시</span>
-        <span>12시</span>
-        <span>18시</span>
-        <span>24시</span>
-      </div>
-    </div>
-  );
-}
-
-function HoursRow({
-  form,
-  icon: Icon,
-  label,
-  sub,
-  help,
-  on,
-  start,
-  end,
-}: {
-  form: UseFormReturn<SettingsForm>;
-  icon: LucideIcon;
-  label: string;
-  sub: string;
-  help?: string;
-  on: "weekdayOn" | "weekendOn";
-  start: "weekdayStart" | "weekendStart";
-  end: "weekdayEnd" | "weekendEnd";
-}) {
-  const [enabled, from, to] = useWatch({ control: form.control, name: [on, start, end] });
-  const error = form.formState.errors[end]?.message;
-  return (
-    <div className="flex flex-col gap-3 px-6 py-4">
-      <div className="flex items-center gap-3">
-        <span className="inline-flex size-8 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-          <Icon aria-hidden className="size-4" />
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="flex items-center gap-1.5 text-body-strong text-foreground">
-            {label}
-            {help ? <HelpTip label={label}>{help}</HelpTip> : null}
-            {help ? (
-              <Link
-                to="/admin/settings/holidays"
-                className="text-caption font-normal text-primary-text hover:underline"
-              >
-                공휴일 보기
-              </Link>
-            ) : null}
-          </span>
-          <span className="text-caption text-muted-foreground">{sub}</span>
-        </div>
-        {enabled ? (
-          <div className="flex items-center gap-2">
-            <TimeSelect control={form.control} name={start} label={`${label} 시작`} options={START_TIMES} />
-            <span aria-hidden className="text-muted-foreground">
-              –
-            </span>
-            <TimeSelect control={form.control} name={end} label={`${label} 끝`} options={END_TIMES} />
-          </div>
-        ) : (
-          <span className="text-body-sm text-muted-foreground">운영 안 함</span>
-        )}
-        <Controller
-          control={form.control}
-          name={on}
-          render={({ field }) => (
-            <Switch checked={field.value} onCheckedChange={field.onChange} aria-label={`${label} 운영`} />
-          )}
-        />
-      </div>
-      <HoursTrack on={enabled} start={from} end={to} />
-      {error ? <span className="text-caption text-destructive-text">{error}</span> : null}
-    </div>
-  );
-}
-
-/** 오른쪽 위 한눈에 보기: 지금 입력값으로 바로 바뀐다 */
-function Summary({ values: v }: { values: SettingsForm }) {
+/** 오른쪽 한눈에 보기: 지금 입력값으로 바로 바뀌고, 아래에 금지 시간대 (F114) */
+function Summary({ values: v, cohortId }: { values: SettingsForm; cohortId: string }) {
+  const blocks = sortBlocks(useQuery(blockTimesQuery(cohortId)).data ?? []);
   const modes = [v.allow1on1 ? "1:1" : null, v.allowTeam ? "팀" : null].filter(Boolean).join(" · ") || "없음";
-  const hours = (on: boolean, s: string, e: string) => (on ? `${s} – ${e}` : "운영 안 함");
   const rows: [LucideIcon, string, string][] = [
     [Users, "신청 받는 멘토링", modes],
     [Timer, "신청 길이", `${v.duration}분 단위`],
     [Hourglass, "대기 신청", `최대 ${v.pending}건`],
     [CalendarClock, "신청·취소 마감", `시작 ${v.lead}시간 전`],
-    [Sun, "평일", hours(v.weekdayOn, v.weekdayStart, v.weekdayEnd)],
-    [Moon, "주말·공휴일", hours(v.weekendOn, v.weekendStart, v.weekendEnd)],
   ];
   return (
     <section
@@ -503,7 +347,64 @@ function Summary({ values: v }: { values: SettingsForm }) {
           </div>
         ))}
       </dl>
+      <div className="flex flex-col gap-2 border-t border-primary/15 px-5 py-4">
+        <h3 className="flex items-center gap-2 text-body-sm text-muted-foreground">
+          <CalendarOff aria-hidden className="size-4 shrink-0" />
+          <span className="flex-1">금지 시간대</span>
+          <span className="text-body-strong text-foreground">{blocks.length ? `${blocks.length}개` : "없음"}</span>
+        </h3>
+        {blocks.length ? (
+          <ul aria-label="한눈에 보기 금지 시간대" className="flex flex-col gap-1.5">
+            {blocks.map((b) => (
+              <li key={b.id} className="flex items-center gap-2 text-body-sm">
+                <span className="w-18 shrink-0 text-muted-foreground">{blockDaysLabel(b.days)}</span>
+                <span className="text-body-strong text-foreground">
+                  {b.start_time}–{b.end_time}
+                </span>
+                <span className="ml-auto text-caption text-muted-foreground">
+                  {md(b.period_start)}~{md(b.period_end)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-caption text-muted-foreground">24시간 신청할 수 있어요.</p>
+        )}
+      </div>
     </section>
+  );
+}
+
+function sortBlocks(blocks: BlockTime[]): BlockTime[] {
+  return [...blocks].sort(
+    (a, b) => a.period_start.localeCompare(b.period_start) || a.start_time.localeCompare(b.start_time),
+  );
+}
+
+function minuteOf(t: string): number {
+  return Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+}
+
+/** 0~24시 막대에 막힌 시간을 칠한다 */
+function DayTrack({ start, end }: { start: string; end: string }) {
+  const from = (minuteOf(start) / 1440) * 100;
+  const width = ((minuteOf(end) - minuteOf(start)) / 1440) * 100;
+  return (
+    <span aria-hidden className="flex w-full flex-col gap-1">
+      <span className="relative h-2 w-full overflow-hidden rounded-full bg-muted">
+        <span
+          className="absolute inset-y-0 rounded-full bg-destructive/60"
+          style={{ left: `${from}%`, width: `${width}%` }}
+        />
+      </span>
+      <span className="flex justify-between text-caption text-muted-foreground">
+        <span>0시</span>
+        <span>6시</span>
+        <span>12시</span>
+        <span>18시</span>
+        <span>24시</span>
+      </span>
+    </span>
   );
 }
 
@@ -511,68 +412,76 @@ function md(key: string): string {
   return `${Number(key.slice(5, 7))}.${Number(key.slice(8, 10))}`;
 }
 
-/** 금지 시간대 목록 (F86 점선 추가 카드, 항목·추가는 패널) */
+/** 금지 시간대 (F114): 기본 규칙 아래 넓은 카드, 줄마다 적용 날·시간·0~24시 막대·기간·사유, 누르면 패널 */
 function BlockTimes({ cohortId, title, canManage }: { cohortId: string; title: string; canManage: boolean }) {
   const blocks = useQuery(blockTimesQuery(cohortId));
+  const cohort = useQuery(staffAccessQuery).data?.cohorts.find((c) => c.id === cohortId);
   const [sheet, setSheet] = useState<BlockSheetState | null>(null);
-  const items: BlockTime[] = [...(blocks.data ?? [])].sort(
-    (a, b) => a.period_start.localeCompare(b.period_start) || a.start_time.localeCompare(b.start_time),
-  );
+  const items = sortBlocks(blocks.data ?? []);
   return (
-    <section aria-label="금지 시간대" className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-      <div className="flex items-center gap-2 px-5 pt-4 pb-3">
-        <CalendarOff aria-hidden className="size-4 text-muted-foreground" />
-        <h2 className="flex flex-1 items-center gap-1.5 text-body-strong text-foreground">
-          금지 시간대
-          <HelpTip label="금지 시간대">{HELP.blocks}</HelpTip>
-        </h2>
-        <span className="rounded-full bg-muted px-2 py-0.5 text-caption text-muted-foreground">평일만</span>
-      </div>
-      <div className="flex flex-col gap-2 px-5 pb-5">
-        {canManage ? (
-          <button
-            type="button"
-            onClick={() => setSheet({ mode: "add" })}
-            className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-primary/40 bg-sidebar-accent/40 px-4 py-3 text-body-strong text-sidebar-accent-foreground outline-none transition-colors hover:border-primary/70 hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Plus aria-hidden className="size-4" />
+    <SectionCard
+      icon={CalendarOff}
+      title="금지 시간대"
+      description="이 시간에는 수강생이 신청할 수 없어요."
+      help={HELP.blocks}
+      rows
+      action={
+        canManage ? (
+          <Button size="sm" onClick={() => setSheet({ mode: "add" })}>
+            <Plus aria-hidden />
             금지 시간대 추가
-          </button>
-        ) : null}
-        {blocks.isPending ? (
+          </Button>
+        ) : null
+      }
+    >
+      {blocks.isPending ? (
+        <div className="flex justify-center py-6">
           <Spinner />
-        ) : blocks.isError ? (
-          <ErrorState onRetry={() => void blocks.refetch()} />
-        ) : items.length === 0 ? (
-          <p className="py-4 text-center text-body-sm text-muted-foreground">등록한 금지 시간대가 없어요.</p>
-        ) : (
-          <ul aria-label="금지 시간대 목록" className="flex flex-col gap-2">
-            {items.map((b) => (
-              <li key={b.id}>
-                <button
-                  type="button"
-                  aria-label={`${md(b.period_start)} ~ ${md(b.period_end)} · ${b.start_time.slice(0, 5)} ~ ${b.end_time.slice(0, 5)}`}
-                  onClick={() => setSheet({ mode: "view", block: b })}
-                  className="group flex w-full items-center gap-3 rounded-2xl border border-border bg-card shadow-sm p-3 text-left outline-none transition-all hover:border-primary/30 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="flex w-16 shrink-0 flex-col items-center rounded-lg bg-muted py-1.5 text-center">
-                    <span className="text-caption-strong text-foreground">{md(b.period_start)}</span>
-                    <span className="text-caption text-muted-foreground">~ {md(b.period_end)}</span>
+        </div>
+      ) : blocks.isError ? (
+        <ErrorState className="m-5" onRetry={() => void blocks.refetch()} />
+      ) : items.length === 0 ? (
+        <p className="px-6 py-8 text-center text-body text-muted-foreground">
+          등록한 금지 시간대가 없어요. 야간·정규 강의·기수 일정처럼 신청을 막을 시간을 추가해 주세요.
+        </p>
+      ) : (
+        <ul aria-label="금지 시간대 목록" className="flex flex-col divide-y divide-border">
+          {items.map((b) => (
+            <li key={b.id}>
+              <button
+                type="button"
+                aria-label={`${md(b.period_start)} ~ ${md(b.period_end)} · ${blockDaysLabel(b.days)} ${b.start_time} ~ ${b.end_time}`}
+                onClick={() => setSheet({ mode: "view", block: b })}
+                className="grid w-full grid-cols-[7rem_minmax(0,1fr)_10rem] items-center gap-5 px-6 py-4 text-left outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              >
+                <span className="flex flex-col gap-1">
+                  <Badge variant="default" className="w-fit">
+                    {blockDaysLabel(b.days)}
+                  </Badge>
+                  <span className="text-h3 text-foreground">
+                    {b.start_time}–{b.end_time}
                   </span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="inline-flex w-fit items-center gap-1 rounded-md bg-sidebar-accent px-2 py-0.5 text-caption-strong text-sidebar-accent-foreground">
-                      <Clock aria-hidden className="size-3" />
-                      {b.start_time.slice(0, 5)} – {b.end_time.slice(0, 5)}
-                    </span>
-                    <span className="truncate text-body-sm text-muted-foreground">{b.reason ?? "사유 없음"}</span>
+                </span>
+                <DayTrack start={b.start_time} end={b.end_time} />
+                <span className="flex min-w-0 flex-col items-end gap-0.5 text-right">
+                  <span className="text-body-strong text-foreground">
+                    {md(b.period_start)} ~ {md(b.period_end)}
                   </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <BlockTimeSheet cohortId={cohortId} cohortTitle={title} state={sheet} canManage={canManage} onChange={setSheet} />
-    </section>
+                  <span className="w-full truncate text-body-sm text-muted-foreground">{b.reason ?? "사유 없음"}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <BlockTimeSheet
+        cohortId={cohortId}
+        cohortTitle={title}
+        cohortPeriod={cohort}
+        state={sheet}
+        canManage={canManage}
+        onChange={setSheet}
+      />
+    </SectionCard>
   );
 }

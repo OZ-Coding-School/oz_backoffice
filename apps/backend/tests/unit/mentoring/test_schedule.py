@@ -12,7 +12,7 @@ from app.contexts.mentoring.domain.schedule import (
     mask_to_weekdays,
     weekdays_to_mask,
 )
-from app.contexts.mentoring.domain.settings import CohortMentoringSettings, OperatingHours
+from app.contexts.mentoring.domain.settings import minute_label, minute_of
 from app.shared.errors import BusinessRuleViolation
 from app.shared.ids import new_id
 from app.shared.time import KST
@@ -159,19 +159,13 @@ def test_revised_limits_fields() -> None:
         _period().revised({"mentor_id": new_id()})
 
 
-def test_operating_hours() -> None:
-    hours = OperatingHours.of("10:00", "24:00")
-    assert (hours.start_minute, hours.end_minute) == (600, 1440)
-    assert OperatingHours.label(1440) == "24:00"
-    for start, end in (("10:15", "19:00"), ("19:00", "10:00"), ("00:00", "24:30"), ("ab", "19:00")):
-        with pytest.raises(BusinessRuleViolation) as error:
-            OperatingHours.of(start, end)
-        assert error.value.code == "invalid_operating_hours"
-    settings = CohortMentoringSettings(cohort_id=new_id(), allow_1_on_1=True)
-    assert settings.weekday_hours == OperatingHours(start_minute=600, end_minute=1140)
-    assert settings.weekend_hours is None
-    changed = settings.changed({"weekend_hours": OperatingHours.of("13:00", "17:00")})
-    assert changed.weekend_hours == OperatingHours(start_minute=780, end_minute=1020)
+def test_block_time_labels() -> None:
+    # 운영시간은 없앴다 (A131). 금지 시간대 시각은 "HH:MM" ↔ 분, 24:00까지
+    assert (minute_of("10:00"), minute_of("24:00")) == (600, 1440)
+    assert minute_label(1440) == "24:00"
+    with pytest.raises(BusinessRuleViolation) as error:
+        minute_of("ab")
+    assert error.value.code == "invalid_block_time"
 
 
 def test_mentor_accepting_switch() -> None:

@@ -111,10 +111,11 @@ def h() -> Harness:
     return Harness()
 
 
-async def test_enrolled_student_sees_operating_hours(h: Harness) -> None:
+async def test_enrolled_student_sees_whole_day_without_blocks(h: Harness) -> None:
+    # 운영시간이 없어 금지 시간대가 없으면 하루 전체 (A131)
     (interval,) = await h.query()
-    assert interval.start == datetime(2026, 11, 16, 10, tzinfo=KST)
-    assert interval.end == datetime(2026, 11, 16, 19, tzinfo=KST)
+    assert interval.start == datetime(2026, 11, 16, 0, tzinfo=KST)
+    assert interval.end == datetime(2026, 11, 17, 0, tzinfo=KST)
 
 
 async def test_viewers(h: Harness) -> None:

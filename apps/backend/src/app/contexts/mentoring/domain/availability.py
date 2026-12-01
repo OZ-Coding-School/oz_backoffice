@@ -1,9 +1,9 @@
 """신청 가능 시간 계산 (decisions A37, 순수 함수).
 
-신청 가능 시간 = 기수 운영시간 − 멘토 불가 시간 − 기수 금지 시간대 − 이미 잡힌 세션 − 신청 마감.
+신청 가능 시간 (A131) = 하루 24시간 − 기수 금지 시간대 − 멘토 불가 시간
+  − 이미 잡힌 세션 − 신청 마감.
 - 날짜는 한국 시각 기준이고, 멘토의 그 기수 활성 배정 기간(합집합) 안의 날짜만 연다.
-- 운영시간은 영업일(평일·비공휴일)이면 평일 시간, 아니면 주말·공휴일 시간을 쓴다.
-- 금지 시간대는 영업일에만 적용한다(A34).
+- 금지 시간대는 적용 날(매일·평일·주말/공휴일)에 맞춰 뺀다. 평일 = 영업일(월~금, 공휴일 아님).
 - 신청 마감(지금 + min_lead_hours) 전 시각은 빼고, 시작은 30분 경계로 올린다.
 - 이어지는 구간은 합치고(자정을 넘어도), 진행 단위보다 짧은 구간은 버린다.
 """
@@ -16,7 +16,6 @@ from app.contexts.mentoring.domain.schedule import SLOT_MINUTES, MentorUnavailab
 from app.contexts.mentoring.domain.settings import (
     CohortMentoringSettings,
     MentoringBlockTime,
-    OperatingHours,
 )
 from app.shared.time import KST
 
@@ -82,12 +81,6 @@ def _ceil_to_slot(value: datetime) -> datetime:
     return datetime.fromtimestamp(rounded, UTC)
 
 
-def _hours_on(
-    day: date, settings: CohortMentoringSettings, business_days: set[date]
-) -> OperatingHours | None:
-    return settings.weekday_hours if day in business_days else settings.weekend_hours
-
-
 def available_intervals(
     *,
     days: list[date],
@@ -105,19 +98,14 @@ def available_intervals(
     for day in days:
         if not any(a.covers(day) for a in assignments):
             continue
-        hours = _hours_on(day, settings, business_days)
-        if hours is None:
-            continue
-        opens.append(Interval(_at(day, hours.start_minute), _at(day, hours.end_minute)))
-        if day in business_days:
-            holes.extend(
-                Interval(
-                    _at(day, b.start_time.hour * 60 + b.start_time.minute),
-                    _at(day, b.end_time.hour * 60 + b.end_time.minute),
-                )
-                for b in blocks
-                if b.applies_on(day, is_business_day=True)
-            )
+        # 운영시간 없이 하루 전체에서 금지 시간대를 뺀다 (A131)
+        opens.append(Interval(_at(day, 0), _at(day, 24 * 60)))
+        business = day in business_days
+        holes.extend(
+            Interval(_at(day, b.start_minute), _at(day, b.end_minute))
+            for b in blocks
+            if b.applies_on(day, is_business_day=business)
+        )
     if not opens:
         return []
     window = Interval(min(o.start for o in opens), max(o.end for o in opens))

@@ -9,13 +9,10 @@ from tortoise.exceptions import IntegrityError
 from app.contexts.educator.infrastructure.repositories import TortoiseMentorRepository
 from app.contexts.mentoring.domain.enums import UnavailableRepeat
 from app.contexts.mentoring.domain.schedule import MentorUnavailablePeriod
-from app.contexts.mentoring.domain.settings import CohortMentoringSettings, OperatingHours
 from app.contexts.mentoring.infrastructure.repositories import (
-    TortoiseCohortMentoringSettingsRepository,
     TortoiseMentorUnavailablePeriodRepository,
 )
 from app.shared.time import KST
-from tests.factories.academy import create_cohort
 from tests.factories.educator import create_mentor
 
 pytestmark = pytest.mark.integration
@@ -71,33 +68,7 @@ async def test_weekly_period_round_trip_and_checks() -> None:
             await _update("mentor_unavailable_periods", sql, once.id)
 
 
-async def test_operating_hours_and_accepting_switch() -> None:
-    repo = TortoiseCohortMentoringSettingsRepository()
-    cohort = await create_cohort()
-    settings = CohortMentoringSettings(
-        cohort_id=cohort.id,
-        allow_1_on_1=True,
-        weekend_hours=OperatingHours.of("13:00", "24:00"),
-    )
-    await repo.add(settings)
-    loaded = await repo.get_by_cohort(cohort.id)
-    assert loaded is not None
-    assert loaded.weekday_hours == OperatingHours(start_minute=600, end_minute=1140)
-    assert loaded.weekend_hours == OperatingHours(start_minute=780, end_minute=1440)
-    await repo.save(loaded.changed({"weekday_hours": None}))
-    closed = await repo.get_by_cohort(cohort.id)
-    assert closed is not None
-    assert closed.weekday_hours is None
-
-    for sql in (
-        "weekday_open_minute = 600",  # 끝 없이 시작만
-        "weekend_open_minute = 790",
-        "weekend_close_minute = 1470",
-        "weekend_open_minute = 1440",
-    ):
-        with pytest.raises(IntegrityError):
-            await _update("cohort_mentoring_settings", sql, settings.id)
-
+async def test_accepting_switch() -> None:
     mentor = await create_mentor()
     assert not mentor.accepting_requests
     mentor.set_accepting(True)

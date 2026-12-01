@@ -24,7 +24,6 @@ from app.contexts.mentoring.domain.settings import (
     CohortMentoringSettings,
     MentoringBlockTime,
     MentoringHoliday,
-    OperatingHours,
 )
 from app.core.uow import UnitOfWork
 from app.shared.errors import ConflictError, NotFoundError
@@ -43,11 +42,6 @@ def _jsonable(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, Enum):
         return value.value
-    if isinstance(value, OperatingHours):
-        return {
-            "start": OperatingHours.label(value.start_minute),
-            "end": OperatingHours.label(value.end_minute),
-        }
     return value
 
 
@@ -117,7 +111,6 @@ class MentoringSettingsService:
         await self._ensure_cohort(cohort_id)
         block = MentoringBlockTime(cohort_id=cohort_id, **values)
         async with self._uow:
-            await self._ensure_no_overlap(block)
             await self._blocks.add(block)
             await self._record(actor_id, "block_time.create", block, None)
         return block
@@ -133,7 +126,6 @@ class MentoringSettingsService:
         async with self._uow:
             current = await self._block_of(cohort_id, block_id)
             updated = current.revised(values)
-            await self._ensure_no_overlap(updated)
             await self._blocks.save(updated)
             await self._record(actor_id, "block_time.update", updated, current)
         return updated
@@ -194,14 +186,6 @@ class MentoringSettingsService:
         if block is None or block.cohort_id != cohort_id:
             raise NotFoundError("금지 시간대를 찾을 수 없습니다.", code="block_time_not_found")
         return block
-
-    async def _ensure_no_overlap(self, block: MentoringBlockTime) -> None:
-        for other in await self._blocks.list_by_cohort(block.cohort_id):
-            if other.id != block.id and other.overlaps(block):
-                raise ConflictError(
-                    "같은 기수에 기간과 시간대가 겹치는 금지 시간대가 있습니다.",
-                    code="block_time_overlap",
-                )
 
     async def _record(
         self, actor_id: uuid.UUID, action: str, entity: Any, before: Any | None

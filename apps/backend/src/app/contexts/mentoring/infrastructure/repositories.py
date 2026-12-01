@@ -41,7 +41,6 @@ from app.contexts.mentoring.domain.settings import (
     CohortMentoringSettings,
     MentoringBlockTime,
     MentoringHoliday,
-    OperatingHours,
     PublicHoliday,
     PublicHolidaySync,
 )
@@ -95,18 +94,9 @@ class TortoiseCohortMentoringSettingsRepository(
 
     def to_entity(self, row: CohortMentoringSettingsModel) -> CohortMentoringSettings:
         entity = super().to_entity(row)
-        entity.weekday_hours = _hours(row.weekday_open_minute, row.weekday_close_minute)
-        entity.weekend_hours = _hours(row.weekend_open_minute, row.weekend_close_minute)
         entity.created_at = row.created_at
         entity.updated_at = row.updated_at
         return entity
-
-    def to_values(self, entity: CohortMentoringSettings) -> dict[str, Any]:
-        values = super().to_values(entity)
-        for prefix, hours in (("weekday", entity.weekday_hours), ("weekend", entity.weekend_hours)):
-            values[f"{prefix}_open_minute"] = hours.start_minute if hours else None
-            values[f"{prefix}_close_minute"] = hours.end_minute if hours else None
-        return values
 
     async def get_by_cohort(self, cohort_id: uuid.UUID) -> CohortMentoringSettings | None:
         row = await CohortMentoringSettingsModel.get_or_none(cohort_id=cohort_id)
@@ -119,37 +109,24 @@ class TortoiseCohortMentoringSettingsRepository(
         return self.to_entity(row) if row else None
 
 
-def _hours(open_minute: int | None, close_minute: int | None) -> OperatingHours | None:
-    if open_minute is None or close_minute is None:
-        return None
-    return OperatingHours(start_minute=open_minute, end_minute=close_minute)
-
-
 class TortoiseMentoringBlockTimeRepository(
     TortoiseRepository[MentoringBlockTime, CohortMentoringBlockTimeModel]
 ):
     model = CohortMentoringBlockTimeModel
     entity = MentoringBlockTime
-    fields = ("cohort_id", "period_start", "period_end", "start_time", "end_time", "reason")
-
-    def to_entity(self, row: CohortMentoringBlockTimeModel) -> MentoringBlockTime:
-        # 컬럼은 시간대 없는 TIME(한국 시각 "시:분")이다. Tortoise(use_tz)가 붙이는 UTC를 뗀다
-        entity = super().to_entity(row)
-        entity.start_time = entity.start_time.replace(tzinfo=None)
-        entity.end_time = entity.end_time.replace(tzinfo=None)
-        return entity
-
-    def to_values(self, entity: MentoringBlockTime) -> dict[str, Any]:
-        # Tortoise(use_tz)가 시간대 없는 시각에 경고를 내므로 표시만 붙여 넘긴다
-        # (TIME 컬럼에는 시:분만 저장된다)
-        values = super().to_values(entity)
-        values["start_time"] = entity.start_time.replace(tzinfo=UTC)
-        values["end_time"] = entity.end_time.replace(tzinfo=UTC)
-        return values
+    fields = (
+        "cohort_id",
+        "period_start",
+        "period_end",
+        "start_minute",
+        "end_minute",
+        "days",
+        "reason",
+    )
 
     async def list_by_cohort(self, cohort_id: uuid.UUID) -> list[MentoringBlockTime]:
         rows = await CohortMentoringBlockTimeModel.filter(cohort_id=cohort_id).order_by(
-            "period_start", "start_time", "id"
+            "period_start", "start_minute", "id"
         )
         return [self.to_entity(row) for row in rows]
 

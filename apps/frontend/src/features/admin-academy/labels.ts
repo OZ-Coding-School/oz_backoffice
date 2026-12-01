@@ -23,11 +23,6 @@ export function hrdLabel(hrdNetId: string | null | undefined, cohortNumber?: num
   return [hrdNetId ?? "ID 없음", cohortNumber ? `${cohortNumber}회차` : null].filter(Boolean).join(" · ");
 }
 
-/** 운영시간 '10:00~19:00' 또는 '운영 안 함' */
-export function hoursLabel(hours: { start: string; end: string } | null | undefined): string {
-  return hours ? `${hours.start}~${hours.end}` : "운영 안 함";
-}
-
 export const TRAIN_TYPE_LABELS: Record<string, string> = { KDT: "KDT", KDC: "KDC" };
 export const WEEKEND_LABELS: Record<string, string> = { WEEKDAY: "평일", WEEKEND: "주말", HYBRID: "평일·주말" };
 export const DAY_NIGHT_LABELS: Record<string, string> = { DAY: "주간", NIGHT: "야간", HYBRID: "주야간" };

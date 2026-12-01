@@ -16048,6 +16048,16 @@
         ],
         "title": "BalanceTotalsResponse"
       },
+      "BlockDays": {
+        "type": "string",
+        "enum": [
+          "EVERYDAY",
+          "WEEKDAY",
+          "WEEKEND_HOLIDAY"
+        ],
+        "title": "BlockDays",
+        "description": "금지 시간대를 적용하는 날 (A131). 평일 = 법정공휴일·추가 휴일을 뺀 월~금."
+      },
       "BlockTimeFields": {
         "properties": {
           "period_start": {
@@ -16062,14 +16072,19 @@
           },
           "start_time": {
             "type": "string",
-            "format": "time",
+            "pattern": "^\\d{2}:\\d{2}$",
             "title": "Start Time",
-            "description": "한국 시각 (예: 09:00)"
+            "description": "한국 시각 HH:MM (30분 단위)"
           },
           "end_time": {
             "type": "string",
-            "format": "time",
-            "title": "End Time"
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "End Time",
+            "description": "한국 시각 HH:MM, 24:00까지"
+          },
+          "days": {
+            "$ref": "#/components/schemas/BlockDays",
+            "description": "적용 날: 매일·평일·주말/공휴일 (A131)"
           },
           "reason": {
             "anyOf": [
@@ -16089,7 +16104,8 @@
           "period_start",
           "period_end",
           "start_time",
-          "end_time"
+          "end_time",
+          "days"
         ],
         "title": "BlockTimeFields"
       },
@@ -16107,14 +16123,19 @@
           },
           "start_time": {
             "type": "string",
-            "format": "time",
+            "pattern": "^\\d{2}:\\d{2}$",
             "title": "Start Time",
-            "description": "한국 시각 (예: 09:00)"
+            "description": "한국 시각 HH:MM (30분 단위)"
           },
           "end_time": {
             "type": "string",
-            "format": "time",
-            "title": "End Time"
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "End Time",
+            "description": "한국 시각 HH:MM, 24:00까지"
+          },
+          "days": {
+            "$ref": "#/components/schemas/BlockDays",
+            "description": "적용 날: 매일·평일·주말/공휴일 (A131)"
           },
           "reason": {
             "anyOf": [
@@ -16137,12 +16158,6 @@
             "type": "string",
             "format": "uuid",
             "title": "Cohort Id"
-          },
-          "weekdays_only": {
-            "type": "boolean",
-            "title": "Weekdays Only",
-            "description": "평일(월~금)에만 적용, 주말·공휴일 제외 (A34)",
-            "default": true
           }
         },
         "type": "object",
@@ -16151,6 +16166,7 @@
           "period_end",
           "start_time",
           "end_time",
+          "days",
           "id",
           "cohort_id"
         ],
@@ -16186,7 +16202,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "time"
+                "pattern": "^\\d{2}:\\d{2}$"
               },
               {
                 "type": "null"
@@ -16198,13 +16214,23 @@
             "anyOf": [
               {
                 "type": "string",
-                "format": "time"
+                "pattern": "^\\d{2}:\\d{2}$"
               },
               {
                 "type": "null"
               }
             ],
             "title": "End Time"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BlockDays"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reason": {
             "anyOf": [
@@ -19574,33 +19600,6 @@
           "unsettled_sessions"
         ],
         "title": "HomeSettlementTodoResponse"
-      },
-      "HoursBody": {
-        "properties": {
-          "start": {
-            "type": "string",
-            "pattern": "^\\d{2}:\\d{2}$",
-            "title": "Start",
-            "examples": [
-              "10:00"
-            ]
-          },
-          "end": {
-            "type": "string",
-            "pattern": "^\\d{2}:\\d{2}$",
-            "title": "End",
-            "examples": [
-              "19:00"
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "start",
-          "end"
-        ],
-        "title": "HoursBody",
-        "description": "운영시간 (한국 시각, 정각·30분, 끝은 24:00까지)."
       },
       "HrdBootcampFields": {
         "properties": {
@@ -24825,28 +24824,6 @@
             "minimum": 1.0,
             "title": "Max Pending Requests",
             "default": 1
-          },
-          "weekday_hours": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HoursBody"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "평일 운영시간 (null = 운영 안 함). 수강생은 이 시간 안에서만 신청한다 (A37)"
-          },
-          "weekend_hours": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HoursBody"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "주말·공휴일 운영시간 (null = 운영 안 함)"
           }
         },
         "type": "object",
@@ -24890,28 +24867,6 @@
             "minimum": 1.0,
             "title": "Max Pending Requests",
             "default": 1
-          },
-          "weekday_hours": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HoursBody"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "평일 운영시간 (null = 운영 안 함). 수강생은 이 시간 안에서만 신청한다 (A37)"
-          },
-          "weekend_hours": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HoursBody"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "주말·공휴일 운영시간 (null = 운영 안 함)"
           },
           "cohort_id": {
             "type": "string",

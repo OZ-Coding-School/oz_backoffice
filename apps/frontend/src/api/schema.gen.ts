@@ -4677,6 +4677,12 @@ export interface components {
             /** Remaining Minutes */
             remaining_minutes: number;
         };
+        /**
+         * BlockDays
+         * @description 금지 시간대를 적용하는 날 (A131). 평일 = 법정공휴일·추가 휴일을 뺀 월~금.
+         * @enum {string}
+         */
+        BlockDays: "EVERYDAY" | "WEEKDAY" | "WEEKEND_HOLIDAY";
         /** BlockTimeFields */
         BlockTimeFields: {
             /**
@@ -4691,15 +4697,16 @@ export interface components {
             period_end: string;
             /**
              * Start Time
-             * Format: time
-             * @description 한국 시각 (예: 09:00)
+             * @description 한국 시각 HH:MM (30분 단위)
              */
             start_time: string;
             /**
              * End Time
-             * Format: time
+             * @description 한국 시각 HH:MM, 24:00까지
              */
             end_time: string;
+            /** @description 적용 날: 매일·평일·주말/공휴일 (A131) */
+            days: components["schemas"]["BlockDays"];
             /** Reason */
             reason?: string | null;
         };
@@ -4717,15 +4724,16 @@ export interface components {
             period_end: string;
             /**
              * Start Time
-             * Format: time
-             * @description 한국 시각 (예: 09:00)
+             * @description 한국 시각 HH:MM (30분 단위)
              */
             start_time: string;
             /**
              * End Time
-             * Format: time
+             * @description 한국 시각 HH:MM, 24:00까지
              */
             end_time: string;
+            /** @description 적용 날: 매일·평일·주말/공휴일 (A131) */
+            days: components["schemas"]["BlockDays"];
             /** Reason */
             reason?: string | null;
             /**
@@ -4738,12 +4746,6 @@ export interface components {
              * Format: uuid
              */
             cohort_id: string;
-            /**
-             * Weekdays Only
-             * @description 평일(월~금)에만 적용, 주말·공휴일 제외 (A34)
-             * @default true
-             */
-            weekdays_only: boolean;
         };
         /** BlockTimeUpdate */
         BlockTimeUpdate: {
@@ -4755,6 +4757,7 @@ export interface components {
             start_time?: string | null;
             /** End Time */
             end_time?: string | null;
+            days?: components["schemas"]["BlockDays"] | null;
             /** Reason */
             reason?: string | null;
         };
@@ -6056,22 +6059,6 @@ export interface components {
              * @description 어떤 정산서에도 들지 않은 기록된 세션 (집계 필요)
              */
             unsettled_sessions: number;
-        };
-        /**
-         * HoursBody
-         * @description 운영시간 (한국 시각, 정각·30분, 끝은 24:00까지).
-         */
-        HoursBody: {
-            /**
-             * Start
-             * @example 10:00
-             */
-            start: string;
-            /**
-             * End
-             * @example 19:00
-             */
-            end: string;
         };
         /** HrdBootcampFields */
         HrdBootcampFields: {
@@ -8133,10 +8120,6 @@ export interface components {
              * @default 1
              */
             max_pending_requests: number;
-            /** @description 평일 운영시간 (null = 운영 안 함). 수강생은 이 시간 안에서만 신청한다 (A37) */
-            weekday_hours?: components["schemas"]["HoursBody"] | null;
-            /** @description 주말·공휴일 운영시간 (null = 운영 안 함) */
-            weekend_hours?: components["schemas"]["HoursBody"] | null;
         };
         /** SettingsResponse */
         SettingsResponse: {
@@ -8167,10 +8150,6 @@ export interface components {
              * @default 1
              */
             max_pending_requests: number;
-            /** @description 평일 운영시간 (null = 운영 안 함). 수강생은 이 시간 안에서만 신청한다 (A37) */
-            weekday_hours?: components["schemas"]["HoursBody"] | null;
-            /** @description 주말·공휴일 운영시간 (null = 운영 안 함) */
-            weekend_hours?: components["schemas"]["HoursBody"] | null;
             /**
              * Cohort Id
              * Format: uuid

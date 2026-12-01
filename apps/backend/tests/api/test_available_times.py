@@ -65,12 +65,21 @@ async def test_student_sees_available_times(client: AsyncClient, settings: Setti
 
     missing = await client.get(url, params=params, headers=student)
     assert missing.json()["error"]["code"] == "mentoring_settings_not_configured"
-    weekend = {"start": "10:00", "end": "19:00"}
-    await client.put(
-        f"{api}/mentoring-settings",
-        json={"allow_1_on_1": True, "weekend_hours": weekend},
-        headers=admin,
-    )
+    await client.put(f"{api}/mentoring-settings", json={"allow_1_on_1": True}, headers=admin)
+    # 운영시간 대신 금지 시간대로 10~19시만 연다 (A131): 매일 00~10시·19~24시
+    for start_time, end_time in (("00:00", "10:00"), ("19:00", "24:00")):
+        blocked = await client.post(
+            f"{api}/mentoring-block-times",
+            json={
+                "period_start": str(today),
+                "period_end": str(today + timedelta(days=60)),
+                "start_time": start_time,
+                "end_time": end_time,
+                "days": "EVERYDAY",
+            },
+            headers=admin,
+        )
+        assert blocked.status_code == 201, blocked.text
 
     closed = (await client.get(url, params=params, headers=student)).json()
     assert (closed["accepting_requests"], closed["intervals"]) == (False, [])
@@ -100,7 +109,7 @@ async def test_student_sees_available_times(client: AsyncClient, settings: Setti
         )
         for i in body["intervals"]
     ]
-    # 7일 × (10~12시, 13~19시) — 주말도 같은 운영시간으로 열었다
+    # 7일 × (10~12시, 13~19시) — 매일 금지 시간대라 주말도 같다
     assert len(intervals) == 14
     for begin, finish in intervals:
         assert begin.date() == finish.date()
