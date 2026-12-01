@@ -1,7 +1,7 @@
 # 125. 운영진 예약 단건 조회 (BE-8a2, F110 선행)
 
 - 상태: 완료
-- 관련 PR: (PR 번호 기록 예정)
+- 관련 PR: #218
 - 관련 결정: `docs/decisions.md` A127, F110
 - 이전 기록: [124. 정산 명세 항목에 예약 id (BE-8a, F110 선행)](124_settlement_item_request.md)
 
