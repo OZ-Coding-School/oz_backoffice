@@ -17,6 +17,7 @@ import {
   pushRecentCohort,
   recentCohortIds,
   rememberAdminScope,
+  rememberSettlementCohort,
   rememberCohort,
 } from "../current-cohort";
 
@@ -315,8 +316,8 @@ export function CohortPicker() {
 }
 
 /**
- * 행정 업무의 과정·기수 선택기 (F96): 기수 또는 '과정 전체'. 주소 `?bootcamp=&cohort=`를 바꾸고,
- * 멘토링 현재 기수와 따로 기억한다.
+ * 행정 업무의 과정·기수 선택기 (F96): 계약은 기수 또는 '과정 전체', 멘토링 정산은 기수만(F104).
+ * 주소 `?bootcamp=&cohort=`를 바꾸고, 화면마다(계약·정산) 멘토링 현재 기수와 따로 기억한다.
  */
 export function AdminScopePicker() {
   const location = useRouterState({ select: (s) => s.location });
@@ -326,24 +327,32 @@ export function AdminScopePicker() {
   const search = location.search as Record<string, unknown>;
   const cohort = typeof search.cohort === "string" ? search.cohort : undefined;
   const bootcamp = typeof search.bootcamp === "string" ? search.bootcamp : undefined;
+  const settlements = location.pathname.startsWith("/admin/administration/settlements");
   const go = (next: { bootcamp?: string; cohort?: string }) => {
     rememberAdminScope(next);
-    // 행정 업무 메뉴는 아직 계약 하나 (F83)
     void navigate({ to: "/admin/administration/contracts", search: next });
+  };
+  const goSettlement = (id: string) => {
+    rememberSettlementCohort(id);
+    // 보던 달은 그대로 둔다
+    const month = typeof search.month === "string" ? search.month : undefined;
+    void navigate({ to: "/admin/administration/settlements", search: { cohort: id, month } });
   };
   return (
     <>
       <CohortChooser
         variant="bar"
-        label="과정 / 기수"
+        label={settlements ? "기수" : "과정 / 기수"}
         cohorts={access.data?.cohorts ?? []}
         value={cohort}
-        bootcampValue={bootcamp}
+        bootcampValue={settlements ? undefined : bootcamp}
         remember={false}
         onPick={(c) => {
-          if (c) go({ cohort: c.id });
+          if (!c) return;
+          if (settlements) goSettlement(c.id);
+          else go({ cohort: c.id });
         }}
-        onPickBootcamp={(b) => go({ bootcamp: b.id })}
+        {...(settlements ? {} : { onPickBootcamp: (b: { id: string }) => go({ bootcamp: b.id }) })}
       />
       <span aria-hidden className="mx-2 h-6 w-px bg-border" />
     </>

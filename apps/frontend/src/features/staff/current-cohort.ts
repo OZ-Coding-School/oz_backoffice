@@ -70,6 +70,26 @@ export function rememberAdminScope(scope: AdminScope): void {
   }
 }
 
+const SETTLEMENT_COHORT_KEY = "oz.admin.settlement-cohort";
+
+/** 행정 업무 › 멘토링 정산의 기수 (F104): 계약·멘토링 현재 기수와 따로 기억한다 */
+export function rememberedSettlementCohort(): string | null {
+  try {
+    const raw = localStorage.getItem(SETTLEMENT_COHORT_KEY);
+    return raw && /^[\w-]{1,64}$/.test(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberSettlementCohort(id: string): void {
+  try {
+    localStorage.setItem(SETTLEMENT_COHORT_KEY, id);
+  } catch {
+    // 저장소를 못 쓰면 기억하지 않는다
+  }
+}
+
 /** 최근에 고른 기수 (최신 먼저, 3개까지) */
 export function recentCohortIds(): string[] {
   try {
