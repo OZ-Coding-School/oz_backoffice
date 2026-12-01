@@ -1,6 +1,6 @@
 # 128. 기본 지급 시간 설정 폐기 (A130)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #224
 - 관련 결정: `docs/decisions.md` A130 (A126 폐기, A34·A40 변경)
 - 이전 기록: [127. 채팅 안내에 예약 요약 (BE-8d, A128 보완)](127_chat_notice_summary.md)
@@ -28,7 +28,8 @@
 
 ## 검증
 - 백엔드: ruff, mypy(src·tests), lint-imports, pytest 995개 통과. DBML 파서 통과. 마이그레이션 upgrade → migrate(변경 없음) → downgrade -v 41 → upgrade.
-- 프론트: lint, format:check, typecheck, vitest 481개(UTC·Asia/Seoul), build, E2E 60개 통과.
+- 프론트: lint, format:check, typecheck, vitest 481개(UTC·Asia/Seoul), build, E2E 60개 통과. CI 통과.
+- 사용자가 로컬에서 확인 후 병합.
 
 ## 남은 작업
 - 금지 시간대 수정(사용자 검토 후).
