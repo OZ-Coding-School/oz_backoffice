@@ -1,7 +1,7 @@
 # 121. 멘토링 대시보드 집계 API (BE-6a, FE-23 선행)
 
 - 상태: 완료
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #211
 - 관련 결정: `docs/decisions.md` A122, F106
 - 이전 기록: [120. 정산 목록 합계가 0으로 보이던 문제 수정](120_settlement_list_totals.md)
 
