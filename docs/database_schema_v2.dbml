@@ -992,6 +992,9 @@ Table mentoring_chat_messages {
   body text [null, note: "삭제하면 null"]
   created_at timestamptz [not null, default: `now()`]
   deleted_at timestamptz [null, note: "보낸 사람이 지운 시각 (A57)"]
+  notice_type varchar(20) [null, note: "안내 종류 REQUESTED·CHANGED·APPROVED·REJECTED·CANCELED·COMPLETED·NO_SHOW (A128)"]
+  request_id uuid [null, ref: > mentoring_requests.id, note: "안내가 가리키는 신청 (A128)"]
+  notice_actor varchar(10) [null, note: "행동한 사람 STUDENT·MENTOR·STAFF·SYSTEM, 화면이 카드를 그쪽에 둔다 (A128)"]
 
   indexes {
     (thread_id, id)
@@ -1000,6 +1003,10 @@ Table mentoring_chat_messages {
     `body IS NULL OR char_length(body) BETWEEN 1 AND 2000` [name: "check_chat_message_body"]
     `(deleted_at IS NULL) = (body IS NOT NULL)` [name: "check_chat_message_deleted"]
     `sender_id IS NOT NULL OR deleted_at IS NULL` [name: "check_chat_message_system_kept"]
+    `notice_type IS NULL OR notice_type IN ('REQUESTED', 'CHANGED', 'APPROVED', 'REJECTED', 'CANCELED', 'COMPLETED', 'NO_SHOW')` [name: "check_chat_message_notice_type"]
+    `notice_actor IS NULL OR notice_actor IN ('STUDENT', 'MENTOR', 'STAFF', 'SYSTEM')` [name: "check_chat_message_notice_actor"]
+    `(notice_type IS NULL) = (request_id IS NULL) AND (notice_type IS NULL) = (notice_actor IS NULL)` [name: "check_chat_message_notice_all"]
+    `notice_type IS NULL OR sender_id IS NULL` [name: "check_chat_message_notice_system"]
   }
 }
 

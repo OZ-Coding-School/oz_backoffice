@@ -25,6 +25,7 @@ from app.contexts.mentoring.domain.chat import (
     ChatEvent,
     ChatEventKind,
     ChatMessage,
+    ChatNotice,
     ChatRead,
     ChatThread,
     clean_message,
@@ -261,6 +262,7 @@ class ChatService:
         student_id: uuid.UUID | None,
         team_id: uuid.UUID | None,
         body: str,
+        notice: ChatNotice | None = None,
     ) -> ChatMessage | None:
         """그 방(없으면 만듦)에 안내 메시지를 남긴다. 호출한 트랜잭션 안에서 savepoint로 쓰고
         실패하면 기록만 하고 None (원래 처리는 그대로). 알림은 커밋 뒤."""
@@ -271,7 +273,9 @@ class ChatService:
         try:
             async with self._uow.savepoint():
                 thread = await self._threads.ensure(spec)
-                message = ChatMessage.write(thread.id, None, text, now=self._clock.now())
+                message = ChatMessage.write(
+                    thread.id, None, text, now=self._clock.now(), notice=notice
+                )
                 await self._store(message)
         except Exception:
             logger.exception("채팅 안내를 남기지 못했습니다 (멘토 %s)", mentor_id)

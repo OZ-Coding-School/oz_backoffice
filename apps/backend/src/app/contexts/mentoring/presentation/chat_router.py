@@ -27,6 +27,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 
+from app.contexts.academy.domain.entities import Student
 from app.contexts.access.presentation.dependencies import ApprovedUser, require_permission
 from app.contexts.identity.application.auth_service import UserQueries
 from app.contexts.identity.domain.entities import User
@@ -42,12 +43,21 @@ from app.contexts.mentoring.domain.chat import (
     ChatEvent,
     ChatEventKind,
     ChatMessage,
+    ChatNoticeActor,
+    ChatNoticeType,
     ChatThread,
     ChatThreadKind,
 )
+from app.contexts.mentoring.domain.enums import MentoringRequestStatus, MentoringSessionStatus
+from app.contexts.mentoring.domain.request import MentoringRequest
+from app.contexts.mentoring.domain.session import MentoringSession
 from app.contexts.mentoring.infrastructure.chat_events import RedisChatEvents
 from app.contexts.mentoring.infrastructure.chat_repositories import TortoiseChatThreadRepository
-from app.contexts.mentoring.infrastructure.repositories import TortoiseMentoringTeamRepository
+from app.contexts.mentoring.infrastructure.repositories import (
+    TortoiseMentoringRequestRepository,
+    TortoiseMentoringSessionRepository,
+    TortoiseMentoringTeamRepository,
+)
 from app.contexts.mentoring.presentation.notices import build_chat_service
 from app.core.clock import Clock
 from app.core.dependencies import get_clock
@@ -82,6 +92,19 @@ class SenderKind(StrEnum):
     STUDENT = "STUDENT"
 
 
+class NoticeResponse(BaseModel):
+    """멘토링 안내의 안내 정보 (A128). 화면이 카드로 그린다 (F112)."""
+
+    type: ChatNoticeType
+    request_id: uuid.UUID
+    actor: ChatNoticeActor = Field(description="행동한 사람. 화면이 카드를 그쪽에 둔다")
+    actor_name: str | None = Field(
+        description="수강생은 신청자 이름, 멘토는 표시 이름, 운영진·자동은 null"
+    )
+    request_status: MentoringRequestStatus = Field(description="그 신청의 지금 상태")
+    session_status: MentoringSessionStatus | None = Field(description="확정 세션의 지금 상태")
+
+
 class MessageResponse(BaseModel):
     id: uuid.UUID
     thread_id: uuid.UUID
@@ -91,6 +114,9 @@ class MessageResponse(BaseModel):
     body: str | None = Field(description="삭제된 메시지는 null")
     is_deleted: bool
     created_at: datetime
+    notice: NoticeResponse | None = Field(
+        default=None, description="멘토링 안내면 안내 정보 (A128). 예전 안내는 null"
+    )
 
 
 class MessagePage(BaseModel):
@@ -143,6 +169,8 @@ class ChatPresenter:
         self._users = cast("UserQueries", state.user_queries)
         self._threads = TortoiseChatThreadRepository()
         self._teams = TortoiseMentoringTeamRepository()
+        self._requests = TortoiseMentoringRequestRepository()
+        self._sessions = TortoiseMentoringSessionRepository()
 
     async def messages(
         self, items: list[ChatMessage], threads: dict[uuid.UUID, ChatThread] | None = None
@@ -157,10 +185,23 @@ class ChatPresenter:
         mentors = await self._mentors.get_many(list({t.mentor_id for t in threads.values()}))
         senders = await self._users.get_many([m.sender_id for m in items if m.sender_id])
         mentor_users = await self._users.get_many([m.account_id for m in mentors.values()])
+        notice_ids = list({m.notice.request_id for m in items if m.notice})
+        requests = await self._requests.get_many(notice_ids)
+        sessions = await self._sessions.map_by_requests(notice_ids)
+        requesters = await self._students.get_many(
+            list({r.requester_id for r in requests.values()})
+        )
         result = []
         for m in items:
             thread = threads.get(m.thread_id)
             mentor = mentors.get(thread.mentor_id) if thread else None
+            mentor_name = (
+                mentor.display_name(
+                    mentor_users[mentor.user_id].name if mentor.user_id in mentor_users else ""
+                )
+                if mentor
+                else None
+            )
             if m.sender_id is None:
                 kind, name = SenderKind.SYSTEM, None
             elif mentor is not None and mentor.user_id == m.sender_id:
@@ -179,9 +220,36 @@ class ChatPresenter:
                     body=m.body,
                     is_deleted=m.is_deleted,
                     created_at=m.created_at,
+                    notice=self._notice(m, requests, sessions, requesters, mentor_name),
                 )
             )
         return result
+
+    @staticmethod
+    def _notice(
+        m: ChatMessage,
+        requests: dict[uuid.UUID, MentoringRequest],
+        sessions: dict[uuid.UUID, MentoringSession],
+        requesters: dict[uuid.UUID, Student],
+        mentor_name: str | None,
+    ) -> NoticeResponse | None:
+        if m.notice is None or m.notice.request_id not in requests:
+            return None
+        request = requests[m.notice.request_id]
+        session = sessions.get(request.id)
+        requester = requesters.get(request.requester_id)
+        actor_name = {
+            ChatNoticeActor.STUDENT: requester.name if requester else None,
+            ChatNoticeActor.MENTOR: mentor_name,
+        }.get(m.notice.actor)
+        return NoticeResponse(
+            type=m.notice.type,
+            request_id=request.id,
+            actor=m.notice.actor,
+            actor_name=actor_name,
+            request_status=request.status,
+            session_status=session.status if session else None,
+        )
 
     async def admin(self, views: list[ThreadView]) -> list[AdminThreadResponse]:
         threads = [v.thread for v in views]

@@ -10,6 +10,7 @@ from typing import Any
 
 from tortoise import fields, models
 
+from app.contexts.mentoring.domain.chat import ChatNoticeActor, ChatNoticeType
 from app.shared.ids import new_id
 
 
@@ -47,6 +48,12 @@ class MentoringChatMessageModel(models.Model):
     body = fields.TextField(null=True)
     created_at = fields.DatetimeField()
     deleted_at = fields.DatetimeField(null=True)
+    # 안내 정보 (A128): 셋 다 있거나 셋 다 없음, 시스템 안내에만
+    notice_type = fields.CharEnumField(ChatNoticeType, max_length=20, null=True)
+    request: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
+        "models.MentoringRequestModel", related_name=False, null=True, on_delete=fields.RESTRICT
+    )
+    notice_actor = fields.CharEnumField(ChatNoticeActor, max_length=10, null=True)
 
     class Meta:
         table = "mentoring_chat_messages"

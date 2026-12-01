@@ -9,14 +9,25 @@ from tortoise.exceptions import IntegrityError
 from app.contexts.academy.domain.entities import Cohort
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.educator.domain.profiles import Mentor
-from app.contexts.mentoring.domain.chat import ChatMessage, ChatRead, ChatThread
+from app.contexts.mentoring.domain.chat import (
+    ChatMessage,
+    ChatNotice,
+    ChatNoticeActor,
+    ChatNoticeType,
+    ChatRead,
+    ChatThread,
+)
+from app.contexts.mentoring.domain.request import MentoringRequest
 from app.contexts.mentoring.domain.team import MentoringTeam
 from app.contexts.mentoring.infrastructure.chat_repositories import (
     TortoiseChatMessageRepository,
     TortoiseChatReadRepository,
     TortoiseChatThreadRepository,
 )
-from app.contexts.mentoring.infrastructure.repositories import TortoiseMentoringTeamRepository
+from app.contexts.mentoring.infrastructure.repositories import (
+    TortoiseMentoringRequestRepository,
+    TortoiseMentoringTeamRepository,
+)
 from app.shared.ids import new_id
 from tests.factories.academy import create_cohort, make_student
 from tests.factories.educator import create_mentor, create_user
@@ -195,3 +206,45 @@ async def test_unread_counts_follow_read_position() -> None:
     loaded = await reads.get(direct.id, me.id)
     assert loaded is not None
     assert (loaded.last_read_message_id, loaded.last_read_at) == (theirs[1].id, NOW)
+
+
+async def test_notice_round_trip_and_constraints() -> None:
+    """안내 정보 저장·조회, 셋 다 있거나 없음·시스템 안내에만·허용 값 (A128)."""
+    direct, _, _, mentor = await _setup()
+    request = MentoringRequest(
+        requester_id=direct.student_id,  # type: ignore[arg-type]
+        mentor_id=mentor.id,
+        topic="리뷰",
+        detail="내용",
+        desired_times=[NOW + timedelta(days=3)],
+        duration=60,
+    )
+    await TortoiseMentoringRequestRepository().add(request)
+    notice = ChatNotice(
+        type=ChatNoticeType.REQUESTED, request_id=request.id, actor=ChatNoticeActor.STUDENT
+    )
+    message = ChatMessage.write(direct.id, None, "[멘토링 신청] 주제: 리뷰", now=NOW, notice=notice)
+    await messages.add(message)
+    loaded = await messages.get(message.id)
+    assert loaded is not None
+    assert loaded.notice == notice
+    plain = ChatMessage.write(direct.id, None, "예전 안내", now=NOW)
+    await messages.add(plain)
+    assert (await messages.get(plain.id)).notice is None  # type: ignore[union-attr]
+
+    db = connections.get("default")
+    sender = await create_user()
+    for sql, args in (
+        # 셋 중 하나만 비면 안 된다
+        ("UPDATE mentoring_chat_messages SET notice_actor = NULL WHERE id = $1", [message.id]),
+        # 허용하지 않는 값
+        ("UPDATE mentoring_chat_messages SET notice_type = 'X' WHERE id = $1", [message.id]),
+        ("UPDATE mentoring_chat_messages SET notice_actor = 'X' WHERE id = $1", [message.id]),
+        # 회원이 보낸 메시지에는 안내 정보가 없다
+        (
+            "UPDATE mentoring_chat_messages SET sender_id = $2 WHERE id = $1",
+            [message.id, sender.id],
+        ),
+    ):
+        with pytest.raises(IntegrityError):
+            await db.execute_query(sql, [str(a) for a in args])

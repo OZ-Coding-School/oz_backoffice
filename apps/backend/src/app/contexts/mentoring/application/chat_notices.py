@@ -9,8 +9,13 @@ import uuid
 from datetime import datetime
 from typing import Protocol
 
-from app.contexts.mentoring.domain.chat import ChatMessage
-from app.contexts.mentoring.domain.enums import MentoringSessionStatus
+from app.contexts.mentoring.domain.chat import (
+    ChatMessage,
+    ChatNotice,
+    ChatNoticeActor,
+    ChatNoticeType,
+)
+from app.contexts.mentoring.domain.enums import MentoringCancelActor, MentoringSessionStatus
 from app.contexts.mentoring.domain.request import MentoringRequest
 from app.contexts.mentoring.domain.session import MentoringSession
 from app.shared.time import KST
@@ -28,7 +33,17 @@ class NoticePoster(Protocol):
         student_id: uuid.UUID | None,
         team_id: uuid.UUID | None,
         body: str,
+        notice: ChatNotice | None = None,
     ) -> ChatMessage | None: ...
+
+
+# 취소 주체 → 안내를 둘 쪽 (A128). 예전 취소 행(주체 없음)은 자동으로 본다
+_CANCEL_ACTOR = {
+    MentoringCancelActor.REQUESTER: ChatNoticeActor.STUDENT,
+    MentoringCancelActor.MENTOR: ChatNoticeActor.MENTOR,
+    MentoringCancelActor.STAFF: ChatNoticeActor.STAFF,
+    MentoringCancelActor.SYSTEM: ChatNoticeActor.SYSTEM,
+}
 
 
 def _day(at: datetime) -> str:
@@ -50,10 +65,20 @@ class MentoringNotices:
         self._chat = chat
 
     async def requested(self, request: MentoringRequest) -> None:
-        await self._post(request, _join("[멘토링 신청]", *self._detail(request)))
+        await self._post(
+            request,
+            _join("[멘토링 신청]", *self._detail(request)),
+            ChatNoticeType.REQUESTED,
+            ChatNoticeActor.STUDENT,
+        )
 
     async def changed(self, request: MentoringRequest) -> None:
-        await self._post(request, _join("[멘토링 변경]", *self._detail(request)))
+        await self._post(
+            request,
+            _join("[멘토링 변경]", *self._detail(request)),
+            ChatNoticeType.CHANGED,
+            ChatNoticeActor.STUDENT,
+        )
 
     async def approved(self, request: MentoringRequest, session: MentoringSession) -> None:
         await self._post(
@@ -63,12 +88,17 @@ class MentoringNotices:
                 _span(session.starts_at, session.ends_at),
                 f"주제: {request.topic}",
             ),
+            ChatNoticeType.APPROVED,
+            ChatNoticeActor.MENTOR,
         )
 
-    async def rejected(self, request: MentoringRequest) -> None:
+    async def rejected(self, request: MentoringRequest, *, automatic: bool = False) -> None:
+        """`automatic`: 불가 시간 충돌로 자동 반려 (A45)."""
         await self._post(
             request,
             _join("[멘토링 반려]", f"주제: {request.topic}", f"사유: {request.reject_reason}"),
+            ChatNoticeType.REJECTED,
+            ChatNoticeActor.SYSTEM if automatic else ChatNoticeActor.MENTOR,
         )
 
     async def canceled(
@@ -82,18 +112,22 @@ class MentoringNotices:
                 f"주제: {request.topic}",
                 f"사유: {request.cancel_reason}" if request.cancel_reason else None,
             ),
+            ChatNoticeType.CANCELED,
+            _CANCEL_ACTOR[request.canceled_by] if request.canceled_by else ChatNoticeActor.SYSTEM,
         )
 
     async def recorded(self, request: MentoringRequest, session: MentoringSession) -> None:
         if session.status is MentoringSessionStatus.NO_SHOW:
             text = _join("[멘토링 노쇼]", _span(session.starts_at, session.ends_at))
+            kind = ChatNoticeType.NO_SHOW
         else:
             text = _join(
                 "[멘토링 완료]",
                 _span(session.starts_at, session.ends_at),
                 f"진행 {session.record_duration_minutes}분",
             )
-        await self._post(request, text)
+            kind = ChatNoticeType.COMPLETED
+        await self._post(request, text, kind, ChatNoticeActor.MENTOR)
 
     @staticmethod
     def _detail(request: MentoringRequest) -> list[str]:
@@ -103,10 +137,17 @@ class MentoringNotices:
             "희망 일시: " + ", ".join(_day(start) for start, _ in request.slots()),
         ]
 
-    async def _post(self, request: MentoringRequest, body: str) -> None:
+    async def _post(
+        self,
+        request: MentoringRequest,
+        body: str,
+        kind: ChatNoticeType,
+        actor: ChatNoticeActor,
+    ) -> None:
         await self._chat.post_notice(
             mentor_id=request.mentor_id,
             student_id=None if request.team_id else request.requester_id,
             team_id=request.team_id,
             body=body,
+            notice=ChatNotice(type=kind, request_id=request.id, actor=actor),
         )
