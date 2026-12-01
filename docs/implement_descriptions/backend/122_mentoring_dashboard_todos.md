@@ -1,7 +1,7 @@
 # 122. 대시보드 할 일·달력 멘토 필터 (BE-6b, FE-23 선행)
 
 - 상태: 완료
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #212
 - 관련 결정: `docs/decisions.md` A123, F107
 - 이전 기록: [121. 멘토링 대시보드 집계 API (BE-6a, FE-23 선행)](121_mentoring_dashboard_api.md)
 
