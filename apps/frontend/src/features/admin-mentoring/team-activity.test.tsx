@@ -315,6 +315,48 @@ describe("멘토링 > 팀 상세 예약·채팅 (FE-19c-2·F102)", () => {
     expect(within(chat).queryByRole("textbox")).not.toBeInTheDocument();
   });
 
+  it("채팅 탭: 멘토링 안내는 카드, [예약 보기]는 제자리 예약 패널 (F112)", async () => {
+    mockApi();
+    server.use(
+      http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/mentoring/chat/threads/{thread_id}/messages"), () =>
+        HttpResponse.json({
+          items: [
+            {
+              ...message(
+                "m9",
+                "SYSTEM",
+                "",
+                "[멘토링 승인] 11/20(금) 14:00~15:00 · 주제: ERD 리뷰",
+                "2026-11-15T00:30:00Z",
+              ),
+              sender_name: null,
+              notice: {
+                type: "APPROVED",
+                request_id: APPROVED.id,
+                actor: "MENTOR",
+                actor_name: "멘토K",
+                request_status: "APPROVED",
+                session_status: "SCHEDULED",
+              },
+            },
+          ],
+          next_before: null,
+        }),
+      ),
+      http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/mentoring/requests/{request_id}"), () =>
+        HttpResponse.json(APPROVED),
+      ),
+    );
+    await renderRoute("/admin/mentoring/teams/t1?cohort=c12&tab=chat");
+    const chat = await screen.findByRole("region", { name: "팀 채팅" });
+    const card = await within(chat).findByRole("article", { name: "멘토링 승인" });
+    expect(card.parentElement).toHaveTextContent(/^멘토K · /);
+    expect(card).toHaveTextContent("예약 상태 확정");
+    await userEvent.setup().click(within(card).getByRole("button", { name: "예약 보기" }));
+    const sheet = await screen.findByRole("dialog", { name: APPROVED.topic });
+    expect(within(sheet).getByRole("link", { name: "해당 메뉴로 이동" })).toBeInTheDocument();
+  });
+
   it("채팅방이 없으면 안내하고, 권한이 없는 탭은 숨긴다", async () => {
     mockApi({ threads: [], access: access(["mentoring.team.read", "mentoring.chat.read"]) });
     await renderRoute("/admin/mentoring/teams/t1?cohort=c12&tab=chat");

@@ -24,6 +24,7 @@ import {
   type ChatMessage,
 } from "../api";
 import { isMine, messageTime, threadKindLabel, threadTitle } from "../labels";
+import { NoticeCard } from "./notice-card";
 import { DeleteMessageDialog } from "./delete-message-dialog";
 
 const NEAR_BOTTOM_PX = 48;
@@ -132,6 +133,7 @@ export function Conversation({ me, threadId }: { me: Me; threadId: string }) {
               <li key={m.id}>
                 <MessageItem
                   message={m}
+                  viewer={me.account_type === "MENTOR" ? "MENTOR" : "STUDENT"}
                   mine={isMine(m, me)}
                   selected={selected === m.id}
                   onSelect={() => setSelected(m.id)}
@@ -155,17 +157,22 @@ export function Conversation({ me, threadId }: { me: Me; threadId: string }) {
 
 function MessageItem({
   message,
+  viewer,
   mine,
   selected,
   onSelect,
   onDelete,
 }: {
   message: ChatMessage;
+  viewer: "STUDENT" | "MENTOR";
   mine: boolean;
   selected: boolean;
   onSelect: () => void;
   onDelete: () => void;
 }) {
+  if (message.sender_kind === "SYSTEM" && message.notice) {
+    return <NoticeCard message={message} notice={message.notice} viewer={viewer} />;
+  }
   if (message.sender_kind === "SYSTEM") {
     return (
       <p className="mx-auto w-fit max-w-full rounded-full bg-muted px-3 py-1.5 text-center text-caption text-muted-foreground">

@@ -73,6 +73,68 @@ describe("채팅 (F40·A74)", () => {
     await waitFor(() => expect(calls.read).toEqual([HISTORY[3]!.id]));
   });
 
+  it("멘토링 안내는 행동한 사람 쪽 카드: 수강생은 [내 예약 확인], 지금 예약 상태 (F112)", async () => {
+    const notice = { request_id: "r1", request_status: "APPROVED" as const, session_status: "SCHEDULED" as const };
+    mockChat([makeThread({ unread_count: 0 })], {
+      th1: [
+        makeMessage({
+          sender_kind: "SYSTEM",
+          sender_id: null,
+          sender_name: null,
+          body: "[멘토링 신청] 주제: 포트폴리오 리뷰 · 60분",
+          notice: { ...notice, type: "REQUESTED", actor: "STUDENT", actor_name: "가수강" },
+        }),
+        makeMessage({
+          sender_kind: "SYSTEM",
+          sender_id: null,
+          sender_name: null,
+          body: "[멘토링 승인] 11/20(금) 14:00~15:00 · 주제: 포트폴리오 리뷰",
+          notice: { ...notice, type: "APPROVED", actor: "MENTOR", actor_name: "멘토K" },
+        }),
+      ],
+    });
+    await renderRoute("/mentoring/chat/th1");
+    const convo = await screen.findByRole("region", { name: "멘토K" });
+    const requested = within(convo).getByRole("article", { name: "멘토링 신청" });
+    expect(requested).toHaveTextContent("주제: 포트폴리오 리뷰");
+    expect(requested).toHaveTextContent("예약 상태 확정");
+    expect(within(requested).getByRole("link", { name: "내 예약 확인" })).toHaveAttribute(
+      "href",
+      "/mentoring/reservations/r1",
+    );
+    // 머리 줄: 신청은 내가(오른쪽), 승인은 멘토가(왼쪽)
+    expect(requested.parentElement).toHaveTextContent(/^나 · /);
+    const approved = within(convo).getByRole("article", { name: "멘토링 승인" });
+    expect(approved.parentElement).toHaveTextContent(/^멘토K · /);
+    expect(approved).toHaveTextContent("11/20(금) 14:00~15:00");
+  });
+
+  it("멘토가 보면 대기 중 신청은 [예약 요청 확인]으로 받은 신청 상세에 간다 (F112)", async () => {
+    mockSignedIn(makeMe({ account_type: "MENTOR", name: "김멘토" }));
+    mockChat([makeThread({ unread_count: 0 })], {
+      th1: [
+        makeMessage({
+          sender_kind: "SYSTEM",
+          sender_id: null,
+          sender_name: null,
+          body: "[멘토링 신청] 주제: 포트폴리오 리뷰",
+          notice: {
+            type: "REQUESTED",
+            request_id: "r1",
+            actor: "STUDENT",
+            actor_name: "가수강",
+            request_status: "PENDING",
+            session_status: null,
+          },
+        }),
+      ],
+    });
+    await renderRoute("/mentoring/chat/th1");
+    const card = await screen.findByRole("article", { name: "멘토링 신청" });
+    expect(within(card).getByRole("link", { name: "예약 요청 확인" })).toHaveAttribute("href", "/mentor/requests/r1");
+    expect(card).toHaveTextContent("승인 대기");
+  });
+
   it("Enter로 보내고 Shift+Enter는 줄을 바꾼다", async () => {
     const calls = mockChat([makeThread()], { th1: HISTORY.slice(0, 2) });
     const user = userEvent.setup();
