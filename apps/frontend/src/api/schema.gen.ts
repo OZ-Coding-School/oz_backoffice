@@ -5478,13 +5478,15 @@ export interface components {
             mentors: components["schemas"]["MentorProgressResponse"][];
             /**
              * Days
-             * @description 세션이 있는 날짜만, 날짜 순
+             * @description 세션이 있는 날짜만, 날짜 순. mentor_id가 있으면 그 멘토 세션만 (A123)
              */
             days: components["schemas"]["DayResponse"][];
             /** @description 1:1 계좌 합계 (달과 무관) */
             one_on_one: components["schemas"]["BalanceTotalsResponse"];
             /** @description 팀 계좌 합계 (달과 무관) */
             team: components["schemas"]["BalanceTotalsResponse"];
+            /** @description 운영진 할 일 (지금 기준, A123) */
+            todos: components["schemas"]["TodosResponse"];
         };
         /**
          * DataScope
@@ -6888,6 +6890,37 @@ export interface components {
              */
             bootcamps?: components["schemas"]["ImpactBootcamp"][];
         };
+        /** OwnerTodo */
+        OwnerTodo: {
+            /**
+             * Kind
+             * @description 1:1 수강생(students.id) 또는 팀
+             * @enum {string}
+             */
+            kind: "STUDENT" | "TEAM";
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Remaining Minutes
+             * @description 남은 시간 부족일 때만
+             */
+            remaining_minutes: number | null;
+        };
+        /** OwnerTodoGroup */
+        OwnerTodoGroup: {
+            /** Total */
+            total: number;
+            /**
+             * Items
+             * @description 앞의 5개
+             */
+            items: components["schemas"]["OwnerTodo"][];
+        };
         /** Page[AccountResponse] */
         Page_AccountResponse_: {
             /** Items */
@@ -7785,6 +7818,42 @@ export interface components {
             /** Canceled */
             CANCELED: number;
         };
+        /** SessionTodo */
+        SessionTodo: {
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /**
+             * Request Id
+             * Format: uuid
+             * @description 예약 관리 패널로 열 예약
+             */
+            request_id: string;
+            /**
+             * Mentor Id
+             * Format: uuid
+             */
+            mentor_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+        };
+        /** SessionTodoGroup */
+        SessionTodoGroup: {
+            /** Total */
+            total: number;
+            /**
+             * Items
+             * @description 앞의 5개
+             */
+            items: components["schemas"]["SessionTodo"][];
+        };
         /**
          * SessionView
          * @description 멘토 세션 목록 탭 (A77).
@@ -8572,6 +8641,26 @@ export interface components {
             members: components["schemas"]["StudentTeamMember"][];
             stats: components["schemas"]["TeamStats"];
         };
+        /** StudentTodo */
+        StudentTodo: {
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /** Name */
+            name: string;
+        };
+        /** StudentTodoGroup */
+        StudentTodoGroup: {
+            /** Total */
+            total: number;
+            /**
+             * Items
+             * @description 앞의 5개 (이름순)
+             */
+            items: components["schemas"]["StudentTodo"][];
+        };
         /** SummaryResponse */
         SummaryResponse: {
             /**
@@ -8828,6 +8917,19 @@ export interface components {
              * @description 안 읽은 메시지 수 (운영진 응답은 0)
              */
             unread_count: number;
+        };
+        /** TodosResponse */
+        TodosResponse: {
+            /** @description 기록 미제출 세션 (지금 전 시작, 오래된 순) */
+            unrecorded: components["schemas"]["SessionTodoGroup"];
+            /** @description 남은 시간이 1회 진행 시간보다 적은 계좌 (만료 제외, 적은 순) */
+            low_balance: components["schemas"]["OwnerTodoGroup"];
+            /** @description 계좌가 없는 수강 중 수강생(1:1 허용)·팀(팀 허용) */
+            ungranted: components["schemas"]["OwnerTodoGroup"];
+            /** @description 팀 멘토링 허용 기수의 팀 없는 수강 중 수강생 */
+            unassigned: components["schemas"]["StudentTodoGroup"];
+            /** @description 녹화 파일 정리에 실패한 세션 (최근 순) */
+            recording_failed: components["schemas"]["SessionTodoGroup"];
         };
         /** TransactionResponse */
         TransactionResponse: {
@@ -13063,6 +13165,8 @@ export interface operations {
             query: {
                 /** @description YYYY-MM (KST) */
                 month: string;
+                /** @description 달력 날짜별 수만 이 멘토로 거른다 (A123) */
+                mentor_id?: string | null;
             };
             header?: never;
             path: {

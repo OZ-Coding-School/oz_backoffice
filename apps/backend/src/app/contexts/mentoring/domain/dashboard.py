@@ -96,8 +96,12 @@ def build_dashboard(
     pending_requests: int,
     accounts: Iterable[BalanceAccount],
     now: datetime,
+    day_mentor_id: uuid.UUID | None = None,
 ) -> Dashboard:
-    """그 달 세션으로 요약·멘토별·날짜별을 센다. 배정된 멘토는 세션이 없어도 0으로 넣는다."""
+    """그 달 세션으로 요약·멘토별·날짜별을 센다. 배정된 멘토는 세션이 없어도 0으로 넣는다.
+
+    `day_mentor_id`가 있으면 날짜별 수만 그 멘토로 거른다 (달력 멘토 필터, A123).
+    """
     summary = StatusCounts()
     by_mentor: dict[uuid.UUID, StatusCounts] = {m: StatusCounts() for m in assigned_mentor_ids}
     days: dict[date, StatusCounts] = {}
@@ -105,7 +109,8 @@ def build_dashboard(
     for s in sessions:
         summary.add(s.status)
         by_mentor.setdefault(s.mentor_id, StatusCounts()).add(s.status)
-        days.setdefault(business_date(s.starts_at), StatusCounts()).add(s.status)
+        if day_mentor_id is None or s.mentor_id == day_mentor_id:
+            days.setdefault(business_date(s.starts_at), StatusCounts()).add(s.status)
         if s.status in _UPCOMING and s.starts_at < now:
             unrecorded += 1
     mentors = sorted(

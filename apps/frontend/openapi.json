@@ -6364,6 +6364,25 @@
               "title": "Month"
             },
             "description": "YYYY-MM (KST)"
+          },
+          {
+            "name": "mentor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "달력 날짜별 수만 이 멘토로 거른다 (A123)",
+              "title": "Mentor Id"
+            },
+            "description": "달력 날짜별 수만 이 멘토로 거른다 (A123)"
           }
         ],
         "responses": {
@@ -18249,7 +18268,7 @@
             },
             "type": "array",
             "title": "Days",
-            "description": "세션이 있는 날짜만, 날짜 순"
+            "description": "세션이 있는 날짜만, 날짜 순. mentor_id가 있으면 그 멘토 세션만 (A123)"
           },
           "one_on_one": {
             "$ref": "#/components/schemas/BalanceTotalsResponse",
@@ -18258,6 +18277,10 @@
           "team": {
             "$ref": "#/components/schemas/BalanceTotalsResponse",
             "description": "팀 계좌 합계 (달과 무관)"
+          },
+          "todos": {
+            "$ref": "#/components/schemas/TodosResponse",
+            "description": "운영진 할 일 (지금 기준, A123)"
           }
         },
         "type": "object",
@@ -18267,7 +18290,8 @@
           "mentors",
           "days",
           "one_on_one",
-          "team"
+          "team",
+          "todos"
         ],
         "title": "DashboardResponse"
       },
@@ -21720,6 +21744,70 @@
         "title": "OrgImpactResponse",
         "description": "지우거나 바꿀 때 영향받는 대상 (A93). 종류마다 없으면 빈 목록."
       },
+      "OwnerTodo": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STUDENT",
+              "TEAM"
+            ],
+            "title": "Kind",
+            "description": "1:1 수강생(students.id) 또는 팀"
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "remaining_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Minutes",
+            "description": "남은 시간 부족일 때만"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "owner_id",
+          "name",
+          "remaining_minutes"
+        ],
+        "title": "OwnerTodo"
+      },
+      "OwnerTodoGroup": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerTodo"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "앞의 5개"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "OwnerTodoGroup"
+      },
       "Page_AccountResponse_": {
         "properties": {
           "items": {
@@ -24095,6 +24183,66 @@
         "title": "SessionStatusCounts",
         "description": "상태 필터와 무관한 그 목록 대상 전체의 상태별 세션 수 (A68)."
       },
+      "SessionTodo": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Session Id"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id",
+            "description": "예약 관리 패널로 열 예약"
+          },
+          "mentor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mentor Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "request_id",
+          "mentor_id",
+          "title",
+          "starts_at"
+        ],
+        "title": "SessionTodo"
+      },
+      "SessionTodoGroup": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SessionTodo"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "앞의 5개"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "SessionTodoGroup"
+      },
       "SessionView": {
         "type": "string",
         "enum": [
@@ -25872,6 +26020,47 @@
         "title": "StudentTeamResponse",
         "description": "수강생이 보는 내 팀 (멘토 실명·가입 여부 제외)."
       },
+      "StudentTodo": {
+        "properties": {
+          "student_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Student Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "student_id",
+          "name"
+        ],
+        "title": "StudentTodo"
+      },
+      "StudentTodoGroup": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StudentTodo"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "앞의 5개 (이름순)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "StudentTodoGroup"
+      },
       "SummaryResponse": {
         "properties": {
           "scheduled": {
@@ -26458,6 +26647,39 @@
           "unread_count"
         ],
         "title": "ThreadResponse"
+      },
+      "TodosResponse": {
+        "properties": {
+          "unrecorded": {
+            "$ref": "#/components/schemas/SessionTodoGroup",
+            "description": "기록 미제출 세션 (지금 전 시작, 오래된 순)"
+          },
+          "low_balance": {
+            "$ref": "#/components/schemas/OwnerTodoGroup",
+            "description": "남은 시간이 1회 진행 시간보다 적은 계좌 (만료 제외, 적은 순)"
+          },
+          "ungranted": {
+            "$ref": "#/components/schemas/OwnerTodoGroup",
+            "description": "계좌가 없는 수강 중 수강생(1:1 허용)·팀(팀 허용)"
+          },
+          "unassigned": {
+            "$ref": "#/components/schemas/StudentTodoGroup",
+            "description": "팀 멘토링 허용 기수의 팀 없는 수강 중 수강생"
+          },
+          "recording_failed": {
+            "$ref": "#/components/schemas/SessionTodoGroup",
+            "description": "녹화 파일 정리에 실패한 세션 (최근 순)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unrecorded",
+          "low_balance",
+          "ungranted",
+          "unassigned",
+          "recording_failed"
+        ],
+        "title": "TodosResponse"
       },
       "TransactionResponse": {
         "properties": {

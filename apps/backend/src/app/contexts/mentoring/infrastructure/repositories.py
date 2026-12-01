@@ -1330,6 +1330,19 @@ class TortoiseMentoringSessionRepository:
         )
         return {cast("uuid.UUID", r["mentor_id"]): int(r["count"]) for r in rows}
 
+    async def list_with_failed_artifacts(
+        self, cohort_id: uuid.UUID, *, limit: int
+    ) -> tuple[list[MentoringSession], int]:
+        failed = MentoringArtifactModel.filter(status=MentoringArtifactStatus.FAILED).values(
+            "session_id"
+        )
+        query = MentoringSessionModel.filter(
+            request__requester__cohort_id=cohort_id, id__in=Subquery(failed)
+        )
+        total = await query.count()
+        rows = await query.order_by("-starts_at", "id").limit(limit)
+        return [self._entity(row) for row in rows], total
+
     async def list_settleable(
         self, cohort_id: uuid.UUID, *, since: datetime, before: datetime
     ) -> list[MentoringSession]:
