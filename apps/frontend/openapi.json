@@ -22101,6 +22101,96 @@
               }
             ],
             "description": "확정 세션의 지금 상태"
+          },
+          "topic": {
+            "type": "string",
+            "title": "Topic"
+          },
+          "duration": {
+            "type": "integer",
+            "title": "Duration",
+            "description": "신청한 진행 시간(분)"
+          },
+          "desired_times": {
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "type": "array",
+            "title": "Desired Times",
+            "description": "희망 시작 일시, 1순위부터"
+          },
+          "requester_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requester Name",
+            "description": "신청자 이름 (팀 신청이면 신청한 팀원)"
+          },
+          "session_starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Starts At",
+            "description": "확정 세션 시작"
+          },
+          "session_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Ends At",
+            "description": "확정 세션 끝"
+          },
+          "record_duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Duration Minutes",
+            "description": "기록한 실제 진행 시간(분)"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason"
+          },
+          "cancel_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Reason"
           }
         },
         "type": "object",
@@ -22110,7 +22200,16 @@
           "actor",
           "actor_name",
           "request_status",
-          "session_status"
+          "session_status",
+          "topic",
+          "duration",
+          "desired_times",
+          "requester_name",
+          "session_starts_at",
+          "session_ends_at",
+          "record_duration_minutes",
+          "reject_reason",
+          "cancel_reason"
         ],
         "title": "NoticeResponse",
         "description": "멘토링 안내의 안내 정보 (A128). 화면이 카드로 그린다 (F112)."

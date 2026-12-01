@@ -103,6 +103,16 @@ class NoticeResponse(BaseModel):
     )
     request_status: MentoringRequestStatus = Field(description="그 신청의 지금 상태")
     session_status: MentoringSessionStatus | None = Field(description="확정 세션의 지금 상태")
+    # 예약 요약 (A129): 화면이 메시지 글 대신 이 값으로 카드를 그린다. 모두 지금 값
+    topic: str
+    duration: int = Field(description="신청한 진행 시간(분)")
+    desired_times: list[datetime] = Field(description="희망 시작 일시, 1순위부터")
+    requester_name: str | None = Field(description="신청자 이름 (팀 신청이면 신청한 팀원)")
+    session_starts_at: datetime | None = Field(description="확정 세션 시작")
+    session_ends_at: datetime | None = Field(description="확정 세션 끝")
+    record_duration_minutes: int | None = Field(description="기록한 실제 진행 시간(분)")
+    reject_reason: str | None
+    cancel_reason: str | None
 
 
 class MessageResponse(BaseModel):
@@ -249,6 +259,15 @@ class ChatPresenter:
             actor_name=actor_name,
             request_status=request.status,
             session_status=session.status if session else None,
+            topic=request.topic,
+            duration=request.duration,
+            desired_times=list(request.desired_times),
+            requester_name=requester.name if requester else None,
+            session_starts_at=session.starts_at if session else None,
+            session_ends_at=session.ends_at if session else None,
+            record_duration_minutes=session.record_duration_minutes if session else None,
+            reject_reason=request.reject_reason,
+            cancel_reason=request.cancel_reason,
         )
 
     async def admin(self, views: list[ThreadView]) -> list[AdminThreadResponse]:

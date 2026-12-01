@@ -1307,6 +1307,18 @@ async def test_chat_notices_follow_request_events(
     assert items[1]["notice"]["actor_name"]  # 멘토 표시 이름
     assert items[7]["notice"]["actor_name"] is None
     assert items[3]["notice"]["request_status"] == "REJECTED"
+    # 예약 요약 (A129): 주제·시간·희망 일시·신청자, 확정 세션 일시·기록, 사유
+    assert (first["topic"], first["duration"], first["requester_name"]) == (
+        "포트폴리오 리뷰",
+        60,
+        "가수강",
+    )
+    assert len(first["desired_times"]) == 1
+    assert first["session_starts_at"]
+    assert first["session_ends_at"]
+    assert first["record_duration_minutes"] == 60
+    assert items[3]["notice"]["reject_reason"] == "일정 불가"
+    assert items[5]["notice"]["cancel_reason"] == "개인 사정"
 
 
 async def test_team_session_lists_team_members(client: AsyncClient, settings: Settings) -> None:
