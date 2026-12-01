@@ -1,4 +1,5 @@
 import {
+  CalendarCheck,
   BadgeCheck,
   Building2,
   CalendarDays,
@@ -106,6 +107,13 @@ const MODULES: StaffModule[] = [
         icon: UserRound,
         permissions: ["mentoring.request.read"],
         match: /^\/admin\/cohorts\/[^/]+\/mentoring\/one-on-one(\/|$)/,
+      },
+      {
+        to: "/admin/mentoring/reservations",
+        label: "예약 관리",
+        icon: CalendarCheck,
+        permissions: ["mentoring.request.read"],
+        match: /^\/admin\/cohorts\/[^/]+\/mentoring\/reservations(\/|$)/,
       },
       {
         to: "/admin/mentoring/settings",
