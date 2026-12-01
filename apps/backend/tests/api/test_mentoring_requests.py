@@ -1182,6 +1182,21 @@ async def test_mentoring_dashboard(app: Any, client: AsyncClient, settings: Sett
     assert body["one_on_one"]["account_count"] == 1
     assert body["one_on_one"]["used_minutes"] + body["one_on_one"]["held_minutes"] > 0
     assert body["team"]["account_count"] == 0
+    # 할 일 (A123): 미제출 1건, 1:1 계좌 있음 → 미지급 없음, 팀 비허용 → 팀 미배정 없음
+    todos = body["todos"]
+    assert (todos["unrecorded"]["total"], todos["unrecorded"]["items"][0]["session_id"]) == (
+        1,
+        ids[1],
+    )
+    assert (todos["ungranted"]["total"], todos["unassigned"]["total"]) == (0, 0)
+    assert todos["recording_failed"]["total"] == 0
+    # 달력 멘토 필터: 다른 멘토면 날짜가 없고 요약은 그대로
+    filtered = (
+        await client.get(
+            url, params={"month": month, "mentor_id": str(uuid.uuid4())}, headers=admin
+        )
+    ).json()
+    assert (filtered["days"], filtered["summary"]["total"]) == ([], 2)
     other = (await client.get(url, params={"month": "2020-01"}, headers=admin)).json()
     assert (
         other["summary"]["total"],

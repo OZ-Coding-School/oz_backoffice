@@ -400,6 +400,12 @@ class MentoringSessionRepository(Protocol):
         """기수의 멘토별 세션 수, 취소 제외 (대시보드 누적, A122)."""
         ...
 
+    async def list_with_failed_artifacts(
+        self, cohort_id: uuid.UUID, *, limit: int
+    ) -> tuple[list[MentoringSession], int]:
+        """정리에 실패한 녹화 파일이 있는 세션, 최근 시작 순 (대시보드 할 일, A123)."""
+        ...
+
     async def list_settleable(
         self, cohort_id: uuid.UUID, *, since: datetime, before: datetime
     ) -> list[MentoringSession]:

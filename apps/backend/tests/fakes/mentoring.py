@@ -504,6 +504,7 @@ class InMemorySessionRepository:
         self.items: dict[uuid.UUID, MentoringSession] = {}
         self._requests = requests
         self.cohort_of_student: dict[uuid.UUID, uuid.UUID] = {}
+        self.failed_artifact_sessions: set[uuid.UUID] = set()  # 녹화 정리 실패 (테스트가 채운다)
 
     def _active(self) -> list[MentoringSession]:
         return [s for s in self.items.values() if s.status is not MentoringSessionStatus.CANCELED]
@@ -698,6 +699,20 @@ class InMemorySessionRepository:
             for s in sorted(self.items.values(), key=lambda s: (s.starts_at, s.id))
             if self._in_cohort(s, cohort_id) and since <= s.starts_at < before
         ]
+
+    async def list_with_failed_artifacts(
+        self, cohort_id: uuid.UUID, *, limit: int
+    ) -> tuple[list[MentoringSession], int]:
+        found = sorted(
+            (
+                s
+                for s in self.items.values()
+                if s.id in self.failed_artifact_sessions and self._in_cohort(s, cohort_id)
+            ),
+            key=lambda s: s.starts_at,
+            reverse=True,
+        )
+        return [dataclasses.replace(s) for s in found[:limit]], len(found)
 
     async def count_active_by_mentor(self, cohort_id: uuid.UUID) -> dict[uuid.UUID, int]:
         counts: dict[uuid.UUID, int] = {}
