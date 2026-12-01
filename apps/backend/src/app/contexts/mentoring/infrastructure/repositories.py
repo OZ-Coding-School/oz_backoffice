@@ -1355,6 +1355,23 @@ class TortoiseMentoringSessionRepository:
         ).order_by("starts_at", "id")
         return [self._entity(row) for row in rows]
 
+    async def unsettled_starts(
+        self, cohort_ids: list[uuid.UUID], *, before: datetime
+    ) -> list[tuple[uuid.UUID, datetime]]:
+        if not cohort_ids:
+            return []
+        rows = (
+            await MentoringSessionModel.filter(
+                request__requester__cohort_id__in=cohort_ids,
+                status__in=[MentoringSessionStatus.COMPLETED, MentoringSessionStatus.NO_SHOW],
+                recorded_at__isnull=False,
+                starts_at__lt=before,
+            )
+            .exclude(id__in=Subquery(MentoringSettlementItemModel.all().values("session_id")))
+            .values_list("request__requester__cohort_id", "starts_at")
+        )
+        return [(cast("uuid.UUID", c), cast("datetime", at)) for c, at in rows]
+
     async def list_unrecorded(
         self,
         cohort_id: uuid.UUID,
@@ -1642,3 +1659,20 @@ class TortoiseMentoringSettlementRepository:
             query = query.exclude(settlement_id=exclude_settlement_id)
         rows = await query.values_list("session_id", flat=True)
         return {cast("uuid.UUID", value) for value in rows}
+
+    async def count_open_by_month(
+        self, cohort_ids: list[uuid.UUID], *, before: date
+    ) -> dict[tuple[uuid.UUID, date], int]:
+        if not cohort_ids:
+            return {}
+        rows = (
+            await MentoringSettlementModel.filter(
+                cohort_id__in=cohort_ids,
+                status=MentoringSettlementStatus.DRAFT,
+                settlement_month__lt=before,
+            )
+            .annotate(n=Count("id"))
+            .group_by("cohort_id", "settlement_month")
+            .values_list("cohort_id", "settlement_month", "n")
+        )
+        return {(cast("uuid.UUID", c), cast("date", m)): int(n) for c, m, n in rows}

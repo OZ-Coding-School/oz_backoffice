@@ -505,6 +505,8 @@ class InMemorySessionRepository:
         self._requests = requests
         self.cohort_of_student: dict[uuid.UUID, uuid.UUID] = {}
         self.failed_artifact_sessions: set[uuid.UUID] = set()  # 녹화 정리 실패 (테스트가 채운다)
+        # 정산 명세에 든 세션을 볼 정산 리포지토리 (unsettled_starts, 테스트가 연결한다)
+        self.settlements: InMemorySettlementRepository | None = None
 
     def _active(self) -> list[MentoringSession]:
         return [s for s in self.items.values() if s.status is not MentoringSessionStatus.CANCELED]
@@ -733,6 +735,28 @@ class InMemorySessionRepository:
             and s.recorded_at is not None
             and since <= s.starts_at < before
         ]
+
+    async def unsettled_starts(
+        self, cohort_ids: list[uuid.UUID], *, before: datetime
+    ) -> list[tuple[uuid.UUID, datetime]]:
+        settled = (
+            {i.session_id for st in self.settlements.items.values() for i in st.items}
+            if self.settlements
+            else set()
+        )
+        found: list[tuple[uuid.UUID, datetime]] = []
+        for s in self.items.values():
+            cohort = self.cohort_of_student.get(self._requests.items[s.request_id].requester_id)
+            if (
+                cohort is not None
+                and cohort in cohort_ids
+                and s.status in (MentoringSessionStatus.COMPLETED, MentoringSessionStatus.NO_SHOW)
+                and s.recorded_at is not None
+                and s.starts_at < before
+                and s.id not in settled
+            ):
+                found.append((cohort, s.starts_at))
+        return found
 
     async def list_unrecorded(
         self,
@@ -1032,6 +1056,16 @@ class InMemorySettlementRepository:
             for i in s.items
             if i.session_id in session_ids
         }
+
+    async def count_open_by_month(
+        self, cohort_ids: list[uuid.UUID], *, before: date
+    ) -> dict[tuple[uuid.UUID, date], int]:
+        counts: dict[tuple[uuid.UUID, date], int] = {}
+        for s in self.items.values():
+            if s.cohort_id in cohort_ids and not s.is_closed and s.settlement_month < before:
+                key = (s.cohort_id, s.settlement_month)
+                counts[key] = counts.get(key, 0) + 1
+        return counts
 
 
 def _in_view(session: MentoringSession, view: SessionView, now: datetime | None) -> bool:

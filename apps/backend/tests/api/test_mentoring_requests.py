@@ -1371,3 +1371,93 @@ async def test_admin_mentor_sessions(client: AsyncClient, settings: Settings) ->
     missing = await client.get(f"/api/v1/admin/mentors/{new_id()}/sessions", headers=ctx["admin"])
     assert (missing.status_code, missing.json()["error"]["code"]) == (404, "mentor_not_found")
     assert (await client.get(path, headers=ctx["student_h"])).status_code == 403
+
+
+async def test_admin_home(app: Any, client: AsyncClient, settings: Settings) -> None:
+    """운영진 홈 (A124): 기수별 멘토링 할 일·계약·정산 대기 건수, 권한 없는 섹션은 null."""
+    from datetime import date
+
+    from app.contexts.academy.infrastructure.models import CohortModel
+    from app.contexts.educator.domain.enums import ContractStatus
+    from app.core.clock import FixedClock
+
+    ctx = await _setup(client, settings)
+    student_h, mentor_h, admin = ctx["student_h"], ctx["mentor_h"], ctx["admin"]
+    cohort, at = ctx["cohort"], ctx["at"]
+    await CohortModel.filter(id=cohort.id).update(status="ONGOING")
+    ids = []
+    for offset in (0, 3):
+        rid = (
+            await client.post(
+                URL,
+                json=_body(ctx, desired_times=[(at + timedelta(hours=offset)).isoformat()]),
+                headers=student_h,
+            )
+        ).json()["id"]
+        approved = await client.post(
+            f"{URL}/{rid}/approve",
+            json={"starts_at": (at + timedelta(hours=offset)).isoformat()},
+            headers=mentor_h,
+        )
+        ids.append(approved.json()["session"]["id"])
+    await client.post(
+        URL,
+        json=_body(ctx, desired_times=[(at + timedelta(hours=1)).isoformat()]),
+        headers=student_h,
+    )  # 승인 대기 1건
+    app.state.clock = FixedClock(at + timedelta(hours=5))
+    await client.post(
+        f"/api/v1/mentoring/sessions/{ids[0]}/record",
+        json={"status": "COMPLETED", "duration": 60, "summary": "요약"},
+        headers=mentor_h,
+    )  # 두 번째 세션은 미제출
+    # 계약: 작성 중 1, 곧 끝남 1 (오늘 + 30일), 30일 넘게 남은 것은 세지 않는다
+    later = at + timedelta(days=40)
+    today = later.astimezone(KST).date()
+    await create_mentor_contract(
+        ctx["mentor"].id, bootcamp_id=cohort.bootcamp_id, status=ContractStatus.DRAFT
+    )
+    for days in (30, 31):
+        await create_mentor_contract(
+            ctx["mentor"].id,
+            bootcamp_id=cohort.bootcamp_id,
+            start_date=date(2026, 1, 1),
+            end_date=today + timedelta(days=days),
+        )
+    app.state.clock = FixedClock(later)  # 세션이 있던 달은 이제 지난 달
+
+    url = "/api/v1/admin/home"
+    assert (await client.get(url)).status_code == 401
+    assert (await client.get(url, headers=student_h)).status_code == 403
+    body = (await client.get(url, headers=admin)).json()
+    assert body["approvals"] == {"students": 0, "mentors": 0, "staff": 0}
+    (row,) = body["mentoring"]
+    assert row["cohort"]["id"] == str(cohort.id)
+    assert (row["pending_requests"], row["unrecorded"], row["ungranted"]) == (1, 1, 0)
+    assert body["contracts"] == {"draft": 1, "in_progress": 0, "ending_soon": 1}
+    month = at.astimezone(KST).strftime("%Y-%m")
+    assert [
+        (s["month"], s["open_settlements"], s["unsettled_sessions"]) for s in body["settlements"]
+    ] == [(month, 0, 1)]
+    # 집계하면 '집계 안 된 세션'이 마감 안 한 정산서로 바뀐다
+    aggregated = await client.post(
+        f"/api/v1/admin/cohorts/{cohort.id}/mentoring/settlements/aggregate",
+        json={"month": month},
+        headers=admin,
+    )
+    assert aggregated.status_code == 200, aggregated.text
+    body = (await client.get(url, headers=admin)).json()
+    assert [(s["open_settlements"], s["unsettled_sessions"]) for s in body["settlements"]] == [
+        (1, 0)
+    ]
+
+    # 권한이 없는 운영진: 모든 섹션 null
+    from tests.factories.identity import make_user
+    from tests.factories.organization import create_employee
+
+    staff_user = make_user(email="staff1@nextrunners.co.kr")
+    staff_user.approve(now=datetime.now(UTC))
+    await TortoiseUserRepository().add(staff_user)
+    await create_employee(staff_user)
+    body = (await client.get(url, headers=bearer(settings, staff_user))).json()
+    assert body == {"approvals": None, "mentoring": None, "contracts": None, "settlements": None}

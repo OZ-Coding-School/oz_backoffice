@@ -27,6 +27,8 @@ class ContractFilter:
     # 기수 필터와 함께 쓰면 이 과정의 과정 공통 계약(cohort_id NULL)도 함께 (A112).
     # 서비스가 기수의 과정을 찾아 채운다.
     common_bootcamp_id: uuid.UUID | None = None
+    # 종료일이 [from, to] 안 (양 끝 포함, A124 곧 끝나는 계약). 종료일 없는 계약은 빠진다
+    ends_between: tuple[date, date] | None = None
 
 
 @dataclass(frozen=True, slots=True)

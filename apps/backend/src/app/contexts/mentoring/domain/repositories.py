@@ -412,6 +412,13 @@ class MentoringSessionRepository(Protocol):
         """기록된(완료·노쇼) 세션 중 예정 시작이 [since, before)인 것 (정산 집계 대상 후보)."""
         ...
 
+    async def unsettled_starts(
+        self, cohort_ids: list[uuid.UUID], *, before: datetime
+    ) -> list[tuple[uuid.UUID, datetime]]:
+        """기록된(완료·노쇼) 세션 중 시작이 before 전이고 어떤 정산 명세에도 없는 것의
+        (기수, 예정 시작) — 정산 집계 안 된 세션 (A124)."""
+        ...
+
     async def list_unrecorded(
         self,
         cohort_id: uuid.UUID,
@@ -480,6 +487,12 @@ class MentoringSettlementRepository(Protocol):
         self, session_ids: list[uuid.UUID], *, exclude_settlement_id: uuid.UUID | None
     ) -> set[uuid.UUID]:
         """이미 다른 정산 명세에 들어간 세션."""
+        ...
+
+    async def count_open_by_month(
+        self, cohort_ids: list[uuid.UUID], *, before: date
+    ) -> dict[tuple[uuid.UUID, date], int]:
+        """정산 월이 before 전인 마감 안 한(DRAFT) 정산서 수, (기수, 월)별 (A124)."""
         ...
 
 
