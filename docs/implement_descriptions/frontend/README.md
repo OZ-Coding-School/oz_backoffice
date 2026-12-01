@@ -77,3 +77,4 @@
 | 73 | [운영진 멘토링 화면 주소를 메뉴 단계로 (F108)](73_admin_mentoring_urls.md) | 완료 (#214) |
 | 74 | [운영진 홈 처리할 일 (FE-14b)](74_admin_home.md) | 완료 (#216) |
 | 75 | [다른 메뉴의 상세 패널을 제자리에서 (F110)](75_inline_detail_panels.md) | 완료 (#219) |
+| 76 | [채팅 안내 카드 (F112)](76_chat_notice_cards.md) | PR 진행 중 |
