@@ -20,6 +20,7 @@
 - 봇 앱 이전(`apps/discord_bot`, G2), 원본 DB 가져오기 CLI(G7)
 
 ### 제외
+- **봇에만 있던 기능 — 옮기지 않고 없앤다**(G2): OZ.NEXT 문의하기(FAQ)·집중 지원 신청·검토·과제 제출 View(`views/oz_next/*`), 임베딩 안내 메시지 자동 게시와 persistent View 등록(`events/embed_messages.py`, `on_ready`의 해당 부분), 버튼 응답 이벤트(`events/on_interaction.py`), 입장 시 대기자 역할(`events/member_join.py`), 쓰이지 않는 HRD-Net·공공데이터 연동(`integrations/hrd_net`·`integrations/public_data`)과 그 환경 변수(`HRD_NET_*`, `PUBLIC_DATA_API_KEY`, `OZ_NEXT_GUILD_ID`·`OZ_NEXT_AIRTABLE_BASE_ID`)
 - 원본의 운영진·과정/기수·HRD 과정·직위 권한·운영진 가입 승인·운영진 관리(백오피스에 있음)
 - 설계만 있던 기능(하차자 역할 제거·추방, AI 질의응답, 채용 공고·인사이트 자동화)
 - 운영 배포 구성(배포는 최후순위) — 로컬 compose만
@@ -135,7 +136,8 @@
 
 ### DB-11. 봇 앱 이전 (`apps/discord_bot`) 🔒
 - 원본 봇 코드를 옮기고 연동 대상만 우리 백엔드로(`BACKEND_INTERNAL_URL`·`BACKEND_INTERNAL_API_TOKEN`·`BACKEND_REDIS_URL`), 원본 봇 테스트·CI 검사(ruff·mypy·pytest)를 우리 CI의 변경 감지에 추가, 로컬 compose 서비스 `discord_bot`
-- 원본 봇 외부 연동(Airtable·Google Sheets·HRD-Net·공공데이터)의 환경 변수를 `.env.example`·`external_setup.md`에 정리
+- **옮기지 않고 없애는 것**(G2, §0 제외): `views/oz_next/*`, `events/embed_messages.py`·`on_interaction.py`·`member_join.py`, `integrations/hrd_net`·`public_data`, 관련 설정·테스트. `main.py`는 `on_ready` 리스너만 등록하고, `on_ready`는 실행 요청 연동 시작(`start_backend_integration`)만 한다. 남는 것: 실행 요청 소비·재처리·체크포인트, 역할부여 자동화, 예약 메시지, 수료생 서버 역할부여, heartbeat와 그 연동(Airtable·Google Sheets, `OZ_NEXT_EMPLOYMENT_SHEET_ID`)
+- 남는 봇 외부 연동(Airtable·Google Sheets)의 환경 변수를 `.env.example`·`external_setup.md`에 정리
 - 확인: 테스트 서버에서 역할부여 dry run·예약 메시지 1건 실제 실행
 
 ### DB-12. 원본 DB 가져오기 CLI와 전환 절차
@@ -145,7 +147,7 @@
 ## 5. 선행 준비물
 - [ ] 개발용 Discord 테스트 서버와 봇 초대(같은 봇 토큰 공유 시 운영 서버 영향 주의 — 개발용 봇 토큰 권장)
 - [ ] 원본 운영 DB 접속 정보(가져오기 때)
-- [ ] 봇이 쓰는 Airtable·Google 서비스 계정·HRD-Net 키(원본 봇 `.env` 항목)
+- [ ] 봇이 쓰는 Airtable 키·Google 서비스 계정(취업운영시트)·KDT/OZ.NEXT 시트 ID(원본 봇 `.env` 항목 중 남는 것)
 
 ## 6. 리스크
 - 봇 계약 차이 → 원본 봇의 응답 스키마로 계약 테스트, DB-11에서 실제 봇으로 확인
