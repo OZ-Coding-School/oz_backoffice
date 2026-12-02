@@ -1,7 +1,7 @@
 # 출결 감시(Auto_monitor 이전) 백엔드 상세 구현계획
 
-> 상태: 계획 확정 (2026-12-02), 구현 전
-> 결정: `docs/decisions.md` §2-2 **T1~T14** (다르면 decisions가 우선)
+> 상태: **보류** (2026-12-02, T16): ZEP 웹훅 직접 수집으로 바꾸기로 했으나 ZEP이 자체 서버 웹훅 주소를 받지 않아 ZEP 문의 답변까지 멈춤. AT-1·AT-2 완료. 재개 때 수집 부분(AT-5~AT-12)을 웹훅 기준으로 고친다
+> 결정: `docs/decisions.md` §2-2 **T1~T16** (다르면 decisions가 우선)
 > 원본: `prev_tools/Auto_monitor-main` 클라우드판(`src/cloud/*`, `src/monitor.ts` 등), 분석 `docs/analysis/Auto_monitor.md`(로컬 전용)
 > 화면 계획: `docs/implement_plans/attendance_frontend.md`
 
