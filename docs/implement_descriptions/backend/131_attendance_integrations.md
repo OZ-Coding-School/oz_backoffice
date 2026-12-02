@@ -1,6 +1,6 @@
 # 131. Slack·Discord 어댑터와 연결 상태 (AT-2)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #230
 - 관련 결정: `docs/decisions.md` T5·T9·T10
 - 계획: `docs/implement_plans/attendance_backend.md` AT-2
@@ -36,7 +36,7 @@
 ## 검증
 - ruff, mypy(src·tests), lint-imports(11 계약), pytest 1061개 통과(통합 포함). respx로 Slack·Discord 호출을 고정(서명 경계 300초, 429 재시도·상한, ok=false, 네트워크 오류, 페이지).
 - 프론트 `openapi.json`·`schema.gen.ts` 재생성(추가만), typecheck·format 통과.
-- 실제 Slack·Discord 연결은 외부 준비물(외부 준비물 9) 뒤 확인.
+- 실제 Slack·Discord 연결은 외부 준비물(외부 준비물 9) 뒤 확인. CI 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - AT-3 출결 설정 API(알림 담당 계산 함수 포함).
