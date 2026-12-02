@@ -89,8 +89,8 @@ export function SchedulePage({ month, embedded = false }: { month: string; embed
         hideTitle={embedded}
         description={
           embedded
-            ? "멘토 대신 개인 일정을 등록해요. 나머지 시간은 기수 운영시간 안에서 수강생이 신청할 수 있어요."
-            : "개인 일정만 등록해요. 나머지 시간은 기수 운영시간 안에서 수강생이 신청할 수 있어요."
+            ? "멘토 대신 개인 일정을 등록해요. 나머지 시간 중 기수 금지 시간대를 뺀 시간에 수강생이 신청할 수 있어요."
+            : "개인 일정만 등록해요. 나머지 시간 중 기수 금지 시간대를 뺀 시간에 수강생이 신청할 수 있어요."
         }
       />
       <UnavailablePanel state={panel} now={now} onChange={setPanel} onDelete={setDeleting} />
@@ -591,7 +591,7 @@ function PeriodList({ periods, editor, onAdd }: { periods: UnavailablePeriod[]; 
         </ul>
       )}
       <p className="text-caption text-muted-foreground">
-        수강생은 기수 운영시간 안에서만 신청해요. 기수마다 운영시간이 달라요. 공휴일은 참고로만 보여요.
+        수강생은 기수 금지 시간대를 뺀 시간에만 신청해요. 기수마다 금지 시간대가 달라요. 공휴일은 참고로만 보여요.
       </p>
     </section>
   );
