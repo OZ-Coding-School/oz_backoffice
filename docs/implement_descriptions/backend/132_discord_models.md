@@ -1,7 +1,7 @@
 # 132. 디스코드 모델·마이그레이션·권한 코드 (DB-1)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 관련 PR: #233
 - 관련 결정: `docs/decisions.md` G3·G4·G5·G6·G9·G10
 - 계획: `docs/implement_plans/discord_backend.md` DB-1
 - 이전 기록: [131. Slack·Discord 어댑터와 연결 상태 (AT-2)](131_attendance_integrations.md)
