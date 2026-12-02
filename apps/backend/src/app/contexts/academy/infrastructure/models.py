@@ -127,12 +127,22 @@ class StudentModel(models.Model):
     enrolled_at = fields.DateField()
     ended_at = fields.DateField(null=True)
     end_reason = fields.CharField(max_length=200, null=True)
+    # 출결 감시가 관리하는 필드 (decisions T3·T14). 명단 동기화는 덮어쓰지 않는다
+    zep_nickname = fields.CharField(max_length=100, null=True)
+    discord_user_id = fields.CharField(max_length=32, null=True)
+    attendance_paused_from = fields.DateField(null=True)
+    attendance_paused_until = fields.DateField(null=True)
+    attendance_pause_reason = fields.CharField(max_length=200, null=True)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 
     class Meta:
         table = "students"
-        unique_together = (("user", "cohort"),)
+        unique_together = (
+            ("user", "cohort"),
+            ("cohort", "zep_nickname"),
+            ("cohort", "discord_user_id"),
+        )
         indexes = (("cohort", "status"), ("name", "phone_number"))
 
 

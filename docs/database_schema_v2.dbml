@@ -172,6 +172,7 @@ Table employees {
   position_id uuid [not null, ref: > employee_positions.id]
   user_id uuid [not null, unique, ref: - users.id]
   employment_type EmploymentType [not null, note: "고용 형태"]
+  slack_member_id varchar(32) [null, unique, note: "출결 알림에서 태그할 Slack 멤버 ID (T4)"]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 }
@@ -503,6 +504,11 @@ Table students {
   enrolled_at date [not null, note: "등록일"]
   ended_at date [null, note: "수료/중도포기 등 종료일"]
   end_reason varchar(200) [null, note: "종료 사유"]
+  zep_nickname varchar(100) [null, note: "출결 감시 ZEP 계정 닉네임 (T3, 동기화가 덮어쓰지 않음)"]
+  discord_user_id varchar(32) [null, note: "출결 안내 Discord 사용자 ID (T3)"]
+  attendance_paused_from date [null, note: "일시 감시 제외 시작일 (T3)"]
+  attendance_paused_until date [null, note: "일시 감시 제외 끝일. null이면 끝 없음"]
+  attendance_pause_reason varchar(200) [null, note: "일시 감시 제외 사유"]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
@@ -510,10 +516,13 @@ Table students {
     (user_id, cohort_id) [unique]
     (cohort_id, status)
     (name, phone_number) [note: "가입 자동 매칭 조회"]
+    (cohort_id, zep_nickname) [unique, note: "기수 안에서 ZEP 닉네임 유일 (T3)"]
+    (cohort_id, discord_user_id) [unique, note: "기수 안에서 Discord ID 유일 (T3)"]
   }
   checks {
     `ended_at IS NULL OR enrolled_at <= ended_at` [name: "check_students_period"]
     `phone_number IS NULL OR phone_number ~ '^01[0-9]{8,9}$'` [name: "check_students_phone_number"]
+    `(attendance_paused_from IS NULL AND attendance_paused_until IS NULL AND attendance_pause_reason IS NULL) OR (attendance_paused_from IS NOT NULL AND (attendance_paused_until IS NULL OR attendance_paused_until >= attendance_paused_from))` [name: "check_students_attendance_pause"]
   }
 }
 
@@ -1018,6 +1027,160 @@ Table mentoring_chat_reads {
 // TODO(보류): 신청/승인/반려/취소 알림 — 알림 방식 확정 후 발송 아웃박스(중복 방지) 테이블 추가
 
 // ==============================================
+// 출결 감시 (Auto_monitor 이전, decisions T1~T14)
+// 수강생 ZEP·Discord·일시 감시 제외는 students, Slack ID는 employees 칸.
+// 알림 담당(조교 = cohort_staffs, 매니저 = bootcamp_staffs 중 '운영 매니저')은 계산한다 (T4).
+// 변경 이력·발송 확인은 audit_logs, 처리 영수증·수정 기록·일일 마커·워커 상태는 Redis (T14)
+// ==============================================
+Table attendance_settings {
+  note: "기수 출결 설정 1행 (T1·T7·T14). 시각은 한국 시각 자정부터 지난 분. 기준 시간 20분은 고정이라 칸이 없다"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  cohort_id uuid [not null, unique, ref: - cohorts.id]
+  status AttendanceStatus [not null, default: 'DRAFT', note: "운영 상태"]
+  monitoring_enabled bool [not null, default: false, note: "감시"]
+  notifications_enabled bool [not null, default: false, note: "발송"]
+  notify_slack bool [not null, default: true]
+  notify_discord bool [not null, default: false]
+  activated_at timestamptz [null, note: "감시 시작 시각. 이전 메시지는 수집하지 않는다"]
+  zep_channel_ids "text[]" [not null, default: '{}', note: "ZEP 로그 Slack 채널 (5개까지, 한 채널은 한 기수만 — 저장 때 검사, GIN 인덱스)"]
+  notice_channel_ids "text[]" [not null, default: '{}', note: "사전 공유 Slack 채널 (5개까지, 기수끼리 공유 가능, GIN 인덱스)"]
+  class_days "smallint[]" [not null, default: '{1,2,3,4,5}', note: "수업 요일 (ISO 1~7)"]
+  class_start_minute smallint [not null, default: 600]
+  class_end_minute smallint [not null, default: 1130]
+  lunch_start_minute smallint [not null, default: 710]
+  lunch_end_minute smallint [not null, default: 770]
+  tracking_delay_minutes smallint [not null, default: 0, note: "수업 시작 뒤 감시를 시작하기까지"]
+  camera_on_confirm_minutes smallint [not null, default: 3, note: "카메라 ON을 이만큼 유지해야 누적 초기화"]
+  closed_days "date[]" [not null, default: '{}', note: "출결 휴강일 (T7). 법정공휴일은 public_holidays"]
+  ignored_zep_nicknames "text[]" [not null, default: '{}', note: "감시 제외 ZEP 닉네임 (강사·조교·녹화 계정, 300개까지)"]
+  discord_mode DiscordMode [not null, default: 'OFF']
+  discord_channel_id varchar(32) [null, note: "채널 안내·DM 실패 시 채널 (서버는 cohorts.discord_guild_id, T10)"]
+  fallback_to_channel bool [not null, default: false]
+  cooldown_minutes smallint [not null, default: 60, note: "Discord 재발송 간격"]
+  notify_absence bool [not null, default: true]
+  notify_camera_off bool [not null, default: true]
+  absence_message text [not null, note: "치환 {이름} {시간} {기준} {시작}"]
+  camera_off_message text [not null]
+  revision int [not null, default: 0, note: "저장마다 +1 (낙관적 잠금)"]
+  delivery_revision int [not null, default: 0, note: "발송 조건이 바뀔 때만 +1 (발송 유효성)"]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `cardinality(zep_channel_ids) <= 5 AND cardinality(notice_channel_ids) <= 5` [name: "check_attendance_channels"]
+    `cardinality(ignored_zep_nicknames) <= 300` [name: "check_attendance_ignored_nicknames"]
+    `cardinality(class_days) BETWEEN 1 AND 7 AND class_days <@ ARRAY[1,2,3,4,5,6,7]::smallint[]` [name: "check_attendance_class_days"]
+    `class_start_minute >= 0 AND class_start_minute < class_end_minute AND class_end_minute <= 1440` [name: "check_attendance_class_time"]
+    `lunch_start_minute >= 0 AND lunch_start_minute < lunch_end_minute AND lunch_end_minute <= 1440` [name: "check_attendance_lunch_time"]
+    `tracking_delay_minutes >= 0 AND camera_on_confirm_minutes >= 0 AND cooldown_minutes >= 0` [name: "check_attendance_minutes"]
+    `revision >= 0 AND delivery_revision >= 0` [name: "check_attendance_revisions"]
+  }
+}
+
+Table attendance_inbox_events {
+  note: "Slack 웹훅이 저장한 처리 대기 이벤트. 1분 작업이 엔진 상태와 같은 트랜잭션에서 처리하고 지운다 (T14). 남은 행은 7일 뒤 정리"
+
+  event_key varchar(64) [pk, note: "sha256(generation:channel:ts:version:text|deleted)"]
+  cohort_id uuid [not null, ref: > cohorts.id, note: "ON DELETE CASCADE"]
+  generation varchar(36) [not null, note: "당일 재생 세대"]
+  channel_id varchar(32) [not null]
+  ts varchar(32) [not null, note: "Slack 메시지 ts"]
+  text text [not null]
+  is_notice bool [not null, default: false, note: "사전 공유 채널 메시지"]
+  deleted bool [not null, default: false]
+  version int [not null, default: 0]
+  order_key varchar(120) [not null, note: "발생시각13자리:ts:channel:id"]
+  received_at timestamptz [not null]
+
+  indexes {
+    (cohort_id, generation, order_key)
+    received_at
+  }
+}
+
+Table attendance_cohort_states {
+  note: "기수 엔진 상태 1행. 원본 state·history·events 문서를 합쳤다. 매분 덮어쓴다 (T14)"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  cohort_id uuid [not null, unique, ref: - cohorts.id, note: "ON DELETE CASCADE"]
+  generation varchar(36) [not null]
+  log_version int [not null, default: 0]
+  processed_at timestamptz [null]
+  caught_up bool [not null, default: false]
+  checkpoint jsonb [null, note: "엔진 체크포인트 (타이머·공지·버전)"]
+  dashboard jsonb [null, note: "현황 스냅샷 (닉네임 변경 확인 후보 포함)"]
+  pending_alerts jsonb [not null, default: '[]']
+  cooldowns jsonb [not null, default: '{}']
+  daily_counters jsonb [not null, default: '{}']
+  observed_names jsonb [not null, default: '[]']
+  unregistered_names jsonb [not null, default: '[]']
+  alert_audit jsonb [null]
+  summary_snapshot jsonb [null]
+  history jsonb [not null, default: '{}', note: "Slack 이력 복구 진행 (mode·complete·channels·cursor·next_at·last_synced_at·error)"]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table attendance_daily_reports {
+  note: "수업 종료 집계 (영구, T6)"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  cohort_id uuid [not null, ref: > cohorts.id]
+  report_date date [not null, note: "한국 날짜"]
+  report jsonb [not null]
+  generation varchar(36) [not null]
+  revision int [not null]
+  log_version int [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (cohort_id, report_date) [unique]
+  }
+}
+
+Table attendance_deliveries {
+  note: "발송 큐 겸 이력 (원본 outbox). PENDING → SENDING → SENT·FAILED·UNCERTAIN·CANCELLED, UNCERTAIN은 자동 재발송하지 않는다. 기수 종료 + 90일 뒤 정리 (T6)"
+
+  id varchar(64) [pk, note: "결정적 해시 (중복 발송 방지)"]
+  cohort_id uuid [not null, ref: > cohorts.id]
+  kind DeliveryKind [not null]
+  channel DeliveryChannel [not null]
+  delivery_revision int [not null, note: "만들 때의 발송 조건 버전"]
+  message jsonb [not null]
+  status DeliveryStatus [not null, default: 'PENDING']
+  due_at timestamptz [not null]
+  attempts smallint [not null, default: 0]
+  lease_until timestamptz [null]
+  sending_at timestamptz [null]
+  error text [null]
+  provider_message_id varchar(64) [null]
+  provider_channel_id varchar(32) [null]
+  message_url varchar(500) [null]
+  transitions jsonb [not null, default: '[]', note: "상태 이력 [{at, status, reason}]"]
+  slack_confirmation jsonb [null]
+  recovery_confirmation jsonb [null]
+  guidance_completion jsonb [null, note: "안내 완료 버튼 {user_id, at, label}"]
+  guidance_update jsonb [null]
+  edit_lease_until timestamptz [null]
+  manual_retries smallint [not null, default: 0, note: "운영진 다시 보내기 (3회까지)"]
+  reviewed_by uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
+  reviewed_at timestamptz [null]
+  review_decision varchar(20) [null, note: "DELIVERED | NOT_DELIVERED"]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (status, due_at)
+    (status, lease_until)
+    (cohort_id, created_at)
+    (cohort_id, status, created_at)
+  }
+  checks {
+    `review_decision IS NULL OR review_decision IN ('DELIVERED', 'NOT_DELIVERED')` [name: "check_attendance_delivery_review"]
+    `attempts >= 0 AND manual_retries BETWEEN 0 AND 3` [name: "check_attendance_delivery_counts"]
+  }
+}
+
+// ==============================================
 // 감사 로그
 // ==============================================
 Table audit_logs {
@@ -1043,6 +1206,39 @@ Table audit_logs {
 // ----------------------------------------------
 // Enum Definitions
 // ----------------------------------------------
+Enum AttendanceStatus {
+  DRAFT [note: "준비 중"]
+  RUNNING [note: "감시 중"]
+  PAUSED [note: "중지"]
+  COMPLETED [note: "종료"]
+  ARCHIVED [note: "보관"]
+}
+
+Enum DiscordMode {
+  OFF
+  DM
+  CHANNEL
+}
+
+Enum DeliveryKind {
+  ALERT [note: "20·25·30분 알림과 복귀 알림"]
+  DAILY_SUMMARY [note: "수업 종료 집계 요약"]
+}
+
+Enum DeliveryChannel {
+  SLACK
+  DISCORD
+}
+
+Enum DeliveryStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+  UNCERTAIN [note: "전달 여부 불명, 운영진 확인 처리"]
+  CANCELLED
+}
+
 Enum AssignmentScope {
   COURSE [note: "소속 팀의 과정 여러 개 (운영 매니저 → COHORT_MANAGER 과정 범위)"]
   COHORT [note: "소속 팀 과정의 기수 하나 (조교 → COHORT_ASSISTANT 기수 범위)"]

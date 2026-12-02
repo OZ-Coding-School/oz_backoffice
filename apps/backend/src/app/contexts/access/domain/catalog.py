@@ -73,6 +73,11 @@ PERMISSION_DEFINITIONS: tuple[PermissionDefinition, ...] = (
     _action("mentoring.chat.read", "채팅", "조회", "채팅방·메시지 열람"),
     _action("mentoring.settlement.read", "정산", "조회", "정산 목록·상세·CSV"),
     _action("mentoring.settlement.close", "정산", "마감", "정산 집계·마감", "mentoring.settlement.read"),
+    # 출결 감시 (decisions T9): 모두 기수에 속한 권한
+    *_entity("attendance.monitor", "출결 감시", "출결 현황", "현황·운영 경고·수업 종료 집계 조회", "감시 시작·중지", cohort_bound=True),
+    *_entity("attendance.settings", "출결 감시", "출결 설정", "출결 설정·변경 이력·봇 연결 상태 조회", "출결 설정 수정, 운영 상태 전환, 변경 이력 복원", cohort_bound=True),
+    *_entity("attendance.roster", "출결 감시", "수강생 연결", "수강생 ZEP·Discord 연결·미등록 닉네임 조회", "ZEP·Discord 연결, 감시 제외, 제외 닉네임, 닉네임 변경 확인, Discord 시험 발송", cohort_bound=True),
+    *_entity("attendance.delivery", "출결 감시", "알림 발송", "알림 발송 이력 조회", "확인 필요·실패 발송의 확인 처리·다시 보내기", cohort_bound=True),
 )
 # fmt: on
 
@@ -93,13 +98,17 @@ _ASSISTANT = _all(
     "mentoring.request",
     "mentoring.record",
     "mentoring.chat",
-)
+    "attendance.monitor",
+    "attendance.roster",
+    "attendance.delivery",
+) | {"attendance.settings.read"}
 _MANAGER = _ASSISTANT | _all(
     "educator.contract",
     "educator.mentor",
     "mentoring.settings",
     "mentoring.assignment",
     "mentoring.settlement",
+    "attendance.settings",
 )
 _TEAM_LEAD = _MANAGER | _all("staff.assignment") | {"org.employee.read"}
 

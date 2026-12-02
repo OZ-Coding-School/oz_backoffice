@@ -135,6 +135,7 @@ containers = [
     "app.contexts.educator",
     "app.contexts.mentoring",
     "app.contexts.audit",
+    "app.contexts.attendance",
 ]
 layers = ["presentation", "application | infrastructure", "domain"]
 
@@ -153,41 +154,47 @@ forbidden_modules = ["app.contexts"]
 [[tool.importlinter.contracts]]
 name = "다른 컨텍스트는 identity의 내부(infrastructure/presentation)를 import하지 않는다"
 type = "forbidden"
-source_modules = ["app.contexts.access", "app.contexts.organization", "app.contexts.academy", "app.contexts.educator", "app.contexts.mentoring", "app.contexts.audit"]
+source_modules = ["app.contexts.access", "app.contexts.organization", "app.contexts.academy", "app.contexts.educator", "app.contexts.mentoring", "app.contexts.audit", "app.contexts.attendance"]
 forbidden_modules = ["app.contexts.identity.infrastructure", "app.contexts.identity.presentation"]
 
 [[tool.importlinter.contracts]]
 name = "다른 컨텍스트는 access의 infrastructure를 import하지 않는다 (presentation 의존성은 공개)"
 type = "forbidden"
-source_modules = ["app.contexts.identity", "app.contexts.organization", "app.contexts.academy", "app.contexts.educator", "app.contexts.mentoring", "app.contexts.audit"]
+source_modules = ["app.contexts.identity", "app.contexts.organization", "app.contexts.academy", "app.contexts.educator", "app.contexts.mentoring", "app.contexts.audit", "app.contexts.attendance"]
 forbidden_modules = ["app.contexts.access.infrastructure"]
 
 [[tool.importlinter.contracts]]
 name = "다른 컨텍스트는 organization의 내부를 import하지 않는다"
 type = "forbidden"
-source_modules = ["app.contexts.identity", "app.contexts.access", "app.contexts.academy", "app.contexts.educator", "app.contexts.mentoring", "app.contexts.audit"]
+source_modules = ["app.contexts.identity", "app.contexts.access", "app.contexts.academy", "app.contexts.educator", "app.contexts.mentoring", "app.contexts.audit", "app.contexts.attendance"]
 forbidden_modules = ["app.contexts.organization.infrastructure", "app.contexts.organization.presentation"]
 
 [[tool.importlinter.contracts]]
 name = "다른 컨텍스트는 academy의 내부를 import하지 않는다"
 type = "forbidden"
-source_modules = ["app.contexts.identity", "app.contexts.access", "app.contexts.organization", "app.contexts.educator", "app.contexts.mentoring", "app.contexts.audit"]
+source_modules = ["app.contexts.identity", "app.contexts.access", "app.contexts.organization", "app.contexts.educator", "app.contexts.mentoring", "app.contexts.audit", "app.contexts.attendance"]
 forbidden_modules = ["app.contexts.academy.infrastructure", "app.contexts.academy.presentation"]
 
 [[tool.importlinter.contracts]]
 name = "다른 컨텍스트는 educator의 내부를 import하지 않는다"
 type = "forbidden"
-source_modules = ["app.contexts.identity", "app.contexts.access", "app.contexts.organization", "app.contexts.academy", "app.contexts.mentoring", "app.contexts.audit"]
+source_modules = ["app.contexts.identity", "app.contexts.access", "app.contexts.organization", "app.contexts.academy", "app.contexts.mentoring", "app.contexts.audit", "app.contexts.attendance"]
 forbidden_modules = ["app.contexts.educator.infrastructure", "app.contexts.educator.presentation"]
 
 [[tool.importlinter.contracts]]
 name = "다른 컨텍스트는 mentoring의 내부를 import하지 않는다"
 type = "forbidden"
-source_modules = ["app.contexts.identity", "app.contexts.access", "app.contexts.organization", "app.contexts.academy", "app.contexts.educator", "app.contexts.audit"]
+source_modules = ["app.contexts.identity", "app.contexts.access", "app.contexts.organization", "app.contexts.academy", "app.contexts.educator", "app.contexts.audit", "app.contexts.attendance"]
 forbidden_modules = ["app.contexts.mentoring.infrastructure", "app.contexts.mentoring.presentation"]
 
 [[tool.importlinter.contracts]]
 name = "다른 컨텍스트는 audit의 내부를 import하지 않는다"
 type = "forbidden"
-source_modules = ["app.contexts.identity", "app.contexts.access", "app.contexts.organization", "app.contexts.academy", "app.contexts.educator", "app.contexts.mentoring"]
+source_modules = ["app.contexts.identity", "app.contexts.access", "app.contexts.organization", "app.contexts.academy", "app.contexts.educator", "app.contexts.mentoring", "app.contexts.attendance"]
 forbidden_modules = ["app.contexts.audit.infrastructure", "app.contexts.audit.presentation"]
+
+[[tool.importlinter.contracts]]
+name = "다른 컨텍스트는 attendance의 내부를 import하지 않는다"
+type = "forbidden"
+source_modules = ["app.contexts.identity", "app.contexts.access", "app.contexts.organization", "app.contexts.academy", "app.contexts.educator", "app.contexts.mentoring", "app.contexts.audit"]
+forbidden_modules = ["app.contexts.attendance.infrastructure", "app.contexts.attendance.presentation"]

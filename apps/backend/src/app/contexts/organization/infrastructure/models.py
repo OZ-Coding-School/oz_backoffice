@@ -104,6 +104,8 @@ class EmployeeModel(models.Model):
         "models.UserModel", related_name=False, on_delete=fields.RESTRICT
     )
     employment_type = fields.CharEnumField(EmploymentType, max_length=20)
+    # 출결 알림에서 태그할 Slack 멤버 ID (decisions T4)
+    slack_member_id = fields.CharField(max_length=32, null=True, unique=True)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 
