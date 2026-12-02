@@ -1,6 +1,6 @@
 # 78. 운영진 Figma 마무리 (F58·F49)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #226
 - 관련 결정: `docs/decisions.md` F115, F58(운영진은 데스크톱 1440만), F49(크기별 Section 가로 배치), F110·F113·A131
 - 이전 기록: [77. 다크 모드 색 다듬기 (F113)](77_dark_theme_tone.md)
@@ -38,7 +38,8 @@
 
 ## 검증
 - 프론트 lint·format, mentor-schedule·admin-mentoring 단위 테스트 통과, 백엔드 ruff 통과.
-- Figma 페이지별 Section 스크린샷 확인.
+- Figma 페이지별 Section 스크린샷 확인. CI 통과.
+- 사용자 확인 후 병합.
 
 ## 남은 작업
 - 없음.
