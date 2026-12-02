@@ -19,6 +19,7 @@ MODEL_MODULES: list[str] = [
     "app.contexts.academy.infrastructure.models",
     "app.contexts.educator.infrastructure.models",
     "app.contexts.mentoring.infrastructure.models",
+    "app.contexts.attendance.infrastructure.models",
     "app.contexts.audit.infrastructure.models",
 ]
 

@@ -163,11 +163,10 @@
 
 ### AT-1. 출결 모델·마이그레이션·권한 코드
 - §3.2 새 테이블 5개 + Tortoise 모델(`contexts/attendance/infrastructure/models/`), 칸 추가 `students`(`zep_nickname`·`discord_user_id`·`attendance_paused_from`·`attendance_paused_until`·`attendance_pause_reason`)·`employees.slack_member_id`(각 컨텍스트 모델), 마이그레이션 43
-- 알림 담당 계산 함수(조교 = 기수 담당자, 매니저 = 과정 담당자 중 '운영 매니저')를 organization 컨텍스트의 조회 함수로 추가(기존 함수는 그대로)
-- 명단 동기화가 새 칸을 덮어쓰지 않는지 테스트, 직원 응답·수정 API에 `slack_member_id` 추가(기존 필드·검증 그대로)
-- 권한 카탈로그에 §2.2 8개 추가(area '출결 감시'), 시드는 없는 것만
+- 명단 동기화(`save`·`save_many`)가 새 칸을 덮어쓰지 않는지 테스트
+- 권한 카탈로그에 §2.2 8개 추가(area '출결 감시'), 개발 시드 직위 묶음: 조교는 현황·연결·발송 관리 + 설정 조회, 운영 매니저·러닝 코치·팀리드는 8개 전부(시드는 권한이 없는 직위에만 넣는다)
 - DBML 갱신·검증
-- 테스트: 제약(ZEP 채널 부분 UNIQUE, 기수 안 닉네임·Discord ID 유일), 마이그레이션 왕복(upgrade → migrate 변경 없음 → downgrade → upgrade)
+- 테스트: 제약(배열 길이·시간 범위·enum 값, 기수 안 닉네임·Discord ID 유일, 일시 제외 기간), 마이그레이션 왕복(upgrade → migrate 변경 없음 → downgrade → upgrade)
 
 ### AT-2. Slack·Discord 어댑터와 연결 상태 🔒
 - `integrations/slack`(Web API, 서명 검증), `integrations/discord`(REST v10), console 드라이버, `core/config.py` 새 환경 변수
@@ -177,6 +176,7 @@
 
 ### AT-3. 출결 설정 API
 - `GET/PUT /admin/cohorts/{id}/attendance/settings` — 시간표·Discord·문구·채널(ZEP·공지)·휴강일을 한 문서로(제외 닉네임은 같은 행이지만 AT-4 API에서 `roster.manage`로 고친다), `revision` 409. 처음 조회하면 기본값(DRAFT)으로 보여 주고 처음 저장할 때 행을 만든다
+- 알림 담당 계산 함수(조교 = 기수 담당자, 매니저 = 과정 담당자 중 '운영 매니저')를 organization 컨텍스트의 조회 함수로 추가(기존 함수는 그대로, AT-1에서 옮김)
 - 조회 응답에 **알림 담당(계산값, 읽기 전용)**: 조교·매니저 목록과 각자의 Slack ID 유무. 바꾸려면 조직 설정의 담당 배정·직원 Slack ID를 고친다(T4)
 - 직원 수정 API(`PATCH /admin/employees/{id}`)와 직원 응답에 `slack_member_id` 추가(기존 필드·검증 그대로, T13)
 - 감시 시작·중지 `POST …/attendance/start|stop` (`attendance.monitor.manage`), 운영 상태 `POST …/attendance/status`(DRAFT·COMPLETED·ARCHIVED, `settings.manage`)
@@ -249,7 +249,7 @@
 - 매니저 판별이 직위 이름 '운영 매니저'에 묶임(T4) → 상수 하나로 두고, 직위가 없거나 기수에 매니저·조교가 없거나 Slack ID가 빠지면 운영 경고·출결 설정에 표시
 
 ## 8. 진행 체크리스트
-- [ ] AT-1 출결 모델·마이그레이션·권한 코드
+- [x] AT-1 출결 모델·마이그레이션·권한 코드 (#229, 구현 기록 backend/130)
 - [ ] AT-2 Slack·Discord 어댑터와 연결 상태 🔒
 - [ ] AT-3 출결 설정 API
 - [ ] AT-4 수강생 연결 API

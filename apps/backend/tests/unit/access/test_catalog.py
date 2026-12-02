@@ -15,7 +15,7 @@ pytestmark = pytest.mark.unit
 
 
 def test_definitions_are_consistent() -> None:
-    assert len(PERMISSIONS) == len(PERMISSION_DEFINITIONS) == 43
+    assert len(PERMISSIONS) == len(PERMISSION_DEFINITIONS) == 51  # 출결 감시 8개 추가 (T9)
     for p in PERMISSION_DEFINITIONS:
         if p.requires is not None:
             assert PERMISSIONS_BY_CODE[p.requires].entity == p.entity
@@ -34,6 +34,10 @@ def test_definitions_are_consistent() -> None:
         "mentoring.record",
         "mentoring.chat",
         "mentoring.settlement",
+        "attendance.monitor",
+        "attendance.settings",
+        "attendance.roster",
+        "attendance.delivery",
     }
 
 
@@ -48,6 +52,16 @@ def test_dev_position_bundles() -> None:
     }
     for bundle in DEV_POSITION_PERMISSIONS.values():
         assert validate_permissions(bundle) == bundle
+
+
+def test_dev_attendance_bundles() -> None:
+    """출결 (T9): 조교는 현황·연결·발송 관리 + 설정 조회, 매니저 이상은 8개 전부."""
+    attendance = {c for c in PERMISSIONS if c.startswith("attendance.")}
+    assert DEV_POSITION_PERMISSIONS["조교"] & attendance == attendance - {
+        "attendance.settings.manage"
+    }
+    for name in ("운영 매니저", "러닝 코치", "팀리드"):
+        assert attendance <= DEV_POSITION_PERMISSIONS[name]
 
 
 @pytest.mark.parametrize(
