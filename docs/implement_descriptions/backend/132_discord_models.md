@@ -1,6 +1,6 @@
 # 132. 디스코드 모델·마이그레이션·권한 코드 (DB-1)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #233
 - 관련 결정: `docs/decisions.md` G3·G4·G5·G6·G9·G10
 - 계획: `docs/implement_plans/discord_backend.md` DB-1
@@ -34,6 +34,7 @@
 ## 검증
 - ruff, mypy(src·tests), lint-imports(12 계약), pytest 1082개 통과(통합 포함). 새 통합 테스트 `tests/integration/discord/test_discord_models.py`(제약, 정수 ID, CASCADE, 동기화가 새 칸을 덮어쓰지 않음).
 - 마이그레이션 왕복: upgrade → migrate "No changes detected" → downgrade -v 44 → upgrade. DBML 검증(테이블 58개). OpenAPI 변경 없음.
+- CI 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - DB-2 학사 응답·수정에 새 칸.
