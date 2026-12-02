@@ -12,6 +12,7 @@
 | 5 | Google OAuth 클라이언트 (운영진 로그인) | P2 (구현 완료) | GCP 관리자 | 로컬 등록 완료, 운영 URI는 배포 때 |
 | 6 | Airtable 토큰 | P5 (구현 완료) | 사용자 | 완료 |
 | 8 | 공공데이터포털 특일 정보 API 서비스 키 (법정공휴일) | BE-3n (구현 완료) | 사용자 | 미신청 (로컬은 `HOLIDAY_DRIVER=fixed`) |
+| 9 | Slack 앱 + Discord 봇 (출결 감시) | AT-2 (구현 완료), AT-7·AT-10 웹훅 | Slack 워크스페이스 관리자 + 사용자 | 미착수 (로컬은 `SLACK_DRIVER=console`·`DISCORD_DRIVER=console`) |
 | 7 | AWS S3 운영 버킷·IAM | 운영 배포 | AWS 관리자 | 배포 때 ([운영 참고](production_notes.md#3-aws-s3)) |
 
 ---
@@ -197,3 +198,24 @@ gcloud pubsub subscriptions create oz-meet-events-pull \
 3. 환경 변수: `HOLIDAY_DRIVER=data_go_kr`, `HOLIDAY_API_KEY=<Decoding 키>`. 키 값은 비밀 저장소에 둔다.
 4. 확인: 운영진 화면 설정 > 공휴일에서 [지금 가져오기] → 올해·내년 건수와 동기화 시각이 나오면 된다. 실패하면 503 `holiday_sync_failed`이고 worker 로그에 실패 원인(예외 종류)이 남는다.
 5. 개발계정 트래픽은 하루 10,000건이다. 정기 작업은 하루 2건(올해·내년)만 부른다.
+
+## 9. Slack 앱 + Discord 봇 (출결 감시)
+
+출결 감시(Auto_monitor 이전, decisions T1·T5·T10)가 ZEP 로그 채널을 읽고 Slack·Discord로 알린다. 토큰은 환경 변수에만 둔다.
+
+### 9-1. Slack 앱
+1. [api.slack.com/apps](https://api.slack.com/apps)에서 앱을 만든다(기존 Auto_monitor 앱을 그대로 써도 된다. 예전 예시 파일에 토큰이 들어간 이력이 있어 **토큰 재발급을 권장**한다).
+2. **OAuth & Permissions → Bot Token Scopes**: `channels:history`, `groups:history`, `channels:read`, `groups:read`, `users:read`, `chat:write`. 워크스페이스에 설치하고 **Bot User OAuth Token**(`xoxb-…`)을 복사한다.
+3. **Basic Information → Signing Secret**을 복사한다. 워크스페이스 ID(`T…`)는 연결 상태 화면(`GET /api/v1/admin/attendance/connection`)의 `team_id`로도 확인할 수 있다.
+4. **Event Subscriptions**(`message.channels`, `message.groups`)와 **Interactivity**의 요청 주소는 AT-7·AT-10 구현 뒤 백엔드 공개 주소로 넣는다(개발은 터널).
+5. ZEP 로그 채널과 사전 공유 채널에 봇을 초대한다(비공개 채널은 `/invite @봇`).
+6. 환경 변수: `SLACK_DRIVER=slack`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID`.
+
+### 9-2. Discord 봇 (디스코드 관리와 공유, T10)
+1. [Discord Developer Portal](https://discord.com/developers/applications)에서 앱 → Bot을 만들고 **토큰**을 복사한다.
+2. **Privileged Gateway Intents → SERVER MEMBERS INTENT**를 켠다(서버 멤버 목록으로 수강생 Discord 계정을 연결한다).
+3. 기수 Discord 서버에 봇을 초대한다(메시지 보내기·채널 보기 권한). 기수의 서버는 학사 기수의 Discord 서버(`cohorts.discord_guild_id`)를 쓴다.
+4. 환경 변수: `DISCORD_DRIVER=discord`, `DISCORD_BOT_TOKEN`.
+
+### 9-3. 확인
+- 설정 > 외부 연결 화면(FA-2) 또는 `GET /api/v1/admin/attendance/connection`: Slack `connected`·`team_matches: true`, Discord `connected`이면 된다. 실패하면 `state: error`와 오류 코드(`invalid_auth`, `http_401` 등)가 나온다.

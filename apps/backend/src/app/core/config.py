@@ -109,6 +109,18 @@ class Settings(BaseSettings):
     # 공공데이터포털 서비스 키 (일반 인증키 Decoding 값)
     holiday_api_key: SecretStr = SecretStr("")
 
+    # 출결 감시 Slack·Discord 봇 (decisions T5·T10). console은 호출하지 않는 개발용 드라이버이며,
+    # 운영(environment=production)에서는 연결 안 됨으로 본다(503). 토큰은 API로 돌려주지 않는다
+    slack_driver: Literal["console", "slack"] = "console"
+    slack_bot_token: SecretStr = SecretStr("")
+    # Events·Interactivity 요청 서명 검증용
+    slack_signing_secret: SecretStr = SecretStr("")
+    # 이 워크스페이스의 요청만 받는다 (auth.test의 team_id)
+    slack_team_id: str = ""
+    # 디스코드 관리(D11)와 같은 봇을 쓴다 (T10)
+    discord_driver: Literal["console", "discord"] = "console"
+    discord_bot_token: SecretStr = SecretStr("")
+
     # 업무상 날짜 경계 기준 타임존
     business_timezone: str = "Asia/Seoul"
 

@@ -1,0 +1,71 @@
+"""Slack·Discord 클라이언트를 출결 응용 계층 Protocol로 감싼다.
+
+SlackDirectory·DiscordDirectory 구현. 외부 오류는 `MessagingError(reason)`으로 바꾼다.
+reason은 상대 서비스의 오류 코드만 담는다(토큰·본문 없음).
+"""
+
+from app.contexts.attendance.domain.messaging import (
+    DirectoryChannel,
+    DirectoryMember,
+    MessagingError,
+    SlackIdentity,
+)
+from app.integrations.discord.client import DiscordApiError, DiscordClient
+from app.integrations.slack.client import SlackApiError, SlackWebClient
+
+
+class SlackGateway:
+    def __init__(self, client: SlackWebClient) -> None:
+        self._client = client
+
+    async def identity(self) -> SlackIdentity:
+        try:
+            auth = await self._client.auth_test()
+        except SlackApiError as e:
+            raise MessagingError(e.error) from e
+        return SlackIdentity(team_id=auth.team_id, team_name=auth.team_name, bot_name=auth.bot_name)
+
+    async def channels(self) -> list[DirectoryChannel]:
+        try:
+            rows = await self._client.list_channels()
+        except SlackApiError as e:
+            raise MessagingError(e.error) from e
+        return [
+            DirectoryChannel(id=c.id, name=c.name, is_private=c.is_private, is_member=c.is_member)
+            for c in rows
+        ]
+
+    async def members(self) -> list[DirectoryMember]:
+        try:
+            rows = await self._client.list_members()
+        except SlackApiError as e:
+            raise MessagingError(e.error) from e
+        return [DirectoryMember(id=m.id, name=m.name, real_name=m.real_name) for m in rows]
+
+
+class DiscordGateway:
+    def __init__(self, client: DiscordClient) -> None:
+        self._client = client
+
+    async def bot_name(self) -> str:
+        try:
+            return (await self._client.get_me()).name
+        except DiscordApiError as e:
+            raise MessagingError(_reason(e)) from e
+
+    async def guild_count(self) -> int:
+        try:
+            return len(await self._client.list_guilds())
+        except DiscordApiError as e:
+            raise MessagingError(_reason(e)) from e
+
+    async def text_channels(self, guild_id: str) -> list[DirectoryChannel]:
+        try:
+            rows = await self._client.list_text_channels(guild_id)
+        except DiscordApiError as e:
+            raise MessagingError(_reason(e)) from e
+        return [DirectoryChannel(id=c.id, name=c.name) for c in rows]
+
+
+def _reason(error: DiscordApiError) -> str:
+    return "network_error" if error.status == 0 else f"http_{error.status}"

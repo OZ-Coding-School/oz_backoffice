@@ -3634,6 +3634,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/attendance/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Connection */
+        get: operations["get_connection_api_v1_admin_attendance_connection_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/attendance/slack/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Slack Channels */
+        get: operations["list_slack_channels_api_v1_admin_attendance_slack_channels_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/attendance/slack/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Slack Members */
+        get: operations["list_slack_members_api_v1_admin_attendance_slack_members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/attendance/discord/guilds/{guild_id}/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Discord Channels */
+        get: operations["list_discord_channels_api_v1_admin_attendance_discord_guilds__guild_id__channels_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4624,6 +4692,92 @@ export interface components {
             start_date?: string | null;
             /** End Date */
             end_date?: string | null;
+        };
+        /** AttendanceChannelListResponse */
+        AttendanceChannelListResponse: {
+            /** Items */
+            items: components["schemas"]["AttendanceChannelResponse"][];
+        };
+        /** AttendanceChannelResponse */
+        AttendanceChannelResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Is Private */
+            is_private: boolean;
+            /**
+             * Is Member
+             * @description 봇이 채널에 들어가 있는지
+             */
+            is_member: boolean;
+        };
+        /** AttendanceConnectionResponse */
+        AttendanceConnectionResponse: {
+            slack: components["schemas"]["AttendanceSlackStatusResponse"];
+            discord: components["schemas"]["AttendanceDiscordStatusResponse"];
+        };
+        /** AttendanceDiscordStatusResponse */
+        AttendanceDiscordStatusResponse: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "console" | "not_configured" | "connected" | "error";
+            /** Bot Name */
+            bot_name?: string | null;
+            /**
+             * Guild Count
+             * @description 봇이 들어간 서버 수
+             */
+            guild_count?: number | null;
+            /**
+             * Error
+             * @description 실패 사유 (예: http_401)
+             */
+            error?: string | null;
+        };
+        /** AttendanceMemberListResponse */
+        AttendanceMemberListResponse: {
+            /** Items */
+            items: components["schemas"]["AttendanceMemberResponse"][];
+        };
+        /** AttendanceMemberResponse */
+        AttendanceMemberResponse: {
+            /** Id */
+            id: string;
+            /**
+             * Name
+             * @description 표시 이름
+             */
+            name: string;
+            /** Real Name */
+            real_name: string;
+        };
+        /** AttendanceSlackStatusResponse */
+        AttendanceSlackStatusResponse: {
+            /**
+             * State
+             * @description console: 개발용(호출 안 함) · not_configured: 토큰 없음 · connected · error
+             * @enum {string}
+             */
+            state: "console" | "not_configured" | "connected" | "error";
+            /** Team Id */
+            team_id?: string | null;
+            /** Team Name */
+            team_name?: string | null;
+            /** Bot Name */
+            bot_name?: string | null;
+            /**
+             * Team Matches
+             * @description SLACK_TEAM_ID와 같은 워크스페이스인지 (설정이 없으면 null)
+             */
+            team_matches?: boolean | null;
+            /**
+             * Error
+             * @description Slack 오류 코드 (예: invalid_auth)
+             */
+            error?: string | null;
         };
         /** AvailableTimesResponse */
         AvailableTimesResponse: {
@@ -16938,6 +17092,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessagePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_connection_api_v1_admin_attendance_connection_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceConnectionResponse"];
+                };
+            };
+        };
+    };
+    list_slack_channels_api_v1_admin_attendance_slack_channels_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceChannelListResponse"];
+                };
+            };
+        };
+    };
+    list_slack_members_api_v1_admin_attendance_slack_members_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMemberListResponse"];
+                };
+            };
+        };
+    };
+    list_discord_channels_api_v1_admin_attendance_discord_guilds__guild_id__channels_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceChannelListResponse"];
                 };
             };
             /** @description Validation Error */
