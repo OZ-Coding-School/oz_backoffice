@@ -70,6 +70,9 @@ class BootcampModel(models.Model):
     code = fields.CharField(max_length=20, unique=True)
     is_active = fields.BooleanField(default=True)
     airtable_cohort_prefix = fields.CharField(max_length=50, null=True, unique=True)
+    # 디스코드 역할부여 연동 값 (decisions G6). 동기화가 덮어쓰지 않는다
+    crm_base_id = fields.CharField(max_length=100, null=True)  # 베이스캠프 CRM 모집 Base ID
+    employment_sheet_alias = fields.CharField(max_length=50, null=True, unique=True)  # 취업운영시트
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 
@@ -92,6 +95,8 @@ class CohortModel(models.Model):
     status = fields.CharEnumField(CohortStatus, max_length=20, default=CohortStatus.PLANNED)
     discord_guild_id = fields.CharField(max_length=32, null=True, unique=True)
     airtable_record_id = fields.CharField(max_length=32, null=True, unique=True)
+    # 모집 시작일 (decisions G5): 디스코드 역할부여·기수 단계. 동기화가 덮어쓰지 않는다
+    recruitment_start_date = fields.DateField(null=True)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 

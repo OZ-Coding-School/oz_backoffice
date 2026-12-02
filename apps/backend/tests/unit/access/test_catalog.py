@@ -15,7 +15,9 @@ pytestmark = pytest.mark.unit
 
 
 def test_definitions_are_consistent() -> None:
-    assert len(PERMISSIONS) == len(PERMISSION_DEFINITIONS) == 51  # 출결 감시 8개 추가 (T9)
+    assert (
+        len(PERMISSIONS) == len(PERMISSION_DEFINITIONS) == 59
+    )  # 출결 감시 8개(T9)·디스코드 8개(G9) 추가
     for p in PERMISSION_DEFINITIONS:
         if p.requires is not None:
             assert PERMISSIONS_BY_CODE[p.requires].entity == p.entity
@@ -38,6 +40,10 @@ def test_definitions_are_consistent() -> None:
         "attendance.settings",
         "attendance.roster",
         "attendance.delivery",
+        "discord.guild",
+        "discord.task",
+        "discord.message_template",
+        "discord.guild_template",
     }
 
 
@@ -62,6 +68,20 @@ def test_dev_attendance_bundles() -> None:
     }
     for name in ("운영 매니저", "러닝 코치", "팀리드"):
         assert attendance <= DEV_POSITION_PERMISSIONS[name]
+
+
+def test_dev_discord_bundles() -> None:
+    """디스코드 (G9): 조교는 조회 4개 + 봇 작업 관리, 매니저 이상은 8개 전부."""
+    discord = {c for c in PERMISSIONS if c.startswith("discord.")}
+    assert DEV_POSITION_PERMISSIONS["조교"] & discord == {
+        "discord.guild.read",
+        "discord.task.read",
+        "discord.task.manage",
+        "discord.message_template.read",
+        "discord.guild_template.read",
+    }
+    for name in ("운영 매니저", "러닝 코치", "팀리드"):
+        assert discord <= DEV_POSITION_PERMISSIONS[name]
 
 
 @pytest.mark.parametrize(

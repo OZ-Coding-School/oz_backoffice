@@ -447,6 +447,8 @@ Table bootcamps {
   name varchar(50) [not null, unique, note: "운영상 사용되는 과정 명칭"]
   code varchar(20) [not null, unique, note: "AH, AL, GM, PD, ..."]
   airtable_cohort_prefix varchar(50) [null, unique, note: "Airtable 수강생 명단 기수 값의 과정 별칭 ('헬스케어 3기'의 '헬스케어'). null이면 명단 동기화 대상 아님 (decisions A18)"]
+  crm_base_id varchar(100) [null, note: "디스코드 베이스캠프 역할부여용 CRM 모집 Base ID (G6, 동기화가 덮어쓰지 않음)"]
+  employment_sheet_alias varchar(50) [null, unique, note: "디스코드 수료생 역할부여용 취업운영시트 과정명 (G6)"]
   is_active bool [not null, default: true, note: "과정 활성화 여부"]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
@@ -471,6 +473,7 @@ Table cohorts {
   status CohortStatus [not null, default: 'PLANNED', note: "기수 운영 상태"]
   discord_guild_id varchar(32) [null, unique, note: "디스코드 길드 ID (snowflake, JS 정밀도 문제로 문자열)"]
   airtable_record_id varchar(32) [null, unique, note: "Airtable 과정-기수 테이블 레코드 ID (기수 마스터 동기화 키, decisions A20)"]
+  recruitment_start_date date [null, note: "모집 시작일 (G5): 디스코드 역할부여 베이스캠프 단계·기수 단계. 동기화가 덮어쓰지 않음, 개강일 이전은 API에서 검사"]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
@@ -1181,6 +1184,185 @@ Table attendance_deliveries {
 }
 
 // ==============================================
+// 디스코드 관리 (oz_discord_admin 이전, decisions G1~G10)
+// 기수 서버는 cohorts.discord_guild_id, 과정 연동 값은 bootcamps 칸, 운영진은 users.
+// 캐시·heartbeat·스케줄러 락은 Redis, 변경 감사는 audit_logs
+// ==============================================
+Table discord_guilds {
+  note: "수료생·취업지원 서버 연결 (G4). 기수 서버는 cohorts.discord_guild_id"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  discord_guild_id varchar(32) [not null, unique, note: "디스코드 서버 ID (snowflake 문자열)"]
+  guild_type DiscordGuildType [not null, note: "ALUMNI·INTERNSHIP만"]
+  created_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `guild_type IN ('ALUMNI', 'INTERNSHIP')` [name: "check_discord_guild_type"]
+  }
+}
+
+Table discord_message_templates {
+  note: "메시지 템플릿 (전체·과정·기수 범위, 만든 뒤 범위를 바꾸지 않음). 메시지 작업은 등록할 때 복사해 쓴다"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  bootcamp_id uuid [null, ref: > bootcamps.id, note: "과정 템플릿 (RESTRICT)"]
+  cohort_id uuid [null, ref: > cohorts.id, note: "기수 템플릿 (RESTRICT). 둘 다 null이면 전체 템플릿"]
+  name varchar(50) [not null]
+  description varchar(300) [null]
+  category MessageTemplateCategory [not null, default: 'ETC']
+  body varchar(2000) [not null, note: "디스코드 마크다운 + ${변수}"]
+  variables jsonb [not null, default: '[]', note: "사용자 변수 선언 [{key, label, default, input: TASK|COHORT}]"]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (bootcamp_id, name) [unique]
+    (cohort_id, name) [unique]
+    name [unique, name: "uid_discord_message_templates_global_name", note: "전체 템플릿(둘 다 NULL) 부분 인덱스 — 마이그레이션 SQL"]
+  }
+  checks {
+    `NOT (bootcamp_id IS NOT NULL AND cohort_id IS NOT NULL)` [name: "check_message_template_scope"]
+  }
+}
+
+Table discord_bot_tasks {
+  note: "봇 작업 정의 (원본 bot_tasks). 서버 대상 작업의 대상 서버(원본 guild_bot_tasks, 작업 1 : 서버 1)는 guild_* 칸. 작업을 지우면 대상·실행 이력도 지운다"
+
+  id bigint [pk, increment, note: "봇 계약의 정수 ID (G3)"]
+  name varchar(100) [not null]
+  description varchar(300) [null]
+  task_type BotTaskType [not null]
+  target_type DiscordGuildType [not null, default: 'COHORT', note: "COHORT = 대상 기수, ALUMNI·INTERNSHIP = 대상 서버(역할부여만)"]
+  schedule_type BotTaskScheduleType [not null]
+  cron_expression varchar(100) [null, note: "Asia/Seoul"]
+  once_scheduled_at timestamptz [null]
+  result_channel_name varchar(50) [null]
+  message_body varchar(2000) [null, note: "예약 메시지 본문"]
+  target_channel_name varchar(50) [null, note: "예약 메시지 기본 채널 이름 (없으면 봇이 만든다)"]
+  template_id uuid [null, ref: > discord_message_templates.id, note: "SET NULL"]
+  template_bootcamp_id uuid [null, ref: > bootcamps.id, note: "복사한 템플릿 범위(과정)"]
+  template_cohort_id uuid [null, ref: > cohorts.id, note: "복사한 템플릿 범위(기수)"]
+  message_variables jsonb [null]
+  message_values jsonb [null, note: "작업 공통 변수 값"]
+  send_stages "text[]" [null, note: "스케줄링 메시지가 보낼 기수 단계 (CohortStage, G5: 4단계)"]
+  send_until date [null]
+  send_immediately bool [not null, default: false]
+  is_active bool [not null, default: true]
+  guild_id uuid [null, ref: > discord_guilds.id, note: "서버 대상 작업의 대상 서버 (RESTRICT — 작업이 있으면 해제 불가)"]
+  guild_target_active bool [not null, default: true]
+  guild_target_channel_id varchar(32) [null, note: "결과 채널 직접 선택"]
+  guild_result_disabled bool [not null, default: false]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  checks {
+    `(schedule_type = 'ONCE' AND once_scheduled_at IS NOT NULL AND cron_expression IS NULL) OR (schedule_type = 'CRON' AND cron_expression IS NOT NULL AND once_scheduled_at IS NULL)` [name: "check_schedule_type"]
+    `(task_type = 'ROLE_AUTOMATION' AND message_body IS NULL AND target_channel_name IS NULL AND template_id IS NULL AND template_bootcamp_id IS NULL AND template_cohort_id IS NULL) OR (task_type = 'RESERVATION_MESSAGE' AND message_body IS NOT NULL AND target_channel_name IS NOT NULL)` [name: "check_message_source"]
+    `NOT (template_bootcamp_id IS NOT NULL AND template_cohort_id IS NOT NULL)` [name: "check_task_template_scope"]
+    `target_type = 'COHORT' OR task_type = 'ROLE_AUTOMATION'` [name: "check_task_target_type"]
+    `(target_type = 'COHORT') = (guild_id IS NULL)` [name: "check_task_guild_target"]
+    `send_stages IS NULL OR send_stages <@ ARRAY['PREPARING','RECRUITING','IN_PROGRESS','FINISHED']::text[]` [name: "check_task_send_stages"]
+  }
+}
+
+Table discord_task_targets {
+  note: "기수 대상·기수별 on/off (원본 cohort_bot_tasks)"
+
+  id bigint [pk, increment]
+  bot_task_id bigint [not null, ref: > discord_bot_tasks.id, note: "CASCADE"]
+  cohort_id uuid [not null, ref: > cohorts.id]
+  is_active bool [not null, default: true]
+  message_values jsonb [null, note: "기수별 변수 값"]
+  target_channel_id varchar(32) [null, note: "예약 메시지: 보낼 채널 / 역할부여: 결과 채널 (직접 선택)"]
+  result_disabled bool [not null, default: false]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (bot_task_id, cohort_id) [unique]
+    cohort_id
+  }
+}
+
+Table discord_bot_executions {
+  note: "실행 이력 (원본 기수·서버 실행 두 테이블을 하나로). 기수 대상은 target·cohort가 있고 서버 대상은 둘 다 없다. 끝난 이력은 180일 뒤 삭제"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  bot_task_id bigint [not null, ref: > discord_bot_tasks.id, note: "CASCADE"]
+  target_id bigint [null, ref: > discord_task_targets.id, note: "CASCADE"]
+  cohort_id uuid [null, ref: > cohorts.id]
+  execution_by BotTaskExecutionBy [not null, default: 'AUTO']
+  executed_by uuid [null, ref: > users.id, note: "수동 실행한 운영진 (SET NULL)"]
+  status ExecutionStatus [not null, default: 'PENDING']
+  scheduled_at timestamptz [null, note: "정기 실행 예정 시각"]
+  dry_run bool [not null, default: false]
+  notify_nickname bool [not null, default: false]
+  message_body text [null, note: "변수를 채운 본문"]
+  result jsonb [null]
+  error_message text [null]
+  failure_reason varchar(40) [null, note: "ExecutionFailureReason (FAILED일 때만)"]
+  attempt int [not null, default: 1]
+  progress jsonb [null, note: "{stage, done, total, updated_at}"]
+  started_at timestamptz [null]
+  finished_at timestamptz [null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (target_id, scheduled_at) [unique, name: "uid_discord_executions_target_scheduled", note: "WHERE target_id IS NOT NULL — 마이그레이션 SQL"]
+    (bot_task_id, scheduled_at) [unique, name: "uid_discord_executions_guild_scheduled", note: "WHERE target_id IS NULL — 마이그레이션 SQL"]
+    (status, created_at)
+    (cohort_id, created_at)
+    (bot_task_id, created_at)
+  }
+  checks {
+    `status = 'FAILED' OR failure_reason IS NULL` [name: "check_execution_failure_reason"]
+    `attempt >= 1` [name: "check_execution_attempt"]
+    `(target_id IS NULL) = (cohort_id IS NULL)` [name: "check_execution_target"]
+  }
+}
+
+Table discord_guild_templates {
+  note: "과정별(bootcamp 있음)·공통(없음) 기수 서버 템플릿. 구성은 content JSON"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  bootcamp_id uuid [null, ref: > bootcamps.id]
+  name varchar(50) [not null]
+  description varchar(300) [null]
+  content jsonb [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (bootcamp_id, name) [unique]
+    name [unique, name: "uid_discord_guild_templates_common_name", note: "WHERE bootcamp_id IS NULL — 마이그레이션 SQL"]
+  }
+}
+
+Table discord_guild_template_applications {
+  note: "서버 템플릿 적용 이력 (백엔드가 Discord REST로 백그라운드 적용). 템플릿을 지워도 남고 기수를 지우면 함께 지운다"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  template_id uuid [null, ref: > discord_guild_templates.id, note: "SET NULL"]
+  template_name varchar(50) [not null]
+  cohort_id uuid [not null, ref: > cohorts.id, note: "CASCADE"]
+  guild_id varchar(32) [not null, note: "적용 당시 기수 서버"]
+  requested_by uuid [null, ref: > users.id, note: "SET NULL"]
+  status GuildTemplateApplicationStatus [not null, default: 'PENDING']
+  inputs jsonb [not null]
+  plan jsonb [not null]
+  result jsonb [null]
+  error_message varchar(500) [null]
+  created_at timestamptz [not null, default: `now()`]
+  started_at timestamptz [null]
+  finished_at timestamptz [null]
+
+  indexes {
+    (cohort_id, created_at)
+  }
+}
+
+// ==============================================
 // 감사 로그
 // ==============================================
 Table audit_logs {
@@ -1206,6 +1388,50 @@ Table audit_logs {
 // ----------------------------------------------
 // Enum Definitions
 // ----------------------------------------------
+Enum DiscordGuildType {
+  COHORT [note: "과정-기수 서버 (cohorts.discord_guild_id)"]
+  ALUMNI [note: "수료생 서버 (OZ.NEXT)"]
+  INTERNSHIP [note: "취업지원 서버 (NEXT. X)"]
+}
+
+Enum BotTaskType {
+  ROLE_AUTOMATION
+  RESERVATION_MESSAGE
+}
+
+Enum BotTaskScheduleType {
+  CRON
+  ONCE
+}
+
+Enum BotTaskExecutionBy {
+  AUTO
+  USER
+}
+
+Enum ExecutionStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED [note: "만료·타임아웃 포함 (failure_reason)"]
+  CANCELED [note: "운영진 취소만"]
+}
+
+Enum MessageTemplateCategory {
+  WEEKLY_SATISFACTION
+  LEARNING_SATISFACTION
+  SCHEDULE_NOTICE
+  ASSIGNMENT_NOTICE
+  ETC
+}
+
+Enum GuildTemplateApplicationStatus {
+  PENDING
+  IN_PROGRESS
+  SUCCEEDED
+  FAILED
+}
+
 Enum AttendanceStatus {
   DRAFT [note: "준비 중"]
   RUNNING [note: "감시 중"]

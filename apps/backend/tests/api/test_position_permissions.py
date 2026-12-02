@@ -100,7 +100,7 @@ async def test_permission_rules_and_catalog(
     assert await code(["nope"]) == (422, "permission_not_found")
 
     catalog = (await client.get("/api/v1/admin/permissions", headers=admin)).json()
-    assert len(catalog) == 51  # 출결 감시 8개 추가 (T9)
+    assert len(catalog) == 59  # 출결 감시 8개(T9)·디스코드 8개(G9) 추가
     manage = next(p for p in catalog if p["code"] == "mentoring.team.manage")
     assert (manage["entity"], manage["cohort_bound"], manage["requires"]) == (
         "멘토링 팀",
