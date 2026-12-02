@@ -7,8 +7,8 @@
 > - [x] 통합 테스트 실제 PostgreSQL 실행 (docker compose)
 >
 > 기능 구현 계획은 `docs/implement_plans/mentoring_phase1_backend.md`(P1~P15)를 따른다.
-> - [ ] 멘토링 범위 Tortoise 모델 + 첫 마이그레이션 (raw SQL 제약 포함)
-> - [ ] identity / access (Google 로그인, 권한 의존성)
+> - [x] 멘토링 범위 Tortoise 모델 + 첫 마이그레이션 (raw SQL 제약 포함) (P1, #6·#8·#9)
+> - [x] identity / access (Google 로그인, 권한 의존성) (P2·P3, #11·#13·#16)
 > - [x] CI 워크플로 (`.github/workflows/ci.yml`, GitHub 실행은 첫 PR에서 확인)
 >
 > 아래 §3 트리 중 `integrations/` 하위 파일, 컨텍스트의 개별 모듈(entities.py 등), `scripts/seed_roles.py`, `workers/recording_poll.py`는 **아직 만들지 않은 계획**이다.
