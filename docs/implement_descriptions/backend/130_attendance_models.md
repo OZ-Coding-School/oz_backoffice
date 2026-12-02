@@ -1,7 +1,7 @@
 # 130. 출결 모델·마이그레이션·권한 코드 (AT-1)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 관련 PR: #229
 - 관련 결정: `docs/decisions.md` T3·T4·T9·T13·T14
 - 계획: `docs/implement_plans/attendance_backend.md` AT-1
 - 이전 기록: [129. 기수 운영시간 폐지, 금지 시간대를 날 종류별로 (A131·F114)](129_block_days_no_hours.md)
