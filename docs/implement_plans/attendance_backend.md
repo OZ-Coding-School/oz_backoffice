@@ -1,7 +1,7 @@
 # 출결 감시(Auto_monitor 이전) 백엔드 상세 구현계획
 
 > 상태: 계획 확정 (2026-12-02), 구현 전
-> 결정: `docs/decisions.md` §2-2 **T1~T12** (다르면 decisions가 우선)
+> 결정: `docs/decisions.md` §2-2 **T1~T14** (다르면 decisions가 우선)
 > 원본: `prev_tools/Auto_monitor-main` 클라우드판(`src/cloud/*`, `src/monitor.ts` 등), 분석 `docs/analysis/Auto_monitor.md`(로컬 전용)
 > 화면 계획: `docs/implement_plans/attendance_frontend.md`
 
@@ -27,12 +27,12 @@
 
 ---
 
-## 1. 기존 구현 보호 원칙 (반드시 지킨다)
+## 1. 기존 구현 보호 원칙 (반드시 지킨다, T13)
 
-멘토링 1단계에서 만든 동작을 바꾸지 않는다. PR마다 아래를 확인한다.
+멘토링 1단계에서 만든 **기능 동작**을 바꾸지 않는다. 출결에 필요한 **스키마 변경(기존 테이블 칸·제약 추가)은 한다.** PR마다 아래를 확인한다.
 
-1. **새 컨텍스트 `app/contexts/attendance/`에 담는다.** 기존 컨텍스트(academy·organization·identity·mentoring·educator·access·audit)의 모델·서비스·API 응답을 고치지 않는다. 다른 컨텍스트 데이터가 필요하면 그 컨텍스트의 **공개 조회 함수(application 계층)를 읽기 전용으로** 쓰거나 `app/composition`에서 조합한다(`lint-imports` 계층 규칙 유지).
-2. **테이블은 새로 추가만 한다.** 기존 테이블에 칼럼을 더하거나 제약을 바꾸지 않는다. 직원 Slack ID(T4)·수강생 ZEP/Discord(T3)도 출결 쪽 테이블에 둔다. 기존 `cohorts.discord_guild_id`는 읽기만 한다(T10).
+1. **새 컨텍스트 `app/contexts/attendance/`에 담는다.** 기존 컨텍스트(academy·organization·identity·mentoring·educator·access·audit)의 기존 동작·검증·응답 필드는 바꾸지 않는다. 필요한 칸 추가와 그 칸을 다루는 코드는 해당 컨텍스트에 넣는다. 다른 컨텍스트 데이터가 필요하면 그 컨텍스트의 **공개 조회 함수(application 계층)를 읽기 전용으로** 쓰거나 `app/composition`에서 조합한다(`lint-imports` 계층 규칙 유지).
+2. **스키마 변경은 필요한 만큼 한다.** 기존 테이블 변경은 `students.zep_nickname`·`discord_user_id`(T3), `employees.slack_member_id`(T4)다. 새 칸은 NULL 허용으로 더해 기존 데이터·동작에 영향이 없게 하고, 명단 동기화(A10·A19)는 새 칸을 덮어쓰지 않는다. 기존 API 응답에는 새 필드만 더하고(생성 타입 갱신) 기존 필드는 그대로 둔다. `cohorts.discord_guild_id`는 그대로 쓴다(T10).
 3. **권한은 카탈로그에 추가만** 한다(`access/domain/catalog.py`). 시드는 없는 권한만 넣는다(A84). 기존 권한 코드·직위 권한은 건드리지 않는다.
 4. **공휴일은 `public_holidays`를 읽기만** 한다(T7). 멘토링 추가 휴일·금지 시간대와 섞지 않는다.
 5. **알림 발송은 출결 전용 큐**를 쓴다. 기존 메일·SMS 드라이버, 멘토링 알림 작업·`after_commit` 흐름은 바꾸지 않는다.
@@ -80,42 +80,45 @@
 | 작업 | 주기 | 내용 |
 | --- | --- | --- |
 | `attendance.tick` | 1분 | Redis 락(단일 실행, 150초)으로 감싼다. ① 감시 중 기수를 돌아가며(최대 15, 동시 4): 이력 복구 2페이지 → 배치 처리 최대 10회(55초) → ZEP 자동 연결 ② 만료된 `sending` → `uncertain` ③ 대기 발송(95초) ④ 복귀 표시 수정 ⑤ 안내 완료 수정 |
-| `attendance.cleanup` | 매일 04:30 KST | 만료 수집 이벤트(7일)·영수증(3일)·수정 기록·일일 마커 삭제, 기수 종료 + 90일 지난 발송 이력 삭제(T6) |
+| `attendance.cleanup` | 매일 04:30 KST | 7일 넘게 남은 수집 이벤트, 기수 종료 + 90일 지난 발송 이력 삭제(T6). 영수증·수정 기록·일일 마커는 Redis TTL로 사라짐 |
 - 웹훅은 **저장 후 즉시 200**(Slack 3초 제한). 처리는 tick이 한다.
 - 시간 예산·순환(`last_cohort_id`)·락은 원본과 같게 둔다. 워커 상태(시작·완료 시각, 마지막 오류)는 Redis 해시 `attendance:worker`에 둔다.
 
 ### 2.5 멱등·동시성 (원본 규칙 유지)
 - 결정적 해시 키를 PK·UNIQUE로 유지하고 `INSERT … ON CONFLICT DO NOTHING`: 이벤트 `sha256(generation:channel:ts:version:text|deleted)`, 발송 `sha256(cohort:delivery:[recovered:]stage:alertKey)`, 요약 `sha256(cohort:slack:daily_summary:date:part)`.
-- 기수 처리는 `attendance_cohort_states` 행 `SELECT … FOR UPDATE`. 발송은 `SELECT … FOR UPDATE SKIP LOCKED`.
+- 이벤트 영수증·수정 기록·일일 마커는 Redis `SET NX EX`(§3.1). 기수 처리는 `attendance_cohort_states` 행 `SELECT … FOR UPDATE`. 발송은 `SELECT … FOR UPDATE SKIP LOCKED`.
 - 설정은 `revision` 낙관적 잠금(409). 발송 유효성은 `delivery_revision`(발송 조건이 바뀔 때만 +1)으로 따로 판정.
 - `uncertain`은 자동 재발송하지 않는다. 운영진 확인 처리로만 `sent` 또는 `pending`(최대 3회).
 
 ---
 
-## 3. 데이터 모델 (마이그레이션 43~, 모두 새 테이블)
+## 3. 데이터 모델 (마이그레이션 43~, T14: 기존 스키마 최대 활용)
 
+원본 Firestore의 문서·하위 컬렉션을 테이블로 1:1 옮기지 않는다. **기존 테이블과 기존 인프라(Redis·`audit_logs`·`public_holidays`)를 먼저 쓰고**, 새 테이블은 아래 6개만 둔다.
+
+### 3.1 기존 테이블·인프라 재사용
+| 필요한 것 | 쓰는 곳 | 비고 |
+| --- | --- | --- |
+| 기수·과정·담당 범위 | `cohorts`, `bootcamps`, `cohort_staffs`·`bootcamp_staffs` | 담당 범위 판정은 기존 권한 규칙 그대로 |
+| 감시 명단 | `students` (+ 칸 추가) | `zep_nickname`, `discord_user_id` NULL 허용, UNIQUE(cohort, 값) (T3). 명단 동기화가 덮어쓰지 않음 |
+| 알림 담당의 Slack 태그 | `employees` (+ 칸 추가) | `slack_member_id` UNIQUE, NULL 허용 (T4) |
+| Discord 서버 | `cohorts.discord_guild_id` | 그대로 (T10) |
+| 공휴일 | `public_holidays` | 읽기만 (T7) |
+| 설정 변경 이력·복원, 발송 확인 처리 기록 | `audit_logs` | target_type `attendance_settings`(target_id = 기수, before/after 전체 스냅샷, action save·start·stop·status·restore·auto_zep_match, 시스템은 actor NULL)·`attendance_delivery` (M25와 같은 방식) |
+| 처리 영수증(3일), 수정·삭제 기록(7일), 일일 고유 이벤트 마커(7일) | **Redis** (`SET NX EX`, 키 접두 `attendance:`) | 중복 방지·당일 재생용 단기 데이터라 DB에 두지 않는다. Redis를 잃으면 당일 재생으로 복구 |
+| 워커 lease·상태(시작·완료 시각, 마지막 오류, 순환 위치) | **Redis** | 운영 경고가 읽는다 |
+
+### 3.2 새 테이블 (6개)
 | 테이블 | 내용 | 핵심 제약 |
 | --- | --- | --- |
-| `attendance_settings` | 기수 출결 설정 1행: `cohort_id`(PK, FK cohorts), `status`(DRAFT·RUNNING·PAUSED·COMPLETED·ARCHIVED), `monitoring_enabled`, `notify_slack`, `notify_discord`, `activated_at`, 시간표(`class_days` smallint[], `class_start`, `class_end`, `tracking_delay_minutes`, `lunch_start`, `lunch_end`, `camera_on_confirm_minutes`), Discord(`discord_mode` OFF·DM·CHANNEL, `discord_channel_id`, `fallback_to_channel`, `cooldown_minutes`, `notify_absence`, `notify_camera_off`, `absence_message`, `camera_off_message`), `revision`, `delivery_revision`, `updated_at` | 기본값은 원본(평일, 10:00~18:50, 점심 11:50~12:50, 확인 3분, 기준 20분 고정) |
-| `attendance_slack_channels` | `cohort_id`, `channel_id`, `kind`(ZEP·NOTICE), `position` | ZEP 채널은 전체에서 한 기수만(부분 UNIQUE), 종류별 5개까지 |
-| `attendance_closed_days` | 기수 출결 휴강일 `cohort_id`, `date`, `reason` (T7) | UNIQUE(cohort, date) |
-| `attendance_alert_recipients` | 알림 담당 `cohort_id`, `employee_id`, `role`(ASSISTANT·MANAGER) (T4) | UNIQUE(cohort, employee, role), 역할별 1~20명, 저장 때 그 기수 담당 직원인지 검사 |
-| `attendance_staff_slack_ids` | 직원 Slack 멤버 ID `employee_id`(PK), `slack_member_id` (T4) | `employees`는 바꾸지 않음 |
-| `attendance_student_profiles` | `student_id`(PK, FK students), `cohort_id`, `zep_nickname`, `discord_user_id`, `zep_nickname_source`(MANUAL·AUTO·IMPORT), `connection_review` JSONB | UNIQUE(cohort, zep_nickname), UNIQUE(cohort, discord_user_id) |
-| `attendance_exclusions` | 감시 제외 `student_id`, `kind`(PAUSED·WITHDRAWN), `from_date`, `until_date`, `reason` | 수강 중이 아닌 수강생은 저장 없이 자동 제외(T3) |
-| `attendance_ignored_nicknames` | 감시 제외 ZEP 닉네임(강사·조교·녹화 계정) `cohort_id`, `nickname` | 기수당 300개 |
-| `attendance_inbox_events` | 수집 대기 이벤트 `event_key`(PK), `cohort_id`, `generation`, `channel_id`, `ts`, `text`, `is_notice`, `deleted`, `version`, `order_key`, `received_at`, `expires_at`(7일) | 인덱스 (cohort, generation, order_key) |
-| `attendance_event_receipts` | 처리 영수증 `event_key`(PK), `cohort_id`, `expires_at`(3일) | |
-| `attendance_message_overrides` | 수정·삭제 기록 `key`(PK, hash(channel:ts)), 이벤트 필드, `expires_at`(7일) | |
-| `attendance_daily_sources` | 일일 고유 이벤트 마커 `key`(PK), `cohort_id`, `date`, `generation`, `expires_at`(7일) | |
-| `attendance_cohort_states` | 엔진 상태 1행: `cohort_id`(PK), `checkpoint` JSONB, `dashboard` JSONB, `generation`, `log_version`, `processed_at`, `caught_up`, `pending_alerts`, `cooldowns`, `daily_counters`, `observed_names`, `unregistered_names`, `alert_audit`, `summary_snapshot` | 매분 덮어씀 |
-| `attendance_history_cursors` | 이력 복구 1행: `cohort_id`(PK), `generation`, `mode`(REBUILD·SYNC), `complete`, `channels`, `channel_index`, `cursor`, `oldest`, `next_at`, `next_sync_at`, `next_notice_at`, `last_synced_at`, `pages`, `error`, `notice_snapshots` JSONB | |
-| `attendance_daily_reports` | 수업 종료 집계 `cohort_id`, `date`(PK 쌍), `report` JSONB, `generation`, `revision`, `log_version`, `created_at` | 영구(T6) |
-| `attendance_deliveries` | 발송 큐 겸 이력 `id`(해시 PK), `cohort_id`, `kind`(ALERT·DAILY_SUMMARY), `channel`(SLACK·DISCORD), `delivery_revision`, `message` JSONB, `status`, `due_at`, `attempts`, `lease_until`, `sending_at`, `error`, `provider_message_id`, `provider_channel_id`, `message_url`, `slack_confirmation`·`recovery_confirmation`·`guidance_completion`·`guidance_update` JSONB, `edit_lease_until`, `manual_retries`, `reviewed_by`, `reviewed_at`, `review_decision`, `created_at` | 인덱스 (status, due_at), (status, lease_until), (cohort, created_at desc), (cohort, status, created_at) |
-| `attendance_delivery_transitions` | 상태 이력 `delivery_id`, `at`, `status`, `reason` | |
+| `attendance_settings` | 기수 출결 설정 1행: `cohort_id`(PK, FK cohorts), `status`(DRAFT·RUNNING·PAUSED·COMPLETED·ARCHIVED), `monitoring_enabled`, `notify_slack`, `notify_discord`, `activated_at`, 채널 `zep_channel_ids`·`notice_channel_ids` text[], 시간표(`class_days` smallint[], `class_start`, `class_end`, `tracking_delay_minutes`, `lunch_start`, `lunch_end`, `camera_on_confirm_minutes`), 휴강일 `closed_days` date[] (T7), 알림 담당 `assistant_employee_ids`·`manager_employee_ids` uuid[] (T4), `ignored_zep_nicknames` text[], Discord(`discord_mode` OFF·DM·CHANNEL, `discord_channel_id`, `fallback_to_channel`, `cooldown_minutes`, `notify_absence`, `notify_camera_off`, `absence_message`, `camera_off_message`), `revision`, `delivery_revision`, `updated_at` | 원본도 기수 문서 하나에 담던 값이라 한 행에 둔다. 배열 길이(채널 종류별 5, 담당 역할별 1~20, 제외 닉네임 300)는 CHECK. **ZEP 채널은 한 기수만**: 저장 때 기수 행 잠금 안에서 배열 겹침(`&&`)을 검사(409), 웹훅 라우팅은 GIN 인덱스로 조회. 알림 담당은 저장 때 그 기수 담당 직원인지 검사. 기본값은 원본(평일, 10:00~18:50, 점심 11:50~12:50, 확인 3분, 기준 20분 고정) |
+| `attendance_student_states` | 수강생별 출결 부가 정보 1행: `student_id`(PK, FK students), `exclusion_kind`(PAUSED·WITHDRAWN, NULL이면 감시), `exclusion_from`, `exclusion_until`, `exclusion_reason`, `zep_nickname_source`(MANUAL·AUTO·IMPORT), `connection_review` JSONB | 원본 `monitoring`이 수강생당 하나라 한 행. 필요한 수강생만 행이 있다. 수강 중이 아닌 수강생은 행 없이 자동 제외(T3) |
+| `attendance_inbox_events` | 처리 대기 이벤트: `event_key`(PK, 해시), `cohort_id`, `generation`, `channel_id`, `ts`, `text`, `is_notice`, `deleted`, `version`, `order_key`, `received_at` | 처리하면 지운다(영수증은 Redis). 남은 행은 7일 뒤 정리. 인덱스 (cohort, generation, order_key) |
+| `attendance_cohort_states` | 기수 엔진 상태 1행: `cohort_id`(PK), `checkpoint`·`dashboard`·`pending_alerts`·`cooldowns`·`daily_counters`·`observed_names`·`unregistered_names`·`alert_audit`·`summary_snapshot` JSONB, `generation`, `log_version`, `processed_at`, `caught_up`, **이력 복구 진행 `history` JSONB**(mode·complete·channels·cursor·next_at·next_sync_at·next_notice_at·last_synced_at·error·notice_snapshots) | 원본의 state·history·events 문서를 한 행으로. 기수 처리 때 `FOR UPDATE` |
+| `attendance_daily_reports` | 수업 종료 집계: (`cohort_id`, `date`) PK, `report` JSONB, `generation`, `revision`, `log_version`, `created_at` | 영구 (T6) |
+| `attendance_deliveries` | 발송 큐 겸 이력: `id`(해시 PK), `cohort_id`, `kind`(ALERT·DAILY_SUMMARY), `channel`(SLACK·DISCORD), `delivery_revision`, `message` JSONB, `status`, `due_at`, `attempts`, `lease_until`, `sending_at`, `error`, `provider_message_id`, `provider_channel_id`, `message_url`, `transitions` JSONB(상태 이력 배열, 원본과 같음), `slack_confirmation`·`recovery_confirmation`·`guidance_completion`·`guidance_update` JSONB, `edit_lease_until`, `manual_retries`, `reviewed_by`, `reviewed_at`, `review_decision`, `created_at` | 인덱스 (status, due_at), (status, lease_until), (cohort, created_at desc), (cohort, status, created_at). 기수 종료 + 90일 뒤 삭제 (T6) |
 
-- **설정 변경 이력은 `audit_logs`**(target_type `attendance_settings`, target_id = cohort, before/after 전체 스냅샷, action save·start·stop·status·restore·auto_zep_match)로 남기고 복원도 여기서 읽는다(M25와 같은 방식, 새 테이블 없음). 시스템 동작은 actor NULL.
-- 발송 확인 처리도 `audit_logs`(target_type `attendance_delivery`).
+- 원본에서 테이블로 만들지 않는 것: `routes`(→ 설정의 채널 배열 + GIN), `events/current`(→ 상태 행 `log_version`), `history/current`(→ 상태 행 `history`), `receipts`·`overrides`·`dailySources`(→ Redis), `changes`·`reviews`(→ `audit_logs`), `views/operations`(→ 매번 계산, 필요하면 Redis 캐시), `system/*`(→ 환경 변수·Redis·권한 표), 기수 `staff`·`managerEmails`(→ 담당 배정 + 설정의 직원 배열).
 - `docs/database_schema_v2.dbml`에 같은 내용을 추가하고 `@dbml/core`로 검증한다.
 
 ---
@@ -148,7 +151,8 @@
 순서는 T12(백엔드 전부 → 화면). 🔒는 외부 준비물이 필요한 PR(실제 확인은 준비 후, 테스트는 가짜 어댑터로).
 
 ### AT-1. 출결 모델·마이그레이션·권한 코드
-- §3 테이블 전부 + Tortoise 모델(`contexts/attendance/infrastructure/models/`), 마이그레이션 43
+- §3.2 새 테이블 6개 + Tortoise 모델(`contexts/attendance/infrastructure/models/`), `students`·`employees` 칸 추가(각 컨텍스트 모델), 마이그레이션 43
+- 명단 동기화가 새 칸을 덮어쓰지 않는지 테스트, 직원 응답·수정 API에 `slack_member_id` 추가(기존 필드·검증 그대로)
 - 권한 카탈로그에 §2.2 8개 추가(area '출결 감시'), 시드는 없는 것만
 - DBML 갱신·검증
 - 테스트: 제약(ZEP 채널 부분 UNIQUE, 기수 안 닉네임·Discord ID 유일), 마이그레이션 왕복(upgrade → migrate 변경 없음 → downgrade → upgrade)
@@ -161,7 +165,7 @@
 
 ### AT-3. 출결 설정 API
 - `GET/PUT /admin/cohorts/{id}/attendance/settings` — 시간표·Discord·문구·채널(ZEP·공지)·휴강일·알림 담당을 한 문서로, `revision` 409. 처음 조회하면 기본값(DRAFT)으로 보여 주고 처음 저장할 때 행을 만든다
-- 알림 담당 후보 `GET …/attendance/recipient-candidates` (그 기수 담당 직원 + Slack ID), 직원 Slack ID 저장은 설정 저장에 포함
+- 알림 담당 후보 `GET …/attendance/recipient-candidates` (그 기수 담당 직원 + `employees.slack_member_id`), 설정 화면에서 Slack ID가 없는 직원에게 Slack ID를 넣으면 `employees`에 저장(조직 설정 직원 수정과 같은 칸)
 - 감시 시작·중지 `POST …/attendance/start|stop` (`attendance.monitor.manage`), 운영 상태 `POST …/attendance/status`(DRAFT·COMPLETED·ARCHIVED, `settings.manage`)
 - 설정 점검 `POST …/attendance/setup-check`(봇 채널 참여·Discord 채널 확인)
 - 변경 이력 `GET …/attendance/changes`, 복원 `POST …/attendance/changes/{audit_id}/restore`(복원하면 감시·발송 꺼짐, 원본 규칙)
@@ -170,7 +174,7 @@
 
 ### AT-4. 수강생 연결 API
 - `GET …/attendance/roster`: 기수 `students` + 프로필 + 감시 제외 + 연결 상태(연결됨·대기·닉네임 변경 확인 필요·감시 제외) (학사 명단 조회 함수 읽기 전용)
-- `PUT …/attendance/roster/{student_id}`(ZEP 닉네임·Discord ID), `POST/DELETE …/roster/{student_id}/exclusions`, `POST …/roster/{student_id}/connection-review`(변경된 닉네임 확인)
+- `PUT …/attendance/roster/{student_id}`(ZEP 닉네임·Discord ID → `students` 칸), `POST/DELETE …/roster/{student_id}/exclusions`, `POST …/roster/{student_id}/connection-review`(변경된 닉네임 확인)
 - 제외 닉네임 `GET/PUT …/attendance/ignored-nicknames`
 - 관측 닉네임 `GET …/attendance/nicknames`(오늘 ZEP 로그 닉네임·미등록, 상태 변경 없음)
 - Discord 멤버 `GET …/attendance/discord/members`(기수 서버만), 시험 발송 `POST …/attendance/discord/test`

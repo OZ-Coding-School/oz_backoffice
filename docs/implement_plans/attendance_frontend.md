@@ -1,7 +1,7 @@
 # 출결 감시(Auto_monitor 이전) 프론트엔드 상세 구현계획
 
 > 상태: 계획 확정 (2026-12-02), 구현 전
-> 결정: `docs/decisions.md` §2-2 **T1~T12**, 운영진 화면 규칙 F3·F58·F68·F85·F86·F90·F92·F93·F97·F108·F110·F113 (다르면 decisions가 우선)
+> 결정: `docs/decisions.md` §2-2 **T1~T14**, 운영진 화면 규칙 F3·F58·F68·F85·F86·F90·F92·F93·F97·F108·F110·F113 (다르면 decisions가 우선)
 > 백엔드: `docs/implement_plans/attendance_backend.md` (T12: 백엔드 PR AT-1~AT-12를 마친 뒤 화면 PR)
 > 작업 절차: `apps/frontend/CLAUDE.md` 작업 하네스 (결정이 필요하면 묻고 확정한 뒤 구현)
 > 원본 화면: `prev_tools/Auto_monitor-main/cloud/web/` (기수 선택, 현재 상태, 운영 상태, 기수별 운영 설정, 등록된 수강생, 감시 제외 닉네임, Discord 계정 연결, 최근 발송 이력, 설정 변경 이력, 공통 봇 연결)
@@ -23,9 +23,9 @@
 
 ---
 
-## 1. 기존 구현 보호 원칙
+## 1. 기존 구현 보호 원칙 (T13: 기존 화면의 동작은 그대로, 필요한 표시 추가는 한다)
 
-1. **새 기능 폴더 `features/admin-attendance/`**와 새 라우트 `routes/_staff/admin/attendance/*`에 담는다. 멘토링·학사 등 기존 화면 파일을 고치지 않는다.
+1. **새 기능 폴더 `features/admin-attendance/`**와 새 라우트 `routes/_staff/admin/attendance/*`에 담는다. 기존 화면은 동작을 바꾸지 않고, 출결에 필요한 표시만 더한다 — 조직 설정 › 직원 패널에 **Slack 멤버 ID** 줄(T4), 학사 › 수강생 상세에 **ZEP 닉네임·Discord** 줄(T3, 조회만). 이 추가는 그 칸을 처음 쓰는 화면 PR(FA-1·FA-3)에 함께 넣는다.
 2. 공용 부품(`components/*`, `components/ui/*`, `features/staff/*`)은 **그대로 가져다 쓴다**. 고쳐야 하면(예: 레일에 새 아이콘 종류 허용) 기존 사용처 동작이 바뀌지 않게 하고, 공통 구조 변경이므로 먼저 묻는다(하네스 §1-7).
 3. `features/staff/nav.ts`에는 **모듈을 추가만** 한다(F3 위치: 학사 다음, 멘토링 앞). 기존 모듈·메뉴 순서·권한은 바꾸지 않는다.
 4. **현재 기수는 멘토링과 같은 상단 선택기·같은 저장 키**(`oz.admin.current-cohort`, F3·F90·F93)를 쓴다 — '현재 기수'를 기수 단위 모듈이 함께 쓰는 기존 규칙. 계약·정산처럼 따로 기억하는 선택기는 쓰지 않는다.
