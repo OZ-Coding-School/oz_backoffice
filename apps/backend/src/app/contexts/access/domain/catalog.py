@@ -78,6 +78,11 @@ PERMISSION_DEFINITIONS: tuple[PermissionDefinition, ...] = (
     *_entity("attendance.settings", "출결 감시", "출결 설정", "출결 설정·변경 이력·봇 연결 상태 조회", "출결 설정 수정, 운영 상태 전환, 변경 이력 복원", cohort_bound=True),
     *_entity("attendance.roster", "출결 감시", "수강생 연결", "수강생 ZEP·Discord 연결·미등록 닉네임 조회", "ZEP·Discord 연결, 감시 제외, 제외 닉네임, 닉네임 변경 확인, Discord 시험 발송", cohort_bound=True),
     *_entity("attendance.delivery", "출결 감시", "알림 발송", "알림 발송 이력 조회", "확인 필요·실패 발송의 확인 처리·다시 보내기", cohort_bound=True),
+    # 디스코드 관리 (decisions G9): 수료생·취업지원 서버·역할부여 작업 정의·공통 템플릿은 전체 범위만(서비스가 검사)
+    *_entity("discord.guild", "디스코드", "디스코드 서버", "서버 목록·상세·채널/역할·봇 점검 조회", "서버 연결·해제, 채널·카테고리·역할 변경", cohort_bound=True),
+    *_entity("discord.task", "디스코드", "봇 작업", "봇 작업·대상·실행 이력 조회", "봇 작업 등록·수정·삭제, 대상 켜기/끄기, 수동 실행·취소", cohort_bound=True),
+    *_entity("discord.message_template", "디스코드", "메시지 템플릿", "메시지 템플릿·변수·미리보기 조회", "메시지 템플릿 추가·수정·삭제", cohort_bound=True),
+    *_entity("discord.guild_template", "디스코드", "서버 템플릿", "서버 템플릿·적용 이력 조회", "서버 템플릿 추가·수정·삭제·적용", cohort_bound=True),
 )
 # fmt: on
 
@@ -101,7 +106,13 @@ _ASSISTANT = _all(
     "attendance.monitor",
     "attendance.roster",
     "attendance.delivery",
-) | {"attendance.settings.read"}
+    "discord.task",
+) | {
+    "attendance.settings.read",
+    "discord.guild.read",
+    "discord.message_template.read",
+    "discord.guild_template.read",
+}
 _MANAGER = _ASSISTANT | _all(
     "educator.contract",
     "educator.mentor",
@@ -109,6 +120,9 @@ _MANAGER = _ASSISTANT | _all(
     "mentoring.assignment",
     "mentoring.settlement",
     "attendance.settings",
+    "discord.guild",
+    "discord.message_template",
+    "discord.guild_template",
 )
 _TEAM_LEAD = _MANAGER | _all("staff.assignment") | {"org.employee.read"}
 
