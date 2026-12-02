@@ -1,0 +1,162 @@
+"""Slack 서명 검증과 Web API 클라이언트 (decisions T5, 원본 verifySlackSignature)."""
+
+import hashlib
+import hmac
+
+import httpx
+import pytest
+import respx
+
+from app.integrations.slack.client import BASE_URL, SlackApiError, SlackWebClient
+from app.integrations.slack.signature import verify_slack_signature
+
+pytestmark = pytest.mark.unit
+
+SECRET = "shhh"
+NOW = 1_764_637_200.0
+
+
+def sign(body: bytes, ts: str, secret: str = SECRET) -> str:
+    base = b"v0:" + ts.encode() + b":" + body
+    return "v0=" + hmac.new(secret.encode(), base, hashlib.sha256).hexdigest()
+
+
+@pytest.mark.parametrize(
+    ("ts", "signature_secret", "expected"),
+    [
+        (str(int(NOW)), SECRET, True),
+        (str(int(NOW) - 300), SECRET, True),  # 경계: 정확히 300초
+        (str(int(NOW) - 301), SECRET, False),  # 오래된 요청
+        (str(int(NOW) + 301), SECRET, False),
+        (str(int(NOW)), "other", False),  # 위조
+    ],
+)
+def test_signature(ts: str, signature_secret: str, expected: bool) -> None:
+    body = b'{"type":"event_callback"}'
+    signature = sign(body, ts, signature_secret)
+    assert (
+        verify_slack_signature(
+            signing_secret=SECRET, timestamp=ts, body=body, signature=signature, now_epoch=NOW
+        )
+        is expected
+    )
+
+
+@pytest.mark.parametrize(
+    ("secret", "ts", "signature"), [("", "1", "v0=x"), (SECRET, "abc", "v0=x"), (SECRET, "1", "")]
+)
+def test_signature_rejects_missing_values(secret: str, ts: str, signature: str) -> None:
+    assert not verify_slack_signature(
+        signing_secret=secret, timestamp=ts, body=b"", signature=signature, now_epoch=NOW
+    )
+
+
+async def _client(sleeps: list[float]) -> SlackWebClient:
+    async def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    return SlackWebClient("xoxb-test", httpx.AsyncClient(), sleep=sleep)
+
+
+@respx.mock
+async def test_auth_test_and_bearer_token() -> None:
+    route = respx.post(BASE_URL + "auth.test").respond(
+        json={"ok": True, "team_id": "T1", "team": "오즈", "user_id": "U9", "user": "zep-bot"}
+    )
+    auth = await (await _client([])).auth_test()
+    assert (auth.team_id, auth.team_name, auth.bot_name) == ("T1", "오즈", "zep-bot")
+    assert route.calls[0].request.headers["Authorization"] == "Bearer xoxb-test"
+
+
+@respx.mock
+async def test_ok_false_raises_slack_error() -> None:
+    respx.post(BASE_URL + "auth.test").respond(json={"ok": False, "error": "invalid_auth"})
+    with pytest.raises(SlackApiError) as exc:
+        await (await _client([])).auth_test()
+    assert exc.value.error == "invalid_auth"
+
+
+@respx.mock
+async def test_429_waits_retry_after_then_succeeds() -> None:
+    sleeps: list[float] = []
+    respx.post(BASE_URL + "auth.test").mock(
+        side_effect=[
+            httpx.Response(429, headers={"Retry-After": "2"}),
+            httpx.Response(200, json={"ok": True, "team_id": "T1"}),
+        ]
+    )
+    assert (await (await _client(sleeps)).auth_test()).team_id == "T1"
+    assert sleeps == [2.0]
+
+
+@respx.mock
+async def test_429_gives_up_after_three_attempts() -> None:
+    sleeps: list[float] = []
+    respx.post(BASE_URL + "auth.test").respond(429, headers={"Retry-After": "99"})
+    with pytest.raises(SlackApiError) as exc:
+        await (await _client(sleeps)).auth_test()
+    assert exc.value.error == "http_429"
+    assert sleeps == [30.0, 30.0]  # 한 번에 30초까지
+
+
+@respx.mock
+async def test_network_error() -> None:
+    respx.post(BASE_URL + "auth.test").mock(side_effect=httpx.ConnectError("down"))
+    with pytest.raises(SlackApiError) as exc:
+        await (await _client([])).auth_test()
+    assert exc.value.error == "network_error"
+
+
+@respx.mock
+async def test_channels_paginate() -> None:
+    route = respx.post(BASE_URL + "conversations.list").mock(
+        side_effect=[
+            httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "channels": [{"id": "C1", "name": "zep-log", "is_member": True}],
+                    "response_metadata": {"next_cursor": "next"},
+                },
+            ),
+            httpx.Response(
+                200,
+                json={
+                    "ok": True,
+                    "channels": [{"id": "G2", "name": "notice", "is_private": True}],
+                    "response_metadata": {"next_cursor": ""},
+                },
+            ),
+        ]
+    )
+    channels = await (await _client([])).list_channels()
+    assert [(c.id, c.is_private, c.is_member) for c in channels] == [
+        ("C1", False, True),
+        ("G2", True, False),
+    ]
+    assert b"cursor=next" in route.calls[1].request.content
+
+
+@respx.mock
+async def test_members_skip_bots_and_deleted() -> None:
+    respx.post(BASE_URL + "users.list").respond(
+        json={
+            "ok": True,
+            "members": [
+                {"id": "U1", "name": "kim", "profile": {"real_name": "김조교", "display_name": ""}},
+                {"id": "U2", "name": "bot", "is_bot": True},
+                {"id": "U3", "name": "gone", "deleted": True},
+                {"id": "USLACKBOT", "name": "slackbot"},
+                {
+                    "id": "U4",
+                    "name": "lee",
+                    "profile": {"real_name": "이매니저", "display_name": "매니저"},
+                },
+            ],
+        }
+    )
+    members = await (await _client([])).list_members()
+    assert [(m.id, m.name, m.real_name) for m in members] == [
+        ("U1", "김조교", "김조교"),
+        ("U4", "매니저", "이매니저"),
+    ]

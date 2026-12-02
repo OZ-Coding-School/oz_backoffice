@@ -13445,6 +13445,134 @@
           }
         }
       }
+    },
+    "/api/v1/admin/attendance/connection": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Get Connection",
+        "operationId": "get_connection_api_v1_admin_attendance_connection_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceConnectionResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/attendance/slack/channels": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "List Slack Channels",
+        "operationId": "list_slack_channels_api_v1_admin_attendance_slack_channels_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceChannelListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/attendance/slack/members": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "List Slack Members",
+        "operationId": "list_slack_members_api_v1_admin_attendance_slack_members_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceMemberListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/attendance/discord/guilds/{guild_id}/channels": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "List Discord Channels",
+        "operationId": "list_discord_channels_api_v1_admin_attendance_discord_guilds__guild_id__channels_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "guild_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,32}$",
+              "description": "Discord 서버 ID",
+              "title": "Guild Id"
+            },
+            "description": "Discord 서버 ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceChannelListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -15965,6 +16093,238 @@
         "type": "object",
         "title": "AssignmentUpdate",
         "description": "보낸 필드만 바꾼다. 종료일은 null로 비운다(기한 없음)."
+      },
+      "AttendanceChannelListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceChannelResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AttendanceChannelListResponse"
+      },
+      "AttendanceChannelResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_private": {
+            "type": "boolean",
+            "title": "Is Private"
+          },
+          "is_member": {
+            "type": "boolean",
+            "title": "Is Member",
+            "description": "봇이 채널에 들어가 있는지"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "is_private",
+          "is_member"
+        ],
+        "title": "AttendanceChannelResponse"
+      },
+      "AttendanceConnectionResponse": {
+        "properties": {
+          "slack": {
+            "$ref": "#/components/schemas/AttendanceSlackStatusResponse"
+          },
+          "discord": {
+            "$ref": "#/components/schemas/AttendanceDiscordStatusResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slack",
+          "discord"
+        ],
+        "title": "AttendanceConnectionResponse"
+      },
+      "AttendanceDiscordStatusResponse": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "console",
+              "not_configured",
+              "connected",
+              "error"
+            ],
+            "title": "State"
+          },
+          "bot_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Name"
+          },
+          "guild_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guild Count",
+            "description": "봇이 들어간 서버 수"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "실패 사유 (예: http_401)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "AttendanceDiscordStatusResponse"
+      },
+      "AttendanceMemberListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceMemberResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AttendanceMemberListResponse"
+      },
+      "AttendanceMemberResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "표시 이름"
+          },
+          "real_name": {
+            "type": "string",
+            "title": "Real Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "real_name"
+        ],
+        "title": "AttendanceMemberResponse"
+      },
+      "AttendanceSlackStatusResponse": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "console",
+              "not_configured",
+              "connected",
+              "error"
+            ],
+            "title": "State",
+            "description": "console: 개발용(호출 안 함) · not_configured: 토큰 없음 · connected · error"
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Id"
+          },
+          "team_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Name"
+          },
+          "bot_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Name"
+          },
+          "team_matches": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Matches",
+            "description": "SLACK_TEAM_ID와 같은 워크스페이스인지 (설정이 없으면 null)"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Slack 오류 코드 (예: invalid_auth)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "AttendanceSlackStatusResponse"
       },
       "AvailableTimesResponse": {
         "properties": {

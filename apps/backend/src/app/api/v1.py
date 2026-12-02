@@ -9,6 +9,9 @@ from app.contexts.access.presentation.admin_home_router import router as admin_h
 from app.contexts.access.presentation.me_router import router as staff_access_router
 from app.contexts.access.presentation.permission_router import router as permission_router
 from app.contexts.access.presentation.super_admin_router import router as super_admin_router
+from app.contexts.attendance.presentation.connection_router import (
+    router as attendance_connection_router,
+)
 from app.contexts.educator.presentation.admin_router import router as contract_router
 from app.contexts.educator.presentation.mentor_router import admin_router as mentor_admin_router
 from app.contexts.educator.presentation.mentor_router import me_router as mentor_me_router
@@ -149,3 +152,4 @@ router.include_router(mentee_admin_router)
 router.include_router(chat_router)
 router.include_router(chat_me_router)
 router.include_router(chat_admin_router)
+router.include_router(attendance_connection_router)
