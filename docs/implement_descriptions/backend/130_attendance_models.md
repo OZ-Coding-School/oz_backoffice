@@ -1,6 +1,6 @@
 # 130. 출결 모델·마이그레이션·권한 코드 (AT-1)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #229
 - 관련 결정: `docs/decisions.md` T3·T4·T9·T13·T14
 - 계획: `docs/implement_plans/attendance_backend.md` AT-1
@@ -34,7 +34,7 @@ Auto_monitor(ZEP 출결 감시) 이전의 첫 PR. 새 `attendance` 컨텍스트�
 ## 검증
 - ruff, mypy(src·tests), lint-imports(11 계약), pytest 1026개 통과(통합 포함). 새 통합 테스트 `tests/integration/attendance/test_attendance_models.py`.
 - 마이그레이션 왕복: upgrade → migrate "No changes detected" → downgrade -v 43 → upgrade.
-- DBML `@dbml/core` 검증(테이블 51개). OpenAPI 변경 없음.
+- DBML `@dbml/core` 검증(테이블 51개). OpenAPI 변경 없음. CI 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - AT-2 Slack·Discord 어댑터와 연결 상태.
