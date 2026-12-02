@@ -1,7 +1,7 @@
 # 131. Slack·Discord 어댑터와 연결 상태 (AT-2)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 관련 PR: #230
 - 관련 결정: `docs/decisions.md` T5·T9·T10
 - 계획: `docs/implement_plans/attendance_backend.md` AT-2
 - 이전 기록: [130. 출결 모델·마이그레이션·권한 코드 (AT-1)](130_attendance_models.md)
