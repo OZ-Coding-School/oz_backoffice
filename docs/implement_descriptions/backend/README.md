@@ -132,3 +132,4 @@
 | 128 | [기본 지급 시간 설정 폐기 (A130)](128_remove_default_grant.md) | 완료 (#224) |
 | 129 | [기수 운영시간 폐지, 금지 시간대를 날 종류별로 (A131·F114)](129_block_days_no_hours.md) | 완료 (#225) |
 | 130 | [출결 모델·마이그레이션·권한 코드 (AT-1)](130_attendance_models.md) | 완료 (#229) |
+| 131 | [Slack·Discord 어댑터와 연결 상태 (AT-2)](131_attendance_integrations.md) | PR 진행 중 |

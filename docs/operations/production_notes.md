@@ -48,6 +48,8 @@
 | `MEET_RECORDINGS_FOLDER_ID` | 공유 드라이브 `멘토링 녹화` 폴더 ID | 위임에 `drive` 범위, 주최 계정이 그 공유 드라이브 콘텐츠 관리자여야 한다(A54) |
 | `MEET_ORGANIZER_USER_ID` | 주최 계정(`GMAIL_SENDER`) 사용자 ID | 관리 콘솔 → 디렉터리 → 사용자 → 그 계정 주소의 숫자(A51). 없으면 이벤트 구독을 하지 않는다 |
 | `HOLIDAY_DRIVER`, `HOLIDAY_API_KEY` | `data_go_kr`, 공공데이터포털 서비스 키(일반 인증키 Decoding) | 법정공휴일 동기화(A95). `fixed`는 2025~2027 고정 자료라 운영에서 쓰지 않는다. 키가 없으면 동기화를 건너뛴다 ([외부 준비물 8](external_setup.md#8-공공데이터포털-특일-정보-api-법정공휴일)) |
+| `SLACK_DRIVER`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID` | `slack`, 봇 토큰, Signing Secret, 워크스페이스 ID | 출결 감시(T5). `console`이면 운영에서는 연결 안 됨(503) ([외부 준비물 9](external_setup.md#9-slack-앱--discord-봇-출결-감시)) |
+| `DISCORD_DRIVER`, `DISCORD_BOT_TOKEN` | `discord`, 봇 토큰 | 출결 안내, 디스코드 관리와 같은 봇(T10) |
 | `SMS_DRIVER` | 업체 어댑터 값 | 업체 확정 전에는 `console` → SMS 503 |
 
 ### 1-1. 비밀 값
@@ -171,3 +173,4 @@ app.workers.tasks.mentoring       # 배정 만료(매일 00:00 KST), 대기 신�
 - 2026-11-16: 채팅 실시간 수신(SSE) 프록시·로드 밸런서·Redis 연결 참고사항 추가 (P15-2)
 - 2026-11-20: 녹화 서명 링크 경로의 프록시·접근 로그 참고사항 추가 (A68, BE-2b)
 - 2026-11-25: 법정공휴일 동기화 작업과 `HOLIDAY_DRIVER`·`HOLIDAY_API_KEY` 추가 (A95, BE-3n)
+- 2026-12-02: 출결 감시 Slack·Discord 봇 환경 변수 추가 (T5·T10, AT-2)
