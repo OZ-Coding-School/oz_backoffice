@@ -16485,6 +16485,148 @@
         }
       }
     },
+    "/api/v1/admin/discord/dashboard/service/status": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Get Service Status",
+        "operationId": "get_service_status_api_v1_admin_discord_dashboard_service_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceStatusResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/discord/dashboard/service/execution-stats": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Get Execution Stats",
+        "operationId": "get_execution_stats_api_v1_admin_discord_dashboard_service_execution_stats_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "description": "전체·과정별 집계 기간 (오늘 포함 최근 N일)",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "전체·과정별 집계 기간 (오늘 포함 최근 N일)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionStatsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/dashboard/service/errors": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Get Service Errors",
+        "operationId": "get_service_errors_api_v1_admin_discord_dashboard_service_errors_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 30,
+              "minimum": 1,
+              "description": "최근 N일 (오늘 포함)",
+              "default": 7,
+              "title": "Days"
+            },
+            "description": "최근 N일 (오늘 포함)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceErrorsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/discord/guild-templates": {
       "get": {
         "tags": [
@@ -23438,6 +23580,51 @@
         "title": "DataScope",
         "description": "직위의 데이터 범위 (A87): 기수에 속한 엔터티에 미치는 범위."
       },
+      "DatabaseStatus": {
+        "type": "string",
+        "enum": [
+          "OK",
+          "ERROR"
+        ],
+        "title": "DatabaseStatus"
+      },
+      "DatabaseStatusResponse": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/DatabaseStatus"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "migration_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Migration Version",
+            "description": "aerich 테이블의 마지막 마이그레이션"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "latency_ms",
+          "migration_version"
+        ],
+        "title": "DatabaseStatusResponse"
+      },
       "DayNightSeType": {
         "type": "string",
         "enum": [
@@ -29137,6 +29324,266 @@
         "title": "ExecutionFailureReason",
         "description": "실패 사유 코드 (원본 그대로, 봇 계약 G3). 분류는 코드에서 계산하고 저장하지 않는다."
       },
+      "ExecutionStatsDay": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "timed_out": {
+            "type": "integer",
+            "title": "Timed Out"
+          },
+          "max_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "total",
+          "failed",
+          "timed_out",
+          "max_seconds"
+        ],
+        "title": "ExecutionStatsDay"
+      },
+      "ExecutionStatsResponse": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/StatsPeriod"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ExecutionStatsTotals"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionStatsDay"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ExecutionStatsRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "totals",
+          "daily",
+          "rows"
+        ],
+        "title": "ExecutionStatsResponse"
+      },
+      "ExecutionStatsRow": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "FAILED 전체 (타임아웃·만료 포함)"
+          },
+          "timed_out": {
+            "type": "integer",
+            "title": "Timed Out",
+            "description": "그중 타임아웃 (분류 TIMEOUT)"
+          },
+          "expired": {
+            "type": "integer",
+            "title": "Expired",
+            "description": "그중 만료 (분류 EXPIRED)"
+          },
+          "canceled": {
+            "type": "integer",
+            "title": "Canceled",
+            "description": "운영진이 취소한 실행"
+          },
+          "retried": {
+            "type": "integer",
+            "title": "Retried",
+            "description": "멈춘 뒤 다시 실행한 실행 (attempt ≥ 2)"
+          },
+          "avg_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Seconds",
+            "description": "평균 처리 시간 (시작·끝이 모두 있는 실행만)"
+          },
+          "max_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ExecutionTarget",
+            "description": "COHORT = 과정-기수 작업, GUILD = 수료생·취업지원 작업"
+          },
+          "task_count": {
+            "type": "integer",
+            "title": "Task Count",
+            "description": "켜진 작업 수"
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting",
+            "description": "지금 대기·진행 중(PENDING·IN_PROGRESS)인 실행 수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "completed",
+          "failed",
+          "timed_out",
+          "expired",
+          "canceled",
+          "retried",
+          "avg_seconds",
+          "max_seconds",
+          "target",
+          "task_count",
+          "waiting"
+        ],
+        "title": "ExecutionStatsRow"
+      },
+      "ExecutionStatsTotals": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "FAILED 전체 (타임아웃·만료 포함)"
+          },
+          "timed_out": {
+            "type": "integer",
+            "title": "Timed Out",
+            "description": "그중 타임아웃 (분류 TIMEOUT)"
+          },
+          "expired": {
+            "type": "integer",
+            "title": "Expired",
+            "description": "그중 만료 (분류 EXPIRED)"
+          },
+          "canceled": {
+            "type": "integer",
+            "title": "Canceled",
+            "description": "운영진이 취소한 실행"
+          },
+          "retried": {
+            "type": "integer",
+            "title": "Retried",
+            "description": "멈춘 뒤 다시 실행한 실행 (attempt ≥ 2)"
+          },
+          "avg_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Seconds",
+            "description": "평균 처리 시간 (시작·끝이 모두 있는 실행만)"
+          },
+          "max_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Seconds"
+          },
+          "by_reason": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ExecutionFailureReason"
+            },
+            "type": "object",
+            "title": "By Reason",
+            "description": "실패 사유 코드별 건수"
+          },
+          "by_category": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/FailureCategory"
+            },
+            "type": "object",
+            "title": "By Category",
+            "description": "실패 사유 분류별 건수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "completed",
+          "failed",
+          "timed_out",
+          "expired",
+          "canceled",
+          "retried",
+          "avg_seconds",
+          "max_seconds",
+          "by_reason",
+          "by_category"
+        ],
+        "title": "ExecutionStatsTotals"
+      },
       "ExecutionStatus": {
         "type": "string",
         "enum": [
@@ -29148,6 +29595,14 @@
         ],
         "title": "ExecutionStatus",
         "description": "실행 상태. 만료·타임아웃은 FAILED + 실패 사유, CANCELED는 운영진 취소만."
+      },
+      "ExecutionTarget": {
+        "type": "string",
+        "enum": [
+          "COHORT",
+          "GUILD"
+        ],
+        "title": "ExecutionTarget"
       },
       "FailedExecutionsResponse": {
         "properties": {
@@ -33547,6 +34002,55 @@
         "type": "object",
         "title": "ProgressRequest"
       },
+      "QueueStatus": {
+        "type": "string",
+        "enum": [
+          "OK",
+          "WARN",
+          "ERROR"
+        ],
+        "title": "QueueStatus"
+      },
+      "QueueStatusResponse": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/QueueStatus",
+            "description": "WARN: 10분 넘게 기다린 실행이 있음, ERROR: 확인 실패"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length",
+            "description": "워커가 아직 가져가지 않은 작업 수 (taskiq 대기열)"
+          },
+          "oldest_waiting_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Waiting At",
+            "description": "가장 오래된 대기(PENDING) 실행의 생성 시각 (없으면 null)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "length",
+          "oldest_waiting_at"
+        ],
+        "title": "QueueStatusResponse"
+      },
       "ReactivationFailureResponse": {
         "properties": {
           "assignment_id": {
@@ -35231,6 +35735,75 @@
           "STUDENT"
         ],
         "title": "SenderKind"
+      },
+      "ServiceErrorsResponse": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "기간 안 실패한 실행 수 (기수·서버 합계, 만료·타임아웃 포함)"
+          },
+          "by_reason": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ExecutionFailureReason"
+            },
+            "type": "object",
+            "title": "By Reason",
+            "description": "실패 사유 코드별 건수"
+          },
+          "by_category": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/FailureCategory"
+            },
+            "type": "object",
+            "title": "By Category",
+            "description": "실패 사유 분류별 건수"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordExecutionResponse"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "최신순 limit건"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "by_reason",
+          "by_category",
+          "items"
+        ],
+        "title": "ServiceErrorsResponse"
+      },
+      "ServiceStatusResponse": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/QueueStatusResponse"
+          },
+          "database": {
+            "$ref": "#/components/schemas/DatabaseStatusResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "queue",
+          "database"
+        ],
+        "title": "ServiceStatusResponse"
       },
       "SessionListPage": {
         "properties": {

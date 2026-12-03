@@ -7,6 +7,9 @@ GET /admin/discord/dashboard/role-automation-stats/cohorts/{id}          기수�
 GET /admin/discord/dashboard/alumni/summary                              수료생·취업지원 요약
 GET /admin/discord/dashboard/alumni/status                               수료생 현황 (역할별 인원)
 GET /admin/discord/dashboard/alumni/role-change-stats                    역할 변경 추이
+GET /admin/discord/dashboard/service/status                              서비스 상태 (최고 관리자)
+GET /admin/discord/dashboard/service/execution-stats            실행 처리 현황 (최고 관리자)
+GET /admin/discord/dashboard/service/errors                              최근 오류 (최고 관리자)
 GET /admin/discord/dashboard/upcoming                                    다가오는 일정
 
 섹션마다 필요한 권한이 없으면 그 섹션은 null이다(G19). 숫자는 모두 담당 범위 안에서만 센다.
@@ -22,6 +25,7 @@ from pydantic import BaseModel, Field
 from app.contexts.access.application.permissions import PermissionChecker
 from app.contexts.access.presentation.dependencies import (
     ApprovedUser,
+    SuperAdmin,
     get_permission_checker,
     get_user_queries,
     require_permission,
@@ -41,6 +45,7 @@ from app.contexts.discord.application.dashboard import (
     RoleStatsView,
 )
 from app.contexts.discord.application.guilds import GuildService
+from app.contexts.discord.application.service_dashboard import ServiceDashboardService
 from app.contexts.discord.domain.alumni_dashboard import InactiveReason
 from app.contexts.discord.domain.dashboard import (
     ROLE_STATS_DAYS,
@@ -51,11 +56,34 @@ from app.contexts.discord.domain.dashboard import (
     RoleDay,
     RoleNumbers,
 )
-from app.contexts.discord.domain.enums import BotTaskType, CohortStage, ExecutionStatus
+from app.contexts.discord.domain.enums import (
+    BotTaskType,
+    CohortStage,
+    ExecutionFailureReason,
+    ExecutionStatus,
+)
+from app.contexts.discord.domain.executions import FailureCategory
 from app.contexts.discord.domain.schedule import RolePhase
+from app.contexts.discord.domain.service_dashboard import (
+    ERROR_DAYS,
+    ERROR_LIMIT,
+    EXECUTION_STATS_DAYS,
+    DatabaseStatus,
+    ExecutionNumbers,
+    ExecutionTarget,
+    QueueStatus,
+    TaskQueueProbe,
+)
 from app.contexts.discord.domain.tasks import BotTask
-from app.contexts.discord.infrastructure.executions import TortoiseExecutionRepository
+from app.contexts.discord.infrastructure.executions import (
+    TortoiseExecutionRepository,
+    TortoiseExecutionStatsRepository,
+)
 from app.contexts.discord.infrastructure.repositories import TortoiseConnectedGuildRepository
+from app.contexts.discord.infrastructure.service_probes import (
+    RedisTaskQueueProbe,
+    TortoiseDatabaseProbe,
+)
 from app.contexts.discord.infrastructure.tasks import (
     TortoiseBotTaskRepository,
     TortoiseTaskTargetRepository,
@@ -69,7 +97,8 @@ from app.contexts.discord.presentation.guild_router import get_guild_service
 from app.contexts.identity.application.auth_service import UserQueries
 from app.contexts.identity.domain.entities import User
 from app.core.clock import Clock
-from app.core.dependencies import get_clock
+from app.core.config import Settings
+from app.core.dependencies import get_app_settings, get_clock
 from app.shared.time import business_date
 
 router = APIRouter(prefix="/admin/discord/dashboard", tags=["admin-discord"])
@@ -835,4 +864,187 @@ async def get_alumni_role_change_stats(
             )
             for d in daily
         ],
+    )
+
+
+# ------------------------------------------------- 서비스 운영 (DB-10c, 최고 관리자만)
+def get_task_queue_probe(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> TaskQueueProbe:
+    return RedisTaskQueueProbe(settings.taskiq_redis_url)
+
+
+def get_service_dashboard_service(
+    queue: Annotated[TaskQueueProbe, Depends(get_task_queue_probe)],
+) -> ServiceDashboardService:
+    return ServiceDashboardService(
+        stats=TortoiseExecutionStatsRepository(),
+        executions=TortoiseExecutionRepository(),
+        tasks=TortoiseBotTaskRepository(),
+        queue=queue,
+        database=TortoiseDatabaseProbe(),
+    )
+
+
+ServiceOpsDep = Annotated[ServiceDashboardService, Depends(get_service_dashboard_service)]
+
+
+class QueueStatusResponse(BaseModel):
+    status: QueueStatus = Field(description="WARN: 10분 넘게 기다린 실행이 있음, ERROR: 확인 실패")
+    length: int | None = Field(description="워커가 아직 가져가지 않은 작업 수 (taskiq 대기열)")
+    oldest_waiting_at: datetime | None = Field(
+        description="가장 오래된 대기(PENDING) 실행의 생성 시각 (없으면 null)"
+    )
+
+
+class DatabaseStatusResponse(BaseModel):
+    status: DatabaseStatus
+    latency_ms: int | None
+    migration_version: str | None = Field(description="aerich 테이블의 마지막 마이그레이션")
+
+
+class ServiceStatusResponse(BaseModel):
+    generated_at: datetime
+    queue: QueueStatusResponse
+    database: DatabaseStatusResponse
+
+
+@router.get("/service/status", response_model=ServiceStatusResponse)
+async def get_service_status(
+    _: SuperAdmin, service: ServiceOpsDep, clock: ClockDep
+) -> ServiceStatusResponse:
+    status = await service.status(now=clock.now())
+    return ServiceStatusResponse(
+        generated_at=status.generated_at,
+        queue=QueueStatusResponse(
+            status=status.queue.status,
+            length=status.queue.length,
+            oldest_waiting_at=status.queue.oldest_waiting_at,
+        ),
+        database=DatabaseStatusResponse(
+            status=status.database.status,
+            latency_ms=status.database.latency_ms,
+            migration_version=status.database.migration_version,
+        ),
+    )
+
+
+class ExecutionStatsNumbers(BaseModel):
+    total: int
+    completed: int
+    failed: int = Field(description="FAILED 전체 (타임아웃·만료 포함)")
+    timed_out: int = Field(description="그중 타임아웃 (분류 TIMEOUT)")
+    expired: int = Field(description="그중 만료 (분류 EXPIRED)")
+    canceled: int = Field(description="운영진이 취소한 실행")
+    retried: int = Field(description="멈춘 뒤 다시 실행한 실행 (attempt ≥ 2)")
+    avg_seconds: int | None = Field(description="평균 처리 시간 (시작·끝이 모두 있는 실행만)")
+    max_seconds: int | None
+
+
+def _execution_numbers(numbers: ExecutionNumbers) -> dict[str, object]:
+    return {
+        "total": numbers.total,
+        "completed": numbers.completed,
+        "failed": numbers.failed,
+        "timed_out": numbers.timed_out,
+        "expired": numbers.expired,
+        "canceled": numbers.canceled,
+        "retried": numbers.retried,
+        "avg_seconds": numbers.avg_seconds,
+        "max_seconds": numbers.max_seconds,
+    }
+
+
+class ExecutionStatsTotals(ExecutionStatsNumbers):
+    by_reason: dict[ExecutionFailureReason, int] = Field(description="실패 사유 코드별 건수")
+    by_category: dict[FailureCategory, int] = Field(description="실패 사유 분류별 건수")
+
+
+class ExecutionStatsDay(BaseModel):
+    date: date
+    total: int
+    failed: int
+    timed_out: int
+    max_seconds: int | None
+
+
+class ExecutionStatsRow(ExecutionStatsNumbers):
+    target: ExecutionTarget = Field(
+        description="COHORT = 과정-기수 작업, GUILD = 수료생·취업지원 작업"
+    )
+    task_count: int = Field(description="켜진 작업 수")
+    waiting: int = Field(description="지금 대기·진행 중(PENDING·IN_PROGRESS)인 실행 수")
+
+
+class ExecutionStatsResponse(BaseModel):
+    period: StatsPeriod
+    totals: ExecutionStatsTotals
+    daily: list[ExecutionStatsDay]
+    rows: list[ExecutionStatsRow]
+
+
+@router.get("/service/execution-stats", response_model=ExecutionStatsResponse)
+async def get_execution_stats(
+    _: SuperAdmin,
+    service: ServiceOpsDep,
+    clock: ClockDep,
+    days: StatsDays = EXECUTION_STATS_DAYS,
+) -> ExecutionStatsResponse:
+    stats = await service.execution_stats(days=days, now=clock.now())
+    return ExecutionStatsResponse(
+        period=StatsPeriod(start=stats.start, end=stats.end),
+        totals=ExecutionStatsTotals.model_validate(
+            {
+                **_execution_numbers(stats.totals),
+                "by_reason": stats.by_reason,
+                "by_category": stats.by_category,
+            }
+        ),
+        daily=[
+            ExecutionStatsDay(
+                date=d.date,
+                total=d.total,
+                failed=d.failed,
+                timed_out=d.timed_out,
+                max_seconds=d.max_seconds,
+            )
+            for d in stats.daily
+        ],
+        rows=[
+            ExecutionStatsRow.model_validate(
+                {
+                    **_execution_numbers(r.numbers),
+                    "target": r.target,
+                    "task_count": r.task_count,
+                    "waiting": r.waiting,
+                }
+            )
+            for r in stats.rows
+        ],
+    )
+
+
+class ServiceErrorsResponse(BaseModel):
+    count: int = Field(description="기간 안 실패한 실행 수 (기수·서버 합계, 만료·타임아웃 포함)")
+    by_reason: dict[ExecutionFailureReason, int] = Field(description="실패 사유 코드별 건수")
+    by_category: dict[FailureCategory, int] = Field(description="실패 사유 분류별 건수")
+    items: list[DiscordExecutionResponse] = Field(description="최신순 limit건")
+
+
+@router.get("/service/errors", response_model=ServiceErrorsResponse)
+async def get_service_errors(
+    _: SuperAdmin,
+    service: ServiceOpsDep,
+    clock: ClockDep,
+    request: Request,
+    users: UsersDep,
+    days: Annotated[int, Query(ge=1, le=30, description="최근 N일 (오늘 포함)")] = ERROR_DAYS,
+    limit: Annotated[int, Query(ge=1, le=50)] = ERROR_LIMIT,
+) -> ServiceErrorsResponse:
+    errors = await service.errors(days=days, limit=limit, now=clock.now())
+    return ServiceErrorsResponse(
+        count=errors.count,
+        by_reason=errors.by_reason,
+        by_category=errors.by_category,
+        items=await _responses(errors.items, request, users, include_members=False),
     )

@@ -4322,6 +4322,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/discord/dashboard/service/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Service Status */
+        get: operations["get_service_status_api_v1_admin_discord_dashboard_service_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/dashboard/service/execution-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Execution Stats */
+        get: operations["get_execution_stats_api_v1_admin_discord_dashboard_service_execution_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/dashboard/service/errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Service Errors */
+        get: operations["get_service_errors_api_v1_admin_discord_dashboard_service_errors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/guild-templates": {
         parameters: {
             query?: never;
@@ -6893,6 +6944,22 @@ export interface components {
          */
         DataScope: "ASSIGNED" | "ALL";
         /**
+         * DatabaseStatus
+         * @enum {string}
+         */
+        DatabaseStatus: "OK" | "ERROR";
+        /** DatabaseStatusResponse */
+        DatabaseStatusResponse: {
+            status: components["schemas"]["DatabaseStatus"];
+            /** Latency Ms */
+            latency_ms: number | null;
+            /**
+             * Migration Version
+             * @description aerich 테이블의 마지막 마이그레이션
+             */
+            migration_version: string | null;
+        };
+        /**
          * DayNightSeType
          * @enum {string}
          */
@@ -8887,12 +8954,146 @@ export interface components {
          * @enum {string}
          */
         ExecutionFailureReason: "EXPIRED_LATE_PICKUP" | "EXPIRED_UNCLAIMED" | "TIMEOUT_NO_REPORT" | "BOT_RESTARTED" | "GUILD_NOT_LINKED" | "BOT_NOT_IN_GUILD" | "CHANNEL_CREATE_FORBIDDEN" | "MESSAGE_SEND_FORBIDDEN" | "DISCORD_FORBIDDEN" | "CRM_BASE_ID_MISSING" | "KDT_ALIAS_MISSING" | "EMPLOYMENT_SHEET_ALIAS_MISSING" | "MESSAGE_VALUE_REQUIRED" | "MESSAGE_TOO_LONG" | "MESSAGE_MISSING" | "CHANNEL_NOT_FOUND" | "CHANNEL_NAME_DUPLICATED" | "DISCORD_MESSAGE_REJECTED" | "DISCORD_API_ERROR" | "CHANNEL_HISTORY_UNAVAILABLE" | "AIRTABLE_API_ERROR" | "GOOGLE_SHEETS_API_ERROR" | "QUEUE_PUBLISH_FAILED" | "UNSUPPORTED_TASK_TYPE" | "UNSUPPORTED_GUILD_TYPE" | "GUILD_TASK_NOT_SUPPORTED" | "UNEXPECTED_ERROR" | "UNKNOWN";
+        /** ExecutionStatsDay */
+        ExecutionStatsDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Total */
+            total: number;
+            /** Failed */
+            failed: number;
+            /** Timed Out */
+            timed_out: number;
+            /** Max Seconds */
+            max_seconds: number | null;
+        };
+        /** ExecutionStatsResponse */
+        ExecutionStatsResponse: {
+            period: components["schemas"]["StatsPeriod"];
+            totals: components["schemas"]["ExecutionStatsTotals"];
+            /** Daily */
+            daily: components["schemas"]["ExecutionStatsDay"][];
+            /** Rows */
+            rows: components["schemas"]["ExecutionStatsRow"][];
+        };
+        /** ExecutionStatsRow */
+        ExecutionStatsRow: {
+            /** Total */
+            total: number;
+            /** Completed */
+            completed: number;
+            /**
+             * Failed
+             * @description FAILED 전체 (타임아웃·만료 포함)
+             */
+            failed: number;
+            /**
+             * Timed Out
+             * @description 그중 타임아웃 (분류 TIMEOUT)
+             */
+            timed_out: number;
+            /**
+             * Expired
+             * @description 그중 만료 (분류 EXPIRED)
+             */
+            expired: number;
+            /**
+             * Canceled
+             * @description 운영진이 취소한 실행
+             */
+            canceled: number;
+            /**
+             * Retried
+             * @description 멈춘 뒤 다시 실행한 실행 (attempt ≥ 2)
+             */
+            retried: number;
+            /**
+             * Avg Seconds
+             * @description 평균 처리 시간 (시작·끝이 모두 있는 실행만)
+             */
+            avg_seconds: number | null;
+            /** Max Seconds */
+            max_seconds: number | null;
+            /** @description COHORT = 과정-기수 작업, GUILD = 수료생·취업지원 작업 */
+            target: components["schemas"]["ExecutionTarget"];
+            /**
+             * Task Count
+             * @description 켜진 작업 수
+             */
+            task_count: number;
+            /**
+             * Waiting
+             * @description 지금 대기·진행 중(PENDING·IN_PROGRESS)인 실행 수
+             */
+            waiting: number;
+        };
+        /** ExecutionStatsTotals */
+        ExecutionStatsTotals: {
+            /** Total */
+            total: number;
+            /** Completed */
+            completed: number;
+            /**
+             * Failed
+             * @description FAILED 전체 (타임아웃·만료 포함)
+             */
+            failed: number;
+            /**
+             * Timed Out
+             * @description 그중 타임아웃 (분류 TIMEOUT)
+             */
+            timed_out: number;
+            /**
+             * Expired
+             * @description 그중 만료 (분류 EXPIRED)
+             */
+            expired: number;
+            /**
+             * Canceled
+             * @description 운영진이 취소한 실행
+             */
+            canceled: number;
+            /**
+             * Retried
+             * @description 멈춘 뒤 다시 실행한 실행 (attempt ≥ 2)
+             */
+            retried: number;
+            /**
+             * Avg Seconds
+             * @description 평균 처리 시간 (시작·끝이 모두 있는 실행만)
+             */
+            avg_seconds: number | null;
+            /** Max Seconds */
+            max_seconds: number | null;
+            /**
+             * By Reason
+             * @description 실패 사유 코드별 건수
+             */
+            by_reason: {
+                [key: string]: number;
+            };
+            /**
+             * By Category
+             * @description 실패 사유 분류별 건수
+             */
+            by_category: {
+                [key: string]: number;
+            };
+        };
         /**
          * ExecutionStatus
          * @description 실행 상태. 만료·타임아웃은 FAILED + 실패 사유, CANCELED는 운영진 취소만.
          * @enum {string}
          */
         ExecutionStatus: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "FAILED" | "CANCELED";
+        /**
+         * ExecutionTarget
+         * @enum {string}
+         */
+        ExecutionTarget: "COHORT" | "GUILD";
         /** FailedExecutionsResponse */
         FailedExecutionsResponse: {
             /**
@@ -10663,6 +10864,26 @@ export interface components {
              */
             contract_file_id?: string | null;
         };
+        /**
+         * QueueStatus
+         * @enum {string}
+         */
+        QueueStatus: "OK" | "WARN" | "ERROR";
+        /** QueueStatusResponse */
+        QueueStatusResponse: {
+            /** @description WARN: 10분 넘게 기다린 실행이 있음, ERROR: 확인 실패 */
+            status: components["schemas"]["QueueStatus"];
+            /**
+             * Length
+             * @description 워커가 아직 가져가지 않은 작업 수 (taskiq 대기열)
+             */
+            length: number | null;
+            /**
+             * Oldest Waiting At
+             * @description 가장 오래된 대기(PENDING) 실행의 생성 시각 (없으면 null)
+             */
+            oldest_waiting_at: string | null;
+        };
         /** ReactivationFailureResponse */
         ReactivationFailureResponse: {
             /**
@@ -11260,6 +11481,43 @@ export interface components {
          * @enum {string}
          */
         SenderKind: "SYSTEM" | "MENTOR" | "STUDENT";
+        /** ServiceErrorsResponse */
+        ServiceErrorsResponse: {
+            /**
+             * Count
+             * @description 기간 안 실패한 실행 수 (기수·서버 합계, 만료·타임아웃 포함)
+             */
+            count: number;
+            /**
+             * By Reason
+             * @description 실패 사유 코드별 건수
+             */
+            by_reason: {
+                [key: string]: number;
+            };
+            /**
+             * By Category
+             * @description 실패 사유 분류별 건수
+             */
+            by_category: {
+                [key: string]: number;
+            };
+            /**
+             * Items
+             * @description 최신순 limit건
+             */
+            items: components["schemas"]["DiscordExecutionResponse"][];
+        };
+        /** ServiceStatusResponse */
+        ServiceStatusResponse: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            queue: components["schemas"]["QueueStatusResponse"];
+            database: components["schemas"]["DatabaseStatusResponse"];
+        };
         /** SessionListPage */
         SessionListPage: {
             /** Items */
@@ -22054,6 +22312,91 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlumniRoleChangeStatsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_service_status_api_v1_admin_discord_dashboard_service_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceStatusResponse"];
+                };
+            };
+        };
+    };
+    get_execution_stats_api_v1_admin_discord_dashboard_service_execution_stats_get: {
+        parameters: {
+            query?: {
+                /** @description 전체·과정별 집계 기간 (오늘 포함 최근 N일) */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutionStatsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_service_errors_api_v1_admin_discord_dashboard_service_errors_get: {
+        parameters: {
+            query?: {
+                /** @description 최근 N일 (오늘 포함) */
+                days?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceErrorsResponse"];
                 };
             };
             /** @description Validation Error */

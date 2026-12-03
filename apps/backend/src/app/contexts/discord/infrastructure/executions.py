@@ -21,7 +21,8 @@ from app.contexts.discord.domain.enums import (
     ExecutionStatus,
 )
 from app.contexts.discord.domain.executions import Execution, ExecutionFilter
-from app.contexts.discord.infrastructure.models import DiscordBotExecutionModel
+from app.contexts.discord.domain.service_dashboard import ExecutionTarget, StatsRow
+from app.contexts.discord.infrastructure.models import DiscordBotExecutionModel, DiscordBotTaskModel
 
 _RUNNING = [ExecutionStatus.PENDING.value, ExecutionStatus.IN_PROGRESS.value]
 _FINISHED = [
@@ -126,6 +127,80 @@ def _filtered(where: ExecutionFilter) -> QuerySet[DiscordBotExecutionModel]:
             | Q(cohort__bootcamp_id__in=list(where.visible_bootcamp_ids))
         )
     return query
+
+
+def _target(row: dict[str, Any]) -> ExecutionTarget:
+    return ExecutionTarget.COHORT if row["target_id"] is not None else ExecutionTarget.GUILD
+
+
+class TortoiseExecutionStatsRepository:
+    """서비스 운영 대시보드 집계 (DB-10c)."""
+
+    async def stats_rows(self, *, created_from: datetime) -> list[StatsRow]:
+        rows = await DiscordBotExecutionModel.filter(created_at__gte=created_from).values(
+            "target_id",
+            "status",
+            "failure_reason",
+            "attempt",
+            "started_at",
+            "finished_at",
+            "created_at",
+        )
+        return [
+            StatsRow(
+                target=_target(row),
+                status=ExecutionStatus(row["status"]),
+                failure_reason=ExecutionFailureReason(row["failure_reason"])
+                if row["failure_reason"]
+                else None,
+                attempt=row["attempt"],
+                started_at=row["started_at"],
+                finished_at=row["finished_at"],
+                created_at=row["created_at"],
+            )
+            for row in rows
+        ]
+
+    async def failed_reason_counts(
+        self, *, created_from: datetime
+    ) -> dict[ExecutionFailureReason, int]:
+        rows = (
+            await DiscordBotExecutionModel.filter(
+                status=ExecutionStatus.FAILED, created_at__gte=created_from
+            )
+            .annotate(n=Count("id"))
+            .group_by("failure_reason")
+            .values("failure_reason", "n")
+        )
+        counts: dict[ExecutionFailureReason, int] = {}
+        for row in rows:
+            reason = ExecutionFailureReason(row["failure_reason"] or "UNKNOWN")
+            counts[reason] = counts.get(reason, 0) + int(row["n"])
+        return counts
+
+    async def oldest_pending_at(self) -> datetime | None:
+        row = (
+            await DiscordBotExecutionModel.filter(status=ExecutionStatus.PENDING)
+            .order_by("created_at")
+            .first()
+            .values("created_at")
+        )
+        return row["created_at"] if row else None
+
+    async def running_by_target(self) -> dict[ExecutionTarget, int]:
+        cohort = await DiscordBotExecutionModel.filter(
+            status__in=_RUNNING, target_id__isnull=False
+        ).count()
+        guild = await DiscordBotExecutionModel.filter(
+            status__in=_RUNNING, target_id__isnull=True
+        ).count()
+        return {ExecutionTarget.COHORT: cohort, ExecutionTarget.GUILD: guild}
+
+    async def active_tasks_by_target(self) -> dict[ExecutionTarget, int]:
+        active = DiscordBotTaskModel.filter(is_active=True)
+        cohort = await active.filter(target_type=DiscordGuildType.COHORT).count()
+        guild = await active.exclude(target_type=DiscordGuildType.COHORT).count()
+        return {ExecutionTarget.COHORT: cohort, ExecutionTarget.GUILD: guild}
 
 
 class TortoiseExecutionRepository:
