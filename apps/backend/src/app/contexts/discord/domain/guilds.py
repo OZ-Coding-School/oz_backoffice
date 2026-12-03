@@ -7,7 +7,7 @@
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from app.contexts.discord.domain.enums import DiscordGuildType
 from app.shared.ids import new_id
@@ -31,9 +31,10 @@ def cohort_role_name(bootcamp_code: str, cohort_number: int) -> str:
 class DiscordCallError(Exception):
     """Discord 호출 실패. status는 HTTP 상태(네트워크 오류면 0)."""
 
-    def __init__(self, status: int) -> None:
+    def __init__(self, status: int, message: str | None = None) -> None:
         super().__init__(f"discord status {status}")
         self.status = status
+        self.message = message
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +53,19 @@ class GuildRole:
     position: int
     permissions: int
     managed: bool
+    color: int = 0
+    hoist: bool = False
+    mentionable: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Overwrite:
+    """채널 권한 덮어쓰기. type 0 = 역할(@everyone은 서버 ID), 1 = 멤버."""
+
+    id: str
+    type: int
+    allow: int
+    deny: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +75,9 @@ class GuildChannel:
     type: int
     position: int
     parent_id: str | None
+    guild_id: str | None = None
+    topic: str | None = None
+    overwrites: tuple[Overwrite, ...] = ()
 
 
 class DiscordGuildGateway(Protocol):
@@ -72,6 +89,24 @@ class DiscordGuildGateway(Protocol):
     async def roles(self, guild_id: str) -> list[GuildRole]: ...
     async def bot_role_ids(self, guild_id: str) -> list[str]: ...
     async def channels(self, guild_id: str) -> list[GuildChannel]: ...
+    async def channel(self, channel_id: str) -> GuildChannel | None: ...
+    async def create_channel(
+        self, guild_id: str, payload: dict[str, Any], *, reason: str
+    ) -> GuildChannel: ...
+    async def modify_channel(
+        self, channel_id: str, payload: dict[str, Any], *, reason: str
+    ) -> GuildChannel: ...
+    async def delete_channel(self, channel_id: str, *, reason: str) -> None: ...
+    async def create_role(
+        self, guild_id: str, payload: dict[str, Any], *, reason: str
+    ) -> GuildRole: ...
+    async def modify_role(
+        self, guild_id: str, role_id: str, payload: dict[str, Any], *, reason: str
+    ) -> GuildRole: ...
+    async def delete_role(self, guild_id: str, role_id: str, *, reason: str) -> None: ...
+    async def modify_role_positions(
+        self, guild_id: str, positions: list[tuple[str, int]], *, reason: str
+    ) -> list[GuildRole]: ...
 
 
 class GuildCache(Protocol):
@@ -82,6 +117,17 @@ class GuildCache(Protocol):
     async def get_guild(self, guild_id: str) -> GuildInfo | None: ...
     async def set_guild(self, guild: GuildInfo) -> None: ...
     async def invalidate(self, *guild_ids: str) -> None: ...
+
+
+class ResourceCache(Protocol):
+    """서버 채널·역할 캐시 (Redis, TTL 60초). 변경에 성공하면 지운다."""
+
+    async def get_channels(self, guild_id: str) -> list[GuildChannel] | None: ...
+    async def set_channels(self, guild_id: str, channels: list[GuildChannel]) -> None: ...
+    async def get_roles(self, guild_id: str) -> list[GuildRole] | None: ...
+    async def set_roles(self, guild_id: str, roles: list[GuildRole]) -> None: ...
+    async def invalidate_channels(self, guild_id: str) -> None: ...
+    async def invalidate_roles(self, guild_id: str) -> None: ...
 
 
 @dataclass(kw_only=True, eq=False)

@@ -3788,6 +3788,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/discord/guilds/{guild_id}/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Channels */
+        get: operations["list_channels_api_v1_admin_discord_guilds__guild_id__channels_get"];
+        put?: never;
+        /** Create Channel */
+        post: operations["create_channel_api_v1_admin_discord_guilds__guild_id__channels_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/guilds/{guild_id}/channels/{channel_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Channel */
+        delete: operations["delete_channel_api_v1_admin_discord_guilds__guild_id__channels__channel_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Channel */
+        patch: operations["update_channel_api_v1_admin_discord_guilds__guild_id__channels__channel_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/discord/guilds/{guild_id}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Roles */
+        get: operations["list_roles_api_v1_admin_discord_guilds__guild_id__roles_get"];
+        put?: never;
+        /** Create Role */
+        post: operations["create_role_api_v1_admin_discord_guilds__guild_id__roles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/guilds/{guild_id}/roles/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Reorder Roles */
+        patch: operations["reorder_roles_api_v1_admin_discord_guilds__guild_id__roles_positions_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/discord/guilds/{guild_id}/roles/{role_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Role */
+        delete: operations["delete_role_api_v1_admin_discord_guilds__guild_id__roles__role_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Role */
+        patch: operations["update_role_api_v1_admin_discord_guilds__guild_id__roles__role_id__patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5212,6 +5301,11 @@ export interface components {
             conflicts: components["schemas"]["ConflictResponse"][];
         };
         /**
+         * ChannelType
+         * @enum {string}
+         */
+        ChannelType: "TEXT" | "VOICE" | "CATEGORY" | "ANNOUNCEMENT" | "STAGE" | "FORUM" | "OTHER";
+        /**
          * ChatNoticeActor
          * @description 안내를 만든 행동의 주인 (A128). 화면이 카드를 그 사람 쪽에 둔다.
          * @enum {string}
@@ -5983,6 +6077,127 @@ export interface components {
              */
             below_bot: boolean | null;
         };
+        /** DiscordCategoryResponse */
+        DiscordCategoryResponse: {
+            /** Id */
+            id: string;
+            type: components["schemas"]["ChannelType"];
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Topic */
+            topic: string | null;
+            /** Role Overwrites */
+            role_overwrites: components["schemas"]["DiscordChannelRoleOverwrite"][];
+            /**
+             * Has Other Overwrites
+             * @description 멤버별 설정이나 보기·보내기 외 권한 설정이 있음 (화면은 그대로 둠)
+             */
+            has_other_overwrites: boolean;
+            /** Channels */
+            channels: components["schemas"]["DiscordChannelResponse"][];
+        };
+        /** DiscordChannelCreateRequest */
+        DiscordChannelCreateRequest: {
+            /**
+             * Type
+             * @default TEXT
+             * @enum {string}
+             */
+            type: "TEXT" | "VOICE" | "CATEGORY";
+            /** Name */
+            name: string;
+            /**
+             * Parent Id
+             * @description 넣을 카테고리 ID
+             */
+            parent_id?: string | null;
+            /** Topic */
+            topic?: string | null;
+            /** Role Overwrites */
+            role_overwrites?: components["schemas"]["DiscordChannelRoleOverwrite"][];
+        };
+        /** DiscordChannelResponse */
+        DiscordChannelResponse: {
+            /** Id */
+            id: string;
+            type: components["schemas"]["ChannelType"];
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Topic */
+            topic: string | null;
+            /** Role Overwrites */
+            role_overwrites: components["schemas"]["DiscordChannelRoleOverwrite"][];
+            /**
+             * Has Other Overwrites
+             * @description 멤버별 설정이나 보기·보내기 외 권한 설정이 있음 (화면은 그대로 둠)
+             */
+            has_other_overwrites: boolean;
+        };
+        /**
+         * DiscordChannelRoleOverwrite
+         * @description 역할(@everyone은 서버 ID)별 채널 보기·메시지 보내기. inherit = 서버 기본 권한.
+         */
+        DiscordChannelRoleOverwrite: {
+            /** Role Id */
+            role_id: string;
+            /**
+             * View Channel
+             * @default inherit
+             * @enum {string}
+             */
+            view_channel: "allow" | "deny" | "inherit";
+            /**
+             * Send Messages
+             * @default inherit
+             * @enum {string}
+             */
+            send_messages: "allow" | "deny" | "inherit";
+        };
+        /** DiscordChannelTreeResponse */
+        DiscordChannelTreeResponse: {
+            /**
+             * Categories
+             * @description 카테고리와 그 안의 채널
+             */
+            categories: components["schemas"]["DiscordCategoryResponse"][];
+            /**
+             * Uncategorized
+             * @description 카테고리 밖 채널
+             */
+            uncategorized: components["schemas"]["DiscordChannelResponse"][];
+        };
+        /**
+         * DiscordChannelUpdateRequest
+         * @description 보낸 칸만 고친다. parent_id·topic은 null이면 해제. role_overwrites는 역할별 설정 전체.
+         */
+        DiscordChannelUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Topic */
+            topic?: string | null;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Position */
+            position?: number | null;
+            /** Role Overwrites */
+            role_overwrites?: components["schemas"]["DiscordChannelRoleOverwrite"][] | null;
+        };
+        /** DiscordDeleteConfirmRequest */
+        DiscordDeleteConfirmRequest: {
+            /**
+             * Confirm
+             * @description 삭제할 채널·역할의 이름 (같아야 삭제)
+             */
+            confirm: string;
+        };
         /** DiscordGuildCohortResponse */
         DiscordGuildCohortResponse: {
             /**
@@ -6043,6 +6258,108 @@ export interface components {
          * @enum {string}
          */
         DiscordGuildType: "COHORT" | "ALUMNI" | "INTERNSHIP";
+        /**
+         * DiscordPermission
+         * @description 화면이 다루는 역할 권한 (값은 Discord 권한 이름).
+         * @enum {string}
+         */
+        DiscordPermission: "CREATE_INSTANT_INVITE" | "KICK_MEMBERS" | "BAN_MEMBERS" | "ADMINISTRATOR" | "MANAGE_CHANNELS" | "MANAGE_GUILD" | "ADD_REACTIONS" | "VIEW_AUDIT_LOG" | "PRIORITY_SPEAKER" | "STREAM" | "VIEW_CHANNEL" | "SEND_MESSAGES" | "SEND_TTS_MESSAGES" | "MANAGE_MESSAGES" | "EMBED_LINKS" | "ATTACH_FILES" | "READ_MESSAGE_HISTORY" | "MENTION_EVERYONE" | "USE_EXTERNAL_EMOJIS" | "CONNECT" | "SPEAK" | "MUTE_MEMBERS" | "DEAFEN_MEMBERS" | "MOVE_MEMBERS" | "CHANGE_NICKNAME" | "MANAGE_NICKNAMES" | "MANAGE_ROLES" | "MANAGE_WEBHOOKS" | "MANAGE_GUILD_EXPRESSIONS" | "MANAGE_THREADS" | "CREATE_PUBLIC_THREADS" | "SEND_MESSAGES_IN_THREADS" | "MODERATE_MEMBERS";
+        /** DiscordRoleCreateRequest */
+        DiscordRoleCreateRequest: {
+            /** Name */
+            name: string;
+            /** Color */
+            color?: string | null;
+            /**
+             * Hoist
+             * @default false
+             */
+            hoist: boolean;
+            /**
+             * Mentionable
+             * @default false
+             */
+            mentionable: boolean;
+            /**
+             * Permissions
+             * @description 위험 권한은 최고 관리자만
+             */
+            permissions?: components["schemas"]["DiscordPermission"][];
+        };
+        /** DiscordRoleListResponse */
+        DiscordRoleListResponse: {
+            /**
+             * Items
+             * @description 위(높은 순서)부터
+             */
+            items: components["schemas"]["DiscordRoleResponse"][];
+        };
+        /** DiscordRolePosition */
+        DiscordRolePosition: {
+            /** Role Id */
+            role_id: string;
+            /**
+             * Position
+             * @description 1이 @everyone 바로 위, 클수록 위
+             */
+            position: number;
+        };
+        /** DiscordRolePositionsRequest */
+        DiscordRolePositionsRequest: {
+            /** Positions */
+            positions: components["schemas"]["DiscordRolePosition"][];
+        };
+        /** DiscordRoleResponse */
+        DiscordRoleResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Color
+             * @description #RRGGBB (색 없음이면 null)
+             */
+            color: string | null;
+            /**
+             * Hoist
+             * @description 멤버 목록에 따로 표시
+             */
+            hoist: boolean;
+            /** Mentionable */
+            mentionable: boolean;
+            /**
+             * Managed
+             * @description 봇·연동이 관리하는 역할 (수정·삭제 불가)
+             */
+            managed: boolean;
+            /** Is Everyone */
+            is_everyone: boolean;
+            /** Position */
+            position: number;
+            /** Permissions */
+            permissions: components["schemas"]["DiscordPermission"][];
+            /**
+             * Manageable
+             * @description 봇이 수정·삭제·부여할 수 있음 (봇의 가장 높은 역할보다 아래)
+             */
+            manageable: boolean;
+        };
+        /**
+         * DiscordRoleUpdateRequest
+         * @description 보낸 칸만 고친다. color null이면 색 없음. permissions는 권한 전체 목록.
+         */
+        DiscordRoleUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Color */
+            color?: string | null;
+            /** Hoist */
+            hoist?: boolean | null;
+            /** Mentionable */
+            mentionable?: boolean | null;
+            /** Permissions */
+            permissions?: components["schemas"]["DiscordPermission"][] | null;
+        };
         /**
          * DisplayNamePreference
          * @description 수강생에게 보일 이름 (A22). NICKNAME은 닉네임이 있을 때만 고를 수 있다.
@@ -17617,6 +17934,332 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscordBotHealthResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_channels_api_v1_admin_discord_guilds__guild_id__channels_get: {
+        parameters: {
+            query?: {
+                /** @description 캐시를 쓰지 않고 Discord에서 새로 읽는다 */
+                refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordChannelTreeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_channel_api_v1_admin_discord_guilds__guild_id__channels_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordChannelCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordChannelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_channel_api_v1_admin_discord_guilds__guild_id__channels__channel_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+                /** @description Discord 채널 ID */
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordDeleteConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_channel_api_v1_admin_discord_guilds__guild_id__channels__channel_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+                /** @description Discord 채널 ID */
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordChannelUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordChannelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_roles_api_v1_admin_discord_guilds__guild_id__roles_get: {
+        parameters: {
+            query?: {
+                /** @description 캐시를 쓰지 않고 Discord에서 새로 읽는다 */
+                refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordRoleListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_role_api_v1_admin_discord_guilds__guild_id__roles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordRoleCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordRoleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reorder_roles_api_v1_admin_discord_guilds__guild_id__roles_positions_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordRolePositionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordRoleListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_role_api_v1_admin_discord_guilds__guild_id__roles__role_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+                /** @description Discord 역할 ID */
+                role_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordDeleteConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_role_api_v1_admin_discord_guilds__guild_id__roles__role_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+                /** @description Discord 역할 ID */
+                role_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordRoleUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordRoleResponse"];
                 };
             };
             /** @description Validation Error */

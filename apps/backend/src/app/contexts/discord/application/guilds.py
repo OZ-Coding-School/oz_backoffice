@@ -126,6 +126,24 @@ def _unavailable(e: DiscordCallError) -> ServiceUnavailableError:
     return ServiceUnavailableError("Discord API 호출에 실패했습니다.", code="discord_api_error")
 
 
+def require_gateway(gateway: DiscordGuildGateway | None) -> DiscordGuildGateway:
+    if gateway is None:
+        raise ServiceUnavailableError(
+            "Discord 봇 토큰이 설정되지 않았습니다.", code="discord_not_configured"
+        )
+    return gateway
+
+
+async def discord_read[T](call: Awaitable[T]) -> T:
+    """조회: 봇이 없거나 없는 서버(403·404)는 404 `guild_not_found`, 그 밖은 503."""
+    try:
+        return await call
+    except DiscordCallError as e:
+        if e.status in (403, 404):
+            raise _not_found() from e
+        raise _unavailable(e) from e
+
+
 class GuildService:
     def __init__(
         self,
@@ -145,6 +163,10 @@ class GuildService:
         self._permissions = permissions
         self._audit = audit
         self._uow = uow
+
+    @property
+    def gateway(self) -> DiscordGuildGateway | None:
+        return self._discord_gateway
 
     # ------------------------------------------------------------------ 조회
     async def bot_invite(self) -> BotInvite:
@@ -190,6 +212,12 @@ class GuildService:
         if guild is None:
             raise _not_found()
         return GuildView(guild, connection.guild_type, connection.cohort)
+
+    async def require_access(
+        self, user_id: uuid.UUID, guild_id: str, *, manage: bool = False
+    ) -> None:
+        """서버별 범위 확인 (G9): 기수 서버는 담당 범위, 그 밖은 전체 범위만."""
+        await self._require(user_id, MANAGE if manage else READ, await self._connection(guild_id))
 
     async def bot_health(self, user_id: uuid.UUID, guild_id: str) -> BotHealth:
         """봇 권한(관리자)과 봇이 관리할 역할의 순서를 캐시 없이 점검한다."""
@@ -291,19 +319,10 @@ class GuildService:
     # ------------------------------------------------------------------ 내부
     @property
     def _discord(self) -> DiscordGuildGateway:
-        if self._discord_gateway is None:
-            raise ServiceUnavailableError(
-                "Discord 봇 토큰이 설정되지 않았습니다.", code="discord_not_configured"
-            )
-        return self._discord_gateway
+        return require_gateway(self._discord_gateway)
 
     async def _read[T](self, call: Awaitable[T]) -> T:
-        try:
-            return await call
-        except DiscordCallError as e:
-            if e.status in (403, 404):
-                raise _not_found() from e
-            raise _unavailable(e) from e
+        return await discord_read(call)
 
     async def _bot_guilds(self, *, refresh: bool) -> list[GuildInfo]:
         if not refresh and (cached := await self._cache.get_guilds()) is not None:
