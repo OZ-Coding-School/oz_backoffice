@@ -1,7 +1,7 @@
 """봇 작업 정의·기수 대상과 상태 계산 (decisions G1·G5·G9·G12·G14, 원본 bot_task·task_status).
 
 - 작업 종류: 역할부여(ROLE_AUTOMATION)·예약 메시지(RESERVATION_MESSAGE), 대상 종류 COHORT(대상 기수)
-  또는 ALUMNI·INTERNSHIP(대상 서버, DB-6b). 종류는 만든 뒤 바꾸지 않는다.
+  또는 ALUMNI(대상 서버, DB-6b·G25). 종류는 만든 뒤 바꾸지 않는다.
 - 예약 메시지: 단건(ONCE, 보낼 시각)·스케줄링(CRON + 보낼 기수 단계·발송 종료일).
 - 대상 기수 상태(원본 규칙):
   - 역할부여: 역할부여 기간(베이스캠프·개강 후 14일) = 진행 중, 그 전 = 대기,

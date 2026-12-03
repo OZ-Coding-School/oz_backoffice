@@ -9,7 +9,7 @@ from app.shared.ids import new_id
 class DiscordGuildModel(models.Model):
     id = fields.UUIDField(primary_key=True, default=new_id)
     discord_guild_id = fields.CharField(max_length=32, unique=True)  # snowflake 문자열 (C4)
-    guild_type = fields.CharEnumField(DiscordGuildType, max_length=20)  # ALUMNI·INTERNSHIP만
+    guild_type = fields.CharEnumField(DiscordGuildType, max_length=20)  # ALUMNI만 (G25)
     created_at = fields.DatetimeField(auto_now_add=True)
 
     class Meta:

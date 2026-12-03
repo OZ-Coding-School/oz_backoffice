@@ -634,16 +634,9 @@ class AlumniSectionResponse(BaseModel):
     inactive: list[AlumniInactiveResponse]
 
 
-class InternshipSectionResponse(BaseModel):
-    guilds: list[GuildInfoResponse]
-
-
 class AlumniSummaryResponse(BaseModel):
     generated_at: datetime
     alumni: AlumniSectionResponse | None = Field(description="discord.guild.read 데이터 범위 전체")
-    internship: InternshipSectionResponse | None = Field(
-        description="discord.guild.read 데이터 범위 전체"
-    )
 
 
 def _guild_info(snapshot: GuildSnapshot) -> dict[str, object]:
@@ -729,11 +722,6 @@ async def get_alumni_summary(
     return AlumniSummaryResponse(
         generated_at=summary.generated_at,
         alumni=await _alumni_section(summary.alumni, request, users) if summary.alumni else None,
-        internship=InternshipSectionResponse(
-            guilds=[GuildInfoResponse.model_validate(_guild_info(g)) for g in summary.internship]
-        )
-        if summary.internship is not None
-        else None,
     )
 
 

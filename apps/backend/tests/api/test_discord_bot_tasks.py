@@ -272,16 +272,13 @@ async def test_guild_task_create_update_delete(
     client: AsyncClient, settings: Settings, admin: dict[str, str], discord: respx.MockRouter
 ) -> None:
     await DiscordGuildModel.create(discord_guild_id="3", guild_type=DiscordGuildType.ALUMNI)
-    await DiscordGuildModel.create(discord_guild_id="4", guild_type=DiscordGuildType.INTERNSHIP)
     discord.get("/guilds/3/channels").respond(json=[{"id": "70", "name": "결과", "type": 0}])
 
-    # 연결 안 된 서버 404, 종류가 다른 서버 409, 취업지원 422, 메시지·대상 기수 422
+    # 연결 안 된 서버 404, 예전 취업지원 종류 422(G25), 메시지·대상 기수 422
     missing = await _post(client, admin, _guild_task(guild_target={"guild_id": "9"}))
     assert missing.json()["error"]["code"] == "guild_not_connected"
-    mismatch = await _post(client, admin, _guild_task(guild_target={"guild_id": "4"}))
-    assert mismatch.json()["error"]["code"] == "guild_type_mismatch"
     internship = await _post(client, admin, _guild_task(target_type="INTERNSHIP"))
-    assert internship.json()["error"]["code"] == "guild_task_not_supported"
+    assert internship.status_code == 422
     message = await _post(
         client, admin, {**_message(), "target_type": "ALUMNI", "guild_target": {"guild_id": "3"}}
     )

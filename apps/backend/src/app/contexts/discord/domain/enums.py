@@ -10,8 +10,7 @@ class DiscordGuildType(StrEnum):
     """서버 종류. 기수 서버는 `cohorts.discord_guild_id`(G4), 나머지만 `discord_guilds`."""
 
     COHORT = "COHORT"  # 과정-기수 서버
-    ALUMNI = "ALUMNI"  # 수료생 서버 (OZ.NEXT)
-    INTERNSHIP = "INTERNSHIP"  # 취업지원 서버 (NEXT. X)
+    ALUMNI = "ALUMNI"  # 수료생·취업지원 서버 (G25: 예전 수료생·취업지원 두 종류를 하나로)
 
 
 class BotTaskType(StrEnum):

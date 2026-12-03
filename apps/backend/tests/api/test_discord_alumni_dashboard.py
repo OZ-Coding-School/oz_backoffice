@@ -45,8 +45,7 @@ async def test_alumni_dashboard(
     cohort = await create_cohort(code="AH")
     await DiscordGuildModel.create(discord_guild_id="3", guild_type=DiscordGuildType.ALUMNI)
     await DiscordGuildModel.create(discord_guild_id="5", guild_type=DiscordGuildType.ALUMNI)
-    await DiscordGuildModel.create(discord_guild_id="4", guild_type=DiscordGuildType.INTERNSHIP)
-    _bot_guilds(discord, _guild("3", "수료생"), _guild("4", "취업지원"))  # 봇은 5에 없다
+    _bot_guilds(discord, _guild("3", "수료생"))  # 봇은 5에 없다
     task = await _alumni_task(client, admin, "3")
     counted = await _run(
         task,
@@ -78,17 +77,7 @@ async def test_alumni_dashboard(
     assert (recent["id"], recent["guild_id"]) == (str(failed.id), "3")
     [issue] = alumni["member_issues"]
     assert (issue["guild_id"], issue["unmatched_count"], issue["grant_failed_count"]) == ("3", 2, 0)
-    assert summary["internship"] == {
-        "guilds": [
-            {
-                "guild_id": "4",
-                "name": "취업지원",
-                "member_count": 30,
-                "presence_count": 5,
-                "bot_in_guild": True,
-            }
-        ]
-    }
+    assert "internship" not in summary  # 수료생·취업지원은 한 종류 (G25)
 
     status = (await client.get(f"{ALUMNI}/status", headers=admin)).json()["guilds"]
     reported, empty = status
@@ -122,7 +111,7 @@ async def test_alumni_dashboard(
     # 수료생 서버는 데이터 범위 전체만: 담당 기수만 있으면 섹션이 null
     scoped = await _staff(settings, {"discord.guild.read"}, cohort_ids=(cohort.id,))
     hidden = (await client.get(f"{ALUMNI}/summary", headers=scoped)).json()
-    assert (hidden["alumni"], hidden["internship"]) == (None, None)
+    assert hidden["alumni"] is None
     assert (await client.get(f"{ALUMNI}/status", headers=scoped)).json() == {"guilds": None}
     no_stats = (await client.get(f"{ALUMNI}/role-change-stats", headers=scoped)).json()
     assert (no_stats["totals"], no_stats["daily"]) == (None, None)
@@ -140,4 +129,3 @@ async def test_alumni_summary_without_discord(
     [guild] = summary["alumni"]["guilds"]
     assert (guild["name"], guild["bot_in_guild"]) == (None, None)
     assert summary["alumni"]["inactive"] == [{"guild_id": "3", "reason": "NO_TASK"}]
-    assert summary["internship"] == {"guilds": []}

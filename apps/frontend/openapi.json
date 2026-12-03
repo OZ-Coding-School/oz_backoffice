@@ -19135,24 +19135,12 @@
               }
             ],
             "description": "discord.guild.read 데이터 범위 전체"
-          },
-          "internship": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/InternshipSectionResponse"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "discord.guild.read 데이터 범위 전체"
           }
         },
         "type": "object",
         "required": [
           "generated_at",
-          "alumni",
-          "internship"
+          "alumni"
         ],
         "title": "AlumniSummaryResponse"
       },
@@ -26694,8 +26682,7 @@
         "type": "string",
         "enum": [
           "COHORT",
-          "ALUMNI",
-          "INTERNSHIP"
+          "ALUMNI"
         ],
         "title": "DiscordGuildType",
         "description": "서버 종류. 기수 서버는 `cohorts.discord_guild_id`(G4), 나머지만 `discord_guilds`."
@@ -29763,69 +29750,6 @@
         ],
         "title": "GrantedResponse"
       },
-      "GuildInfoResponse": {
-        "properties": {
-          "guild_id": {
-            "type": "string",
-            "title": "Guild Id"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "member_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Member Count"
-          },
-          "presence_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Presence Count"
-          },
-          "bot_in_guild": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bot In Guild",
-            "description": "봇이 서버에 있는지 (Discord 조회 실패면 null)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "guild_id",
-          "name",
-          "member_count",
-          "presence_count",
-          "bot_in_guild"
-        ],
-        "title": "GuildInfoResponse",
-        "description": "연결된 서버의 Discord 정보 (서버 목록과 같은 캐시).\n\nDiscord 조회가 실패하면 이름·인원·봇 참여가 null."
-      },
       "GuildTemplateApplicationStatus": {
         "type": "string",
         "enum": [
@@ -30972,22 +30896,6 @@
           "TARGET_OFF"
         ],
         "title": "InactiveReason"
-      },
-      "InternshipSectionResponse": {
-        "properties": {
-          "guilds": {
-            "items": {
-              "$ref": "#/components/schemas/GuildInfoResponse"
-            },
-            "type": "array",
-            "title": "Guilds"
-          }
-        },
-        "type": "object",
-        "required": [
-          "guilds"
-        ],
-        "title": "InternshipSectionResponse"
       },
       "IntervalResponse": {
         "properties": {

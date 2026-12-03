@@ -1,6 +1,7 @@
 """디스코드 관리 테이블과 기존 테이블 칸 추가의 DB 제약 (decisions G4~G10, 마이그레이션 44)."""
 
 import dataclasses
+import uuid
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -64,11 +65,19 @@ async def _sql(query: str, values: list[Any]) -> None:
 async def test_guild_types_and_unique_id() -> None:
     await DiscordGuildModel.create(discord_guild_id="111", guild_type=DiscordGuildType.ALUMNI)
     with pytest.raises(IntegrityError):  # 같은 서버는 한 번만
-        await DiscordGuildModel.create(
-            discord_guild_id="111", guild_type=DiscordGuildType.INTERNSHIP
-        )
+        await DiscordGuildModel.create(discord_guild_id="111", guild_type=DiscordGuildType.ALUMNI)
     with pytest.raises(IntegrityError):  # 기수 서버는 cohorts.discord_guild_id (G4)
         await DiscordGuildModel.create(discord_guild_id="222", guild_type=DiscordGuildType.COHORT)
+
+
+async def test_guild_type_check_rejects_old_internship() -> None:
+    """수료생·취업지원은 한 종류(G25): 예전 INTERNSHIP 값은 CHECK가 막는다."""
+    with pytest.raises(IntegrityError):
+        await _sql(
+            "INSERT INTO discord_guilds (id, discord_guild_id, guild_type, created_at)"
+            " VALUES ($1, $2, $3, now())",
+            [str(uuid.uuid4()), "333", "INTERNSHIP"],
+        )
 
 
 async def test_task_ids_are_integers_and_defaults() -> None:

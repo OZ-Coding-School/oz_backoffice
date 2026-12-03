@@ -5267,8 +5267,6 @@ export interface components {
             generated_at: string;
             /** @description discord.guild.read 데이터 범위 전체 */
             alumni: components["schemas"]["AlumniSectionResponse"] | null;
-            /** @description discord.guild.read 데이터 범위 전체 */
-            internship: components["schemas"]["InternshipSectionResponse"] | null;
         };
         /**
          * AmendmentChanges
@@ -7947,7 +7945,7 @@ export interface components {
          * @description 서버 종류. 기수 서버는 `cohorts.discord_guild_id`(G4), 나머지만 `discord_guilds`.
          * @enum {string}
          */
-        DiscordGuildType: "COHORT" | "ALUMNI" | "INTERNSHIP";
+        DiscordGuildType: "COHORT" | "ALUMNI";
         /** DiscordImmediateExecution */
         DiscordImmediateExecution: {
             /**
@@ -9172,27 +9170,6 @@ export interface components {
             created: boolean;
         };
         /**
-         * GuildInfoResponse
-         * @description 연결된 서버의 Discord 정보 (서버 목록과 같은 캐시).
-         *
-         *     Discord 조회가 실패하면 이름·인원·봇 참여가 null.
-         */
-        GuildInfoResponse: {
-            /** Guild Id */
-            guild_id: string;
-            /** Name */
-            name: string | null;
-            /** Member Count */
-            member_count: number | null;
-            /** Presence Count */
-            presence_count: number | null;
-            /**
-             * Bot In Guild
-             * @description 봇이 서버에 있는지 (Discord 조회 실패면 null)
-             */
-            bot_in_guild: boolean | null;
-        };
-        /**
          * GuildTemplateApplicationStatus
          * @enum {string}
          */
@@ -9606,11 +9583,6 @@ export interface components {
          * @enum {string}
          */
         InactiveReason: "BOT_MISSING" | "NO_TASK" | "TASK_OFF" | "TARGET_OFF";
-        /** InternshipSectionResponse */
-        InternshipSectionResponse: {
-            /** Guilds */
-            guilds: components["schemas"]["GuildInfoResponse"][];
-        };
         /** IntervalResponse */
         IntervalResponse: {
             /**
