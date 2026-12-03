@@ -7997,6 +7997,13 @@ export interface components {
              * @description 태그할 사용자 디스코드 ID (담당자)
              */
             users: string[];
+            /**
+             * User Names
+             * @description 태그한 담당자 디스코드 ID → 이름 (미리보기 표시, G27)
+             */
+            user_names?: {
+                [key: string]: string;
+            };
         };
         /** DiscordMessagePreviewRequest */
         DiscordMessagePreviewRequest: {

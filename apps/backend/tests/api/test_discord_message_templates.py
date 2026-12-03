@@ -259,6 +259,7 @@ async def test_preview(client: AsyncClient, settings: Settings, admin: dict[str,
         "roles": ["AH 3기", "운영진"],
         "channels": ["공지"],
         "users": ["222222222222222222"],
+        "user_names": {"222222222222222222": "김조교"},
     }
     assert (result["missing"], result["too_long"]) == ([], False)
 

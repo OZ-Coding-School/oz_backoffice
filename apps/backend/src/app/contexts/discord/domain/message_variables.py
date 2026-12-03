@@ -429,6 +429,9 @@ class Mentions:
     roles: list[str] = field(default_factory=list)
     channels: list[str] = field(default_factory=list)
     users: list[str] = field(default_factory=list)  # 디스코드 사용자 ID
+    user_names: dict[str, str] = field(
+        default_factory=dict
+    )  # 태그한 담당자 ID → 이름 (미리보기, G27)
 
 
 @dataclass(frozen=True, slots=True)
@@ -507,13 +510,20 @@ def render_message(
                     warnings.append(f"{part.name}가 정해지지 않아 빈 값으로 나갑니다.")
                 out.append(value)
     rendered = "".join(out)
+    users = list(dict.fromkeys(_USER_MENTION.findall(rendered)))
+    staff = {
+        m.discord_user_id: m.name
+        for m in (*context.managers, *context.assistants)
+        if m.discord_user_id
+    }
     return RenderResult(
         body=rendered,
         missing=list(dict.fromkeys(missing)),
         mentions=Mentions(
             roles=list(dict.fromkeys(roles)),
             channels=list(dict.fromkeys(channels)),
-            users=list(dict.fromkeys(_USER_MENTION.findall(rendered))),
+            users=users,
+            user_names={u: staff[u] for u in users if u in staff},
         ),
         warnings=list(dict.fromkeys(warnings)),
     )

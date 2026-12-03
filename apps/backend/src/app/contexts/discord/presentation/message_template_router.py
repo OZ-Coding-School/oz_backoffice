@@ -346,6 +346,9 @@ class DiscordMessageMentions(BaseModel):
     roles: list[str] = Field(description="이름으로 찾을 역할 (없으면 @이름 글자)")
     channels: list[str] = Field(description="이름으로 찾을 채널 (없으면 #이름 글자)")
     users: list[str] = Field(description="태그할 사용자 디스코드 ID (담당자)")
+    user_names: dict[str, str] = Field(
+        default_factory=dict, description="태그한 담당자 디스코드 ID → 이름 (미리보기 표시, G27)"
+    )
 
 
 class DiscordMessagePreviewResponse(BaseModel):
@@ -385,6 +388,7 @@ async def preview_message(
             roles=result.mentions.roles,
             channels=result.mentions.channels,
             users=result.mentions.users,
+            user_names=result.mentions.user_names,
         )
         if result
         else None,
