@@ -1,7 +1,7 @@
 # 133. 학사 응답·수정에 디스코드 칸 (DB-2)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 관련 PR: #234
 - 관련 결정: `docs/decisions.md` G5·G6·G10
 - 계획: `docs/implement_plans/discord_backend.md` DB-2
 - 이전 기록: [132. 디스코드 모델·마이그레이션·권한 코드 (DB-1)](132_discord_models.md)
