@@ -157,7 +157,7 @@ class ConnectedGuild:
 
     id: uuid.UUID = field(default_factory=new_id)
     discord_guild_id: str
-    guild_type: DiscordGuildType  # ALUMNI·INTERNSHIP (기수 서버는 cohorts, DB CHECK)
+    guild_type: DiscordGuildType  # ALUMNI (기수 서버는 cohorts, DB CHECK, G25)
     created_at: datetime | None = None
 
 

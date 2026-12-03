@@ -1193,11 +1193,11 @@ Table discord_guilds {
 
   id uuid [pk, note: "default=uuid7 사용"]
   discord_guild_id varchar(32) [not null, unique, note: "디스코드 서버 ID (snowflake 문자열)"]
-  guild_type DiscordGuildType [not null, note: "ALUMNI·INTERNSHIP만"]
+  guild_type DiscordGuildType [not null, note: "ALUMNI만 (G25)"]
   created_at timestamptz [not null, default: `now()`]
 
   checks {
-    `guild_type IN ('ALUMNI', 'INTERNSHIP')` [name: "check_discord_guild_type"]
+    `guild_type IN ('ALUMNI')` [name: "check_discord_guild_type"]
   }
 }
 
@@ -1232,7 +1232,7 @@ Table discord_bot_tasks {
   name varchar(100) [not null]
   description varchar(300) [null]
   task_type BotTaskType [not null]
-  target_type DiscordGuildType [not null, default: 'COHORT', note: "COHORT = 대상 기수, ALUMNI·INTERNSHIP = 대상 서버(역할부여만)"]
+  target_type DiscordGuildType [not null, default: 'COHORT', note: "COHORT = 대상 기수, ALUMNI = 대상 서버(역할부여만, G25)"]
   schedule_type BotTaskScheduleType [not null]
   cron_expression varchar(100) [null, note: "Asia/Seoul"]
   once_scheduled_at timestamptz [null]
@@ -1390,8 +1390,7 @@ Table audit_logs {
 // ----------------------------------------------
 Enum DiscordGuildType {
   COHORT [note: "과정-기수 서버 (cohorts.discord_guild_id)"]
-  ALUMNI [note: "수료생 서버 (OZ.NEXT)"]
-  INTERNSHIP [note: "취업지원 서버 (NEXT. X)"]
+  ALUMNI [note: "수료생·취업지원 서버 (G25: 예전 수료생·취업지원 두 종류를 하나로)"]
 }
 
 Enum BotTaskType {

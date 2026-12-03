@@ -6,7 +6,7 @@
   범위 안일 때(대상이 없으면 전체만).
 - 대상 기수 추가·on/off·값·채널·해제는 그 기수의 `discord.task.manage`.
 - 서버 대상 작업(수료생 서버 역할부여, DB-6b): 조회·관리 모두 데이터 범위 전체만. 대상 서버는
-  작업 대상 종류로 연결된 서버여야 하고, 취업지원 서버 대상 작업은 아직 지원하지 않는다(422).
+  작업 대상 종류로 연결된 서버여야 한다(수료생·취업지원 서버는 한 종류 ALUMNI, G25).
 메시지 작업은 등록할 때 템플릿의 본문·변수 선언·범위를 복사하고, 템플릿 범위 밖 기수는 대상으로
 지정할 수 없다(409). 대기·진행 중 실행이 있으면 작업·대상을 지울 수 없다(409).
 """
@@ -425,10 +425,6 @@ class BotTaskService:
         self, user_id: uuid.UUID, request: TaskCreate, *, now: datetime
     ) -> TaskDetail:
         """작업과 대상 서버를 한 번에 만든다 (원본 guild_bot_tasks는 작업 행의 칸, G10)."""
-        if request.target_type is DiscordGuildType.INTERNSHIP:
-            raise BusinessRuleViolation(
-                "취업지원 서버 대상 작업은 아직 지원하지 않습니다.", code="guild_task_not_supported"
-            )
         errors: list[str] = []
         if request.task_type is not BotTaskType.ROLE_AUTOMATION:
             errors.append("서버 대상 작업은 역할부여 작업만 만들 수 있습니다.")
@@ -447,10 +443,6 @@ class BotTaskService:
         if guild is None:
             raise NotFoundError(
                 "연결되지 않은 서버입니다. 서버 연결을 먼저 하세요.", code="guild_not_connected"
-            )
-        if guild.guild_type is not request.target_type:
-            raise ConflictError(
-                "작업 대상 종류와 서버 종류가 다릅니다.", code="guild_type_mismatch"
             )
         task = BotTask(
             name=request.name,

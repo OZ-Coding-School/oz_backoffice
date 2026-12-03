@@ -80,8 +80,8 @@
 ### 3.2 새 테이블
 | 테이블 | 내용 | 비고 |
 | --- | --- | --- |
-| `discord_guilds` | 수료생·취업지원 서버 연결: `id`, `discord_guild_id`(UNIQUE), `guild_type`(ALUMNI·INTERNSHIP), `created_at` | 기수 서버는 `cohorts.discord_guild_id`(G4). 같은 서버 ID가 기수 서버로 연결돼 있으면 409 |
-| `discord_bot_tasks` | 작업 정의(원본 `bot_tasks`): `id` bigint(원본과 같은 정수 ID, 가져오기 때 유지), `name`, `description`, `task_type`(ROLE_AUTOMATION·RESERVATION_MESSAGE), `target_type`(COHORT·ALUMNI·INTERNSHIP), `schedule_type`(CRON·ONCE), `cron_expression`, `once_scheduled_at`, `result_channel_name`, 메시지 칸(`message_body`, `target_channel_name`, `template_id`, `template_bootcamp_id`, `template_cohort_id`, `message_variables`, `message_values`, `send_stages`, `send_until`, `send_immediately`), `is_active`, **서버 대상 칸**(`guild_id` → `discord_guilds`, `guild_target_active`, `guild_target_channel_id`, `guild_result_disabled`), 시각 | 원본 CHECK(`check_schedule_type`·`check_message_source`·`check_task_template_scope`·`check_task_target_type`) + 서버 대상이면 `guild_id` 필수 |
+| `discord_guilds` | 수료생·취업지원 서버 연결: `id`, `discord_guild_id`(UNIQUE), `guild_type`(ALUMNI, 수료생·취업지원 한 종류 G25), `created_at` | 기수 서버는 `cohorts.discord_guild_id`(G4). 같은 서버 ID가 기수 서버로 연결돼 있으면 409 |
+| `discord_bot_tasks` | 작업 정의(원본 `bot_tasks`): `id` bigint(원본과 같은 정수 ID, 가져오기 때 유지), `name`, `description`, `task_type`(ROLE_AUTOMATION·RESERVATION_MESSAGE), `target_type`(COHORT·ALUMNI, G25), `schedule_type`(CRON·ONCE), `cron_expression`, `once_scheduled_at`, `result_channel_name`, 메시지 칸(`message_body`, `target_channel_name`, `template_id`, `template_bootcamp_id`, `template_cohort_id`, `message_variables`, `message_values`, `send_stages`, `send_until`, `send_immediately`), `is_active`, **서버 대상 칸**(`guild_id` → `discord_guilds`, `guild_target_active`, `guild_target_channel_id`, `guild_result_disabled`), 시각 | 원본 CHECK(`check_schedule_type`·`check_message_source`·`check_task_template_scope`·`check_task_target_type`) + 서버 대상이면 `guild_id` 필수 |
 | `discord_task_targets` | 기수 대상(원본 `cohort_bot_tasks`): `bot_task_id`, `cohort_id`, `is_active`, `message_values`, `target_channel_id`, `result_disabled` | UNIQUE(task, cohort) |
 | `discord_bot_executions` | 실행 이력(원본 기수·서버 실행 두 테이블을 하나로): `id` uuid, `bot_task_id`, `target_id`(기수 대상, NULL이면 서버 대상), `cohort_id`, `execution_by`(AUTO·USER), `executed_by`(users, SET NULL), `status`(PENDING·IN_PROGRESS·COMPLETED·FAILED·CANCELED), `scheduled_at`, `dry_run`, `notify_nickname`, `message_body`, `result` jsonb, `error_message`, `failure_reason`, `attempt`, `progress` jsonb, `started_at`, `finished_at`, `created_at` | 부분 UNIQUE(target_id, scheduled_at)·(bot_task_id, scheduled_at WHERE target_id IS NULL) — 같은 실행 중복 생성 방지. 인덱스 (status, created_at), (cohort_id, created_at) |
 | `discord_message_templates` | `bootcamp_id`·`cohort_id`(둘 다 NULL = 전체, 하나만), `name`, `description`, `category`, `body`(2000자), `variables` jsonb | 범위별 이름 UNIQUE(전체는 부분 UNIQUE) |
@@ -119,7 +119,7 @@
 
 ### DB-6. 봇 작업 정의·대상 (G14, PR 두 개)
 - **DB-6a**: 기수 단계(G5·G14: 준비·모집/베이스캠프·진행 중·종료)와 역할부여 단계 함수, 대상 상태(WAITING·IN_PROGRESS·ENDED)·`next_send_at`·다음 실행 5개(`croniter`), 기수 대상 작업(역할부여·메시지) CRUD, 템플릿 복사(G12 형식)·템플릿 범위 밖 대상 409, 작업 공통·대상 기수별 값 검사, 대상 기수 추가·on/off·값·채널·해제, 기수별 작업 목록, 대기·진행 중 실행이 있으면 삭제 409
-- **DB-6b**: 서버 대상 작업(수료생 서버 역할부여, 작업 행의 `guild_*` 칸) 등록·대상 서버 켜기/끄기·결과 채널, 취업지원 서버는 보류(422)
+- **DB-6b**: 서버 대상 작업(수료생 서버 역할부여, 작업 행의 `guild_*` 칸) 등록·대상 서버 켜기/끄기·결과 채널, 취업지원 서버는 보류(422) → G25로 수료생·취업지원 한 종류
 - 즉시 발송은 DB-7(G14)
 - 테스트: 원본 조합 검증·상태 계산 테스트를 옮겨서
 

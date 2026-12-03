@@ -52,7 +52,7 @@ from app.shared.time import business_date
 logger = logging.getLogger(__name__)
 
 GUILD_READ = "discord.guild.read"
-ALUMNI, INTERNSHIP = DiscordGuildType.ALUMNI, DiscordGuildType.INTERNSHIP
+ALUMNI = DiscordGuildType.ALUMNI
 
 
 class BotGuilds(Protocol):
@@ -122,7 +122,6 @@ class AlumniSection:
 class AlumniSummary:
     generated_at: datetime
     alumni: AlumniSection | None
-    internship: list[GuildSnapshot] | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,14 +176,12 @@ class AlumniDashboardService:
     # ------------------------------------------------------------------ 요약
     async def summary(self, user_id: uuid.UUID, *, now: datetime) -> AlumniSummary:
         if not await self._can_read(user_id):
-            return AlumniSummary(now, None, None)
+            return AlumniSummary(now, None)
         alumni = await self._guilds.list_by_type(ALUMNI)
-        internship = await self._guilds.list_by_type(INTERNSHIP)
-        discord = await self._discord() if alumni or internship else None
+        discord = await self._discord() if alumni else None
         return AlumniSummary(
             generated_at=now,
             alumni=await self._alumni_section(alumni, discord, now=now),
-            internship=[_snapshot(g.discord_guild_id, discord) for g in internship],
         )
 
     async def _alumni_section(
