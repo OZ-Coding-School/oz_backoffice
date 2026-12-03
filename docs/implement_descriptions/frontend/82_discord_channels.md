@@ -1,7 +1,7 @@
 # 82. FD-2b 서버 패널 채널 탭
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #260
 - 관련 결정: `docs/decisions.md` F120(채널 탭 2단·조회·수정·추가·삭제), F119(넓은 서버 패널·탭), F116(선 구현 → 피드백 → 최종 Figma), F68(패널 조회·수정), F85(Segmented), F86(점선 추가 카드)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-2
 - 이전 기록: [81. FD-2a 넓은 서버 패널 · 정보 탭](81_discord_guild_panel.md), 백엔드 [135. DB-4 채널·역할](../backend/135_discord_guild_resources.md)
