@@ -1,16 +1,21 @@
-"""기수 서버 역할부여 명단 (decisions G21, 계획 DB-11a).
+"""역할부여 명단 (decisions G21·G22, 계획 DB-11).
 
 - 베이스캠프: 과정 CRM 모집 Base '최종선발' 테이블 (원본 규칙 그대로, 토큰은 `AIRTABLE_TOKEN`).
 - 과정-기수: 우리 수강생 명단(`students`). 원본 KDT 시트의 제외 상태에 대응하는 수강·HRD 상태,
   다른 기수로 옮긴 등록, Airtable에서 지워진 행은 뺀다.
+- 수료생 서버: 수료 계열 등록(수강 상태 수료 또는 HRD 수료·80% 수료·수료 후 취업),
+  조기취업(어느 상태든)과 지워진 행 제외 (G22).
 """
 
 import uuid
 from collections.abc import Callable
 from typing import Any
 
+from tortoise.expressions import Q
+
 from app.contexts.academy.domain.enums import EnrollmentStatus, StudentStatus
 from app.contexts.academy.infrastructure.models import StudentModel
+from app.contexts.discord.domain.alumni_roles import GraduateRow
 from app.contexts.discord.domain.role_automation import RosterUnavailableError
 from app.integrations.airtable.client import (
     AirtableClient,
@@ -32,6 +37,12 @@ EXCLUDED_HRD = (
     StudentStatus.DROPPED_OUT,
     StudentStatus.LEAVE,
     StudentStatus.EXPELLED,
+)
+
+COMPLETED_HRD = (
+    StudentStatus.COMPLETED,
+    StudentStatus.COMPLETED_80_PERCENT,
+    StudentStatus.COMPLETED_AND_EMPLOYED,
 )
 
 
@@ -89,3 +100,25 @@ class DiscordRoleRoster:
             .values_list("name", flat=True)
         )
         return {str(name).strip(): [] for name in names if name}
+
+
+class DiscordGraduateRoster:
+    async def graduates(self) -> list[GraduateRow]:
+        rows = (
+            await StudentModel.filter(
+                Q(status=EnrollmentStatus.COMPLETED) | Q(hrd_net_status__in=COMPLETED_HRD),
+                is_removed_in_source=False,
+            )
+            .exclude(status=EnrollmentStatus.EARLY_EMPLOYED)
+            .exclude(hrd_net_status=StudentStatus.EARLY_EMPLOYED)
+            .values("name", "cohort__cohort_number", "cohort__end_date", "cohort__bootcamp__code")
+        )
+        return [
+            GraduateRow(
+                course_code=str(row["cohort__bootcamp__code"] or ""),
+                cohort_number=int(row["cohort__cohort_number"]),
+                name=str(row["name"] or ""),
+                cohort_end=row["cohort__end_date"],
+            )
+            for row in rows
+        ]

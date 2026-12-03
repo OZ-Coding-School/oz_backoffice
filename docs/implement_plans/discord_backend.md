@@ -57,7 +57,7 @@
 
 ### 2.3 외부 연동
 - Discord REST: AT-2의 `integrations/discord/client.py`를 확장한다 — 관리 화면용(채널·역할 CRUD, 서버 상세 `with_counts`, 봇 역할, 애플리케이션 ID, `X-Audit-Log-Reason`)과 실행용(멤버 목록 페이지, 멤버 역할 부여·해제, DM 채널 열기·발송, 채널 생성, 메시지 발송 `allowed_mentions`, 채널 메시지 조회). 토큰은 같은 `DISCORD_BOT_TOKEN`(T10), 드라이버 `DISCORD_DRIVER`. 라우트별 rate limit 버킷·429 대기를 지킨다.
-- 실행용 외부 연동: Airtable(기존 `integrations/airtable`, KDT·CRM Base 조회·'디코' 체크 업데이트), Google Sheets(취업운영시트 읽기 — 기존 서비스 계정에 Sheets 범위 추가).
+- 실행용 외부 연동: Airtable(기존 `integrations/airtable`, CRM Base 조회·'디코' 체크 업데이트). 과정-기수·수료생 명단은 우리 `students`(G21·G22)라 KDT 시트·Google Sheets는 읽지 않는다.
 - 캐시(Redis): 서버 목록·상세 5분, 채널·역할 60초, 변경 성공·연결 변경 때 지움, `refresh=true`.
 - 권한 비트·채널 종류 표는 원본 `discord_permissions.py`를 옮긴다.
 
@@ -147,9 +147,9 @@
 ### DB-11. 역할부여 실행기 (기수·수료생 서버) 🔒
 PR 둘(G21): **DB-11a** 기수 서버 → **DB-11b** 수료생 서버.
 - **역할부여 자동화**(원본 봇 `role_automation/` 규칙): 멤버 목록(제외 역할·닉네임 키워드), 닉네임 규칙 `과정코드_기수_이름`, 베이스캠프 = CRM Base 최종선발 / 과정-기수 = 우리 `students`(G21, 제외 상태·이동·삭제 행 제외) 대조, 기수 역할·캠프원·별명 수정 요청 역할 만들기·부여, Airtable '디코' 체크, 10시 닉네임 안내 DM, 결과 채널 기록(직접 고른 채널 / 이름으로 찾고 없으면 만들기), dry run, 실패 멤버 이유별 결과
-- **수료생 서버 역할부여**(원본 `alumni_role_automation.py` 규칙): 취업운영시트 → 과정 코드(`employment_sheet_alias`) → 수료생·과정 수료생·집중반/도약반 부여, 예전 과정·기수 역할 떼기, 역할별·과정별 인원 보고. **대기자 역할은 붙이거나 떼지 않고**(G11) '대기' 인원은 상태 역할 없는 멤버로 센다
-- 설정: Airtable 토큰은 기존 `AIRTABLE_TOKEN`에 CRM Base 쓰기 범위 추가(G21), 취업운영시트 ID 환경 변수, 서비스 계정 Sheets 범위 — `.env.example`·`external_setup.md`
-- 테스트: 원본 봇 테스트(역할부여·수료생)를 옮겨 같은 결과, respx로 Discord·Airtable·Sheets
+- **수료생 서버 역할부여**(원본 `alumni_role_automation.py` 규칙): 우리 `students`의 수료 계열 등록(G22, 조기취업 제외) → 닉네임 → 수료생·과정 수료생·집중반/도약반(기수 종료일 + 6개월) 부여, 예전 과정·기수 역할 떼기, 역할별·과정별 인원 보고. **대기자 역할은 붙이거나 떼지 않고**(G11) '대기' 인원은 상태 역할 없는 멤버로 센다
+- 설정: Airtable 토큰은 기존 `AIRTABLE_TOKEN`에 CRM Base 쓰기 범위 추가(G21) — `.env.example`·`external_setup.md`
+- 테스트: 원본 봇 테스트(역할부여·수료생)를 옮겨 같은 결과, Discord·Airtable은 가짜·respx
 - 확인: 테스트 서버에서 역할부여 dry run·실제 1건
 
 ### DB-12. 원본 DB 가져오기 CLI와 전환 절차
@@ -159,7 +159,7 @@ PR 둘(G21): **DB-11a** 기수 서버 → **DB-11b** 수료생 서버.
 ## 5. 선행 준비물
 - [ ] 개발용 Discord 테스트 서버와 개발용 봇 계정(SERVER MEMBERS INTENT 켜기, 메시지 발송 전 게이트웨이에 한 번 접속 — G2), 운영 봇 토큰과 섞지 않기
 - [ ] 원본 운영 DB 접속 정보(가져오기 때)
-- [ ] 실행기가 쓰는 Airtable(KDT·CRM Base) 접근 키, 취업운영시트 ID와 서비스 계정 Sheets 읽기 권한
+- [ ] 실행기가 쓰는 Airtable CRM Base 읽기·쓰기 범위 (`AIRTABLE_TOKEN`, G21). 취업운영시트·Sheets는 쓰지 않음(G22)
 
 ## 6. 리스크
 - 실행 규칙을 다시 짜며 생기는 차이 → 원본 봇 테스트를 옮겨 같은 결과 확인, 테스트 서버에서 dry run으로 원본과 비교
@@ -187,5 +187,5 @@ PR 둘(G21): **DB-11a** 기수 서버 → **DB-11b** 수료생 서버.
 - [x] DB-10b 대시보드 수료생·취업지원 (#250, 구현 기록 backend/147)
 - [x] DB-10c 대시보드 서비스 운영 (#251, 구현 기록 backend/148)
 - [x] DB-11a 기수 서버 역할부여 실행기 (#252, 구현 기록 backend/149)
-- [ ] DB-11b 수료생 서버 역할부여 실행기 🔒
+- [x] DB-11b 수료생 서버 역할부여 실행기 (#253, 구현 기록 backend/150)
 - [ ] DB-12 원본 DB 가져오기 CLI와 전환 절차

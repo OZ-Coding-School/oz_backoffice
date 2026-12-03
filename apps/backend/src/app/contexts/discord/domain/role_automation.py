@@ -155,7 +155,12 @@ def find_role(roles: Iterable[GuildRole], name: str) -> GuildRole | None:
 
 
 def is_non_target(
-    member: GuildMember, roles: Mapping[str, GuildRole], *, guild_id: str, owner_id: str | None
+    member: GuildMember,
+    roles: Mapping[str, GuildRole],
+    *,
+    guild_id: str,
+    owner_id: str | None,
+    excluded_roles: frozenset[str] = NON_TARGET_ROLES,
 ) -> bool:
     """제외: 서버 소유자, 관리자 권한(@everyone 포함), 제외 역할, 제외 닉네임 키워드."""
     if member.id == owner_id:
@@ -170,7 +175,7 @@ def is_non_target(
             names.append(role.name)
     return (
         bool(permissions & ADMINISTRATOR_BIT)
-        or any(name in NON_TARGET_ROLES for name in names)
+        or any(name in excluded_roles for name in names)
         or any(keyword in member.name for keyword in NON_TARGET_NICKNAME_KEYWORDS)
     )
 
