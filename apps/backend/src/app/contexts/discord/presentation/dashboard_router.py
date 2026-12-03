@@ -4,13 +4,16 @@ GET /admin/discord/dashboard/summary                                     요약
 GET /admin/discord/dashboard/role-automation-stats                 역할부여: 전체 (행 = 과정)
 GET /admin/discord/dashboard/role-automation-stats/bootcamps/{id}        과정별 (행 = 기수)
 GET /admin/discord/dashboard/role-automation-stats/cohorts/{id}          기수별 (행 = 역할 단계)
+GET /admin/discord/dashboard/alumni/summary                              수료생·취업지원 요약
+GET /admin/discord/dashboard/alumni/status                               수료생 현황 (역할별 인원)
+GET /admin/discord/dashboard/alumni/role-change-stats                    역할 변경 추이
 GET /admin/discord/dashboard/upcoming                                    다가오는 일정
 
 섹션마다 필요한 권한이 없으면 그 섹션은 null이다(G19). 숫자는 모두 담당 범위 안에서만 센다.
 """
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -23,6 +26,12 @@ from app.contexts.access.presentation.dependencies import (
     get_user_queries,
     require_permission,
 )
+from app.contexts.discord.application.alumni_dashboard import (
+    AlumniDashboardService,
+    AlumniSection,
+    BootcampNames,
+    GuildSnapshot,
+)
 from app.contexts.discord.application.bot_tasks import TaskCohort
 from app.contexts.discord.application.dashboard import (
     DashboardBootcamp,
@@ -31,6 +40,8 @@ from app.contexts.discord.application.dashboard import (
     RoleStats,
     RoleStatsView,
 )
+from app.contexts.discord.application.guilds import GuildService
+from app.contexts.discord.domain.alumni_dashboard import InactiveReason
 from app.contexts.discord.domain.dashboard import (
     ROLE_STATS_DAYS,
     UPCOMING_DAYS,
@@ -44,6 +55,7 @@ from app.contexts.discord.domain.enums import BotTaskType, CohortStage, Executio
 from app.contexts.discord.domain.schedule import RolePhase
 from app.contexts.discord.domain.tasks import BotTask
 from app.contexts.discord.infrastructure.executions import TortoiseExecutionRepository
+from app.contexts.discord.infrastructure.repositories import TortoiseConnectedGuildRepository
 from app.contexts.discord.infrastructure.tasks import (
     TortoiseBotTaskRepository,
     TortoiseTaskTargetRepository,
@@ -53,10 +65,12 @@ from app.contexts.discord.presentation.execution_router import (
     DiscordExecutionStatusCounts,
     _responses,
 )
+from app.contexts.discord.presentation.guild_router import get_guild_service
 from app.contexts.identity.application.auth_service import UserQueries
 from app.contexts.identity.domain.entities import User
 from app.core.clock import Clock
 from app.core.dependencies import get_clock
+from app.shared.time import business_date
 
 router = APIRouter(prefix="/admin/discord/dashboard", tags=["admin-discord"])
 
@@ -503,4 +517,322 @@ async def get_upcoming(
         ]
         if upcoming.cohort_events is not None
         else None,
+    )
+
+
+# ------------------------------------------------------------------ 수료생·취업지원 (DB-10b)
+def get_alumni_dashboard_service(
+    request: Request,
+    checker: Annotated[PermissionChecker, Depends(get_permission_checker)],
+    guilds: Annotated[GuildService, Depends(get_guild_service)],
+) -> AlumniDashboardService:
+    return AlumniDashboardService(
+        guilds=TortoiseConnectedGuildRepository(),
+        tasks=TortoiseBotTaskRepository(),
+        executions=TortoiseExecutionRepository(),
+        bot_guilds=guilds,
+        bootcamps=cast("BootcampNames", request.app.state.discord_task_cohorts),
+        permissions=checker,
+    )
+
+
+AlumniServiceDep = Annotated[AlumniDashboardService, Depends(get_alumni_dashboard_service)]
+
+
+class GuildInfoResponse(BaseModel):
+    """연결된 서버의 Discord 정보 (서버 목록과 같은 캐시).
+
+    Discord 조회가 실패하면 이름·인원·봇 참여가 null."""
+
+    guild_id: str
+    name: str | None
+    member_count: int | None
+    presence_count: int | None
+    bot_in_guild: bool | None = Field(description="봇이 서버에 있는지 (Discord 조회 실패면 null)")
+
+
+class AlumniGuildTaskResponse(BaseModel):
+    """그 서버를 대상으로 하는 작업 (켜진 것 먼저, 그다음 먼저 만든 것)."""
+
+    id: int
+    name: str
+    is_active: bool = Field(description="작업 사용")
+    target_active: bool = Field(description="대상 서버 사용")
+    next_run_at: datetime | None = Field(description="다음 실행 (작업·대상이 켜져 있을 때만)")
+
+
+class AlumniGuildResponse(GuildInfoResponse):
+    task: AlumniGuildTaskResponse | None
+
+
+class AlumniNextRunResponse(BaseModel):
+    task: DashboardTaskRef
+    guild_id: str
+    scheduled_at: datetime
+
+
+class AlumniFailedExecutionsResponse(BaseModel):
+    count: int = Field(description="최근 24시간 실패한 실행 수 (만료·타임아웃 포함)")
+    recent: list[DiscordExecutionResponse] = Field(description="최근 실패 5건 (최신순)")
+
+
+class AlumniMemberIssueResponse(BaseModel):
+    """서버별 마지막 완료 실행(dry run 제외, 48시간 안)에서 확인이 필요한 멤버 수.
+
+    셋 다 0인 서버는 넣지 않는다."""
+
+    guild_id: str
+    execution_id: uuid.UUID
+    executed_at: datetime
+    unmatched_count: int = Field(description="취업운영시트에 없음")
+    invalid_nickname_count: int = Field(description="닉네임 규칙 미준수")
+    grant_failed_count: int = Field(description="역할 변경 실패")
+
+
+class AlumniInactiveResponse(BaseModel):
+    guild_id: str
+    reason: InactiveReason = Field(
+        description="서버마다 하나 (봇 없음 → 작업 없음 → 작업 꺼짐 → 대상 꺼짐 순)"
+    )
+
+
+class AlumniSectionResponse(BaseModel):
+    guilds: list[AlumniGuildResponse] = Field(description="연결된 수료생 서버 (연결한 순)")
+    today_executions: DiscordExecutionStatusCounts = Field(description="오늘 만든 수료생 서버 실행")
+    next_run: AlumniNextRunResponse | None
+    failed_executions: AlumniFailedExecutionsResponse
+    member_issues: list[AlumniMemberIssueResponse]
+    inactive: list[AlumniInactiveResponse]
+
+
+class InternshipSectionResponse(BaseModel):
+    guilds: list[GuildInfoResponse]
+
+
+class AlumniSummaryResponse(BaseModel):
+    generated_at: datetime
+    alumni: AlumniSectionResponse | None = Field(description="discord.guild.read 데이터 범위 전체")
+    internship: InternshipSectionResponse | None = Field(
+        description="discord.guild.read 데이터 범위 전체"
+    )
+
+
+def _guild_info(snapshot: GuildSnapshot) -> dict[str, object]:
+    return {
+        "guild_id": snapshot.guild_id,
+        "name": snapshot.name,
+        "member_count": snapshot.member_count,
+        "presence_count": snapshot.presence_count,
+        "bot_in_guild": snapshot.bot_in_guild,
+    }
+
+
+def _status_counts(counts: dict[ExecutionStatus, int]) -> DiscordExecutionStatusCounts:
+    return DiscordExecutionStatusCounts(
+        total=sum(counts.values()),
+        pending=counts.get(ExecutionStatus.PENDING, 0),
+        in_progress=counts.get(ExecutionStatus.IN_PROGRESS, 0),
+        completed=counts.get(ExecutionStatus.COMPLETED, 0),
+        failed=counts.get(ExecutionStatus.FAILED, 0),
+        canceled=counts.get(ExecutionStatus.CANCELED, 0),
+    )
+
+
+async def _alumni_section(
+    section: AlumniSection, request: Request, users: UserQueries
+) -> AlumniSectionResponse:
+    return AlumniSectionResponse(
+        guilds=[
+            AlumniGuildResponse.model_validate(
+                {
+                    **_guild_info(g.guild),
+                    "task": AlumniGuildTaskResponse(
+                        id=g.task.id or 0,
+                        name=g.task.name,
+                        is_active=g.task.is_active,
+                        target_active=g.task.guild_target_active,
+                        next_run_at=g.next_run_at,
+                    )
+                    if g.task
+                    else None,
+                }
+            )
+            for g in section.guilds
+        ],
+        today_executions=_status_counts(section.today_executions),
+        next_run=AlumniNextRunResponse(
+            task=_task(section.next_run.task),
+            guild_id=section.next_run.guild_id,
+            scheduled_at=section.next_run.scheduled_at,
+        )
+        if section.next_run
+        else None,
+        failed_executions=AlumniFailedExecutionsResponse(
+            count=section.failed_count,
+            recent=await _responses(section.failed_recent, request, users, include_members=False),
+        ),
+        member_issues=[
+            AlumniMemberIssueResponse(
+                guild_id=i.guild_id,
+                execution_id=i.execution_id,
+                executed_at=i.executed_at,
+                unmatched_count=i.unmatched_count,
+                invalid_nickname_count=i.invalid_nickname_count,
+                grant_failed_count=i.grant_failed_count,
+            )
+            for i in section.member_issues
+        ],
+        inactive=[
+            AlumniInactiveResponse(guild_id=i.guild_id, reason=i.reason) for i in section.inactive
+        ],
+    )
+
+
+@router.get("/alumni/summary", response_model=AlumniSummaryResponse)
+async def get_alumni_summary(
+    user: ApprovedUser,
+    service: AlumniServiceDep,
+    clock: ClockDep,
+    request: Request,
+    users: UsersDep,
+) -> AlumniSummaryResponse:
+    summary = await service.summary(user.id, now=clock.now())
+    return AlumniSummaryResponse(
+        generated_at=summary.generated_at,
+        alumni=await _alumni_section(summary.alumni, request, users) if summary.alumni else None,
+        internship=InternshipSectionResponse(
+            guilds=[GuildInfoResponse.model_validate(_guild_info(g)) for g in summary.internship]
+        )
+        if summary.internship is not None
+        else None,
+    )
+
+
+class AlumniRoleCountsResponse(BaseModel):
+    graduate: int | None = Field(description="수료생")
+    in_progress: int | None = Field(description="집중반")
+    finished: int | None = Field(description="도약반")
+    waiting: int | None = Field(description="대기 (상태 역할이 없는 멤버, G11)")
+
+
+class AlumniCourseCountsResponse(BaseModel):
+    course_code: str
+    course_name: str | None = Field(description="과정 코드로 찾은 과정 이름 (없으면 null)")
+    graduate: int | None
+    in_progress: int | None
+    finished: int | None
+
+
+class AlumniGuildStatusResponse(BaseModel):
+    guild_id: str
+    name: str | None
+    execution_id: uuid.UUID | None = Field(
+        description="역할별 인원을 보고한 마지막 완료 실행 (dry run 제외, 없으면 null)"
+    )
+    executed_at: datetime | None
+    role_counts: AlumniRoleCountsResponse | None
+    course_counts: list[AlumniCourseCountsResponse] | None
+
+
+class AlumniStatusResponse(BaseModel):
+    guilds: list[AlumniGuildStatusResponse] | None = Field(
+        description="discord.guild.read 데이터 범위 전체"
+    )
+
+
+@router.get("/alumni/status", response_model=AlumniStatusResponse)
+async def get_alumni_status(user: ApprovedUser, service: AlumniServiceDep) -> AlumniStatusResponse:
+    statuses = await service.status(user.id)
+    if statuses is None:
+        return AlumniStatusResponse(guilds=None)
+    return AlumniStatusResponse(
+        guilds=[
+            AlumniGuildStatusResponse(
+                guild_id=s.guild_id,
+                name=s.name,
+                execution_id=s.execution_id,
+                executed_at=s.executed_at,
+                role_counts=AlumniRoleCountsResponse.model_validate(s.role_counts)
+                if s.role_counts is not None
+                else None,
+                course_counts=[
+                    AlumniCourseCountsResponse(
+                        course_code=c.counts.course_code,
+                        course_name=c.course_name,
+                        graduate=c.counts.graduate,
+                        in_progress=c.counts.in_progress,
+                        finished=c.counts.finished,
+                    )
+                    for c in s.course_counts
+                ]
+                if s.course_counts is not None
+                else None,
+            )
+            for s in statuses
+        ]
+    )
+
+
+class StatsPeriod(BaseModel):
+    start: date
+    end: date
+
+
+class AlumniRoleChangeTotalsResponse(BaseModel):
+    runs: int = Field(description="끝난(완료·실패) 실행 수")
+    changed: int = Field(description="완료 실행의 역할 변경(granted_count) 합")
+    failed_runs: int
+    unmatched_latest: int | None = Field(
+        description="서버별 마지막 완료 실행의 시트에 없는 멤버 합 (없으면 null)"
+    )
+
+
+class AlumniRoleChangeDayResponse(BaseModel):
+    date: date
+    runs: int
+    changed: int
+    failed: bool = Field(description="그날 실패한 실행이 있는지")
+    unmatched: int | None = Field(
+        description="그날 서버별 마지막 완료 실행의 시트에 없는 멤버 합 (없으면 null)"
+    )
+
+
+class AlumniRoleChangeStatsResponse(BaseModel):
+    period: StatsPeriod
+    totals: AlumniRoleChangeTotalsResponse | None = Field(
+        description="discord.guild.read 데이터 범위 전체"
+    )
+    daily: list[AlumniRoleChangeDayResponse] | None = Field(
+        description="기간 시작일부터 오늘까지 하루씩"
+    )
+
+
+@router.get("/alumni/role-change-stats", response_model=AlumniRoleChangeStatsResponse)
+async def get_alumni_role_change_stats(
+    user: ApprovedUser,
+    service: AlumniServiceDep,
+    clock: ClockDep,
+    days: StatsDays = ROLE_STATS_DAYS,
+) -> AlumniRoleChangeStatsResponse:
+    now = clock.now()
+    today = business_date(now)
+    period = StatsPeriod(start=today - timedelta(days=days - 1), end=today)
+    stats = await service.role_change_stats(user.id, days=days, now=now)
+    if stats is None:
+        return AlumniRoleChangeStatsResponse(period=period, totals=None, daily=None)
+    totals, daily = stats
+    return AlumniRoleChangeStatsResponse(
+        period=period,
+        totals=AlumniRoleChangeTotalsResponse(
+            runs=totals.runs,
+            changed=totals.changed,
+            failed_runs=totals.failed_runs,
+            unmatched_latest=totals.unmatched_latest,
+        ),
+        daily=[
+            AlumniRoleChangeDayResponse(
+                date=d.date, runs=d.runs, changed=d.changed, failed=d.failed, unmatched=d.unmatched
+            )
+            for d in daily
+        ],
     )

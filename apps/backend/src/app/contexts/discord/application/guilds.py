@@ -169,6 +169,10 @@ class GuildService:
         return self._discord_gateway
 
     # ------------------------------------------------------------------ 조회
+    async def bot_guilds(self) -> list[GuildInfo]:
+        """봇이 들어간 서버 (서버 목록과 같은 5분 캐시, 권한 검사 없음 — 대시보드용)."""
+        return await self._bot_guilds(refresh=False)
+
     async def bot_invite(self) -> BotInvite:
         """봇 초대 링크. 서버 고르기와 서버 관리 권한 확인은 Discord가 한다."""
         application_id = await self._read(self._discord.application_id())

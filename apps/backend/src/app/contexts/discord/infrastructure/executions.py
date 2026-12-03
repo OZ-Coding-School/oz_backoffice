@@ -1,14 +1,17 @@
 """실행 이력 리포지토리 (decisions G3)."""
 
+import json
 import uuid
 from datetime import datetime
 from typing import Any
 
+from tortoise import connections
 from tortoise.exceptions import IntegrityError
 from tortoise.expressions import Q
 from tortoise.functions import Count
 from tortoise.queryset import QuerySet
 
+from app.contexts.discord.domain.alumni_dashboard import GuildRun
 from app.contexts.discord.domain.dashboard import RoleRun
 from app.contexts.discord.domain.enums import (
     BotTaskExecutionBy,
@@ -50,6 +53,46 @@ def _entity(row: DiscordBotExecutionModel) -> Execution:
         finished_at=row.finished_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
+    )
+
+
+# 서버별 최근 완료 실행 하나 (DISTINCT ON, 인덱스: 작업·생성 시각)
+_LATEST_ROLE_COUNTS_SQL = """
+SELECT DISTINCT ON (t.guild_id)
+    e.id, e.status, e.result, e.created_at, t.guild_id
+FROM discord_bot_executions e
+JOIN discord_bot_tasks t ON t.id = e.bot_task_id
+WHERE e.target_id IS NULL
+  AND t.target_type = $1
+  AND t.task_type = $2
+  AND t.guild_id IS NOT NULL
+  AND e.status = $3
+  AND NOT e.dry_run
+  AND e.result ? 'role_counts'
+ORDER BY t.guild_id, e.created_at DESC, e.id DESC
+"""
+
+
+def _guild_role_query(target_type: DiscordGuildType) -> QuerySet[DiscordBotExecutionModel]:
+    return DiscordBotExecutionModel.filter(
+        target_id__isnull=True,
+        bot_task__target_type=target_type,
+        bot_task__task_type=BotTaskType.ROLE_AUTOMATION,
+        bot_task__guild_id__isnull=False,
+        dry_run=False,
+    )
+
+
+def _guild_run(row: dict[str, Any]) -> GuildRun:
+    result = row["result"]
+    if isinstance(result, str):  # 직접 쿼리는 JSON 문자열로 받을 수 있다
+        result = json.loads(result)
+    return GuildRun(
+        id=row["id"],
+        guild_id=row["guild_id"],
+        status=ExecutionStatus(row["status"]),
+        result=result if isinstance(result, dict) else {},
+        created_at=row["created_at"],
     )
 
 
@@ -215,6 +258,32 @@ class TortoiseExecutionRepository:
             for row in rows
             if row["cohort_id"] is not None
         ]
+
+    async def guild_role_runs(
+        self, target_type: DiscordGuildType, *, created_from: datetime
+    ) -> list[GuildRun]:
+        rows = (
+            await _guild_role_query(target_type)
+            .filter(
+                status__in=[ExecutionStatus.COMPLETED, ExecutionStatus.FAILED],
+                created_at__gte=created_from,
+            )
+            .order_by("created_at", "id")
+            .values("id", "status", "result", "created_at", guild_id="bot_task__guild_id")
+        )
+        return [_guild_run(row) for row in rows]
+
+    async def latest_role_count_runs(self, target_type: DiscordGuildType) -> list[GuildRun]:
+        conn = connections.get("default")
+        rows = await conn.execute_query_dict(
+            _LATEST_ROLE_COUNTS_SQL,
+            [
+                target_type.value,
+                BotTaskType.ROLE_AUTOMATION.value,
+                ExecutionStatus.COMPLETED.value,
+            ],
+        )
+        return [_guild_run(row) for row in rows]
 
     async def has_running(self, bot_task_id: int, target_id: int | None) -> bool:
         query = DiscordBotExecutionModel.filter(bot_task_id=bot_task_id, status__in=_RUNNING)
