@@ -7,11 +7,13 @@ import { hasPermission, staffAccessQuery } from "@/features/staff/api";
 
 export type DiscordGuild = components["schemas"]["DiscordGuildResponse"];
 export type DiscordGuildType = components["schemas"]["DiscordGuildType"];
+export type BotHealth = components["schemas"]["DiscordBotHealthResponse"];
 
 export const discordKeys = {
   all: ["admin-discord"] as const,
   guilds: () => ["admin-discord", "guilds"] as const,
   invite: () => ["admin-discord", "bot-invite"] as const,
+  health: (id: string) => ["admin-discord", "health", id] as const,
 };
 
 /** 서버 종류 (G4·G25): 기수 · 수료생·취업지원 */
@@ -46,6 +48,48 @@ export function useRefreshGuilds() {
   });
 }
 
+function fetchGuild(id: string, refresh: boolean) {
+  return unwrap(
+    api.GET("/api/v1/admin/discord/guilds/{guild_id}", {
+      params: { path: { guild_id: id }, query: refresh ? { refresh: true } : {} },
+    }),
+  );
+}
+
+/** 서버 패널 [새로고침]: 서버 정보를 캐시 없이 다시 읽고 봇 점검도 다시 부른다 */
+export function useRefreshGuild(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => fetchGuild(id, true),
+    onSuccess: async (saved) => {
+      client.setQueryData<DiscordGuild[]>(discordKeys.guilds(), (old) =>
+        old?.map((g) => (g.id === saved.id ? saved : g)),
+      );
+      await client.invalidateQueries({ queryKey: discordKeys.health(id) });
+    },
+  });
+}
+
+/** 봇 점검 (DB-3): 백엔드가 캐시 없이 Discord에서 읽는다 */
+export const botHealthQuery = (id: string) =>
+  queryOptions({
+    queryKey: discordKeys.health(id),
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/admin/discord/guilds/{guild_id}/bot-health", { params: { path: { guild_id: id } } })),
+    staleTime: 0,
+  });
+
+/** 점검의 문제 수 — 빠진 권한, 봇 역할보다 위에 있는 역할 (없는 역할·채널은 봇이 만들 수 있어 주의만, 원본 규칙) */
+export function healthProblems(h: BotHealth): number {
+  return (
+    h.permissions.filter((p) => !p.granted).length +
+    h.role_checks.filter((r) => r.exists && r.below_bot === false).length
+  );
+}
+
+/** 봇 권한 이름 */
+export const PERMISSION_LABELS: Record<string, string> = { ADMINISTRATOR: "관리자" };
+
 /** 봇 초대 링크 */
 export const botInviteQuery = queryOptions({
   queryKey: discordKeys.invite(),
@@ -64,10 +108,11 @@ export function useConnectGuild(guildId: string) {
           body,
         }),
       ),
-    onSuccess: (saved) =>
+    onSuccess: (saved) => {
       client.setQueryData<DiscordGuild[]>(discordKeys.guilds(), (old) =>
         old?.map((g) => (g.id === saved.id ? saved : g)),
-      ),
+      );
+    },
     // 기수의 서버 칸(학사)도 바뀐다
     onSettled: () => client.invalidateQueries({ queryKey: ["admin-academy"] }),
   });
@@ -83,10 +128,12 @@ export function useDisconnectGuild(guildId: string) {
           params: { path: { guild_id: guildId } },
         }),
       ),
-    onSuccess: () =>
+    onSuccess: () => {
+      const clear = (g: DiscordGuild) => ({ ...g, guild_type: null, cohort: null });
       client.setQueryData<DiscordGuild[]>(discordKeys.guilds(), (old) =>
-        old?.map((g) => (g.id === guildId ? { ...g, guild_type: null, cohort: null } : g)),
-      ),
+        old?.map((g) => (g.id === guildId ? clear(g) : g)),
+      );
+    },
     onSettled: () => client.invalidateQueries({ queryKey: ["admin-academy"] }),
   });
 }
