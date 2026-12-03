@@ -41,6 +41,7 @@ from app.contexts.discord.application.bot_tasks import (
     TaskCreate,
     TaskDetail,
 )
+from app.contexts.discord.application.executions import ExecutionService
 from app.contexts.discord.application.guild_resources import GuildResourceService
 from app.contexts.discord.application.message_templates import MessageTemplateService
 from app.contexts.discord.domain.enums import (
@@ -56,6 +57,7 @@ from app.contexts.discord.infrastructure.tasks import (
     TortoiseBotTaskRepository,
     TortoiseTaskTargetRepository,
 )
+from app.contexts.discord.presentation.execution_router import get_execution_service
 from app.contexts.discord.presentation.guild_resource_router import get_resource_service
 from app.contexts.discord.presentation.message_template_router import (
     DiscordMessageVariable,
@@ -81,6 +83,7 @@ def get_bot_task_service(
     checker: Annotated[PermissionChecker, Depends(get_permission_checker)],
     templates: Annotated[MessageTemplateService, Depends(get_template_service)],
     resources: Annotated[GuildResourceService, Depends(get_resource_service)],
+    executions: Annotated[ExecutionService, Depends(get_execution_service)],
 ) -> BotTaskService:
     return BotTaskService(
         tasks=TortoiseBotTaskRepository(),
@@ -92,6 +95,7 @@ def get_bot_task_service(
         permissions=checker,
         audit=cast("AuditRecorder", request.app.state.audit_recorder),
         uow=UnitOfWork(),
+        executions=executions,
     )
 
 
@@ -159,6 +163,10 @@ class DiscordBotTaskCreateRequest(BaseModel):
     )
     send_until: date | None = Field(default=None, description="스케줄링 메시지: 발송 종료일")
     is_active: bool = True
+    send_immediately: bool = Field(
+        default=False,
+        description="메시지(ONCE): 등록과 함께 켜진 대상 기수마다 보낸다 (실행 시각 생략, G14)",
+    )
     targets: list[DiscordTaskTargetInput] = Field(default_factory=list, max_length=200)
     target_type: DiscordGuildType = Field(
         default=DiscordGuildType.COHORT,
@@ -285,12 +293,22 @@ class DiscordBotTaskListItem(DiscordBotTaskResponse):
     guild_target: DiscordGuildTargetSummary | None = Field(description="서버 대상 작업의 대상 서버")
 
 
+class DiscordImmediateExecution(BaseModel):
+    id: uuid.UUID
+    cohort_id: uuid.UUID | None
+    status: ExecutionStatus
+    failure_reason: str | None = Field(description="보낼 수 없어 바로 실패한 경우의 사유 코드")
+
+
 class DiscordBotTaskDetailResponse(DiscordBotTaskResponse):
     targets: list[DiscordTaskTargetResponse] = Field(
         description="대상 기수 (서버 대상이면 빈 목록)"
     )
     guild_target: DiscordGuildTargetResponse | None = Field(
         description="대상 서버 (기수 대상이면 null)"
+    )
+    executions: list[DiscordImmediateExecution] = Field(
+        default_factory=list, description="즉시 발송으로 만든 실행 (등록 응답에만)"
     )
 
 
@@ -410,6 +428,15 @@ def _detail(detail: TaskDetail) -> DiscordBotTaskDetailResponse:
         **_task_fields(detail.task),
         targets=[_target(v) for v in detail.targets],
         guild_target=_guild_target(detail.guild_target),
+        executions=[
+            DiscordImmediateExecution(
+                id=e.id,
+                cohort_id=e.cohort_id,
+                status=e.status,
+                failure_reason=e.failure_reason.value if e.failure_reason else None,
+            )
+            for e in detail.executions
+        ],
     )
 
 
@@ -483,6 +510,7 @@ async def create_task(
         send_stages=body.send_stages,
         send_until=body.send_until,
         is_active=body.is_active,
+        send_immediately=body.send_immediately,
         target_type=body.target_type,
         guild_target=GuildTargetInput(
             guild_id=body.guild_target.guild_id,

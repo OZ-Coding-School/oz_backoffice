@@ -51,7 +51,9 @@ READ = "discord.task.read"
 MANAGE = "discord.task.manage"
 
 Runnable = tuple[BotTaskType, DiscordGuildType]  # 실행기가 있는 (작업 종류, 대상 종류)
-RUNNABLE: frozenset[Runnable] = frozenset()  # 예약 메시지는 DB-7b, 역할부여는 DB-11에서 더한다
+RUNNABLE: frozenset[Runnable] = frozenset(
+    {(BotTaskType.RESERVATION_MESSAGE, DiscordGuildType.COHORT)}  # 역할부여는 DB-11에서 더한다
+)
 
 
 class ExecutionDispatcher(Protocol):
@@ -98,6 +100,9 @@ def build_execution(
         target_values=target.message_values,
     )
     error = rendered.error()
+    # 담당자 변수로 들어간 사람만 알림 (G16): 보낼 때 allowed_mentions에 넣는다
+    if rendered.mentions.users:
+        base["result"] = {"mention_user_ids": rendered.mentions.users}
     if error is None:
         return Execution.new(**base, message_body=rendered.body), None
     reason = (
@@ -249,6 +254,53 @@ class ExecutionService:
                 "대기 중인 실행만 취소할 수 있습니다.", code="execution_not_cancelable"
             )
         return await self.get_execution(user_id, execution_id)
+
+    async def ensure_sendable(
+        self,
+        task: BotTask,
+        targets: list[TaskTarget],
+        labels: dict[uuid.UUID, str],
+        *,
+        now: datetime,
+    ) -> None:
+        """즉시 발송: 대상 기수마다 지금 치환해 보낼 수 있는지 (보낼 수 없으면 등록하지 않는다)."""
+        for target in targets:
+            if not target.is_active:
+                continue
+            context = await self._contexts.context(target.cohort_id)
+            _, error = build_execution(task, target, context=context, at=now, now=now)
+            if error is not None:
+                label = labels.get(target.cohort_id, "")
+                raise BusinessRuleViolation(f"{label}: {error}", code="message_not_sendable")
+
+    async def send_now(
+        self, task: BotTask, targets: list[TaskTarget], *, user_id: uuid.UUID, now: datetime
+    ) -> list[Execution]:
+        """즉시 발송 (G14): 켜진 대상 기수마다 실행 이력(USER)을 만들어 보낸다.
+        예정 시각을 등록 시각으로 두어 정기 실행과 겹치지 않는다(대상·예정 시각 UNIQUE)."""
+        executions: list[Execution] = []
+        for target in targets:
+            if not target.is_active:
+                continue
+            context = await self._contexts.context(target.cohort_id)
+            execution, _ = build_execution(
+                task,
+                target,
+                context=context,
+                at=now,
+                now=now,
+                execution_by=BotTaskExecutionBy.USER,
+                executed_by=user_id,
+                scheduled_at=now,
+            )
+            executions.append(execution)
+        async with self._uow:
+            for execution in executions:
+                await self._executions.add(execution)
+        for execution in executions:
+            await self.dispatch(execution, now=now)
+        logger.info("메시지 작업 즉시 발송 - task=%s executions=%s", task.id, len(executions))
+        return [e for e in [await self._executions.get(x.id) for x in executions] if e is not None]
 
     async def dispatch(self, execution: Execution, *, now: datetime) -> bool:
         """대기 중인 실행을 워커로 보낸다. 보내지 못하면 FAILED로 바꾸고 False.

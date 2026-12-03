@@ -4,6 +4,7 @@
 """
 
 from collections.abc import Awaitable
+from datetime import datetime
 from typing import Any
 
 from app.contexts.discord.domain.guilds import (
@@ -19,6 +20,7 @@ from app.integrations.discord.client import (
     DiscordGuildChannel,
     DiscordGuildDetail,
     DiscordRole,
+    snowflake_at,
 )
 
 
@@ -127,3 +129,21 @@ class RestGuildGateway:
     ) -> list[GuildRole]:
         roles = await _call(self._client.modify_role_positions(guild_id, positions, reason=reason))
         return [_role(r) for r in roles]
+
+    async def bot_user_id(self) -> str:
+        return await _call(self._client.bot_user_id())
+
+    async def send_message(
+        self, channel_id: str, content: str, *, role_ids: list[str], user_ids: list[str]
+    ) -> str:
+        return await _call(
+            self._client.send_message(channel_id, content, role_ids=role_ids, user_ids=user_ids)
+        )
+
+    async def recent_messages(
+        self, channel_id: str, *, after: datetime, limit: int
+    ) -> list[tuple[str, str, str]]:
+        rows = await _call(
+            self._client.list_messages(channel_id, after=snowflake_at(after), limit=limit)
+        )
+        return [(m.id, m.author_id, m.content) for m in rows]

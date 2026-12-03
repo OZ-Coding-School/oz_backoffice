@@ -19,6 +19,7 @@ from typing import Any, Protocol
 
 from app.contexts.access.application.permissions import PermissionChecker, PermissionTarget
 from app.contexts.audit.application.recorder import AuditRecorder
+from app.contexts.discord.application.executions import ExecutionService
 from app.contexts.discord.application.message_templates import MessageTemplateService
 from app.contexts.discord.domain.enums import (
     BotTaskScheduleType,
@@ -26,6 +27,7 @@ from app.contexts.discord.domain.enums import (
     CohortStage,
     DiscordGuildType,
 )
+from app.contexts.discord.domain.executions import Execution
 from app.contexts.discord.domain.guilds import ConnectedGuild, ConnectedGuildRepository
 from app.contexts.discord.domain.message_variables import VariableInput
 from app.contexts.discord.domain.schedule import CohortSchedule
@@ -117,6 +119,7 @@ class TaskCreate:
     send_stages: Sequence[CohortStage] | None = None
     send_until: date | None = None
     is_active: bool = True
+    send_immediately: bool = False  # 메시지(ONCE): 등록과 함께 대상 기수마다 보낸다 (G14)
     targets: Sequence[TargetInput] = ()
     target_type: DiscordGuildType = DiscordGuildType.COHORT
     guild_target: GuildTargetInput | None = None
@@ -160,6 +163,7 @@ class TaskDetail:
     task: BotTask
     targets: list[TargetView]
     guild_target: GuildTargetView | None = None
+    executions: list[Execution] = field(default_factory=list)  # 즉시 발송으로 만든 실행
 
 
 @dataclass(slots=True)
@@ -214,7 +218,9 @@ class BotTaskService:
         permissions: PermissionChecker,
         audit: AuditRecorder,
         uow: UnitOfWork,
+        executions: ExecutionService | None = None,
     ) -> None:
+        self._executions = executions
         self._tasks = tasks
         self._targets = targets
         self._cohorts = cohorts
@@ -330,7 +336,17 @@ class BotTaskService:
             send_stages=list(request.send_stages) if request.send_stages else None,
             send_until=request.send_until,
             is_active=request.is_active,
+            send_immediately=request.send_immediately,
         )
+        if request.send_immediately:
+            errors = []
+            if not task.is_message or task.schedule_type is not BotTaskScheduleType.ONCE:
+                errors.append("즉시 발송은 1회(ONCE) 예약 메시지만 할 수 있습니다.")
+            if not request.targets:
+                errors.append("즉시 발송은 대상 기수가 하나 이상 있어야 합니다.")
+            if errors:
+                raise _invalid(errors)
+            task.once_scheduled_at = now  # 등록 시각에 보낸다
         await self._require_manage(user_id, task, list(cohorts))
         if request.template_id is not None:
             if not task.is_message:
@@ -355,14 +371,24 @@ class BotTaskService:
         ]
         for target in targets:
             await self._check_target(task, target, cohorts[target.cohort_id])
-        _ensure_once_in_future(task, now)
+        if task.send_immediately:
+            if self._executions is None:
+                raise RuntimeError("즉시 발송에는 실행 서비스가 필요합니다.")
+            labels = {cid: c.label for cid, c in cohorts.items()}
+            await self._executions.ensure_sendable(task, targets, labels, now=now)
+        else:
+            _ensure_once_in_future(task, now)
         async with self._uow:
             await self._tasks.add(task)
             for target in targets:
                 target.bot_task_id = _id(task)
             await self._targets.add_many(targets)
             await self._record(user_id, "discord.task.create", task)
-        return await self._detail(task, targets, now=now)
+        executions: list[Execution] = []
+        if task.send_immediately and self._executions is not None:
+            executions = await self._executions.send_now(task, targets, user_id=user_id, now=now)
+        detail = await self._detail(task, targets, now=now)
+        return replace(detail, executions=executions)
 
     async def update_task(
         self, user_id: uuid.UUID, task_id: int, changes: Mapping[str, Any], *, now: datetime
