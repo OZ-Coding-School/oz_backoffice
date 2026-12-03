@@ -28,7 +28,10 @@ from app.contexts.discord.infrastructure.models import (
     DiscordMessageTemplateModel,
     DiscordTaskTargetModel,
 )
+from app.contexts.organization.infrastructure.models import EmployeeModel
+from app.contexts.organization.infrastructure.repositories import TortoiseEmployeeRepository
 from tests.factories.academy import create_cohort
+from tests.factories.organization import create_employee
 
 pytestmark = pytest.mark.integration
 
@@ -246,3 +249,14 @@ async def test_employment_sheet_alias_unique() -> None:
     await BootcampModel.filter(id=a.bootcamp_id).update(employment_sheet_alias="헬스케어")
     with pytest.raises(IntegrityError):
         await BootcampModel.filter(id=b.bootcamp_id).update(employment_sheet_alias="헬스케어")
+
+
+async def test_employee_discord_user_id_unique_and_saved() -> None:
+    """G13: 직원 디스코드 사용자 ID는 비워 둘 수 있고 직원끼리 겹치지 않는다."""
+    a, b = await create_employee(), await create_employee()
+    a.change_discord_user_id(" 123456789012345678 ")
+    await TortoiseEmployeeRepository().save(a)
+    assert (await EmployeeModel.get(id=a.id)).discord_user_id == "123456789012345678"
+    await EmployeeModel.filter(id=b.id).update(discord_user_id=None)
+    with pytest.raises(IntegrityError):
+        await EmployeeModel.filter(id=b.id).update(discord_user_id="123456789012345678")

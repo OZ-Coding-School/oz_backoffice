@@ -21147,6 +21147,18 @@
           "employment_type": {
             "$ref": "#/components/schemas/EmploymentType"
           },
+          "discord_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discord User Id",
+            "description": "메시지 담당자 변수에서 태그할 디스코드 사용자 ID (G13)"
+          },
           "assignments": {
             "items": {
               "$ref": "#/components/schemas/EmployeeAssignmentResponse"
@@ -21225,6 +21237,19 @@
                 "type": "null"
               }
             ]
+          },
+          "discord_user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{17,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discord User Id",
+            "description": "디스코드 사용자 ID (null이면 비움, 다른 직원과 같으면 409, G13)"
           },
           "bootcamp_ids": {
             "anyOf": [

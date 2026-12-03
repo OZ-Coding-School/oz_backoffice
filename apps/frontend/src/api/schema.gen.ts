@@ -6428,6 +6428,11 @@ export interface components {
             position_id: string;
             employment_type: components["schemas"]["EmploymentType"];
             /**
+             * Discord User Id
+             * @description 메시지 담당자 변수에서 태그할 디스코드 사용자 ID (G13)
+             */
+            discord_user_id?: string | null;
+            /**
              * Assignments
              * @description 담당 과정·기수 (A83)
              */
@@ -6453,6 +6458,11 @@ export interface components {
             /** Position Id */
             position_id?: string | null;
             employment_type?: components["schemas"]["EmploymentType"] | null;
+            /**
+             * Discord User Id
+             * @description 디스코드 사용자 ID (null이면 비움, 다른 직원과 같으면 409, G13)
+             */
+            discord_user_id?: string | null;
             /**
              * Bootcamp Ids
              * @description 담당 과정 (보내면 통째로 교체, 직위가 과정 담당일 때, A89)
