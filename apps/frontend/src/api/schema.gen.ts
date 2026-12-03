@@ -3877,6 +3877,80 @@ export interface paths {
         patch: operations["update_role_api_v1_admin_discord_guilds__guild_id__roles__role_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/discord/message-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description 전체 → 과정 → 기수 템플릿, 각각 이름순.
+         */
+        get: operations["list_templates_api_v1_admin_discord_message_templates_get"];
+        put?: never;
+        /** Create Template */
+        post: operations["create_template_api_v1_admin_discord_message_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/message-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Template */
+        get: operations["get_template_api_v1_admin_discord_message_templates__template_id__get"];
+        /** Update Template */
+        put: operations["update_template_api_v1_admin_discord_message_templates__template_id__put"];
+        post?: never;
+        /** Delete Template */
+        delete: operations["delete_template_api_v1_admin_discord_message_templates__template_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/message-variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Variables */
+        get: operations["list_variables_api_v1_admin_discord_message_variables_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/message-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Message */
+        post: operations["preview_message_api_v1_admin_discord_message_previews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6258,6 +6332,207 @@ export interface components {
          * @enum {string}
          */
         DiscordGuildType: "COHORT" | "ALUMNI" | "INTERNSHIP";
+        /** DiscordMessageMentions */
+        DiscordMessageMentions: {
+            /**
+             * Roles
+             * @description 이름으로 찾을 역할 (없으면 @이름 글자)
+             */
+            roles: string[];
+            /**
+             * Channels
+             * @description 이름으로 찾을 채널 (없으면 #이름 글자)
+             */
+            channels: string[];
+            /**
+             * Users
+             * @description 태그할 사용자 디스코드 ID (담당자)
+             */
+            users: string[];
+        };
+        /** DiscordMessagePreviewRequest */
+        DiscordMessagePreviewRequest: {
+            /** Body */
+            body: string;
+            /** Variables */
+            variables?: components["schemas"]["DiscordMessageVariable"][];
+            /**
+             * Values
+             * @description 작업 공통 값
+             */
+            values?: {
+                [key: string]: string;
+            };
+            /**
+             * Target Values
+             * @description 대상 기수별 값
+             */
+            target_values?: {
+                [key: string]: string;
+            };
+            /**
+             * Cohort Id
+             * @description 없으면 검사만
+             */
+            cohort_id?: string | null;
+            /**
+             * At
+             * @description 발송 시점 (기본: 지금)
+             */
+            at?: string | null;
+        };
+        /** DiscordMessagePreviewResponse */
+        DiscordMessagePreviewResponse: {
+            /**
+             * Errors
+             * @description 본문·변수 선언·값 오류 (있으면 저장·발송 불가)
+             */
+            errors: string[];
+            /**
+             * Body
+             * @description 치환한 본문 (값이 없는 변수는 원래 글자)
+             */
+            body: string | null;
+            /** Length */
+            length: number | null;
+            /**
+             * Missing
+             * @description 값이 없는 변수 이름
+             */
+            missing: string[];
+            /** Too Long */
+            too_long: boolean;
+            mentions: components["schemas"]["DiscordMessageMentions"] | null;
+            /**
+             * Warnings
+             * @description 보낼 수는 있지만 확인할 것 (담당자 없음 등)
+             */
+            warnings: string[];
+        };
+        /** DiscordMessageTemplateCreateRequest */
+        DiscordMessageTemplateCreateRequest: {
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /** @default ETC */
+            category: components["schemas"]["MessageTemplateCategory"];
+            /**
+             * Body
+             * @description 디스코드 마크다운 + {변수}
+             */
+            body: string;
+            /** Variables */
+            variables?: components["schemas"]["DiscordMessageVariable"][];
+            /**
+             * Bootcamp Id
+             * @description 과정 템플릿
+             */
+            bootcamp_id?: string | null;
+            /**
+             * Cohort Id
+             * @description 기수 템플릿 (과정·기수 모두 없으면 전체 템플릿)
+             */
+            cohort_id?: string | null;
+        };
+        /**
+         * DiscordMessageTemplateRequest
+         * @description 이름·설명·분류·본문·변수를 통째로 저장한다 (범위는 바꿀 수 없음).
+         */
+        DiscordMessageTemplateRequest: {
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /** @default ETC */
+            category: components["schemas"]["MessageTemplateCategory"];
+            /**
+             * Body
+             * @description 디스코드 마크다운 + {변수}
+             */
+            body: string;
+            /** Variables */
+            variables?: components["schemas"]["DiscordMessageVariable"][];
+        };
+        /** DiscordMessageTemplateResponse */
+        DiscordMessageTemplateResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            scope: components["schemas"]["TemplateScope"];
+            /** Bootcamp Id */
+            bootcamp_id: string | null;
+            /** Cohort Id */
+            cohort_id: string | null;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            category: components["schemas"]["MessageTemplateCategory"];
+            /** Body */
+            body: string;
+            /** Variables */
+            variables: components["schemas"]["DiscordMessageVariable"][];
+            /** Created At */
+            created_at: string | null;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /**
+         * DiscordMessageVariable
+         * @description 사용자 변수 선언 (템플릿에 선언, 메시지 작업에 복사).
+         */
+        DiscordMessageVariable: {
+            /**
+             * Name
+             * @description 본문에서 {이름}으로 쓴다 ({ } : + - @ # 불가)
+             */
+            name: string;
+            /** @default TEXT */
+            type: components["schemas"]["VariableType"];
+            /**
+             * @description TASK = 작업 공통, COHORT = 대상 기수별
+             * @default TASK
+             */
+            input: components["schemas"]["VariableInput"];
+            /**
+             * Default
+             * @description 기본값 (없으면 꼭 입력)
+             */
+            default?: string | null;
+            /**
+             * Options
+             * @description 선택지 유형의 선택지
+             */
+            options?: string[];
+            /** Description */
+            description?: string | null;
+        };
+        /** DiscordMessageVariablesResponse */
+        DiscordMessageVariablesResponse: {
+            /** Variables */
+            variables: components["schemas"]["DiscordSystemVariable"][];
+            /**
+             * Date Format Tokens
+             * @description 날짜 형식 글자 (그 밖의 글자는 그대로)
+             */
+            date_format_tokens: string[];
+            /** Default Date Format */
+            default_date_format: string;
+            /** Max User Variables */
+            max_user_variables: number;
+            /** Message Limit */
+            message_limit: number;
+            /**
+             * Values
+             * @description cohort_id를 주면 그 기수·시각의 값 (멘션은 <@&role:이름>·<@ID> 토큰)
+             */
+            values: {
+                [key: string]: string;
+            } | null;
+        };
         /**
          * DiscordPermission
          * @description 화면이 다루는 역할 권한 (값은 Discord 권한 이름).
@@ -6359,6 +6634,17 @@ export interface components {
             mentionable?: boolean | null;
             /** Permissions */
             permissions?: components["schemas"]["DiscordPermission"][] | null;
+        };
+        /** DiscordSystemVariable */
+        DiscordSystemVariable: {
+            /** Name */
+            name: string;
+            /** @description COHORT 기수 정보 · SEND_TIME 발송 시점 · STAFF 담당자 */
+            kind: components["schemas"]["VariableKind"];
+            /** @description DATE면 형식·계산·D-day를 쓸 수 있다 */
+            value_kind: components["schemas"]["ValueKind"];
+            /** Description */
+            description: string;
         };
         /**
          * DisplayNamePreference
@@ -7663,6 +7949,11 @@ export interface components {
             /** @description 멘토링 안내면 안내 정보 (A128). 예전 안내는 null */
             notice?: components["schemas"]["NoticeResponse"] | null;
         };
+        /**
+         * MessageTemplateCategory
+         * @enum {string}
+         */
+        MessageTemplateCategory: "WEEKLY_SATISFACTION" | "LEARNING_SATISFACTION" | "SCHEDULE_NOTICE" | "ASSIGNMENT_NOTICE" | "ETC";
         /** MonthBody */
         MonthBody: {
             /**
@@ -7909,6 +8200,17 @@ export interface components {
         Page_ApplicantResponse_: {
             /** Items */
             items: components["schemas"]["ApplicantResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[DiscordMessageTemplateResponse] */
+        Page_DiscordMessageTemplateResponse_: {
+            /** Items */
+            items: components["schemas"]["DiscordMessageTemplateResponse"][];
             /** Total */
             total: number;
             /** Limit */
@@ -9771,6 +10073,11 @@ export interface components {
             /** Description */
             description?: string | null;
         };
+        /**
+         * TemplateScope
+         * @enum {string}
+         */
+        TemplateScope: "ALL" | "BOOTCAMP" | "COHORT";
         /** TerminateRequest */
         TerminateRequest: {
             reason: components["schemas"]["TerminationReason"];
@@ -10057,6 +10364,27 @@ export interface components {
              */
             valid_until: string;
         };
+        /**
+         * ValueKind
+         * @enum {string}
+         */
+        ValueKind: "TEXT" | "DATE" | "MENTION";
+        /**
+         * VariableInput
+         * @enum {string}
+         */
+        VariableInput: "TASK" | "COHORT";
+        /**
+         * VariableKind
+         * @enum {string}
+         */
+        VariableKind: "COHORT" | "SEND_TIME" | "STAFF";
+        /**
+         * VariableType
+         * @description 사용자 변수 유형.
+         * @enum {string}
+         */
+        VariableType: "TEXT" | "URL" | "DATE" | "NUMBER" | "SELECT";
         /**
          * VatType
          * @enum {string}
@@ -18270,6 +18598,241 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscordRoleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_templates_api_v1_admin_discord_message_templates_get: {
+        parameters: {
+            query?: {
+                scope?: components["schemas"]["TemplateScope"] | null;
+                /** @description 이 과정의 과정 템플릿 */
+                bootcamp_id?: string | null;
+                /** @description 이 기수의 기수 템플릿 */
+                cohort_id?: string | null;
+                category?: components["schemas"]["MessageTemplateCategory"] | null;
+                /** @description 이 기수를 대상으로 쓸 수 있는 템플릿만 (전체 + 그 과정 + 그 기수) */
+                usable_for_cohort_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DiscordMessageTemplateResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_template_api_v1_admin_discord_message_templates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordMessageTemplateCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordMessageTemplateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_template_api_v1_admin_discord_message_templates__template_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordMessageTemplateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_template_api_v1_admin_discord_message_templates__template_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordMessageTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordMessageTemplateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_template_api_v1_admin_discord_message_templates__template_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_variables_api_v1_admin_discord_message_variables_get: {
+        parameters: {
+            query?: {
+                /** @description 주면 이 기수의 값도 */
+                cohort_id?: string | null;
+                /** @description 발송 시점 기준 (기본: 지금) */
+                at?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordMessageVariablesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_message_api_v1_admin_discord_message_previews_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordMessagePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordMessagePreviewResponse"];
                 };
             };
             /** @description Validation Error */

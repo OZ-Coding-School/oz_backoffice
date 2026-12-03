@@ -14466,6 +14466,466 @@
           }
         }
       }
+    },
+    "/api/v1/admin/discord/message-templates": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "List Templates",
+        "description": "전체 → 과정 → 기수 템플릿, 각각 이름순.",
+        "operationId": "list_templates_api_v1_admin_discord_message_templates_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TemplateScope"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          },
+          {
+            "name": "bootcamp_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 과정의 과정 템플릿",
+              "title": "Bootcamp Id"
+            },
+            "description": "이 과정의 과정 템플릿"
+          },
+          {
+            "name": "cohort_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 기수의 기수 템플릿",
+              "title": "Cohort Id"
+            },
+            "description": "이 기수의 기수 템플릿"
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MessageTemplateCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "usable_for_cohort_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 기수를 대상으로 쓸 수 있는 템플릿만 (전체 + 그 과정 + 그 기수)",
+              "title": "Usable For Cohort Id"
+            },
+            "description": "이 기수를 대상으로 쓸 수 있는 템플릿만 (전체 + 그 과정 + 그 기수)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DiscordMessageTemplateResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Create Template",
+        "operationId": "create_template_api_v1_admin_discord_message_templates_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordMessageTemplateCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordMessageTemplateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/message-templates/{template_id}": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Get Template",
+        "operationId": "get_template_api_v1_admin_discord_message_templates__template_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordMessageTemplateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Update Template",
+        "operationId": "update_template_api_v1_admin_discord_message_templates__template_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordMessageTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordMessageTemplateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Delete Template",
+        "operationId": "delete_template_api_v1_admin_discord_message_templates__template_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/message-variables": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "List Variables",
+        "operationId": "list_variables_api_v1_admin_discord_message_variables_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "주면 이 기수의 값도",
+              "title": "Cohort Id"
+            },
+            "description": "주면 이 기수의 값도"
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "발송 시점 기준 (기본: 지금)",
+              "title": "At"
+            },
+            "description": "발송 시점 기준 (기본: 지금)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordMessageVariablesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/message-previews": {
+      "post": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Preview Message",
+        "operationId": "preview_message_api_v1_admin_discord_message_previews_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordMessagePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordMessagePreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -20699,6 +21159,523 @@
         "title": "DiscordGuildType",
         "description": "서버 종류. 기수 서버는 `cohorts.discord_guild_id`(G4), 나머지만 `discord_guilds`."
       },
+      "DiscordMessageMentions": {
+        "properties": {
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles",
+            "description": "이름으로 찾을 역할 (없으면 @이름 글자)"
+          },
+          "channels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Channels",
+            "description": "이름으로 찾을 채널 (없으면 #이름 글자)"
+          },
+          "users": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Users",
+            "description": "태그할 사용자 디스코드 ID (담당자)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "roles",
+          "channels",
+          "users"
+        ],
+        "title": "DiscordMessageMentions"
+      },
+      "DiscordMessagePreviewRequest": {
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Body"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordMessageVariable"
+            },
+            "type": "array",
+            "title": "Variables"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "type": "object",
+            "title": "Values",
+            "description": "작업 공통 값"
+          },
+          "target_values": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "type": "object",
+            "title": "Target Values",
+            "description": "대상 기수별 값"
+          },
+          "cohort_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cohort Id",
+            "description": "없으면 검사만"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At",
+            "description": "발송 시점 (기본: 지금)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "title": "DiscordMessagePreviewRequest"
+      },
+      "DiscordMessagePreviewResponse": {
+        "properties": {
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors",
+            "description": "본문·변수 선언·값 오류 (있으면 저장·발송 불가)"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body",
+            "description": "치환한 본문 (값이 없는 변수는 원래 글자)"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing",
+            "description": "값이 없는 변수 이름"
+          },
+          "too_long": {
+            "type": "boolean",
+            "title": "Too Long"
+          },
+          "mentions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscordMessageMentions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "보낼 수는 있지만 확인할 것 (담당자 없음 등)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "errors",
+          "body",
+          "length",
+          "missing",
+          "too_long",
+          "mentions",
+          "warnings"
+        ],
+        "title": "DiscordMessagePreviewResponse"
+      },
+      "DiscordMessageTemplateCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "category": {
+            "$ref": "#/components/schemas/MessageTemplateCategory",
+            "default": "ETC"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Body",
+            "description": "디스코드 마크다운 + {변수}"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordMessageVariable"
+            },
+            "type": "array",
+            "title": "Variables"
+          },
+          "bootcamp_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bootcamp Id",
+            "description": "과정 템플릿"
+          },
+          "cohort_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cohort Id",
+            "description": "기수 템플릿 (과정·기수 모두 없으면 전체 템플릿)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "body"
+        ],
+        "title": "DiscordMessageTemplateCreateRequest"
+      },
+      "DiscordMessageTemplateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "category": {
+            "$ref": "#/components/schemas/MessageTemplateCategory",
+            "default": "ETC"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Body",
+            "description": "디스코드 마크다운 + {변수}"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordMessageVariable"
+            },
+            "type": "array",
+            "title": "Variables"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "body"
+        ],
+        "title": "DiscordMessageTemplateRequest",
+        "description": "이름·설명·분류·본문·변수를 통째로 저장한다 (범위는 바꿀 수 없음)."
+      },
+      "DiscordMessageTemplateResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/TemplateScope"
+          },
+          "bootcamp_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bootcamp Id"
+          },
+          "cohort_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cohort Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "category": {
+            "$ref": "#/components/schemas/MessageTemplateCategory"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordMessageVariable"
+            },
+            "type": "array",
+            "title": "Variables"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "scope",
+          "bootcamp_id",
+          "cohort_id",
+          "name",
+          "description",
+          "category",
+          "body",
+          "variables",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DiscordMessageTemplateResponse"
+      },
+      "DiscordMessageVariable": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Name",
+            "description": "본문에서 {이름}으로 쓴다 ({ } : + - @ # 불가)"
+          },
+          "type": {
+            "$ref": "#/components/schemas/VariableType",
+            "default": "TEXT"
+          },
+          "input": {
+            "$ref": "#/components/schemas/VariableInput",
+            "description": "TASK = 작업 공통, COHORT = 대상 기수별",
+            "default": "TASK"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default",
+            "description": "기본값 (없으면 꼭 입력)"
+          },
+          "options": {
+            "items": {
+              "type": "string",
+              "maxLength": 50
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Options",
+            "description": "선택지 유형의 선택지"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "DiscordMessageVariable",
+        "description": "사용자 변수 선언 (템플릿에 선언, 메시지 작업에 복사)."
+      },
+      "DiscordMessageVariablesResponse": {
+        "properties": {
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordSystemVariable"
+            },
+            "type": "array",
+            "title": "Variables"
+          },
+          "date_format_tokens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Date Format Tokens",
+            "description": "날짜 형식 글자 (그 밖의 글자는 그대로)"
+          },
+          "default_date_format": {
+            "type": "string",
+            "title": "Default Date Format"
+          },
+          "max_user_variables": {
+            "type": "integer",
+            "title": "Max User Variables"
+          },
+          "message_limit": {
+            "type": "integer",
+            "title": "Message Limit"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values",
+            "description": "cohort_id를 주면 그 기수·시각의 값 (멘션은 <@&role:이름>·<@ID> 토큰)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "variables",
+          "date_format_tokens",
+          "default_date_format",
+          "max_user_variables",
+          "message_limit",
+          "values"
+        ],
+        "title": "DiscordMessageVariablesResponse"
+      },
       "DiscordPermission": {
         "type": "string",
         "enum": [
@@ -20981,6 +21958,34 @@
         "type": "object",
         "title": "DiscordRoleUpdateRequest",
         "description": "보낸 칸만 고친다. color null이면 색 없음. permissions는 권한 전체 목록."
+      },
+      "DiscordSystemVariable": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/VariableKind",
+            "description": "COHORT 기수 정보 · SEND_TIME 발송 시점 · STAFF 담당자"
+          },
+          "value_kind": {
+            "$ref": "#/components/schemas/ValueKind",
+            "description": "DATE면 형식·계산·D-day를 쓸 수 있다"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "value_kind",
+          "description"
+        ],
+        "title": "DiscordSystemVariable"
       },
       "DisplayNamePreference": {
         "type": "string",
@@ -24125,6 +25130,17 @@
         ],
         "title": "MessageResponse"
       },
+      "MessageTemplateCategory": {
+        "type": "string",
+        "enum": [
+          "WEEKLY_SATISFACTION",
+          "LEARNING_SATISFACTION",
+          "SCHEDULE_NOTICE",
+          "ASSIGNMENT_NOTICE",
+          "ETC"
+        ],
+        "title": "MessageTemplateCategory"
+      },
       "MonthBody": {
         "properties": {
           "month": {
@@ -24769,6 +25785,37 @@
           "offset"
         ],
         "title": "Page[ApplicantResponse]"
+      },
+      "Page_DiscordMessageTemplateResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordMessageTemplateResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[DiscordMessageTemplateResponse]"
       },
       "Page_MenteeResponse_": {
         "properties": {
@@ -29233,6 +30280,15 @@
         "type": "object",
         "title": "TeamUpdateRequest"
       },
+      "TemplateScope": {
+        "type": "string",
+        "enum": [
+          "ALL",
+          "BOOTCAMP",
+          "COHORT"
+        ],
+        "title": "TemplateScope"
+      },
       "TerminateRequest": {
         "properties": {
           "reason": {
@@ -29926,6 +30982,44 @@
           "valid_until"
         ],
         "title": "ValidityRequest"
+      },
+      "ValueKind": {
+        "type": "string",
+        "enum": [
+          "TEXT",
+          "DATE",
+          "MENTION"
+        ],
+        "title": "ValueKind"
+      },
+      "VariableInput": {
+        "type": "string",
+        "enum": [
+          "TASK",
+          "COHORT"
+        ],
+        "title": "VariableInput"
+      },
+      "VariableKind": {
+        "type": "string",
+        "enum": [
+          "COHORT",
+          "SEND_TIME",
+          "STAFF"
+        ],
+        "title": "VariableKind"
+      },
+      "VariableType": {
+        "type": "string",
+        "enum": [
+          "TEXT",
+          "URL",
+          "DATE",
+          "NUMBER",
+          "SELECT"
+        ],
+        "title": "VariableType",
+        "description": "사용자 변수 유형."
       },
       "VatType": {
         "type": "string",

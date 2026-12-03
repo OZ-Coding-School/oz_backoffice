@@ -16,6 +16,9 @@ from app.contexts.discord.presentation.guild_resource_router import (
     router as discord_guild_resource_router,
 )
 from app.contexts.discord.presentation.guild_router import router as discord_guild_router
+from app.contexts.discord.presentation.message_template_router import (
+    router as discord_message_template_router,
+)
 from app.contexts.educator.presentation.admin_router import router as contract_router
 from app.contexts.educator.presentation.mentor_router import admin_router as mentor_admin_router
 from app.contexts.educator.presentation.mentor_router import me_router as mentor_me_router
@@ -159,3 +162,4 @@ router.include_router(chat_admin_router)
 router.include_router(attendance_connection_router)
 router.include_router(discord_guild_router)
 router.include_router(discord_guild_resource_router)
+router.include_router(discord_message_template_router)
