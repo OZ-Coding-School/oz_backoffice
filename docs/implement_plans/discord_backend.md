@@ -64,8 +64,8 @@
 ### 2.4 백그라운드 작업 (taskiq)
 | 작업 | 주기 | 내용 (원본 `app/scheduler`) |
 | --- | --- | --- |
-| `discord.schedule` | 1분, Redis 락 | 정기 실행 생성(최근 30분 안의 예정 시각, cron Asia/Seoul·1회), 역할부여 단계·10시 닉네임 안내, 메시지 본문 치환, 실행 작업 보내기, 자동 꺼짐, `IN_PROGRESS` 30분 → `FAILED TIMEOUT_NO_REPORT`, `PENDING` 60분 → `FAILED EXPIRED_UNCLAIMED`, 서버 템플릿 적용 10분 넘음 → `FAILED`, heartbeat(`scheduler:heartbeat`) |
-| `discord.run_execution` | 요청 시 | 실행 1건(역할부여·예약 메시지·수료생 서버 역할부여)을 Discord REST로 실행. 진행 단계(`progress`)·단계별 체크포인트(Redis)로 워커가 재시작돼도 끝난 단계를 건너뛰고 이어서(최대 2회 시도) |
+| `discord.schedule` | 1분, Redis 락 | 정기 실행 생성(최근 30분 안의 예정 시각, cron Asia/Seoul·1회), 역할부여 단계·10시 닉네임 안내, 메시지 본문 치환, 실행 작업 보내기, 자동 꺼짐, **멈춘 실행 다시 보내기**(진행 중인데 `progress.updated_at`(없으면 `started_at`)이 몇 분째 그대로면 시도 2 미만은 `attempt` + 1 후 다시 보내고, 2번째도 멈추면 `FAILED BOT_RESTARTED` — G3, 기준 시간은 DB-8에서 정함), `IN_PROGRESS` 30분 → `FAILED TIMEOUT_NO_REPORT`, `PENDING` 60분 → `FAILED EXPIRED_UNCLAIMED`, 서버 템플릿 적용 10분 넘음 → `FAILED`, heartbeat(`scheduler:heartbeat`) |
+| `discord.run_execution` | 요청 시 | 실행 1건(역할부여·예약 메시지·수료생 서버 역할부여)을 Discord REST로 실행. 실행 중 `progress.updated_at`을 갱신하고 단계별 체크포인트(Redis)를 남긴다. 전달은 기존 `ListQueueBroker`(G3) |
 | `discord.cleanup` | 매일 04:40 KST | 끝난 실행 이력 180일 지난 것 삭제 |
 | `discord.apply_guild_template` | 요청 시 | 서버 템플릿 적용(원본 `BackgroundTasks` → taskiq) |
 
@@ -123,12 +123,12 @@
 
 ### DB-7. 실행 틀·실행 이력·예약 메시지 실행 🔒
 - 수동 실행(`dry_run`·`notify_nickname`, 진행 중이면 409)·취소, 실행 이력 목록·상태별 건수·상세(기수·서버 대상 함께, 필터), 커밋 후 `discord.run_execution` 보내기(실패하면 `FAILED QUEUE_PUBLISH_FAILED`)
-- 워커 실행 틀: 상태 전이(조건부 UPDATE), 진행 단계·체크포인트, 30분 타임아웃 기준 시각, 실패 사유 코드 매핑(Discord 403·404·429·5xx, Airtable·Sheets 오류)
+- 워커 실행 틀: 상태 전이(조건부 UPDATE), 진행 단계(`progress.updated_at` 갱신)·체크포인트(끝난 단계 건너뛰기), 30분 타임아웃 기준 시각, 실패 사유 코드 매핑(Discord 403·404·429·5xx, Airtable·Sheets 오류). 전달은 기존 `ListQueueBroker`(G3)
 - **예약 메시지 실행기**(원본 봇 `reservation_message.py` 규칙): 직접 고른 채널 또는 이름으로 찾기(없으면 만들기, 같은 이름 여럿이면 실패), 기수 역할 멘션 토큰 `<@&role:이름>` → 역할 ID, `allowed_mentions`는 그 역할만, 재처리 때 이미 보냈는지 채널 기록으로 확인
 - 테스트: 원본 봇 테스트(예약 메시지)를 옮겨서, 상태 전이·경쟁, respx로 Discord
 
 ### DB-8. 정기 실행 스케줄러
-- §2.4 `discord.schedule`·`discord.cleanup`, 자동 꺼짐, heartbeat, 원본 스케줄러 테스트를 옮겨서
+- §2.4 `discord.schedule`·`discord.cleanup`, 자동 꺼짐, heartbeat, **멈춘 실행 다시 보내기(G3)**, 원본 스케줄러 테스트를 옮겨서
 
 ### DB-9. 기수 서버 템플릿 🔒
 - 원본 07 문서: 구성 검증(변수·반복 기준·권한 대상), CRUD, 기수에 쓸 수 있는 템플릿, 미리보기(계획: 역할·@everyone·역할 순서·카테고리·채널, CREATE·UPDATE·UNCHANGED·CONFLICT·SKIP), 적용(202, taskiq 작업, 항목별 결과·진행), 적용 이력·상세, 비공개 채널의 봇 권한 자동 추가, 위험 권한은 최고 관리자만
