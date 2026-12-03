@@ -30,6 +30,8 @@ import {
   type DiscordGuildType,
 } from "../api";
 import { BotHealthSection } from "./bot-health";
+import { ChannelsTab } from "./channels-tab";
+import type { GuildSheetTab, GuildsSearch } from "./guilds-page";
 import { GuildAvatar, GuildTypeBadge, LinkBadge } from "./parts";
 
 const NUMBER = new Intl.NumberFormat("ko-KR");
@@ -42,11 +44,15 @@ export function GuildSheet({
   guild: g,
   guilds,
   canManage,
+  search,
+  onSelectChannel,
   onClose,
 }: {
   guild: DiscordGuild;
   guilds: DiscordGuild[];
   canManage: boolean;
+  search: GuildsSearch;
+  onSelectChannel: (id: string | undefined) => void;
   onClose: () => void;
 }) {
   const [connecting, setConnecting] = useState(false);
@@ -88,25 +94,29 @@ export function GuildSheet({
           <ConnectForm guild={g} guilds={guilds} onDone={() => setConnecting(false)} />
         ) : (
           <>
-            <SheetTabs />
-            <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
-              <InfoSection guild={g} />
-              <PanelSection title="연결">
-                <PanelRow label="상태">{linked ? "연결됨" : "미연결"}</PanelRow>
-                <PanelRow label="종류" help={TYPE_HELP}>
-                  {g.guild_type ? `${GUILD_TYPE_LABELS[g.guild_type]} 서버` : "—"}
-                </PanelRow>
-                {g.guild_type === "COHORT" ? (
-                  <PanelRow label="연결 기수">{g.cohort ? <CohortValue cohort={g.cohort} /> : "—"}</PanelRow>
+            <SheetTabs search={search} />
+            {search.tab === "channels" ? (
+              <ChannelsTab guildId={g.id} selected={search.channel} canManage={canManage} onSelect={onSelectChannel} />
+            ) : (
+              <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
+                <InfoSection guild={g} />
+                <PanelSection title="연결">
+                  <PanelRow label="상태">{linked ? "연결됨" : "미연결"}</PanelRow>
+                  <PanelRow label="종류" help={TYPE_HELP}>
+                    {g.guild_type ? `${GUILD_TYPE_LABELS[g.guild_type]} 서버` : "—"}
+                  </PanelRow>
+                  {g.guild_type === "COHORT" ? (
+                    <PanelRow label="연결 기수">{g.cohort ? <CohortValue cohort={g.cohort} /> : "—"}</PanelRow>
+                  ) : null}
+                </PanelSection>
+                {!linked ? (
+                  <p className="text-caption text-muted-foreground">
+                    연결하지 않은 서버는 봇 작업의 대상이 될 수 없어요.
+                  </p>
                 ) : null}
-              </PanelSection>
-              {!linked ? (
-                <p className="text-caption text-muted-foreground">
-                  연결하지 않은 서버는 봇 작업의 대상이 될 수 없어요.
-                </p>
-              ) : null}
-              <BotHealthSection guildId={g.id} />
-            </div>
+                <BotHealthSection guildId={g.id} />
+              </div>
+            )}
           </>
         )}
         {disconnecting ? <DisconnectDialog guild={g} onClose={() => setDisconnecting(false)} /> : null}
@@ -115,19 +125,33 @@ export function GuildSheet({
   );
 }
 
-/** 탭: 정보 · 채널 · 역할 (F119). 만든 탭만 — FD-2a는 정보 */
-function SheetTabs() {
+/** 탭: 정보 · 채널 · 역할 (F119). 만든 탭만 — FD-2b까지 정보·채널 */
+const TABS: { value: GuildSheetTab | undefined; label: string }[] = [
+  { value: undefined, label: "정보" },
+  { value: "channels", label: "채널" },
+];
+
+function SheetTabs({ search }: { search: GuildsSearch }) {
   return (
     <nav aria-label="서버 패널" className="border-b border-border px-6">
       <ul className="flex gap-1">
-        <li>
-          <span
-            aria-current="page"
-            className="-mb-px inline-flex h-10 items-center border-b-2 border-primary px-3 text-body text-primary-text"
-          >
-            정보
-          </span>
-        </li>
+        {TABS.map((t) => (
+          <li key={t.label}>
+            <Link
+              to="/admin/discord/guilds"
+              search={{ ...search, tab: t.value, channel: undefined }}
+              aria-current={search.tab === t.value ? "page" : undefined}
+              className={cn(
+                "-mb-px inline-flex h-10 items-center border-b-2 px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                search.tab === t.value
+                  ? "border-primary text-primary-text"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.label}
+            </Link>
+          </li>
+        ))}
       </ul>
     </nav>
   );

@@ -39,7 +39,13 @@ export interface GuildsSearch {
   q?: string;
   /** 서버 패널 */
   guild?: string;
+  /** 서버 패널 탭 (없으면 정보, F119) */
+  tab?: GuildSheetTab;
+  /** 채널 탭에서 고른 채널·카테고리 (F120) */
+  channel?: string;
 }
+
+export type GuildSheetTab = "channels";
 
 const TABS: { value: GuildTab | "all"; label: string }[] = [
   { value: "all", label: "전체" },
@@ -119,7 +125,14 @@ export function GuildsPage({ search }: { search: GuildsSearch }) {
       <div className="flex items-center justify-between gap-3">
         <Select
           value={search.type ?? ALL_TYPES}
-          onValueChange={(v) => go({ type: v === ALL_TYPES ? undefined : (v as DiscordGuildType), guild: undefined })}
+          onValueChange={(v) =>
+            go({
+              type: v === ALL_TYPES ? undefined : (v as DiscordGuildType),
+              guild: undefined,
+              tab: undefined,
+              channel: undefined,
+            })
+          }
         >
           <SelectTrigger aria-label="종류" className="w-48">
             <SelectValue />
@@ -153,7 +166,13 @@ export function GuildsPage({ search }: { search: GuildsSearch }) {
               <li key={t.value}>
                 <Link
                   to="/admin/discord/guilds"
-                  search={{ ...search, guild: undefined, linked: t.value === "all" ? undefined : t.value }}
+                  search={{
+                    ...search,
+                    guild: undefined,
+                    tab: undefined,
+                    channel: undefined,
+                    linked: t.value === "all" ? undefined : t.value,
+                  }}
                   aria-current={t.value === tab ? "page" : undefined}
                   aria-label={n === null ? t.label : `${t.label} ${n}`}
                   className={cn(
@@ -213,7 +232,14 @@ export function GuildsPage({ search }: { search: GuildsSearch }) {
         </div>
       )}
       {opened ? (
-        <GuildSheet guild={opened} guilds={guilds} canManage={canManage} onClose={() => go({ guild: undefined })} />
+        <GuildSheet
+          guild={opened}
+          guilds={guilds}
+          canManage={canManage}
+          search={search}
+          onSelectChannel={(channel) => go({ channel }, true)}
+          onClose={() => go({ guild: undefined, tab: undefined, channel: undefined })}
+        />
       ) : null}
     </div>
   );
@@ -230,7 +256,7 @@ function GuildRow({ guild: g, search, active }: { guild: DiscordGuild; search: G
         <GuildAvatar guild={g} size="sm" />
         <Link
           to="/admin/discord/guilds"
-          search={{ ...search, guild: g.id }}
+          search={{ ...search, guild: g.id, channel: undefined }}
           className="truncate text-body-strong text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
         >
           {g.name}
