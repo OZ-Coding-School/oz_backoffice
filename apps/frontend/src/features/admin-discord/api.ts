@@ -8,12 +8,23 @@ import { hasPermission, staffAccessQuery } from "@/features/staff/api";
 export type DiscordGuild = components["schemas"]["DiscordGuildResponse"];
 export type DiscordGuildType = components["schemas"]["DiscordGuildType"];
 export type BotHealth = components["schemas"]["DiscordBotHealthResponse"];
+export type ChannelTree = components["schemas"]["DiscordChannelTreeResponse"];
+export type DiscordChannel = components["schemas"]["DiscordChannelResponse"];
+export type DiscordCategory = components["schemas"]["DiscordCategoryResponse"];
+export type ChannelType = components["schemas"]["ChannelType"];
+export type RoleOverwrite = components["schemas"]["DiscordChannelRoleOverwrite"];
+export type OverwriteValue = RoleOverwrite["view_channel"];
+export type DiscordRole = components["schemas"]["DiscordRoleResponse"];
+export type ChannelCreate = components["schemas"]["DiscordChannelCreateRequest"];
+export type ChannelUpdate = components["schemas"]["DiscordChannelUpdateRequest"];
 
 export const discordKeys = {
   all: ["admin-discord"] as const,
   guilds: () => ["admin-discord", "guilds"] as const,
   invite: () => ["admin-discord", "bot-invite"] as const,
   health: (id: string) => ["admin-discord", "health", id] as const,
+  channels: (id: string) => ["admin-discord", "channels", id] as const,
+  roles: (id: string) => ["admin-discord", "roles", id] as const,
 };
 
 /** 서버 종류 (G4·G25): 기수 · 수료생·취업지원 */
@@ -56,19 +67,112 @@ function fetchGuild(id: string, refresh: boolean) {
   );
 }
 
-/** 서버 패널 [새로고침]: 서버 정보를 캐시 없이 다시 읽고 봇 점검도 다시 부른다 */
+/** 서버 패널 [새로고침]: 서버 정보를 캐시 없이 다시 읽고, 이미 본 채널·역할도 캐시 없이 다시 읽고, 봇 점검도 다시 부른다 */
 export function useRefreshGuild(id: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => fetchGuild(id, true),
-    onSuccess: async (saved) => {
+    mutationFn: async () => {
+      const [guild, channels, roles] = await Promise.all([
+        fetchGuild(id, true),
+        client.getQueryData(discordKeys.channels(id)) ? fetchChannels(id, true) : null,
+        client.getQueryData(discordKeys.roles(id)) ? fetchRoles(id, true) : null,
+      ]);
+      return { guild, channels, roles };
+    },
+    onSuccess: async ({ guild, channels, roles }) => {
       client.setQueryData<DiscordGuild[]>(discordKeys.guilds(), (old) =>
-        old?.map((g) => (g.id === saved.id ? saved : g)),
+        old?.map((g) => (g.id === guild.id ? guild : g)),
       );
+      if (channels) client.setQueryData(discordKeys.channels(id), channels);
+      if (roles) client.setQueryData(discordKeys.roles(id), roles);
       await client.invalidateQueries({ queryKey: discordKeys.health(id) });
     },
   });
 }
+
+function fetchChannels(id: string, refresh: boolean) {
+  return unwrap(
+    api.GET("/api/v1/admin/discord/guilds/{guild_id}/channels", {
+      params: { path: { guild_id: id }, query: refresh ? { refresh: true } : {} },
+    }),
+  );
+}
+
+function fetchRoles(id: string, refresh: boolean) {
+  return unwrap(
+    api.GET("/api/v1/admin/discord/guilds/{guild_id}/roles", {
+      params: { path: { guild_id: id }, query: refresh ? { refresh: true } : {} },
+    }),
+  ).then((r) => r.items);
+}
+
+/** 채널 트리 (DB-4): 카테고리(위치순) > 채널, 카테고리 밖 채널. 백엔드가 60초 캐시한다 */
+export const channelsQuery = (id: string) =>
+  queryOptions({ queryKey: discordKeys.channels(id), queryFn: () => fetchChannels(id, false), staleTime: 30_000 });
+
+/** 역할 목록 (DB-4): 위부터. 채널의 역할별 설정에 이름·색을 붙일 때도 쓴다 */
+export const rolesQuery = (id: string) =>
+  queryOptions({ queryKey: discordKeys.roles(id), queryFn: () => fetchRoles(id, false), staleTime: 30_000 });
+
+/** 채널·카테고리 만들기 */
+export function useCreateChannel(guildId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ChannelCreate) =>
+      unwrap(
+        api.POST("/api/v1/admin/discord/guilds/{guild_id}/channels", { params: { path: { guild_id: guildId } }, body }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: discordKeys.channels(guildId) }),
+  });
+}
+
+/** 채널 수정: 보낸 칸만 (토픽·카테고리는 null이면 해제, 역할별 설정은 전체) */
+export function useUpdateChannel(guildId: string, channelId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ChannelUpdate) =>
+      unwrap(
+        api.PATCH("/api/v1/admin/discord/guilds/{guild_id}/channels/{channel_id}", {
+          params: { path: { guild_id: guildId, channel_id: channelId } },
+          body,
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: discordKeys.channels(guildId) }),
+  });
+}
+
+/** 채널 삭제: 이름을 똑같이 보내야 한다 (422 `confirm_mismatch`) */
+export function useDeleteChannel(guildId: string, channelId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (confirm: string) =>
+      unwrap(
+        api.DELETE("/api/v1/admin/discord/guilds/{guild_id}/channels/{channel_id}", {
+          params: { path: { guild_id: guildId, channel_id: channelId } },
+          body: { confirm },
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: discordKeys.channels(guildId) }),
+  });
+}
+
+/** 채널 종류 이름 */
+export const CHANNEL_TYPE_LABELS: Record<ChannelType, string> = {
+  TEXT: "텍스트",
+  VOICE: "음성",
+  CATEGORY: "카테고리",
+  ANNOUNCEMENT: "공지",
+  STAGE: "스테이지",
+  FORUM: "포럼",
+  OTHER: "기타",
+};
+
+/** 토픽을 가질 수 있는 채널 */
+export const TOPIC_TYPES: ReadonlySet<ChannelType> = new Set(["TEXT", "ANNOUNCEMENT", "FORUM"]);
+
+/** 역할별 보기·보내기 값 */
+export const OVERWRITE_LABELS: Record<OverwriteValue, string> = { allow: "허용", inherit: "상속", deny: "거부" };
+export const OVERWRITE_ORDER: OverwriteValue[] = ["allow", "inherit", "deny"];
 
 /** 봇 점검 (DB-3): 백엔드가 캐시 없이 Discord에서 읽는다 */
 export const botHealthQuery = (id: string) =>
