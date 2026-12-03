@@ -1,7 +1,7 @@
 # 143. 기수 서버 템플릿 CRUD·구성 검증 (DB-9a)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #246
 - 관련 결정: `docs/decisions.md` G9·G12·G18
 - 계획: `docs/implement_plans/discord_backend.md` DB-9a
 - 이전 기록: [142. 디스코드 정기 실행 스케줄러 (DB-8)](142_discord_scheduler.md)
@@ -37,7 +37,7 @@
 ## 검증
 - ruff, mypy(src·tests), lint-imports, pytest 1257개 통과(통합 포함).
 - 새 테스트: `tests/unit/discord/test_guild_template_content.py`(원본 검증 테스트를 새 문법으로: 예시 통과·JSON 왕복·개수, 없는 변수·문법·`{번호}` 위치·반복 변수 누락·없는 기준·키 중복·키 형식·날짜 형식·멘션·없는 권한·예약 이름, 반복 카테고리 안 채널, 혼자 반복 채널, 반복 역할 기준, 반복 기준 입력, 카테고리 밖 권한 따르기·음성 주제, 서버 역할 이름 변수, 위험 권한 목록), `tests/api/test_discord_guild_templates.py`(CRUD·정렬·필터·이름 409·검증 422·적용한 기수 수·수정·기수 선택지·삭제해도 이력 유지·감사 로그, 범위별 권한, 위험 권한 최고 관리자만). 예시 구성은 `tests/factories/discord_templates.py`.
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - DB-9b 적용 미리보기, DB-9c 적용·이력·멈춘 적용 정리.
