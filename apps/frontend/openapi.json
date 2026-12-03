@@ -16140,6 +16140,340 @@
           }
         }
       }
+    },
+    "/api/v1/admin/discord/guild-templates": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "List Templates",
+        "operationId": "list_templates_api_v1_admin_discord_guild_templates_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bootcamp_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 과정의 템플릿만",
+              "title": "Bootcamp Id"
+            },
+            "description": "이 과정의 템플릿만"
+          },
+          {
+            "name": "common",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true 공통만, false 과정만",
+              "title": "Common"
+            },
+            "description": "true 공통만, false 과정만"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DiscordGuildTemplateSummary_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Create Template",
+        "operationId": "create_template_api_v1_admin_discord_guild_templates_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordGuildTemplateCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordGuildTemplateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/guild-templates/{template_id}": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Get Template",
+        "operationId": "get_template_api_v1_admin_discord_guild_templates__template_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordGuildTemplateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Update Template",
+        "operationId": "update_template_api_v1_admin_discord_guild_templates__template_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordGuildTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordGuildTemplateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Delete Template",
+        "operationId": "delete_template_api_v1_admin_discord_guild_templates__template_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Template Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/cohorts/{cohort_id}/guild-templates": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Cohort Options",
+        "description": "그 과정의 템플릿 → 공통 템플릿 (적용할 때 고르는 목록).",
+        "operationId": "cohort_options_api_v1_admin_discord_cohorts__cohort_id__guild_templates_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordCohortTemplateOptions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -23353,6 +23687,22 @@
         ],
         "title": "DiscordCohortTaskListResponse"
       },
+      "DiscordCohortTemplateOptions": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordGuildTemplateResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "DiscordCohortTemplateOptions"
+      },
       "DiscordDeleteConfirmRequest": {
         "properties": {
           "confirm": {
@@ -24044,6 +24394,337 @@
         "type": "object",
         "title": "DiscordGuildTargetUpdateRequest",
         "description": "보낸 칸만 고친다. channel_id null이면 작업의 채널 이름으로 되돌린다."
+      },
+      "DiscordGuildTemplateContent": {
+        "properties": {
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateVariable"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Variables"
+          },
+          "repeat_sets": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateRepeatSet"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Repeat Sets"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateRole"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Roles"
+          },
+          "everyone_permissions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DiscordPermission"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Everyone Permissions",
+            "description": "@everyone 권한 (없으면 건드리지 않음)"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateCategory"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Categories"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateChannel"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Channels"
+          }
+        },
+        "type": "object",
+        "title": "DiscordGuildTemplateContent"
+      },
+      "DiscordGuildTemplateCounts": {
+        "properties": {
+          "roles": {
+            "type": "integer",
+            "title": "Roles"
+          },
+          "categories": {
+            "type": "integer",
+            "title": "Categories"
+          },
+          "channels": {
+            "type": "integer",
+            "title": "Channels"
+          },
+          "repeat_sets": {
+            "type": "integer",
+            "title": "Repeat Sets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "roles",
+          "categories",
+          "channels",
+          "repeat_sets"
+        ],
+        "title": "DiscordGuildTemplateCounts"
+      },
+      "DiscordGuildTemplateCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "content": {
+            "$ref": "#/components/schemas/DiscordGuildTemplateContent"
+          },
+          "bootcamp_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bootcamp Id",
+            "description": "null이면 모든 과정에서 쓰는 공통 템플릿 (데이터 범위 전체만)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "content",
+          "bootcamp_id"
+        ],
+        "title": "DiscordGuildTemplateCreateRequest"
+      },
+      "DiscordGuildTemplateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "content": {
+            "$ref": "#/components/schemas/DiscordGuildTemplateContent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "content"
+        ],
+        "title": "DiscordGuildTemplateRequest"
+      },
+      "DiscordGuildTemplateResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "bootcamp_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bootcamp Id",
+            "description": "null이면 공통 템플릿"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/DiscordGuildTemplateCounts",
+            "description": "펼치기 전 개수"
+          },
+          "applied_cohort_count": {
+            "type": "integer",
+            "title": "Applied Cohort Count"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "content": {
+            "$ref": "#/components/schemas/DiscordGuildTemplateContent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bootcamp_id",
+          "name",
+          "description",
+          "counts",
+          "applied_cohort_count",
+          "created_at",
+          "updated_at",
+          "content"
+        ],
+        "title": "DiscordGuildTemplateResponse"
+      },
+      "DiscordGuildTemplateSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "bootcamp_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bootcamp Id",
+            "description": "null이면 공통 템플릿"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/DiscordGuildTemplateCounts",
+            "description": "펼치기 전 개수"
+          },
+          "applied_cohort_count": {
+            "type": "integer",
+            "title": "Applied Cohort Count"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bootcamp_id",
+          "name",
+          "description",
+          "counts",
+          "applied_cohort_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DiscordGuildTemplateSummary"
       },
       "DiscordGuildType": {
         "type": "string",
@@ -25266,6 +25947,291 @@
         "type": "object",
         "title": "DiscordTaskTargetUpsertRequest",
         "description": "보내지 않은 values·channel_id·result_disabled는 그대로 둔다(channel_id null = 기본 채널)."
+      },
+      "DiscordTemplateCategory": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,29}$",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "overwrites": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateOverwrite"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Overwrites"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateChannel"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Channels"
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,29}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "DiscordTemplateCategory"
+      },
+      "DiscordTemplateChannel": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "TEXT",
+              "VOICE"
+            ],
+            "title": "Type",
+            "default": "TEXT"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          },
+          "sync_permissions": {
+            "type": "boolean",
+            "title": "Sync Permissions",
+            "default": false
+          },
+          "overwrites": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateOverwrite"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Overwrites"
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,29}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "DiscordTemplateChannel"
+      },
+      "DiscordTemplateOverwrite": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Role",
+            "description": "템플릿 역할 키, @everyone, 또는 서버에 있는 역할 이름"
+          },
+          "view_channel": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny",
+              "inherit"
+            ],
+            "title": "View Channel",
+            "default": "inherit"
+          },
+          "send_messages": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny",
+              "inherit"
+            ],
+            "title": "Send Messages",
+            "default": "inherit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "title": "DiscordTemplateOverwrite"
+      },
+      "DiscordTemplateRepeatSet": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,29}$",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "input": {
+            "type": "string",
+            "enum": [
+              "COUNT",
+              "NAMES"
+            ],
+            "title": "Input",
+            "default": "COUNT"
+          },
+          "default_count": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Default Count",
+            "default": 1
+          },
+          "variables": {
+            "items": {
+              "type": "string",
+              "maxLength": 20,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Variables"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "DiscordTemplateRepeatSet",
+        "description": "반복 기준. COUNT = 개수 반복({번호}), NAMES = 목록 적용(행마다 기준 변수 값)."
+      },
+      "DiscordTemplateRole": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,29}$",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "hoist": {
+            "type": "boolean",
+            "title": "Hoist",
+            "default": false
+          },
+          "mentionable": {
+            "type": "boolean",
+            "title": "Mentionable",
+            "default": false
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordPermission"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,29}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat",
+            "description": "반복 기준 키"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "DiscordTemplateRole"
+      },
+      "DiscordTemplateVariable": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "DiscordTemplateVariable",
+        "description": "사용자 변수 — 이름에서 {이름}으로 쓰고 적용할 때 값을 넣는다(기본값이 없으면 필수)."
       },
       "DisplayNamePreference": {
         "type": "string",
@@ -29190,6 +30156,37 @@
           "offset"
         ],
         "title": "Page[DiscordExecutionResponse]"
+      },
+      "Page_DiscordGuildTemplateSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordGuildTemplateSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[DiscordGuildTemplateSummary]"
       },
       "Page_DiscordMessageTemplateResponse_": {
         "properties": {

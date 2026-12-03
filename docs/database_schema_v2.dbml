@@ -1330,7 +1330,7 @@ Table discord_guild_templates {
   bootcamp_id uuid [null, ref: > bootcamps.id]
   name varchar(50) [not null]
   description varchar(300) [null]
-  content jsonb [not null]
+  content jsonb [not null, note: "variables[{name, default}]·repeat_sets[{key, label, input, default_count, variables[이름]}]·roles·everyone_permissions·categories·channels, 이름은 한글 변수 {기수} (G18)"]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 

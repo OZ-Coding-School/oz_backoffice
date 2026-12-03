@@ -144,3 +144,4 @@
 | 140 | [봇 작업 실행 이력·수동 실행 요청 (DB-7a)](140_discord_executions.md) | 완료 (#243) |
 | 141 | [워커 실행 틀·예약 메시지 실행기·즉시 발송 (DB-7b)](141_discord_execution_worker.md) | 완료 (#244) |
 | 142 | [디스코드 정기 실행 스케줄러 (DB-8)](142_discord_scheduler.md) | 완료 (#245) |
+| 143 | [기수 서버 템플릿 CRUD·구성 검증 (DB-9a)](143_discord_guild_templates.md) | PR 진행 중 |

@@ -18,6 +18,9 @@ from app.contexts.discord.presentation.guild_resource_router import (
     router as discord_guild_resource_router,
 )
 from app.contexts.discord.presentation.guild_router import router as discord_guild_router
+from app.contexts.discord.presentation.guild_template_router import (
+    router as discord_guild_template_router,
+)
 from app.contexts.discord.presentation.message_template_router import (
     router as discord_message_template_router,
 )
@@ -167,3 +170,4 @@ router.include_router(discord_guild_resource_router)
 router.include_router(discord_message_template_router)
 router.include_router(discord_bot_task_router)
 router.include_router(discord_execution_router)
+router.include_router(discord_guild_template_router)
