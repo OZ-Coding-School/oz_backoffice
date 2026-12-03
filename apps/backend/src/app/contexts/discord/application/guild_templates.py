@@ -65,6 +65,7 @@ class PreviewResult:
 class Actor:
     user_id: uuid.UUID
     is_super_admin: bool
+    name: str = ""  # Discord 감사 로그 사유에 쓴다 (적용)
 
 
 def _not_found() -> NotFoundError:

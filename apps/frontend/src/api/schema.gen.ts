@@ -4263,6 +4263,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/discord/cohorts/{cohort_id}/guild-template-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Applications
+         * @description 기수의 적용 이력 (최근 요청 먼저).
+         */
+        get: operations["list_applications_api_v1_admin_discord_cohorts__cohort_id__guild_template_applications_get"];
+        put?: never;
+        /**
+         * Start Application
+         * @description 적용 요청: 미리보기와 같은 계획을 저장하고 워커가 적용한다. 같은 서버에 진행 중이면 409.
+         */
+        post: operations["start_application_api_v1_admin_discord_cohorts__cohort_id__guild_template_applications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/guild-template-applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Application
+         * @description 적용 상세: 입력값과 항목별 결과.
+         */
+        get: operations["get_application_api_v1_admin_discord_guild_template_applications__application_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6415,6 +6459,84 @@ export interface components {
             /** Rules */
             rules?: string | null;
         };
+        /** DiscordApplicationProgress */
+        DiscordApplicationProgress: {
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+        };
+        /** DiscordApplicationUser */
+        DiscordApplicationUser: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** DiscordAppliedItem */
+        DiscordAppliedItem: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ROLE" | "EVERYONE" | "ROLE_ORDER" | "CATEGORY" | "CHANNEL";
+            /** Name */
+            name: string;
+            /**
+             * Parent
+             * @description 채널이 속한 카테고리 이름
+             */
+            parent: string | null;
+            /** Channel Type */
+            channel_type: ("TEXT" | "VOICE") | null;
+            /**
+             * Repeat Label
+             * @description 반복 기준 이름
+             */
+            repeat_label: string | null;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "CREATE" | "UPDATE" | "UNCHANGED" | "CONFLICT" | "SKIP";
+            /**
+             * Changes
+             * @description 바뀔 설정 (색·표시·권한·주제·역할별 권한 등)
+             */
+            changes: string[];
+            /**
+             * Reason
+             * @description 충돌·건너뜀 사유, 참고
+             */
+            reason: string | null;
+            /** Color */
+            color: string | null;
+            /** Hoist */
+            hoist: boolean | null;
+            /** Mentionable */
+            mentionable: boolean | null;
+            /** Permissions */
+            permissions: string[] | null;
+            /** Topic */
+            topic: string | null;
+            /** Overwrites */
+            overwrites: components["schemas"]["DiscordPlanOverwrite"][] | null;
+            /**
+             * Status
+             * @description 항목 결과 (아직 실행하지 않았으면 null)
+             */
+            status: ("SUCCEEDED" | "FAILED" | "SKIPPED") | null;
+            /**
+             * Error
+             * @description 실패·건너뜀 사유
+             */
+            error: string | null;
+        };
         /** DiscordBotChannelCheck */
         DiscordBotChannelCheck: {
             /**
@@ -7798,6 +7920,93 @@ export interface components {
             /** Result Disabled */
             result_disabled?: boolean | null;
         };
+        /** DiscordTemplateApplicationDetail */
+        DiscordTemplateApplicationDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Template Id
+             * @description 템플릿을 지우면 null (이름은 남는다)
+             */
+            template_id: string | null;
+            /** Template Name */
+            template_name: string;
+            /**
+             * Cohort Id
+             * Format: uuid
+             */
+            cohort_id: string;
+            /**
+             * Guild Id
+             * @description 적용 당시 기수 서버
+             */
+            guild_id: string;
+            requested_by: components["schemas"]["DiscordApplicationUser"] | null;
+            status: components["schemas"]["GuildTemplateApplicationStatus"];
+            summary: components["schemas"]["DiscordPlanSummary"];
+            progress: components["schemas"]["DiscordApplicationProgress"];
+            /**
+             * Failed
+             * @description 실패한 항목 수
+             */
+            failed: number;
+            /** Error Message */
+            error_message: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            inputs: components["schemas"]["DiscordTemplateApplyRequest"];
+            /** Items */
+            items: components["schemas"]["DiscordAppliedItem"][];
+        };
+        /** DiscordTemplateApplicationResponse */
+        DiscordTemplateApplicationResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Template Id
+             * @description 템플릿을 지우면 null (이름은 남는다)
+             */
+            template_id: string | null;
+            /** Template Name */
+            template_name: string;
+            /**
+             * Cohort Id
+             * Format: uuid
+             */
+            cohort_id: string;
+            /**
+             * Guild Id
+             * @description 적용 당시 기수 서버
+             */
+            guild_id: string;
+            requested_by: components["schemas"]["DiscordApplicationUser"] | null;
+            status: components["schemas"]["GuildTemplateApplicationStatus"];
+            summary: components["schemas"]["DiscordPlanSummary"];
+            progress: components["schemas"]["DiscordApplicationProgress"];
+            /**
+             * Failed
+             * @description 실패한 항목 수
+             */
+            failed: number;
+            /** Error Message */
+            error_message: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+        };
         /** DiscordTemplateApplyRequest */
         DiscordTemplateApplyRequest: {
             /**
@@ -8243,6 +8452,11 @@ export interface components {
              */
             created: boolean;
         };
+        /**
+         * GuildTemplateApplicationStatus
+         * @enum {string}
+         */
+        GuildTemplateApplicationStatus: "PENDING" | "IN_PROGRESS" | "SUCCEEDED" | "FAILED";
         /**
          * HRDNetTrainType
          * @enum {string}
@@ -9584,6 +9798,17 @@ export interface components {
         Page_DiscordMessageTemplateResponse_: {
             /** Items */
             items: components["schemas"]["DiscordMessageTemplateResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[DiscordTemplateApplicationResponse] */
+        Page_DiscordTemplateApplicationResponse_: {
+            /** Items */
+            items: components["schemas"]["DiscordTemplateApplicationResponse"][];
             /** Total */
             total: number;
             /** Limit */
@@ -20989,6 +21214,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscordTemplatePlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_applications_api_v1_admin_discord_cohorts__cohort_id__guild_template_applications_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DiscordTemplateApplicationResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_application_api_v1_admin_discord_cohorts__cohort_id__guild_template_applications_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordTemplateApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordTemplateApplicationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_application_api_v1_admin_discord_guild_template_applications__application_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordTemplateApplicationDetail"];
                 };
             };
             /** @description Validation Error */

@@ -80,7 +80,7 @@ app.workers.tasks.notifications   # 메일 발송 (재시도 3회)
 app.workers.tasks.mentoring       # 배정 만료(매일 00:00 KST), 대기 신청 만료·Meet 공간 보완(10분마다), 수강 종료 처리, Meet 공간 생성,
                                   # Meet 이벤트 구독 갱신(6시간마다)·처리, worker 시작 시 Meet 이벤트 실시간 수신
                                   # (취소·반려·자동 취소 작업은 채팅 안내를 남기고 Redis로 알림, P15-2)
-app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실행·즉시 발송·정기 실행, 역할부여는 전체 1건씩 G15)
+app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실행·즉시 발송·정기 실행, 역할부여는 전체 1건씩 G15), 서버 템플릿 적용(DB-9c)
 ```
 - Meet 이벤트 실시간 수신(Pub/Sub streaming pull)은 **worker 프로세스 안에서** 돈다(A50). worker를 여러 대 띄우면 수신기도 여러 개가 되지만 Pub/Sub가 메시지를 나눠 주고 중복은 Redis로 거른다. 별도 컨테이너나 공개 주소는 필요 없다.
 - 로컬은 루트 `docker-compose.yml`에 반영돼 있다. 저장소 밖의 `docker-compose.prod.yml`(현재 빈 파일)에는 아직 없다.

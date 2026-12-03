@@ -183,6 +183,9 @@ def _apply(allow: int, deny: int, bit: int, state: OverwriteState) -> tuple[int,
     return allow, deny
 
 
+apply_state = _apply  # 서버 템플릿 적용(DB-9c)도 같은 규칙으로 비트를 바꾼다
+
+
 def merge_overwrites(
     existing: Sequence[Overwrite], requested: Sequence[RoleOverwrite]
 ) -> list[Overwrite]:

@@ -5,6 +5,8 @@
 - `discord.schedule` (1분마다, Redis 잠금으로 하나만): 정기 실행 만들기·자동 끄기·멈춘 실행
   다시 보내기·만료(`DiscordScheduler`, G17). 시도마다 `oz:discord:scheduler:heartbeat`를 남긴다.
 - `discord.cleanup` (매일 04:40 KST): 끝난 실행 이력 180일 지난 것 삭제.
+- `discord.apply_guild_template(application_id, reason)`: 서버 템플릿 적용(DB-9c). 멈춘 적용은
+  `discord.schedule`이 10분 뒤 FAILED로 정리한다.
 
 이 모듈은 composition root라 여러 컨텍스트의 infrastructure를 직접 조립한다.
 """
@@ -24,6 +26,7 @@ from app.contexts.discord.application.execution_worker import (
     Runner,
 )
 from app.contexts.discord.application.executions import RUNNABLE, ExecutionPublisher
+from app.contexts.discord.application.guild_template_apply import TemplateApplicationWorker
 from app.contexts.discord.application.reservation_runner import ReservationMessageRunner
 from app.contexts.discord.application.scheduler import DiscordScheduler
 from app.contexts.discord.domain.enums import (
@@ -31,9 +34,14 @@ from app.contexts.discord.domain.enums import (
     DiscordGuildType,
     ExecutionFailureReason,
 )
+from app.contexts.discord.domain.guild_template_applications import STALE_AFTER
 from app.contexts.discord.domain.run import Checkpoint, ProgressReporter, RunnerError
+from app.contexts.discord.infrastructure.cache import RedisResourceCache
 from app.contexts.discord.infrastructure.discord_gateway import RestGuildGateway
 from app.contexts.discord.infrastructure.executions import TortoiseExecutionRepository
+from app.contexts.discord.infrastructure.guild_template_applications import (
+    TortoiseTemplateApplicationRepository,
+)
 from app.contexts.discord.infrastructure.repositories import TortoiseConnectedGuildRepository
 from app.contexts.discord.infrastructure.run_state import RedisCheckpoint, RedisLock
 from app.contexts.discord.infrastructure.tasks import (
@@ -98,6 +106,31 @@ class TaskiqExecutionDispatcher:
         await run_execution.kiq(str(execution_id))
 
 
+@broker.task(task_name="discord.apply_guild_template")
+async def apply_guild_template(application_id: str, reason: str) -> None:
+    settings = get_settings()
+    redis = create_redis(settings.redis_url)
+    async with httpx.AsyncClient() as http:
+        try:
+            setup = build_discord(settings, http)
+            worker = TemplateApplicationWorker(
+                applications=TortoiseTemplateApplicationRepository(),
+                discord=RestGuildGateway(setup.client) if setup.client else None,
+                cache=RedisResourceCache(redis),
+                now=SystemClock().now,
+            )
+            await worker.run(uuid.UUID(application_id), reason=reason)
+        finally:
+            await redis.aclose()
+
+
+class TaskiqTemplateApplicationDispatcher:
+    """서버 템플릿 적용을 워커로 보낸다 (API → taskiq). app.main이 app.state에 연결한다."""
+
+    async def dispatch(self, application_id: uuid.UUID, *, reason: str) -> None:
+        await apply_guild_template.kiq(str(application_id), reason)
+
+
 EVERY_MINUTE = {"cron": "* * * * *"}
 DAILY_0440_KST = {"cron": "40 4 * * *", "cron_offset": "Asia/Seoul"}
 HEARTBEAT_KEY = "oz:discord:scheduler:heartbeat"
@@ -132,6 +165,11 @@ async def schedule() -> None:
             result = await _scheduler().run_once(now)
             if result.changed:
                 logger.info("디스코드 스케줄러 - %s", result)
+            stale = await TortoiseTemplateApplicationRepository().fail_stale(
+                now - STALE_AFTER, now=now
+            )
+            if stale:
+                logger.info("멈춘 서버 템플릿 적용 정리 - %s건", stale)
         except Exception:
             logger.exception("디스코드 스케줄러 실행 실패")
             failed = True
