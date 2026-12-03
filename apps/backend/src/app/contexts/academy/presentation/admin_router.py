@@ -234,9 +234,6 @@ class BootcampUpdate(BaseModel):
         max_length=100,
         description="베이스캠프 역할부여용 CRM 모집 Base ID (app + 14자, null이면 비움, G6)",
     )
-    employment_sheet_alias: str | None = Field(
-        default=None, max_length=50, description="수료생 역할부여용 취업운영시트 과정명 (G6)"
-    )
 
 
 class BootcampResponse(_FromEntity):
@@ -247,7 +244,6 @@ class BootcampResponse(_FromEntity):
     is_active: bool
     airtable_cohort_prefix: str | None
     crm_base_id: str | None = Field(default=None, description="CRM 모집 Base ID (G6)")
-    employment_sheet_alias: str | None = Field(default=None, description="취업운영시트 과정명 (G6)")
     hrd_net_id: str | None = Field(default=None, description="HRD 훈련과정 ID (A97)")
     hrd_bootcamp_name: str | None = Field(default=None, description="HRD 과정 이름 (A97)")
 

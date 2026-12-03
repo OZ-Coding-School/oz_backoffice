@@ -32,7 +32,7 @@
 ## 1. 기존 구현 보호·스키마 최소화 (G10)
 
 1. 새 컨텍스트 **`app/contexts/discord/`** 에 담는다. 다른 컨텍스트는 application 공개 함수로만 읽고, 기존 동작·검증·응답 필드는 바꾸지 않는다.
-2. 기존 테이블 변경은 칸 추가만: `cohorts.recruitment_start_date`(G5), `bootcamps.crm_base_id`·`employment_sheet_alias`(G6). NULL 허용이라 기존 데이터·동작 영향 없음. 학사 API 응답·수정에 새 필드만 더한다. Airtable 동기화(A20·A21)는 새 칸을 덮어쓰지 않는다.
+2. 기존 테이블 변경은 칸 추가만: `cohorts.recruitment_start_date`(G5), `bootcamps.crm_base_id`·`employment_sheet_alias`(G6, `employment_sheet_alias`는 G24로 없앰). NULL 허용이라 기존 데이터·동작 영향 없음. 학사 API 응답·수정에 새 필드만 더한다. Airtable 동기화(A20·A21)는 새 칸을 덮어쓰지 않는다.
 3. 기수 서버는 기존 `cohorts.discord_guild_id`를 쓴다(G4). 기존 학사 패널의 서버 ID 수정은 그대로 두고, 디스코드 › 서버 화면의 '기수에 연결'도 같은 칸을 바꾼다.
 4. 원본 테이블을 1:1로 옮기지 않는다: 서버 대상 작업의 대상(원본 `guild_bot_tasks`, 작업 1 : 서버 1)은 작업 행의 칸으로, 기수·서버 실행 이력(원본 두 테이블)은 한 테이블로, 원본 `course_integration_settings`는 `bootcamps` 칸으로, 원본 `staffs`는 `users`·`employees`로 합친다.
 5. 캐시·스케줄러 heartbeat·락은 Redis, 변경 감사는 `audit_logs`.
@@ -75,7 +75,7 @@
 | 테이블 | 칸 | 비고 |
 | --- | --- | --- |
 | `cohorts` | `recruitment_start_date` date NULL | G5. 역할부여 단계·기수 단계·대시보드 일정 |
-| `bootcamps` | `crm_base_id` varchar NULL, `employment_sheet_alias` varchar NULL UNIQUE | G6 |
+| `bootcamps` | `crm_base_id` varchar NULL (`employment_sheet_alias`는 G24로 없앰, 마이그레이션 46) | G6·G24 |
 
 ### 3.2 새 테이블
 | 테이블 | 내용 | 비고 |

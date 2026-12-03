@@ -72,7 +72,6 @@ class BootcampModel(models.Model):
     airtable_cohort_prefix = fields.CharField(max_length=50, null=True, unique=True)
     # 디스코드 역할부여 연동 값 (decisions G6). 동기화가 덮어쓰지 않는다
     crm_base_id = fields.CharField(max_length=100, null=True)  # 베이스캠프 CRM 모집 Base ID
-    employment_sheet_alias = fields.CharField(max_length=50, null=True, unique=True)  # 취업운영시트
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 

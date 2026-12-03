@@ -54,9 +54,7 @@ HRD_BOOTCAMP_FIELDS = frozenset(
 HRD_COHORT_FIELDS = frozenset(
     {"cohort_number", "train_start_date", "train_end_date", "self_pay_amount"}
 )
-BOOTCAMP_FIELDS = frozenset(
-    {"name", "code", "is_active", "airtable_cohort_prefix", "crm_base_id", "employment_sheet_alias"}
-)
+BOOTCAMP_FIELDS = frozenset({"name", "code", "is_active", "airtable_cohort_prefix", "crm_base_id"})
 COHORT_FIELDS = frozenset(
     {
         "hrd_net_cohort_id",
@@ -284,15 +282,6 @@ class AcademyAdminService:
         by_code = await self._bootcamps.get_by_code(bootcamp.code)
         if by_code is not None and by_code.id != exclude:
             raise ConflictError("같은 코드의 운영과정이 있습니다.", code="bootcamp_code_taken")
-        if bootcamp.employment_sheet_alias is not None:
-            by_alias = await self._bootcamps.get_by_employment_sheet_alias(
-                bootcamp.employment_sheet_alias
-            )
-            if by_alias is not None and by_alias.id != exclude:
-                raise ConflictError(
-                    "같은 취업운영시트 과정명을 쓰는 운영과정이 있습니다.",
-                    code="bootcamp_employment_alias_taken",
-                )
         if bootcamp.airtable_cohort_prefix is not None:
             by_prefix = await self._bootcamps.get_by_airtable_prefix(
                 bootcamp.airtable_cohort_prefix

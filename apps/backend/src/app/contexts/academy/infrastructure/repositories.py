@@ -96,7 +96,6 @@ class TortoiseBootcampRepository(TortoiseRepository[Bootcamp, BootcampModel]):
         "is_active",
         "airtable_cohort_prefix",
         "crm_base_id",
-        "employment_sheet_alias",
     )
 
     async def get_by_code(self, code: str) -> Bootcamp | None:
@@ -109,10 +108,6 @@ class TortoiseBootcampRepository(TortoiseRepository[Bootcamp, BootcampModel]):
 
     async def get_by_airtable_prefix(self, prefix: str) -> Bootcamp | None:
         row = await BootcampModel.get_or_none(airtable_cohort_prefix=prefix.strip())
-        return self.to_entity(row) if row else None
-
-    async def get_by_employment_sheet_alias(self, alias: str) -> Bootcamp | None:
-        row = await BootcampModel.get_or_none(employment_sheet_alias=alias.strip())
         return self.to_entity(row) if row else None
 
     async def list_active(self) -> list[Bootcamp]:

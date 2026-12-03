@@ -38,47 +38,25 @@ async def test_bootcamp_fields_save_clear_and_check(
     cohort = await create_cohort()
     path = f"{API}/bootcamps/{cohort.bootcamp_id}"
     before = (await client.get(path, headers=admin)).json()
-    assert (before["crm_base_id"], before["employment_sheet_alias"]) == (None, None)
+    assert before["crm_base_id"] is None
+    assert "employment_sheet_alias" not in before  # G24: 칸을 없앴다
 
-    saved = await client.patch(
-        path,
-        json={"crm_base_id": f" {BASE_ID} ", "employment_sheet_alias": " 헬스케어 "},
-        headers=admin,
-    )
+    saved = await client.patch(path, json={"crm_base_id": f" {BASE_ID} "}, headers=admin)
     assert saved.status_code == 200, saved.text
-    assert (saved.json()["crm_base_id"], saved.json()["employment_sheet_alias"]) == (
-        BASE_ID,
-        "헬스케어",
-    )
+    assert saved.json()["crm_base_id"] == BASE_ID
     listed = (await client.get(f"{API}/bootcamps", headers=admin)).json()
     assert listed[0]["crm_base_id"] == BASE_ID
 
     # 보내지 않은 칸은 그대로, null은 비움
-    renamed = await client.patch(path, json={"employment_sheet_alias": None}, headers=admin)
-    assert (renamed.json()["crm_base_id"], renamed.json()["employment_sheet_alias"]) == (
-        BASE_ID,
-        None,
-    )
+    kept = await client.patch(path, json={"is_active": True}, headers=admin)
+    assert kept.json()["crm_base_id"] == BASE_ID
+    cleared = await client.patch(path, json={"crm_base_id": None}, headers=admin)
+    assert cleared.json()["crm_base_id"] is None
 
     for bad in ("app123", "base12345678901234", "appABCDEFGHIJKLM!"):
         response = await client.patch(path, json={"crm_base_id": bad}, headers=admin)
         assert response.status_code == 422, bad
         assert response.json()["error"]["code"] == "invalid_bootcamp"
-
-
-async def test_employment_alias_taken(client: AsyncClient, admin: dict[str, str]) -> None:
-    a, b = await create_cohort(), await create_cohort()
-    body = {"employment_sheet_alias": "헬스케어"}
-    assert (
-        await client.patch(f"{API}/bootcamps/{a.bootcamp_id}", json=body, headers=admin)
-    ).status_code == 200
-    taken = await client.patch(f"{API}/bootcamps/{b.bootcamp_id}", json=body, headers=admin)
-    assert taken.status_code == 409
-    assert taken.json()["error"]["code"] == "bootcamp_employment_alias_taken"
-    # 자기 자신에게 같은 값을 다시 저장하는 것은 된다
-    assert (
-        await client.patch(f"{API}/bootcamps/{a.bootcamp_id}", json=body, headers=admin)
-    ).status_code == 200
 
 
 async def test_recruitment_start_date(client: AsyncClient, admin: dict[str, str]) -> None:
