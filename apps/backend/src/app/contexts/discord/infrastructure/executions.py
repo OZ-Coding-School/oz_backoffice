@@ -9,8 +9,10 @@ from tortoise.expressions import Q
 from tortoise.functions import Count
 from tortoise.queryset import QuerySet
 
+from app.contexts.discord.domain.dashboard import RoleRun
 from app.contexts.discord.domain.enums import (
     BotTaskExecutionBy,
+    BotTaskType,
     DiscordGuildType,
     ExecutionFailureReason,
     ExecutionStatus,
@@ -63,6 +65,8 @@ def _filtered(where: ExecutionFilter) -> QuerySet[DiscordBotExecutionModel]:
         query = query.filter(bot_task_id=where.bot_task_id)
     if where.cohort_id is not None:
         query = query.filter(cohort_id=where.cohort_id)
+    if where.bootcamp_id is not None:
+        query = query.filter(cohort__bootcamp_id=where.bootcamp_id)
     if where.status is not None:
         query = query.filter(status=where.status)
     if where.failure_reasons is not None:
@@ -181,6 +185,36 @@ class TortoiseExecutionRepository:
             **changes
         )
         return bool(updated)
+
+    async def role_runs(self, where: ExecutionFilter) -> list[RoleRun]:
+        scoped = ExecutionFilter(
+            task_type=BotTaskType.ROLE_AUTOMATION,
+            target_type=DiscordGuildType.COHORT,
+            cohort_id=where.cohort_id,
+            bootcamp_id=where.bootcamp_id,
+            created_from=where.created_from,
+            created_before=where.created_before,
+            visible_cohort_ids=where.visible_cohort_ids,
+            visible_bootcamp_ids=where.visible_bootcamp_ids,
+        )
+        # 필요한 칸만 읽는다 (매시간 실행 × 기수 수 × 최대 90일)
+        rows = (
+            await _filtered(scoped)
+            .filter(dry_run=False, status__in=[ExecutionStatus.COMPLETED, ExecutionStatus.FAILED])
+            .order_by("created_at", "id")
+            .values("id", "cohort_id", "status", "result", "created_at")
+        )
+        return [
+            RoleRun(
+                id=row["id"],
+                cohort_id=row["cohort_id"],
+                status=ExecutionStatus(row["status"]),
+                result=row["result"] if isinstance(row["result"], dict) else {},
+                created_at=row["created_at"],
+            )
+            for row in rows
+            if row["cohort_id"] is not None
+        ]
 
     async def has_running(self, bot_task_id: int, target_id: int | None) -> bool:
         query = DiscordBotExecutionModel.filter(bot_task_id=bot_task_id, status__in=_RUNNING)
