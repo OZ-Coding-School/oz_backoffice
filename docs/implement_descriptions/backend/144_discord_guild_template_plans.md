@@ -1,7 +1,7 @@
 # 144. 기수 서버 템플릿 적용 미리보기 (DB-9b)
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #247
 - 관련 결정: `docs/decisions.md` G9·G18
 - 계획: `docs/implement_plans/discord_backend.md` DB-9b
 - 이전 기록: [143. 기수 서버 템플릿 CRUD·구성 검증 (DB-9a)](143_discord_guild_templates.md)
@@ -29,7 +29,7 @@ DB-9a에서 저장한 템플릿을 기수 서버에 적용하기 전에, 입력�
 ## 검증
 - ruff, mypy(src·tests), lint-imports, pytest 1276개 통과(통합 포함).
 - 새 테스트: `tests/unit/discord/test_guild_template_plan.py`(원본 펼치기·계획 테스트를 G18 문법·문자열 id로: 반복 펼치기·짝짓기, 입력 오류, 반복 후 이름 겹침, 개수 0, 이름 매칭·동작, 봇 위 역할, 역할 변경 목록, 위험 권한, 없는 서버 역할, 역할 한도, 비공개 카테고리 봇 접근, 카테고리 역할 누락, JSON 왕복, 역할 위치, 채널 이름), `tests/api/test_discord_guild_templates.py`(미리보기 성공·서버 미연결·입력 오류·과정 불일치·권한·위험 권한).
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - DB-9c 적용(taskiq)·항목별 결과·적용 이력·같은 서버 동시 적용 409·멈춘 적용 정리.

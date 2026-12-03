@@ -145,4 +145,4 @@
 | 141 | [워커 실행 틀·예약 메시지 실행기·즉시 발송 (DB-7b)](141_discord_execution_worker.md) | 완료 (#244) |
 | 142 | [디스코드 정기 실행 스케줄러 (DB-8)](142_discord_scheduler.md) | 완료 (#245) |
 | 143 | [기수 서버 템플릿 CRUD·구성 검증 (DB-9a)](143_discord_guild_templates.md) | 완료 (#246) |
-| 144 | [기수 서버 템플릿 적용 미리보기 (DB-9b)](144_discord_guild_template_plans.md) | PR 진행 중 |
+| 144 | [기수 서버 템플릿 적용 미리보기 (DB-9b)](144_discord_guild_template_plans.md) | 완료 (#247) |
