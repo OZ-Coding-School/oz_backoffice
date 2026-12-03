@@ -1,7 +1,7 @@
 # 141. 워커 실행 틀·예약 메시지 실행기·즉시 발송 (DB-7b)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #244
 - 관련 결정: `docs/decisions.md` G3·G12·G14·G15·G16
 - 계획: `docs/implement_plans/discord_backend.md` DB-7b
 - 이전 기록: [140. 봇 작업 실행 이력·수동 실행 요청 (DB-7a)](140_discord_executions.md)
@@ -40,7 +40,7 @@
 - ruff, mypy(src·tests), lint-imports, pytest 1227개 통과(통합 포함).
 - 새 테스트: `tests/unit/discord/test_reservation_runner.py`(원본 봇 예약 메시지 테스트를 옮김: 이름으로 찾기·역할 멘션, 채널 만들기·이름 비교, 직접 고른 채널, 이름 중복, 만들기 거부, 보내기 403·400, 서버·봇·본문 없음, 멘션·담당자만 알림, 체크포인트·단계, 이어서 실행 4가지, 기록 조회 실패), `tests/integration/discord/test_execution_worker.py`(완료·결과 합치기·진행 단계·체크포인트 삭제, 실패 사유 4가지, 만료·수동 실행은 만료 없음·취소된 실행 건너뜀·실행기 없음, 이어서 실행, 역할부여 잠금 대기·만료·해제, 메시지는 잠금 없음, Redis 체크포인트·잠금), `tests/api/test_discord_executions.py`(즉시 발송: 켜진 기수만·등록 시각·발행, 반복·대상 없음 422, 보낼 수 없으면 등록 안 함).
 - 실제 워커 확인: 개발 DB에 확인용 작업·실행을 만들어 taskiq로 보내 워커가 처리하는 것을 확인(개발 환경은 봇 토큰이 없어 `DISCORD_API_ERROR`로 끝남), 확인 후 삭제.
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - DB-8 정기 실행 스케줄러(예정 시각 실행 이력 만들기, 멈춘 실행 다시 보내기·`BOT_RESTARTED`, 종료된 메시지 대상 끄기).
