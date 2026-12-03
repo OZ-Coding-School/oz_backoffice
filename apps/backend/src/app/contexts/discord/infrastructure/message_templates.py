@@ -3,6 +3,7 @@
 import uuid
 
 from tortoise.expressions import Q, RawSQL
+from tortoise.queryset import QuerySet
 
 from app.contexts.discord.domain.enums import MessageTemplateCategory
 from app.contexts.discord.domain.message_templates import (
@@ -69,9 +70,9 @@ class TortoiseMessageTemplateRepository:
     async def delete(self, template: MessageTemplate) -> None:
         await DiscordMessageTemplateModel.filter(id=template.id).delete()
 
-    async def search(
-        self, where: TemplateFilter, *, limit: int, offset: int
-    ) -> tuple[list[MessageTemplate], int]:
+    def _filtered(
+        self, where: TemplateFilter, *, with_scope: bool = True
+    ) -> QuerySet[DiscordMessageTemplateModel]:
         query = DiscordMessageTemplateModel.all()
         if (visible := where.visible) is not None:
             query = query.filter(
@@ -80,12 +81,13 @@ class TortoiseMessageTemplateRepository:
                 | Q(cohort_id__in=list(visible.cohort_ids))
                 | Q(cohort__bootcamp_id__in=list(visible.cohort_bootcamp_ids))
             )
-        if where.scope is TemplateScope.ALL:
-            query = query.filter(bootcamp_id__isnull=True, cohort_id__isnull=True)
-        elif where.scope is TemplateScope.BOOTCAMP:
-            query = query.filter(bootcamp_id__isnull=False)
-        elif where.scope is TemplateScope.COHORT:
-            query = query.filter(cohort_id__isnull=False)
+        if with_scope:
+            if where.scope is TemplateScope.ALL:
+                query = query.filter(bootcamp_id__isnull=True, cohort_id__isnull=True)
+            elif where.scope is TemplateScope.BOOTCAMP:
+                query = query.filter(bootcamp_id__isnull=False)
+            elif where.scope is TemplateScope.COHORT:
+                query = query.filter(cohort_id__isnull=False)
         if where.bootcamp_id is not None:
             query = query.filter(bootcamp_id=where.bootcamp_id)
         if where.cohort_id is not None:
@@ -99,6 +101,14 @@ class TortoiseMessageTemplateRepository:
                 | Q(bootcamp_id=bootcamp_id)
                 | Q(cohort_id=cohort_id)
             )
+        if where.query:
+            query = query.filter(name__icontains=where.query)
+        return query
+
+    async def search(
+        self, where: TemplateFilter, *, limit: int, offset: int
+    ) -> tuple[list[MessageTemplate], int]:
+        query = self._filtered(where)
         total = await query.count()
         rows = (
             await query.annotate(scope_order=RawSQL(_SCOPE_ORDER))
@@ -107,6 +117,16 @@ class TortoiseMessageTemplateRepository:
             .limit(limit)
         )
         return [_to_entity(row) for row in rows], total
+
+    async def count_by_scope(self, where: TemplateFilter) -> dict[TemplateScope, int]:
+        query = self._filtered(where, with_scope=False)
+        return {
+            TemplateScope.ALL: await query.filter(
+                bootcamp_id__isnull=True, cohort_id__isnull=True
+            ).count(),
+            TemplateScope.BOOTCAMP: await query.filter(bootcamp_id__isnull=False).count(),
+            TemplateScope.COHORT: await query.filter(cohort_id__isnull=False).count(),
+        }
 
     async def name_taken(
         self,

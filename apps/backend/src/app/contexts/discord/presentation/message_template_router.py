@@ -31,6 +31,7 @@ from app.contexts.discord.application.message_templates import (
     MessageTemplateService,
     PreviewRequest,
     TemplateContent,
+    TemplateLabels,
 )
 from app.contexts.discord.domain.enums import MessageTemplateCategory
 from app.contexts.discord.domain.message_templates import MessageTemplate, TemplateScope
@@ -151,6 +152,10 @@ class DiscordMessageTemplateResponse(BaseModel):
     scope: TemplateScope
     bootcamp_id: uuid.UUID | None
     cohort_id: uuid.UUID | None
+    bootcamp_name: str | None = Field(
+        description="과정 이름 (과정 템플릿은 그 과정, 기수 템플릿은 그 기수의 과정, G26)"
+    )
+    cohort_number: int | None = Field(description="기수 템플릿의 기수 번호 (G26)")
     name: str
     description: str | None
     category: MessageTemplateCategory
@@ -160,12 +165,26 @@ class DiscordMessageTemplateResponse(BaseModel):
     updated_at: datetime | None
 
 
-def _template(t: MessageTemplate) -> DiscordMessageTemplateResponse:
+class DiscordMessageTemplateScopeCounts(BaseModel):
+    ALL: int
+    BOOTCAMP: int
+    COHORT: int
+
+
+class DiscordMessageTemplatePage(Page[DiscordMessageTemplateResponse]):
+    counts: DiscordMessageTemplateScopeCounts = Field(
+        description="범위 필터만 빼고 같은 조건의 범위별 건수 (G26)"
+    )
+
+
+def _template(t: MessageTemplate, labels: TemplateLabels) -> DiscordMessageTemplateResponse:
     return DiscordMessageTemplateResponse(
         id=t.id,
         scope=t.scope,
         bootcamp_id=t.bootcamp_id,
         cohort_id=t.cohort_id,
+        bootcamp_name=labels.bootcamp_name(t),
+        cohort_number=labels.cohort_number(t),
         name=t.name,
         description=t.description,
         category=t.category,
@@ -186,7 +205,7 @@ def _template(t: MessageTemplate) -> DiscordMessageTemplateResponse:
     )
 
 
-@router.get("/message-templates", response_model=Page[DiscordMessageTemplateResponse])
+@router.get("/message-templates", response_model=DiscordMessageTemplatePage)
 async def list_templates(
     user: Reader,
     service: ServiceDep,
@@ -198,21 +217,38 @@ async def list_templates(
         uuid.UUID | None,
         Query(description="이 기수를 대상으로 쓸 수 있는 템플릿만 (전체 + 그 과정 + 그 기수)"),
     ] = None,
+    q: Annotated[str | None, Query(max_length=50, description="이름 부분 일치 (G26)")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> Page[DiscordMessageTemplateResponse]:
-    """전체 → 과정 → 기수 템플릿, 각각 이름순."""
-    items, total = await service.list_templates(
+) -> DiscordMessageTemplatePage:
+    """전체 → 과정 → 기수 템플릿, 각각 이름순. `counts`는 범위 필터만 뺀 범위별 건수."""
+    listed = await service.list_templates(
         user.id,
         scope=scope,
         bootcamp_id=bootcamp_id,
         cohort_id=cohort_id,
         category=category,
         usable_for_cohort_id=usable_for_cohort_id,
+        query=q,
         limit=limit,
         offset=offset,
     )
-    return Page(items=[_template(t) for t in items], total=total, limit=limit, offset=offset)
+    labels = await service.labels(listed.items)
+    return DiscordMessageTemplatePage(
+        items=[_template(t, labels) for t in listed.items],
+        total=listed.total,
+        limit=limit,
+        offset=offset,
+        counts=DiscordMessageTemplateScopeCounts(
+            **{scope.value: n for scope, n in listed.counts.items()}
+        ),
+    )
+
+
+async def _one(
+    service: MessageTemplateService, t: MessageTemplate
+) -> DiscordMessageTemplateResponse:
+    return _template(t, await service.labels([t]))
 
 
 @router.post(
@@ -226,14 +262,14 @@ async def create_template(
     template = await service.create_template(
         user.id, bootcamp_id=body.bootcamp_id, cohort_id=body.cohort_id, content=body.content()
     )
-    return _template(template)
+    return await _one(service, template)
 
 
 @router.get("/message-templates/{template_id}", response_model=DiscordMessageTemplateResponse)
 async def get_template(
     user: Reader, service: ServiceDep, template_id: uuid.UUID
 ) -> DiscordMessageTemplateResponse:
-    return _template(await service.get_template(user.id, template_id))
+    return await _one(service, await service.get_template(user.id, template_id))
 
 
 @router.put("/message-templates/{template_id}", response_model=DiscordMessageTemplateResponse)
@@ -243,7 +279,7 @@ async def update_template(
     template_id: uuid.UUID,
     body: DiscordMessageTemplateRequest,
 ) -> DiscordMessageTemplateResponse:
-    return _template(await service.update_template(user.id, template_id, body.content()))
+    return await _one(service, await service.update_template(user.id, template_id, body.content()))
 
 
 @router.delete("/message-templates/{template_id}", status_code=status.HTTP_204_NO_CONTENT)

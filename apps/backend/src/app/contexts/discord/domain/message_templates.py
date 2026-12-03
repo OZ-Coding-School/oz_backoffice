@@ -92,6 +92,7 @@ class TemplateFilter:
     cohort_id: uuid.UUID | None = None
     category: MessageTemplateCategory | None = None
     usable_for: tuple[uuid.UUID, uuid.UUID] | None = None  # (기수, 그 과정): 전체 + 과정 + 기수
+    query: str | None = None  # 이름 부분 일치 (G26)
 
 
 class MessageTemplateRepository(Protocol):
@@ -103,6 +104,10 @@ class MessageTemplateRepository(Protocol):
         self, where: TemplateFilter, *, limit: int, offset: int
     ) -> tuple[list[MessageTemplate], int]:
         """전체 → 과정 → 기수 템플릿, 각각 이름순."""
+        ...
+
+    async def count_by_scope(self, where: TemplateFilter) -> dict[TemplateScope, int]:
+        """범위 필터만 빼고 같은 조건의 범위별 건수 (G26)."""
         ...
 
     async def name_taken(
