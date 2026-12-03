@@ -6035,11 +6035,6 @@ export interface components {
              */
             crm_base_id?: string | null;
             /**
-             * Employment Sheet Alias
-             * @description 취업운영시트 과정명 (G6)
-             */
-            employment_sheet_alias?: string | null;
-            /**
              * Hrd Net Id
              * @description HRD 훈련과정 ID (A97)
              */
@@ -6083,11 +6078,6 @@ export interface components {
              * @description 베이스캠프 역할부여용 CRM 모집 Base ID (app + 14자, null이면 비움, G6)
              */
             crm_base_id?: string | null;
-            /**
-             * Employment Sheet Alias
-             * @description 수료생 역할부여용 취업운영시트 과정명 (G6)
-             */
-            employment_sheet_alias?: string | null;
         };
         /**
          * BotTaskExecutionBy

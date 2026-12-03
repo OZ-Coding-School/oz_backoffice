@@ -103,7 +103,7 @@ class Bootcamp(AggregateRoot):
 
     airtable_cohort_prefix: Airtable 수강생 명단의 기수 값 앞부분(예: "헬스케어 3기"의 "헬스케어").
     비어 있으면 명단 동기화 대상이 아니다 (decisions A18).
-    crm_base_id·employment_sheet_alias: 디스코드 역할부여 연동 값 (decisions G6).
+    crm_base_id: 디스코드 베이스캠프 역할부여 연동 값 (decisions G6).
     동기화가 바꾸지 않는다.
     """
 
@@ -113,7 +113,6 @@ class Bootcamp(AggregateRoot):
     is_active: bool = True
     airtable_cohort_prefix: str | None = None
     crm_base_id: str | None = None  # 베이스캠프 역할부여용 CRM 모집 Base ID (app + 14자)
-    employment_sheet_alias: str | None = None  # 수료생 역할부여용 취업운영시트 과정명
 
     def __post_init__(self) -> None:
         self.name = self.name.strip()
@@ -122,16 +121,9 @@ class Bootcamp(AggregateRoot):
             self.airtable_cohort_prefix = self.airtable_cohort_prefix.strip() or None
         if self.crm_base_id is not None:
             self.crm_base_id = self.crm_base_id.strip() or None
-        if self.employment_sheet_alias is not None:
-            self.employment_sheet_alias = self.employment_sheet_alias.strip() or None
         _require(
             self.crm_base_id is None or AIRTABLE_BASE_ID.fullmatch(self.crm_base_id) is not None,
             "CRM 모집 Base ID는 Airtable Base ID 형식(app으로 시작하는 17자)이어야 합니다.",
-            "invalid_bootcamp",
-        )
-        _require(
-            self.employment_sheet_alias is None or len(self.employment_sheet_alias) <= 50,
-            "취업운영시트 과정명은 50자 이하여야 합니다.",
             "invalid_bootcamp",
         )
         _require(

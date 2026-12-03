@@ -229,9 +229,7 @@ async def test_sync_saves_keep_discord_columns() -> None:
     """
     cohort = await create_cohort()
     await CohortModel.filter(id=cohort.id).update(recruitment_start_date=date(2026, 9, 1))
-    await BootcampModel.filter(id=cohort.bootcamp_id).update(
-        crm_base_id="appABCDEFGHIJKLMN", employment_sheet_alias="헬스케어"
-    )
+    await BootcampModel.filter(id=cohort.bootcamp_id).update(crm_base_id="appABCDEFGHIJKLMN")
     cohorts, bootcamps = TortoiseCohortRepository(), TortoiseBootcampRepository()
     loaded = await cohorts.get(cohort.id)
     assert loaded is not None
@@ -241,14 +239,7 @@ async def test_sync_saves_keep_discord_columns() -> None:
     await bootcamps.save(dataclasses.replace(bootcamp, airtable_cohort_prefix="헬스케어"))
     assert (await CohortModel.get(id=cohort.id)).recruitment_start_date == date(2026, 9, 1)
     row = await BootcampModel.get(id=cohort.bootcamp_id)
-    assert (row.crm_base_id, row.employment_sheet_alias) == ("appABCDEFGHIJKLMN", "헬스케어")
-
-
-async def test_employment_sheet_alias_unique() -> None:
-    a, b = await create_cohort(), await create_cohort()
-    await BootcampModel.filter(id=a.bootcamp_id).update(employment_sheet_alias="헬스케어")
-    with pytest.raises(IntegrityError):
-        await BootcampModel.filter(id=b.bootcamp_id).update(employment_sheet_alias="헬스케어")
+    assert row.crm_base_id == "appABCDEFGHIJKLMN"
 
 
 async def test_employee_discord_user_id_unique_and_saved() -> None:
