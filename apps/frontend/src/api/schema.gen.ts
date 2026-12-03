@@ -3951,6 +3951,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/discord/bot-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tasks
+         * @description 최근 등록 순. 역할부여 작업 + 범위 안 대상 기수가 있는 메시지 작업(전체 범위면 모두).
+         */
+        get: operations["list_tasks_api_v1_admin_discord_bot_tasks_get"];
+        put?: never;
+        /** Create Task */
+        post: operations["create_task_api_v1_admin_discord_bot_tasks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/bot-tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Task */
+        get: operations["get_task_api_v1_admin_discord_bot_tasks__task_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Task */
+        delete: operations["delete_task_api_v1_admin_discord_bot_tasks__task_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Task */
+        patch: operations["update_task_api_v1_admin_discord_bot_tasks__task_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/discord/bot-tasks/{task_id}/next-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Next Runs
+         * @description 기수 일정과 관계없는 다음 실행 5개 (cron 해석 확인용, 1회 작업은 하나).
+         */
+        get: operations["next_runs_api_v1_admin_discord_bot_tasks__task_id__next_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/bot-tasks/{task_id}/cohorts/{cohort_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upsert Target
+         * @description 대상 기수 추가·on/off·대상 기수별 값·채널 (메시지는 템플릿 범위 안만).
+         */
+        put: operations["upsert_target_api_v1_admin_discord_bot_tasks__task_id__cohorts__cohort_id__put"];
+        post?: never;
+        /** Delete Target */
+        delete: operations["delete_target_api_v1_admin_discord_bot_tasks__task_id__cohorts__cohort_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/cohorts/{cohort_id}/bot-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Cohort Tasks */
+        get: operations["list_cohort_tasks_api_v1_admin_discord_cohorts__cohort_id__bot_tasks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5280,6 +5378,16 @@ export interface components {
              */
             employment_sheet_alias?: string | null;
         };
+        /**
+         * BotTaskScheduleType
+         * @enum {string}
+         */
+        BotTaskScheduleType: "CRON" | "ONCE";
+        /**
+         * BotTaskType
+         * @enum {string}
+         */
+        BotTaskType: "ROLE_AUTOMATION" | "RESERVATION_MESSAGE";
         /** BulkReactivateRequest */
         BulkReactivateRequest: {
             /** Assignment Ids */
@@ -5553,6 +5661,12 @@ export interface components {
              */
             hrd_cohort_number?: number | null;
         };
+        /**
+         * CohortStage
+         * @description 기수 단계 (G5: 모집 시작일만 있어 모집과 베이스캠프를 하나로 본다).
+         * @enum {string}
+         */
+        CohortStage: "PREPARING" | "RECRUITING" | "IN_PROGRESS" | "FINISHED";
         /**
          * CohortStatus
          * @enum {string}
@@ -6151,6 +6265,248 @@ export interface components {
              */
             below_bot: boolean | null;
         };
+        /** DiscordBotTaskCreateRequest */
+        DiscordBotTaskCreateRequest: {
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            task_type: components["schemas"]["BotTaskType"];
+            schedule_type: components["schemas"]["BotTaskScheduleType"];
+            /**
+             * Cron Expression
+             * @description Asia/Seoul
+             */
+            cron_expression?: string | null;
+            /**
+             * Once Scheduled At
+             * @description 1회 실행 시각 (이후)
+             */
+            once_scheduled_at?: string | null;
+            /**
+             * Result Channel Name
+             * @description 결과를 남길 채널
+             */
+            result_channel_name?: string | null;
+            /**
+             * Message Body
+             * @description 메시지 본문 ({변수}, G12)
+             */
+            message_body?: string | null;
+            /**
+             * Target Channel Name
+             * @description 메시지: 기본 채널 이름 (없으면 보낼 때 만든다)
+             */
+            target_channel_name?: string | null;
+            /**
+             * Template Id
+             * @description 메시지: 쓸 템플릿 (본문·변수 선언·범위 복사)
+             */
+            template_id?: string | null;
+            /**
+             * Message Values
+             * @description 작업 공통 변수 값
+             */
+            message_values?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * Send Stages
+             * @description 스케줄링 메시지: 이 단계인 기수에만
+             */
+            send_stages?: components["schemas"]["CohortStage"][] | null;
+            /**
+             * Send Until
+             * @description 스케줄링 메시지: 발송 종료일
+             */
+            send_until?: string | null;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Targets */
+            targets?: components["schemas"]["DiscordTaskTargetInput"][];
+        };
+        /** DiscordBotTaskDetailResponse */
+        DiscordBotTaskDetailResponse: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            task_type: components["schemas"]["BotTaskType"];
+            target_type: components["schemas"]["DiscordGuildType"];
+            schedule_type: components["schemas"]["BotTaskScheduleType"];
+            /** Cron Expression */
+            cron_expression: string | null;
+            /** Once Scheduled At */
+            once_scheduled_at: string | null;
+            /** Result Channel Name */
+            result_channel_name: string | null;
+            /** Message Body */
+            message_body: string | null;
+            /** Target Channel Name */
+            target_channel_name: string | null;
+            /**
+             * Template Id
+             * @description 등록할 때 쓴 템플릿 (지워졌으면 null)
+             */
+            template_id: string | null;
+            /** Template Bootcamp Id */
+            template_bootcamp_id: string | null;
+            /** Template Cohort Id */
+            template_cohort_id: string | null;
+            /** Message Variables */
+            message_variables: components["schemas"]["DiscordMessageVariable"][];
+            /** Message Values */
+            message_values: {
+                [key: string]: string;
+            } | null;
+            /** Send Stages */
+            send_stages: components["schemas"]["CohortStage"][] | null;
+            /** Send Until */
+            send_until: string | null;
+            /** Is Active */
+            is_active: boolean;
+            /** Created At */
+            created_at: string | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Targets */
+            targets: components["schemas"]["DiscordTaskTargetResponse"][];
+        };
+        /** DiscordBotTaskListItem */
+        DiscordBotTaskListItem: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            task_type: components["schemas"]["BotTaskType"];
+            target_type: components["schemas"]["DiscordGuildType"];
+            schedule_type: components["schemas"]["BotTaskScheduleType"];
+            /** Cron Expression */
+            cron_expression: string | null;
+            /** Once Scheduled At */
+            once_scheduled_at: string | null;
+            /** Result Channel Name */
+            result_channel_name: string | null;
+            /** Message Body */
+            message_body: string | null;
+            /** Target Channel Name */
+            target_channel_name: string | null;
+            /**
+             * Template Id
+             * @description 등록할 때 쓴 템플릿 (지워졌으면 null)
+             */
+            template_id: string | null;
+            /** Template Bootcamp Id */
+            template_bootcamp_id: string | null;
+            /** Template Cohort Id */
+            template_cohort_id: string | null;
+            /** Message Variables */
+            message_variables: components["schemas"]["DiscordMessageVariable"][];
+            /** Message Values */
+            message_values: {
+                [key: string]: string;
+            } | null;
+            /** Send Stages */
+            send_stages: components["schemas"]["CohortStage"][] | null;
+            /** Send Until */
+            send_until: string | null;
+            /** Is Active */
+            is_active: boolean;
+            /** Created At */
+            created_at: string | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Target Count */
+            target_count: number;
+            /** Active Target Count */
+            active_target_count: number;
+            target_status_counts: components["schemas"]["DiscordTargetStatusCounts"];
+        };
+        /** DiscordBotTaskResponse */
+        DiscordBotTaskResponse: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            task_type: components["schemas"]["BotTaskType"];
+            target_type: components["schemas"]["DiscordGuildType"];
+            schedule_type: components["schemas"]["BotTaskScheduleType"];
+            /** Cron Expression */
+            cron_expression: string | null;
+            /** Once Scheduled At */
+            once_scheduled_at: string | null;
+            /** Result Channel Name */
+            result_channel_name: string | null;
+            /** Message Body */
+            message_body: string | null;
+            /** Target Channel Name */
+            target_channel_name: string | null;
+            /**
+             * Template Id
+             * @description 등록할 때 쓴 템플릿 (지워졌으면 null)
+             */
+            template_id: string | null;
+            /** Template Bootcamp Id */
+            template_bootcamp_id: string | null;
+            /** Template Cohort Id */
+            template_cohort_id: string | null;
+            /** Message Variables */
+            message_variables: components["schemas"]["DiscordMessageVariable"][];
+            /** Message Values */
+            message_values: {
+                [key: string]: string;
+            } | null;
+            /** Send Stages */
+            send_stages: components["schemas"]["CohortStage"][] | null;
+            /** Send Until */
+            send_until: string | null;
+            /** Is Active */
+            is_active: boolean;
+            /** Created At */
+            created_at: string | null;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /**
+         * DiscordBotTaskUpdateRequest
+         * @description 보낸 칸만 고친다(종류·템플릿·변수 선언은 그대로). null이면 그 설정을 지운다.
+         */
+        DiscordBotTaskUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            schedule_type?: components["schemas"]["BotTaskScheduleType"] | null;
+            /** Cron Expression */
+            cron_expression?: string | null;
+            /** Once Scheduled At */
+            once_scheduled_at?: string | null;
+            /** Result Channel Name */
+            result_channel_name?: string | null;
+            /** Message Body */
+            message_body?: string | null;
+            /** Target Channel Name */
+            target_channel_name?: string | null;
+            /** Message Values */
+            message_values?: {
+                [key: string]: string;
+            } | null;
+            /** Send Stages */
+            send_stages?: components["schemas"]["CohortStage"][] | null;
+            /** Send Until */
+            send_until?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+        };
         /** DiscordCategoryResponse */
         DiscordCategoryResponse: {
             /** Id */
@@ -6264,6 +6620,19 @@ export interface components {
             /** Role Overwrites */
             role_overwrites?: components["schemas"]["DiscordChannelRoleOverwrite"][] | null;
         };
+        /** DiscordCohortTaskItem */
+        DiscordCohortTaskItem: {
+            /** Target Id */
+            target_id: number;
+            /** Is Active */
+            is_active: boolean;
+            task: components["schemas"]["DiscordBotTaskResponse"];
+        };
+        /** DiscordCohortTaskListResponse */
+        DiscordCohortTaskListResponse: {
+            /** Items */
+            items: components["schemas"]["DiscordCohortTaskItem"][];
+        };
         /** DiscordDeleteConfirmRequest */
         DiscordDeleteConfirmRequest: {
             /**
@@ -6332,6 +6701,24 @@ export interface components {
          * @enum {string}
          */
         DiscordGuildType: "COHORT" | "ALUMNI" | "INTERNSHIP";
+        /** DiscordLastExecution */
+        DiscordLastExecution: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["ExecutionStatus"];
+            /** Scheduled At */
+            scheduled_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** DiscordMessageMentions */
         DiscordMessageMentions: {
             /**
@@ -6533,6 +6920,11 @@ export interface components {
                 [key: string]: string;
             } | null;
         };
+        /** DiscordNextRunsResponse */
+        DiscordNextRunsResponse: {
+            /** Items */
+            items: string[];
+        };
         /**
          * DiscordPermission
          * @description 화면이 다루는 역할 권한 (값은 Discord 권한 이름).
@@ -6645,6 +7037,115 @@ export interface components {
             value_kind: components["schemas"]["ValueKind"];
             /** Description */
             description: string;
+        };
+        /** DiscordTargetStatusCounts */
+        DiscordTargetStatusCounts: {
+            /** Waiting */
+            waiting: number;
+            /** In Progress */
+            in_progress: number;
+            /** Ended */
+            ended: number;
+        };
+        /** DiscordTaskCohort */
+        DiscordTaskCohort: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Bootcamp Id
+             * Format: uuid
+             */
+            bootcamp_id: string;
+            /** Bootcamp Name */
+            bootcamp_name: string;
+            /** Cohort Number */
+            cohort_number: number;
+        };
+        /**
+         * DiscordTaskTargetInput
+         * @description 등록 때 함께 지정하는 대상 기수.
+         */
+        DiscordTaskTargetInput: {
+            /**
+             * Cohort Id
+             * Format: uuid
+             */
+            cohort_id: string;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Values
+             * @description 메시지: 대상 기수별 변수 값
+             */
+            values?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * Channel Id
+             * @description 메시지: 보낼 채널 / 역할부여: 결과 채널 (직접 선택)
+             */
+            channel_id?: string | null;
+            /**
+             * Result Disabled
+             * @description 역할부여: 결과를 채널에 남기지 않음
+             * @default false
+             */
+            result_disabled: boolean;
+        };
+        /** DiscordTaskTargetResponse */
+        DiscordTaskTargetResponse: {
+            /** Id */
+            id: number;
+            /** Bot Task Id */
+            bot_task_id: number;
+            cohort: components["schemas"]["DiscordTaskCohort"];
+            /** Is Active */
+            is_active: boolean;
+            /** Message Values */
+            message_values: {
+                [key: string]: string;
+            } | null;
+            /** Target Channel Id */
+            target_channel_id: string | null;
+            /** Result Disabled */
+            result_disabled: boolean;
+            /** @description 이 기수의 작업 상태 (대기·진행 중·종료) */
+            status: components["schemas"]["TargetStatus"];
+            /**
+             * Next Send At
+             * @description 다음 실행(발송) 예정 시각
+             */
+            next_send_at: string | null;
+            last_execution: components["schemas"]["DiscordLastExecution"] | null;
+            /** Created At */
+            created_at: string | null;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /**
+         * DiscordTaskTargetUpsertRequest
+         * @description 보내지 않은 values·channel_id·result_disabled는 그대로 둔다(channel_id null = 기본 채널).
+         */
+        DiscordTaskTargetUpsertRequest: {
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Values */
+            values?: {
+                [key: string]: string;
+            } | null;
+            /** Channel Id */
+            channel_id?: string | null;
+            /** Result Disabled */
+            result_disabled?: boolean | null;
         };
         /**
          * DisplayNamePreference
@@ -6835,6 +7336,12 @@ export interface components {
          * @enum {string}
          */
         EnrollmentStatus: "ENROLLED" | "COMPLETED" | "DROPPED" | "EARLY_EMPLOYED" | "TRANSFERRED";
+        /**
+         * ExecutionStatus
+         * @description 실행 상태. 만료·타임아웃은 FAILED + 실패 사유, CANCELED는 운영진 취소만.
+         * @enum {string}
+         */
+        ExecutionStatus: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "FAILED" | "CANCELED";
         /** FileUrlResponse */
         FileUrlResponse: {
             /** Url */
@@ -8200,6 +8707,17 @@ export interface components {
         Page_ApplicantResponse_: {
             /** Items */
             items: components["schemas"]["ApplicantResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[DiscordBotTaskListItem] */
+        Page_DiscordBotTaskListItem_: {
+            /** Items */
+            items: components["schemas"]["DiscordBotTaskListItem"][];
             /** Total */
             total: number;
             /** Limit */
@@ -9925,6 +10443,11 @@ export interface components {
             /** Is Super Admin */
             is_super_admin: boolean;
         };
+        /**
+         * TargetStatus
+         * @enum {string}
+         */
+        TargetStatus: "WAITING" | "IN_PROGRESS" | "ENDED";
         /** TeamAccount */
         TeamAccount: {
             /**
@@ -18833,6 +19356,297 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscordMessagePreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tasks_api_v1_admin_discord_bot_tasks_get: {
+        parameters: {
+            query?: {
+                task_type?: components["schemas"]["BotTaskType"] | null;
+                target_type?: components["schemas"]["DiscordGuildType"] | null;
+                is_active?: boolean | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DiscordBotTaskListItem_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_task_api_v1_admin_discord_bot_tasks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordBotTaskCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordBotTaskDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_task_api_v1_admin_discord_bot_tasks__task_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordBotTaskDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_task_api_v1_admin_discord_bot_tasks__task_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_task_api_v1_admin_discord_bot_tasks__task_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordBotTaskUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordBotTaskDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    next_runs_api_v1_admin_discord_bot_tasks__task_id__next_runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordNextRunsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_target_api_v1_admin_discord_bot_tasks__task_id__cohorts__cohort_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordTaskTargetUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordTaskTargetResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_target_api_v1_admin_discord_bot_tasks__task_id__cohorts__cohort_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_cohort_tasks_api_v1_admin_discord_cohorts__cohort_id__bot_tasks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordCohortTaskListResponse"];
                 };
             };
             /** @description Validation Error */

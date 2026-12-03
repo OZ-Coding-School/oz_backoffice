@@ -12,6 +12,7 @@ from app.contexts.access.presentation.super_admin_router import router as super_
 from app.contexts.attendance.presentation.connection_router import (
     router as attendance_connection_router,
 )
+from app.contexts.discord.presentation.bot_task_router import router as discord_bot_task_router
 from app.contexts.discord.presentation.guild_resource_router import (
     router as discord_guild_resource_router,
 )
@@ -163,3 +164,4 @@ router.include_router(attendance_connection_router)
 router.include_router(discord_guild_router)
 router.include_router(discord_guild_resource_router)
 router.include_router(discord_message_template_router)
+router.include_router(discord_bot_task_router)
