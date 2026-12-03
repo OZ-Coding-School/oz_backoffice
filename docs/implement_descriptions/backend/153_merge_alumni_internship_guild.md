@@ -1,7 +1,7 @@
 # 153. 수료생·취업지원 서버 종류 하나로
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #257
 - 관련 결정: `docs/decisions.md` G25 (G4·G9·G19 일부 변경)
 - 계획: `docs/implement_plans/discord_frontend.md` FD-1 앞 백엔드 보완
 - 이전 기록: [152. 취업운영시트 과정명 칸 없앰](152_remove_employment_sheet_alias.md)
@@ -23,6 +23,7 @@ FD-1 서버 목록을 확인하던 사용자가 종류 필터의 '수료생 서�
 - ruff, mypy(src·tests), lint-imports, pytest 1357개 통과(통합 포함). 예전 INTERNSHIP 값을 CHECK가 막는 통합 테스트를 더하고, 취업지원 관련 테스트는 422(값 검증)·`internship` 섹션 없음으로 바꿨다.
 - 개발 DB에서 `aerich upgrade` → `aerich migrate`("No changes detected") → `aerich downgrade -v 47` → `aerich upgrade`.
 - DBML 파서(`@dbml/core` 11) 검증, 프론트 `npm run typecheck` 통과.
+- CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - FD-1 서버 화면의 종류를 기수 · 수료생·취업지원 둘로.

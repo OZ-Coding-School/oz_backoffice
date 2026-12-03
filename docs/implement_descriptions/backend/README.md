@@ -154,4 +154,4 @@
 | 150 | [수료생 서버 역할부여 실행기 (DB-11b)](150_discord_alumni_role_automation.md) | 완료 (#253) |
 | 151 | [디스코드 관리 전환 절차 (DB-12)](151_discord_cutover_procedure.md) | 완료 (#254) |
 | 152 | [취업운영시트 과정명 칸 없앰](152_remove_employment_sheet_alias.md) | 완료 (#255) |
-| 153 | [수료생·취업지원 서버 종류 하나로](153_merge_alumni_internship_guild.md) | PR 진행 중 |
+| 153 | [수료생·취업지원 서버 종류 하나로](153_merge_alumni_internship_guild.md) | 완료 (#257) |
