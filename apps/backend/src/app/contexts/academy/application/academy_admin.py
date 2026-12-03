@@ -54,9 +54,19 @@ HRD_BOOTCAMP_FIELDS = frozenset(
 HRD_COHORT_FIELDS = frozenset(
     {"cohort_number", "train_start_date", "train_end_date", "self_pay_amount"}
 )
-BOOTCAMP_FIELDS = frozenset({"name", "code", "is_active", "airtable_cohort_prefix"})
+BOOTCAMP_FIELDS = frozenset(
+    {"name", "code", "is_active", "airtable_cohort_prefix", "crm_base_id", "employment_sheet_alias"}
+)
 COHORT_FIELDS = frozenset(
-    {"hrd_net_cohort_id", "cohort_number", "start_date", "end_date", "status", "discord_guild_id"}
+    {
+        "hrd_net_cohort_id",
+        "cohort_number",
+        "start_date",
+        "end_date",
+        "status",
+        "discord_guild_id",
+        "recruitment_start_date",
+    }
 )
 
 
@@ -238,6 +248,13 @@ class AcademyAdminService:
                 await self.get_hrd_cohort(updated.hrd_net_cohort_id)
             if updated.cohort_number != current.cohort_number:
                 await self._ensure_cohort_number_free(updated.bootcamp_id, updated.cohort_number)
+            if ({"recruitment_start_date", "start_date"} & changes.keys()) and (
+                updated.recruitment_start_date is not None
+                and updated.recruitment_start_date > updated.start_date
+            ):
+                raise BusinessRuleViolation(
+                    "모집 시작일은 개강일 이전이어야 합니다.", code="invalid_cohort"
+                )
             await self._cohorts.save(updated)
             await self._record(actor_id, "cohort.update", updated, before=current)
         return updated
@@ -267,6 +284,15 @@ class AcademyAdminService:
         by_code = await self._bootcamps.get_by_code(bootcamp.code)
         if by_code is not None and by_code.id != exclude:
             raise ConflictError("같은 코드의 운영과정이 있습니다.", code="bootcamp_code_taken")
+        if bootcamp.employment_sheet_alias is not None:
+            by_alias = await self._bootcamps.get_by_employment_sheet_alias(
+                bootcamp.employment_sheet_alias
+            )
+            if by_alias is not None and by_alias.id != exclude:
+                raise ConflictError(
+                    "같은 취업운영시트 과정명을 쓰는 운영과정이 있습니다.",
+                    code="bootcamp_employment_alias_taken",
+                )
         if bootcamp.airtable_cohort_prefix is not None:
             by_prefix = await self._bootcamps.get_by_airtable_prefix(
                 bootcamp.airtable_cohort_prefix

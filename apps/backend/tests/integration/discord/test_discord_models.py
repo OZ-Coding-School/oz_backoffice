@@ -1,5 +1,6 @@
 """디스코드 관리 테이블과 기존 테이블 칸 추가의 DB 제약 (decisions G4~G10, 마이그레이션 44)."""
 
+import dataclasses
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -219,20 +220,25 @@ async def test_guild_templates_and_applications() -> None:
 
 
 async def test_sync_saves_keep_discord_columns() -> None:
-    """G5·G6·G10: 과정·기수 동기화(save)는 새 칸을 덮어쓰지 않는다."""
+    """G5·G6·G10: 과정·기수 동기화는 새 칸을 덮어쓰지 않는다.
+
+    동기화(cohort_master_sync)처럼 DB에서 읽은 엔티티의 동기화 대상 값만 바꿔 저장한다.
+    """
     cohort = await create_cohort()
     await CohortModel.filter(id=cohort.id).update(recruitment_start_date=date(2026, 9, 1))
     await BootcampModel.filter(id=cohort.bootcamp_id).update(
-        crm_base_id="appCRM123", employment_sheet_alias="헬스케어"
+        crm_base_id="appABCDEFGHIJKLMN", employment_sheet_alias="헬스케어"
     )
     cohorts, bootcamps = TortoiseCohortRepository(), TortoiseBootcampRepository()
-    await cohorts.save(cohort)
+    loaded = await cohorts.get(cohort.id)
+    assert loaded is not None
+    await cohorts.save(dataclasses.replace(loaded, end_date=date(2027, 5, 31)))
     bootcamp = await bootcamps.get(cohort.bootcamp_id)
     assert bootcamp is not None
-    await bootcamps.save(bootcamp)
+    await bootcamps.save(dataclasses.replace(bootcamp, airtable_cohort_prefix="헬스케어"))
     assert (await CohortModel.get(id=cohort.id)).recruitment_start_date == date(2026, 9, 1)
     row = await BootcampModel.get(id=cohort.bootcamp_id)
-    assert (row.crm_base_id, row.employment_sheet_alias) == ("appCRM123", "헬스케어")
+    assert (row.crm_base_id, row.employment_sheet_alias) == ("appABCDEFGHIJKLMN", "헬스케어")
 
 
 async def test_employment_sheet_alias_unique() -> None:

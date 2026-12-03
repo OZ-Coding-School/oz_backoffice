@@ -4972,6 +4972,16 @@ export interface components {
             /** Airtable Cohort Prefix */
             airtable_cohort_prefix: string | null;
             /**
+             * Crm Base Id
+             * @description CRM 모집 Base ID (G6)
+             */
+            crm_base_id?: string | null;
+            /**
+             * Employment Sheet Alias
+             * @description 취업운영시트 과정명 (G6)
+             */
+            employment_sheet_alias?: string | null;
+            /**
              * Hrd Net Id
              * @description HRD 훈련과정 ID (A97)
              */
@@ -5010,6 +5020,16 @@ export interface components {
             is_active?: boolean | null;
             /** Airtable Cohort Prefix */
             airtable_cohort_prefix?: string | null;
+            /**
+             * Crm Base Id
+             * @description 베이스캠프 역할부여용 CRM 모집 Base ID (app + 14자, null이면 비움, G6)
+             */
+            crm_base_id?: string | null;
+            /**
+             * Employment Sheet Alias
+             * @description 수료생 역할부여용 취업운영시트 과정명 (G6)
+             */
+            employment_sheet_alias?: string | null;
         };
         /** BulkReactivateRequest */
         BulkReactivateRequest: {
@@ -5264,6 +5284,11 @@ export interface components {
             /** Discord Guild Id */
             discord_guild_id: string | null;
             /**
+             * Recruitment Start Date
+             * @description 모집 시작일 (G5)
+             */
+            recruitment_start_date?: string | null;
+            /**
              * Hrd Net Id
              * @description 연결된 HRD 회차의 훈련과정 ID (A97)
              */
@@ -5350,6 +5375,11 @@ export interface components {
             status?: components["schemas"]["CohortStatus"] | null;
             /** Discord Guild Id */
             discord_guild_id?: string | null;
+            /**
+             * Recruitment Start Date
+             * @description 모집 시작일, 개강일 이전 (null이면 비움, G5)
+             */
+            recruitment_start_date?: string | null;
         };
         /** ConflictResponse */
         ConflictResponse: {
