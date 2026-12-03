@@ -1,7 +1,7 @@
 # 135. 디스코드 채널·카테고리·역할 관리 (DB-4)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #238
 - 관련 결정: `docs/decisions.md` G3·G9·G10
 - 계획: `docs/implement_plans/discord_backend.md` DB-4
 - 이전 기록: [134. 디스코드 서버 API (DB-3)](134_discord_guilds.md)
@@ -36,7 +36,7 @@
 ## 검증
 - ruff, mypy(src·tests), lint-imports, pytest 1110개 통과(통합 포함).
 - 새 테스트: `tests/unit/discord/test_discord_permissions.py`(병합 시 멤버·다른 비트 보존, 빈 덮어쓰기 제거, 위험 권한 변경 판정, 모르는 비트 보존), `tests/api/test_discord_guild_resources.py`(트리 정렬·캐시, 만들기 페이로드·감사 로그 사유, 수정 병합, 삭제 이름 확인, 다른 서버 채널, 카테고리 규칙, 역할 정렬·manageable·색, 모르는 비트 보존, 연동·@everyone 거부, 순서, 위험 권한 403, 범위, Discord 403·400 변환, audit_logs).
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - DB-5 메시지 템플릿·변수·미리보기.
