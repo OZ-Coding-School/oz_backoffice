@@ -67,6 +67,7 @@ class DiscordGuildDetail:
     icon: str | None = None
     approximate_member_count: int | None = None
     approximate_presence_count: int | None = None
+    owner_id: str | None = None  # 서버 상세에만 있다
 
     @property
     def icon_url(self) -> str | None:
@@ -80,6 +81,7 @@ class DiscordGuildDetail:
             icon=data.get("icon"),
             approximate_member_count=data.get("approximate_member_count"),
             approximate_presence_count=data.get("approximate_presence_count"),
+            owner_id=str(data["owner_id"]) if data.get("owner_id") else None,
         )
 
 
@@ -168,6 +170,7 @@ class DiscordMember:
     id: str
     name: str  # 서버 별명 > 전역 표시 이름 > 사용자 이름
     username: str
+    role_ids: tuple[str, ...] = ()  # @everyone 제외
 
 
 class DiscordClient:
@@ -357,6 +360,25 @@ class DiscordClient:
             for m in data or []
         ]
 
+    async def add_member_role(
+        self, guild_id: str, user_id: str, role_id: str, *, reason: str
+    ) -> None:
+        await self.request(
+            "PUT", f"/guilds/{guild_id}/members/{user_id}/roles/{role_id}", reason=reason
+        )
+
+    async def remove_member_role(
+        self, guild_id: str, user_id: str, role_id: str, *, reason: str
+    ) -> None:
+        await self.request(
+            "DELETE", f"/guilds/{guild_id}/members/{user_id}/roles/{role_id}", reason=reason
+        )
+
+    async def send_direct_message(self, user_id: str, content: str) -> str:
+        """DM 채널을 열고(이미 있으면 같은 채널) 메시지를 보낸다. 알림 멘션은 막는다."""
+        channel = await self.request("POST", "/users/@me/channels", json={"recipient_id": user_id})
+        return await self.send_message(str(channel["id"]), content)
+
     async def list_text_channels(self, guild_id: str) -> list[DiscordChannel]:
         data = await self.request("GET", f"/guilds/{guild_id}/channels")
         rows = sorted(
@@ -381,7 +403,14 @@ class DiscordClient:
                     continue
                 username = str(user.get("username", ""))
                 name = row.get("nick") or user.get("global_name") or username
-                members.append(DiscordMember(id=str(user["id"]), name=str(name), username=username))
+                members.append(
+                    DiscordMember(
+                        id=str(user["id"]),
+                        name=str(name),
+                        username=username,
+                        role_ids=tuple(str(r) for r in row.get("roles") or []),
+                    )
+                )
             if not page or len(page) < MEMBER_PAGE_LIMIT:
                 return members
             after = str(page[-1]["user"]["id"])

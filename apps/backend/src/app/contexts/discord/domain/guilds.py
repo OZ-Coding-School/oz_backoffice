@@ -31,10 +31,11 @@ def cohort_role_name(bootcamp_code: str, cohort_number: int) -> str:
 class DiscordCallError(Exception):
     """Discord 호출 실패. status는 HTTP 상태(네트워크 오류면 0)."""
 
-    def __init__(self, status: int, message: str | None = None) -> None:
+    def __init__(self, status: int, message: str | None = None, code: int | None = None) -> None:
         super().__init__(f"discord status {status}")
         self.status = status
         self.message = message
+        self.code = code  # Discord 오류 코드 (예: 10007 Unknown Member)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +45,16 @@ class GuildInfo:
     icon_url: str | None
     approximate_member_count: int | None
     approximate_presence_count: int | None
+    owner_id: str | None = None  # 서버 상세에서만 채운다
+
+
+@dataclass(frozen=True, slots=True)
+class GuildMember:
+    """서버 멤버 (봇 제외). name은 서버 별명 > 전역 표시 이름 > 사용자 이름."""
+
+    id: str
+    name: str
+    role_ids: tuple[str, ...] = ()  # @everyone 제외
 
 
 @dataclass(frozen=True, slots=True)

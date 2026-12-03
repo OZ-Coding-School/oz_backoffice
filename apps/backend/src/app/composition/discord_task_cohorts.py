@@ -62,6 +62,7 @@ class DiscordTaskCohortsComposer:
                         recruitment_start_date=c.recruitment_start_date,
                     ),
                     discord_guild_id=c.discord_guild_id,
+                    crm_base_id=bootcamp.crm_base_id if bootcamp else None,
                 )
             )
         return result

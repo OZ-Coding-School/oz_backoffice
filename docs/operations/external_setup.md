@@ -186,6 +186,7 @@ gcloud pubsub subscriptions create oz-meet-events-pull \
 ## 6. Airtable (완료)
 
 - Personal Access Token 범위: `data.records:read`, `schema.bases:read`. 대상 Base: KDT 학생관리툴.
+- 디스코드 역할부여(DB-11a, decisions G21)도 같은 토큰을 쓴다. 베이스캠프 단계가 과정별 **CRM 모집 Base**의 '최종선발' 테이블을 읽고 '디코' 칸을 체크하므로, 토큰에 `data.records:write` 범위와 **과정별 CRM 모집 Base 접근**을 더한다. CRM Base ID는 과정마다 학사 > 과정·기수의 'CRM Base ID'에 넣는다.
 - 환경 변수: `AIRTABLE_TOKEN`, `AIRTABLE_BASE_ID`, `AIRTABLE_STUDENT_TABLE_ID`, `AIRTABLE_BOOTCAMP_TABLE_ID`.
 - 토큰을 다시 발급하면 운영 비밀 저장소의 값도 바꾼다.
 

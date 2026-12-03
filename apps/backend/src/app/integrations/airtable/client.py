@@ -1,4 +1,4 @@
-"""Airtable 읽기 클라이언트 (pyairtable, decisions B11).
+"""Airtable 클라이언트 (pyairtable, decisions B11). 쓰기는 역할부여 '디코' 체크만(G21).
 
 - pyairtable이 페이지네이션(offset)과 429 재시도(기본 재시도 정책, 백오프)를 처리한다.
 - pyairtable은 동기(requests) 라이브러리라 이벤트 루프를 막지 않도록 `asyncio.to_thread`로 호출한다.
@@ -64,6 +64,12 @@ class AirtableClient:
         target = self._api.table(self._base_id, table)
         rows = await self._call(lambda: target.all(**options))
         return [AirtableRecord(id=row["id"], fields=dict(row.get("fields", {}))) for row in rows]
+
+    async def update_records(self, table: str, updates: list[tuple[str, dict[str, Any]]]) -> None:
+        """레코드 여러 건의 필드를 바꾼다 (10건씩 나눠 보내는 것은 pyairtable이 한다)."""
+        target = self._api.table(self._base_id, table)
+        records: list[Any] = [{"id": record_id, "fields": fields} for record_id, fields in updates]
+        await self._call(lambda: target.batch_update(records))
 
     async def list_fields(self, table: str) -> list[AirtableField]:
         """테이블의 필드 정의 (메타데이터 API, schema.bases:read 범위 필요)."""

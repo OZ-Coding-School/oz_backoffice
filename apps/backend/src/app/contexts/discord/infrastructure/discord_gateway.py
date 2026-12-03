@@ -11,6 +11,7 @@ from app.contexts.discord.domain.guilds import (
     DiscordCallError,
     GuildChannel,
     GuildInfo,
+    GuildMember,
     GuildRole,
     Overwrite,
 )
@@ -31,6 +32,7 @@ def _info(guild: DiscordGuildDetail) -> GuildInfo:
         icon_url=guild.icon_url,
         approximate_member_count=guild.approximate_member_count,
         approximate_presence_count=guild.approximate_presence_count,
+        owner_id=guild.owner_id,
     )
 
 
@@ -64,7 +66,7 @@ async def _call[T](call: Awaitable[T]) -> T:
     try:
         return await call
     except DiscordApiError as e:
-        raise DiscordCallError(e.status, e.message) from e
+        raise DiscordCallError(e.status, e.message, e.code) from e
 
 
 class RestGuildGateway:
@@ -147,3 +149,20 @@ class RestGuildGateway:
             self._client.list_messages(channel_id, after=snowflake_at(after), limit=limit)
         )
         return [(m.id, m.author_id, m.content) for m in rows]
+
+    async def members(self, guild_id: str) -> list[GuildMember]:
+        rows = await _call(self._client.list_members(guild_id))
+        return [GuildMember(id=m.id, name=m.name, role_ids=m.role_ids) for m in rows]
+
+    async def add_member_role(
+        self, guild_id: str, user_id: str, role_id: str, *, reason: str
+    ) -> None:
+        await _call(self._client.add_member_role(guild_id, user_id, role_id, reason=reason))
+
+    async def remove_member_role(
+        self, guild_id: str, user_id: str, role_id: str, *, reason: str
+    ) -> None:
+        await _call(self._client.remove_member_role(guild_id, user_id, role_id, reason=reason))
+
+    async def send_direct_message(self, user_id: str, content: str) -> None:
+        await _call(self._client.send_direct_message(user_id, content))

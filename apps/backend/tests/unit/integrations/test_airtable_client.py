@@ -21,6 +21,12 @@ class FakeTable:
         self.rows = rows
         self.calls: list[dict[str, Any]] = []
 
+    def batch_update(self, records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        self.calls.append({"batch_update": records})
+        if isinstance(self.rows, Exception):
+            raise self.rows
+        return records
+
     def all(self, **options: Any) -> list[dict[str, Any]]:
         self.calls.append(options)
         if isinstance(self.rows, Exception):
@@ -120,3 +126,14 @@ async def test_list_fields() -> None:
         ("이름", "singleLineText"),
         ("기수", "multipleLookupValues"),
     ]
+
+
+async def test_update_records() -> None:
+    table = FakeTable([])
+    client, api = make_client(table)
+    await client.update_records("최종선발", [("rec1", {"디코": True})])
+    assert api.opened == [("appBASE", "최종선발")]
+    assert table.calls == [{"batch_update": [{"id": "rec1", "fields": {"디코": True}}]}]
+    failing, _ = make_client(FakeTable(requests.ConnectionError("down")))
+    with pytest.raises(AirtableError):
+        await failing.update_records("최종선발", [("rec1", {"디코": True})])
