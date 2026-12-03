@@ -1,7 +1,7 @@
 # 134. 디스코드 서버 API (DB-3)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #237
 - 관련 결정: `docs/decisions.md` G3·G4·G9·G10
 - 계획: `docs/implement_plans/discord_backend.md` DB-3
 - 이전 기록: [133. 학사 응답·수정에 디스코드 칸 (DB-2)](133_discord_academy_fields.md)
@@ -40,7 +40,7 @@
 ## 검증
 - ruff, mypy(src·tests), lint-imports, pytest 1100개 통과(통합 포함).
 - 새 테스트: `tests/api/test_discord_guilds.py`(목록 범위·필터·캐시·refresh, 초대 링크, 상세 범위, 수료생·기수 연결과 409·404·422, 해제와 작업 있으면 409, 연결 후 캐시 무효화, 봇 점검, 401·403·503), `tests/unit/integrations/test_discord_client.py`(페이지 넘김, 404 → None, ID 캐시, 감사 로그 사유 헤더).
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - DB-4 채널·카테고리·역할 관리.
