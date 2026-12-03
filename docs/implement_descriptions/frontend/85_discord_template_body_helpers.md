@@ -1,7 +1,7 @@
 # 85. FD-3b 메시지 템플릿 본문 도우미
 
 - 상태: PR 진행 중
-- 관련 PR: #PR
+- 관련 PR: #265
 - 관련 결정: `docs/decisions.md` F124(날짜 칩 작은 창, 멘션은 서버 목록 + 직접 입력), F123(본문 섹션 편집 | 미리보기), F122(본문 큰 입력칸 + 변수 칩), F116(선 구현 → 피드백 → 최종 Figma), G12(변수 문법)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-3
 - 이전 기록: [84. FD-3a 메시지 템플릿 목록·패널·본문 미리보기](84_discord_message_templates.md)
