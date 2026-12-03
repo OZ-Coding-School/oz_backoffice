@@ -173,6 +173,7 @@ Table employees {
   user_id uuid [not null, unique, ref: - users.id]
   employment_type EmploymentType [not null, note: "고용 형태"]
   slack_member_id varchar(32) [null, unique, note: "출결 알림에서 태그할 Slack 멤버 ID (T4)"]
+  discord_user_id varchar(32) [null, unique, note: "메시지 담당자 변수에서 태그할 디스코드 사용자 ID (G13)"]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 }

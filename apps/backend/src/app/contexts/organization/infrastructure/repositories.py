@@ -150,10 +150,21 @@ class TortoiseEmployeePositionRepository(
 class TortoiseEmployeeRepository(TortoiseRepository[Employee, EmployeeModel]):
     model = EmployeeModel
     entity = Employee
-    fields = ("user_id", "department_id", "team_id", "position_id", "employment_type")
+    fields = (
+        "user_id",
+        "department_id",
+        "team_id",
+        "position_id",
+        "employment_type",
+        "discord_user_id",
+    )
 
     async def get_by_user(self, user_id: uuid.UUID) -> Employee | None:
         row = await EmployeeModel.get_or_none(user_id=user_id)
+        return self.to_entity(row) if row else None
+
+    async def get_by_discord_user_id(self, discord_user_id: str) -> Employee | None:
+        row = await EmployeeModel.get_or_none(discord_user_id=discord_user_id)
         return self.to_entity(row) if row else None
 
     async def search(

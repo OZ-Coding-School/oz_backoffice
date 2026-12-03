@@ -106,6 +106,8 @@ class EmployeeModel(models.Model):
     employment_type = fields.CharEnumField(EmploymentType, max_length=20)
     # 출결 알림에서 태그할 Slack 멤버 ID (decisions T4)
     slack_member_id = fields.CharField(max_length=32, null=True, unique=True)
+    # 메시지 담당자 변수에서 태그할 디스코드 사용자 ID (decisions G13)
+    discord_user_id = fields.CharField(max_length=32, null=True, unique=True)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 

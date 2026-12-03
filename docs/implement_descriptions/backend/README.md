@@ -137,3 +137,4 @@
 | 133 | [학사 응답·수정에 디스코드 칸 (DB-2)](133_discord_academy_fields.md) | 완료 (#234) |
 | 134 | [디스코드 서버 API (DB-3)](134_discord_guilds.md) | 완료 (#237) |
 | 135 | [디스코드 채널·카테고리·역할 관리 (DB-4)](135_discord_guild_resources.md) | 완료 (#238) |
+| 136 | [직원 디스코드 사용자 ID (DB-5a)](136_employee_discord_id.md) | PR 진행 중 |

@@ -101,6 +101,7 @@ class EmployeeChanges:
     team_id: uuid.UUID | None = _UNSET
     position_id: uuid.UUID = _UNSET
     employment_type: EmploymentType = _UNSET
+    discord_user_id: str | None = _UNSET  # None이면 비운다 (G13)
     bootcamp_ids: list[uuid.UUID] = _UNSET  # 보내면 담당 과정을 통째로 바꾼다 (A89)
     cohort_ids: list[uuid.UUID] = _UNSET  # 보내면 담당 기수를 통째로 바꾼다
 
@@ -416,6 +417,15 @@ class OrganizationAdminService:
             )
             if changes.employment_type is not _UNSET:
                 employee.change_employment_type(changes.employment_type)
+            if changes.discord_user_id is not _UNSET:
+                employee.change_discord_user_id(changes.discord_user_id)
+                if employee.discord_user_id is not None:
+                    other = await self._employees.get_by_discord_user_id(employee.discord_user_id)
+                    if other is not None and other.id != employee.id:
+                        raise ConflictError(
+                            "다른 직원이 쓰는 디스코드 ID입니다.",
+                            code="employee_discord_id_taken",
+                        )
             await self._employees.save(employee)
             await self._record(
                 actor_id, "employee.update", employee, before=before, after=_snapshot(employee)
