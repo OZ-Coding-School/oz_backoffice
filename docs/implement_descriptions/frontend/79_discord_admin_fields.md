@@ -1,7 +1,7 @@
 # 79. FD-0 학사·직원 패널의 디스코드 칸
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #256
 - 관련 결정: `docs/decisions.md` F116(선 구현 → 피드백 → 최종 Figma), G5(모집 시작일), G6(CRM Base ID), G13(직원 디스코드 ID), G24(취업운영시트 과정명 없앰), F68(패널), F117(외부 연동 정보 섹션)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-0
 - 이전 기록: [78. 운영진 Figma 마무리](78_admin_figma_wrapup.md), 백엔드 [133. DB-2](../backend/133_discord_academy_fields.md), [137. DB-5a](../backend/137_message_variables.md), [152. 취업운영시트 과정명 삭제](../backend/152_remove_employment_sheet_alias.md)
@@ -29,6 +29,7 @@
 ## 검증
 - 프론트 lint·format·typecheck·단위 테스트(485)·build·E2E(60) 통과.
 - 로컬 개발 DB 확인용 값: 과정 '백엔드' CRM Base ID `appMockCrmBase001`, '1인창업 8기' 모집 시작일 2026-10-27, 직원 '임대용' 디스코드 ID `100000000000000001`(확인 뒤 지워도 된다).
+- 사용자 확인(섹션 이름·라벨 피드백 반영) 후 CI 통과하면 병합.
 
 ### Figma (`OZ 백오피스` 파일, F116 최종 디자인)
 - 로컬 개발 DB 값으로 띄운 미리보기(4180)를 Playwright로 열어 1440 라이트·다크 캡처.
