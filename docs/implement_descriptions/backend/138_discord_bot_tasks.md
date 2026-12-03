@@ -1,7 +1,7 @@
 # 138. 기수 대상 봇 작업 정의·대상 기수 (DB-6a)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #241
 - 관련 결정: `docs/decisions.md` G5·G9·G12·G14·B17
 - 계획: `docs/implement_plans/discord_backend.md` DB-6a
 - 이전 기록: [137. 메시지 변수 엔진·템플릿·변수 목록·미리보기 (DB-5b)](137_discord_message_templates.md)
@@ -40,7 +40,7 @@
 ## 검증
 - ruff, mypy(src·tests), lint-imports, pytest 1195개 통과(통합 포함).
 - 새 테스트: `tests/unit/discord/test_task_schedule.py`(기수 단계·모집 시작일 없음·역할부여 단계 경계·상태(역할부여·단건·스케줄링·종료일)·다음 발송·다음 실행 5개·조합 검사), `tests/api/test_discord_bot_tasks.py`(역할부여 CRUD·대상 추가/끄기/해제·기수별 목록·수정 검사·실행 중 삭제 409·이력 함께 삭제, 메시지 템플릿 복사·값 필수·유형·범위 밖 409·템플릿 삭제 후 유지, 종류·범위별 권한·목록 범위, 지난 1회 시각·단계 상태, 직접 고른 채널 검사).
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - DB-6b 서버 대상 작업(수료생 서버 역할부여).
