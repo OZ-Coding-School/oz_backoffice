@@ -7,6 +7,9 @@ PUT    /admin/discord/guild-templates/{template_id}       이름·설명·구성
 DELETE /admin/discord/guild-templates/{template_id}       삭제 (적용 이력은 남음)
 GET    /admin/discord/cohorts/{cohort_id}/guild-templates 기수에 쓸 수 있는 템플릿
 POST   /admin/discord/cohorts/{cohort_id}/guild-template-plans 적용 미리보기 (DB-9b)
+POST   /admin/discord/cohorts/{cohort_id}/guild-template-applications 적용 요청 202 (DB-9c)
+GET    /admin/discord/cohorts/{cohort_id}/guild-template-applications 적용 이력
+GET    /admin/discord/guild-template-applications/{application_id} 적용 상세·항목별 결과
 """
 
 import uuid
@@ -20,16 +23,26 @@ from pydantic import BaseModel, Field
 from app.contexts.access.application.permissions import PermissionChecker
 from app.contexts.access.presentation.dependencies import (
     get_permission_checker,
+    get_user_queries,
     require_permission,
 )
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.discord.application.bot_tasks import TaskCohorts
+from app.contexts.discord.application.guild_template_applications import (
+    ApplicationDispatcher,
+    TemplateApplicationService,
+)
 from app.contexts.discord.application.guild_templates import (
     Actor,
     GuildTemplateService,
     TemplateView,
 )
 from app.contexts.discord.application.message_templates import MessageContexts
+from app.contexts.discord.domain.enums import GuildTemplateApplicationStatus
+from app.contexts.discord.domain.guild_template_applications import (
+    TemplateApplication,
+    input_from_json,
+)
 from app.contexts.discord.domain.guild_template_plan import ApplyInput, PlanItem, RepeatValue
 from app.contexts.discord.domain.guild_templates import (
     GuildTemplate,
@@ -39,10 +52,15 @@ from app.contexts.discord.domain.guild_templates import (
 )
 from app.contexts.discord.domain.permissions import DiscordPermission
 from app.contexts.discord.infrastructure.discord_gateway import RestGuildGateway
+from app.contexts.discord.infrastructure.guild_template_applications import (
+    TortoiseTemplateApplicationRepository,
+)
 from app.contexts.discord.infrastructure.guild_templates import TortoiseGuildTemplateRepository
+from app.contexts.identity.application.auth_service import UserQueries
 from app.contexts.identity.domain.entities import User
+from app.core.clock import Clock
 from app.core.config import Settings
-from app.core.dependencies import get_app_settings, get_http_client
+from app.core.dependencies import get_app_settings, get_clock, get_http_client
 from app.core.messaging import build_discord
 from app.core.pagination import Page
 from app.core.uow import UnitOfWork
@@ -93,6 +111,30 @@ def get_guild_template_planner(
 
 ServiceDep = Annotated[GuildTemplateService, Depends(get_guild_template_service)]
 PlannerDep = Annotated[GuildTemplateService, Depends(get_guild_template_planner)]
+
+
+def get_template_application_service(
+    request: Request,
+    checker: Annotated[PermissionChecker, Depends(get_permission_checker)],
+    planner: PlannerDep,
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> TemplateApplicationService:
+    return TemplateApplicationService(
+        planner=planner,
+        applications=TortoiseTemplateApplicationRepository(),
+        cohorts=cast("TaskCohorts", request.app.state.discord_task_cohorts),
+        permissions=checker,
+        audit=cast("AuditRecorder", request.app.state.audit_recorder),
+        uow=UnitOfWork(),
+        dispatcher=cast(
+            "ApplicationDispatcher", request.app.state.discord_template_application_dispatcher
+        ),
+        now=clock.now,
+    )
+
+
+ApplicationDep = Annotated[TemplateApplicationService, Depends(get_template_application_service)]
+UsersDep = Annotated[UserQueries, Depends(get_user_queries)]
 
 
 # ------------------------------------------------------------------ 구성 (content)
@@ -225,7 +267,7 @@ def _response(view: TemplateView) -> DiscordGuildTemplateResponse:
 
 
 def _actor(user: User) -> Actor:
-    return Actor(user_id=user.id, is_super_admin=user.is_super_admin)
+    return Actor(user_id=user.id, is_super_admin=user.is_super_admin, name=user.name)
 
 
 @router.get("/guild-templates", response_model=Page[DiscordGuildTemplateSummary])
@@ -418,4 +460,155 @@ async def preview_plan(
         guild_id=result.guild_id,
         summary=DiscordPlanSummary(**result.plan.summary),
         items=[plan_item(i) for i in result.plan.items],
+    )
+
+
+# ------------------------------------------------------------------ 적용·이력 (DB-9c)
+class DiscordApplicationUser(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class DiscordApplicationProgress(BaseModel):
+    done: int
+    total: int
+
+
+class DiscordTemplateApplicationResponse(BaseModel):
+    id: uuid.UUID
+    template_id: uuid.UUID | None = Field(description="템플릿을 지우면 null (이름은 남는다)")
+    template_name: str
+    cohort_id: uuid.UUID
+    guild_id: str = Field(description="적용 당시 기수 서버")
+    requested_by: DiscordApplicationUser | None
+    status: GuildTemplateApplicationStatus
+    summary: DiscordPlanSummary
+    progress: DiscordApplicationProgress
+    failed: int = Field(description="실패한 항목 수")
+    error_message: str | None
+    created_at: datetime | None
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class DiscordAppliedItem(DiscordPlanItem):
+    status: Literal["SUCCEEDED", "FAILED", "SKIPPED"] | None = Field(
+        description="항목 결과 (아직 실행하지 않았으면 null)"
+    )
+    error: str | None = Field(description="실패·건너뜀 사유")
+
+
+class DiscordTemplateApplicationDetail(DiscordTemplateApplicationResponse):
+    inputs: DiscordTemplateApplyRequest
+    items: list[DiscordAppliedItem]
+
+
+async def _application_responses(
+    users: UserQueries, applications: list[TemplateApplication]
+) -> list[DiscordTemplateApplicationResponse]:
+    names = await users.get_many([a.requested_by for a in applications if a.requested_by])
+    responses = []
+    for a in applications:
+        user = names.get(a.requested_by) if a.requested_by else None
+        responses.append(
+            DiscordTemplateApplicationResponse(
+                id=a.id,
+                template_id=a.template_id,
+                template_name=a.template_name,
+                cohort_id=a.cohort_id,
+                guild_id=a.guild_id,
+                requested_by=DiscordApplicationUser(id=user.id, name=user.name) if user else None,
+                status=a.status,
+                summary=DiscordPlanSummary(**a.plan.get("summary", {})),
+                progress=DiscordApplicationProgress(done=a.done, total=a.total),
+                failed=a.failed_count,
+                error_message=a.error_message,
+                created_at=a.created_at,
+                started_at=a.started_at,
+                finished_at=a.finished_at,
+            )
+        )
+    return responses
+
+
+def _apply_request(application: TemplateApplication) -> DiscordTemplateApplyRequest:
+    given = input_from_json(application.inputs)
+    return DiscordTemplateApplyRequest(
+        template_id=application.template_id or application.id,
+        variables=dict(given.variables),
+        repeats={
+            key: DiscordTemplateRepeatInput(
+                count=value.count,
+                start=value.start,
+                rows=[dict(row) for row in value.rows] if value.rows is not None else None,
+            )
+            for key, value in given.repeats.items()
+        },
+    )
+
+
+@router.post(
+    "/cohorts/{cohort_id}/guild-template-applications",
+    response_model=DiscordTemplateApplicationResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def start_application(
+    user: Manager,
+    service: ApplicationDep,
+    users: UsersDep,
+    cohort_id: uuid.UUID,
+    body: DiscordTemplateApplyRequest,
+) -> DiscordTemplateApplicationResponse:
+    """적용 요청: 미리보기와 같은 계획을 저장하고 워커가 적용한다. 같은 서버에 진행 중이면 409."""
+    application = await service.start(_actor(user), cohort_id, body.template_id, body.domain())
+    return (await _application_responses(users, [application]))[0]
+
+
+@router.get(
+    "/cohorts/{cohort_id}/guild-template-applications",
+    response_model=Page[DiscordTemplateApplicationResponse],
+)
+async def list_applications(
+    user: Reader,
+    service: ApplicationDep,
+    users: UsersDep,
+    cohort_id: uuid.UUID,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> Page[DiscordTemplateApplicationResponse]:
+    """기수의 적용 이력 (최근 요청 먼저)."""
+    applications, total = await service.list_for_cohort(
+        user.id, cohort_id, limit=limit, offset=offset
+    )
+    return Page(
+        items=await _application_responses(users, applications),
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/guild-template-applications/{application_id}",
+    response_model=DiscordTemplateApplicationDetail,
+)
+async def get_application(
+    user: Reader, service: ApplicationDep, users: UsersDep, application_id: uuid.UUID
+) -> DiscordTemplateApplicationDetail:
+    """적용 상세: 입력값과 항목별 결과."""
+    application = await service.get(user.id, application_id)
+    base = (await _application_responses(users, [application]))[0]
+    outcomes = application.outcomes
+    items = []
+    for item in application.items:
+        outcome = outcomes.get(item.id, {})
+        items.append(
+            DiscordAppliedItem(
+                **plan_item(item).model_dump(),
+                status=outcome.get("status"),
+                error=outcome.get("error"),
+            )
+        )
+    return DiscordTemplateApplicationDetail(
+        **base.model_dump(), inputs=_apply_request(application), items=items
     )
