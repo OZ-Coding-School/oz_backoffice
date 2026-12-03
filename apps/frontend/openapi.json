@@ -16474,6 +16474,65 @@
           }
         }
       }
+    },
+    "/api/v1/admin/discord/cohorts/{cohort_id}/guild-template-plans": {
+      "post": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Preview Plan",
+        "description": "적용 미리보기: 항목마다 생성·변경·그대로·충돌·건너뜀 (서버 상태는 캐시 없이 최신).",
+        "operationId": "preview_plan_api_v1_admin_discord_cohorts__cohort_id__guild_template_plans_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordTemplateApplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordTemplatePlanResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -25404,6 +25463,257 @@
         "title": "DiscordPermission",
         "description": "화면이 다루는 역할 권한 (값은 Discord 권한 이름)."
       },
+      "DiscordPlanItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ROLE",
+              "EVERYONE",
+              "ROLE_ORDER",
+              "CATEGORY",
+              "CHANNEL"
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent",
+            "description": "채널이 속한 카테고리 이름"
+          },
+          "channel_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "TEXT",
+                  "VOICE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Type"
+          },
+          "repeat_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Label",
+            "description": "반복 기준 이름"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CREATE",
+              "UPDATE",
+              "UNCHANGED",
+              "CONFLICT",
+              "SKIP"
+            ],
+            "title": "Action"
+          },
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "바뀔 설정 (색·표시·권한·주제·역할별 권한 등)"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "충돌·건너뜀 사유, 참고"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "hoist": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hoist"
+          },
+          "mentionable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mentionable"
+          },
+          "permissions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permissions"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          },
+          "overwrites": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DiscordPlanOverwrite"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overwrites"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "parent",
+          "channel_type",
+          "repeat_label",
+          "action",
+          "changes",
+          "reason",
+          "color",
+          "hoist",
+          "mentionable",
+          "permissions",
+          "topic",
+          "overwrites"
+        ],
+        "title": "DiscordPlanItem"
+      },
+      "DiscordPlanOverwrite": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "description": "역할 이름 (@everyone 포함)"
+          },
+          "view_channel": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny",
+              "inherit"
+            ],
+            "title": "View Channel"
+          },
+          "send_messages": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny",
+              "inherit"
+            ],
+            "title": "Send Messages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "view_channel",
+          "send_messages"
+        ],
+        "title": "DiscordPlanOverwrite"
+      },
+      "DiscordPlanSummary": {
+        "properties": {
+          "create": {
+            "type": "integer",
+            "title": "Create"
+          },
+          "update": {
+            "type": "integer",
+            "title": "Update"
+          },
+          "unchanged": {
+            "type": "integer",
+            "title": "Unchanged"
+          },
+          "conflict": {
+            "type": "integer",
+            "title": "Conflict"
+          },
+          "skip": {
+            "type": "integer",
+            "title": "Skip"
+          }
+        },
+        "type": "object",
+        "required": [
+          "create",
+          "update",
+          "unchanged",
+          "conflict",
+          "skip"
+        ],
+        "title": "DiscordPlanSummary"
+      },
       "DiscordRoleCreateRequest": {
         "properties": {
           "name": {
@@ -25948,6 +26258,37 @@
         "title": "DiscordTaskTargetUpsertRequest",
         "description": "보내지 않은 values·channel_id·result_disabled는 그대로 둔다(channel_id null = 기본 채널)."
       },
+      "DiscordTemplateApplyRequest": {
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Template Id"
+          },
+          "variables": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "object",
+            "title": "Variables",
+            "description": "사용자 변수 이름 → 값"
+          },
+          "repeats": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DiscordTemplateRepeatInput"
+            },
+            "type": "object",
+            "title": "Repeats",
+            "description": "반복 기준 키 → 입력"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id"
+        ],
+        "title": "DiscordTemplateApplyRequest"
+      },
       "DiscordTemplateCategory": {
         "properties": {
           "key": {
@@ -26093,6 +26434,85 @@
           "role"
         ],
         "title": "DiscordTemplateOverwrite"
+      },
+      "DiscordTemplatePlanResponse": {
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Template Id"
+          },
+          "guild_id": {
+            "type": "string",
+            "title": "Guild Id"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DiscordPlanSummary"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordPlanItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id",
+          "guild_id",
+          "summary",
+          "items"
+        ],
+        "title": "DiscordTemplatePlanResponse"
+      },
+      "DiscordTemplateRepeatInput": {
+        "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 20.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count",
+            "description": "개수 반복 (없으면 기본 개수)"
+          },
+          "start": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Start",
+            "description": "개수 반복 시작 번호",
+            "default": 1
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "type": "object"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows",
+            "description": "목록 적용: 행마다 {기준 변수 이름: 값}"
+          }
+        },
+        "type": "object",
+        "title": "DiscordTemplateRepeatInput"
       },
       "DiscordTemplateRepeatSet": {
         "properties": {
