@@ -1,6 +1,6 @@
 # 133. 학사 응답·수정에 디스코드 칸 (DB-2)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #234
 - 관련 결정: `docs/decisions.md` G5·G6·G10
 - 계획: `docs/implement_plans/discord_backend.md` DB-2
@@ -28,7 +28,7 @@ DB-1에서 만든 칸(`cohorts.recruitment_start_date`, `bootcamps.crm_base_id`�
 
 ## 검증
 - ruff, mypy(src·tests), lint-imports, pytest 1087개 통과(통합 포함). 기존 학사 API·동기화 테스트는 고치지 않은 채 통과. 새 테스트 `tests/api/test_academy_discord_fields.py`(저장·비우기·형식·중복·모집 시작일 검사·다른 수정이 새 칸을 바꾸지 않음·권한 403).
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - FD-0 학사 패널 보완(화면), DB-3 Discord REST 확장과 서버 API.
