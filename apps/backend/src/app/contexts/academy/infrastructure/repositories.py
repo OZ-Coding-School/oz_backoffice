@@ -89,7 +89,15 @@ class TortoiseHrdNetBootcampCohortRepository(
 class TortoiseBootcampRepository(TortoiseRepository[Bootcamp, BootcampModel]):
     model = BootcampModel
     entity = Bootcamp
-    fields = ("hrd_net_bootcamp_id", "name", "code", "is_active", "airtable_cohort_prefix")
+    fields = (
+        "hrd_net_bootcamp_id",
+        "name",
+        "code",
+        "is_active",
+        "airtable_cohort_prefix",
+        "crm_base_id",
+        "employment_sheet_alias",
+    )
 
     async def get_by_code(self, code: str) -> Bootcamp | None:
         row = await BootcampModel.get_or_none(code=code.strip().upper())
@@ -101,6 +109,10 @@ class TortoiseBootcampRepository(TortoiseRepository[Bootcamp, BootcampModel]):
 
     async def get_by_airtable_prefix(self, prefix: str) -> Bootcamp | None:
         row = await BootcampModel.get_or_none(airtable_cohort_prefix=prefix.strip())
+        return self.to_entity(row) if row else None
+
+    async def get_by_employment_sheet_alias(self, alias: str) -> Bootcamp | None:
+        row = await BootcampModel.get_or_none(employment_sheet_alias=alias.strip())
         return self.to_entity(row) if row else None
 
     async def list_active(self) -> list[Bootcamp]:
@@ -123,6 +135,7 @@ class TortoiseCohortRepository(TortoiseRepository[Cohort, CohortModel]):
         "status",
         "discord_guild_id",
         "airtable_record_id",
+        "recruitment_start_date",
     )
 
     async def get_by_airtable_record_id(self, record_id: str) -> Cohort | None:

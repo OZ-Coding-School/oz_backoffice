@@ -16726,6 +16726,30 @@
             ],
             "title": "Airtable Cohort Prefix"
           },
+          "crm_base_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crm Base Id",
+            "description": "CRM 모집 Base ID (G6)"
+          },
+          "employment_sheet_alias": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Sheet Alias",
+            "description": "취업운영시트 과정명 (G6)"
+          },
           "hrd_net_id": {
             "anyOf": [
               {
@@ -16861,6 +16885,32 @@
               }
             ],
             "title": "Airtable Cohort Prefix"
+          },
+          "crm_base_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crm Base Id",
+            "description": "베이스캠프 역할부여용 CRM 모집 Base ID (app + 14자, null이면 비움, G6)"
+          },
+          "employment_sheet_alias": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Sheet Alias",
+            "description": "수료생 역할부여용 취업운영시트 과정명 (G6)"
           }
         },
         "type": "object",
@@ -17384,6 +17434,19 @@
             ],
             "title": "Discord Guild Id"
           },
+          "recruitment_start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Start Date",
+            "description": "모집 시작일 (G5)"
+          },
           "hrd_net_id": {
             "anyOf": [
               {
@@ -17628,6 +17691,19 @@
               }
             ],
             "title": "Discord Guild Id"
+          },
+          "recruitment_start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Start Date",
+            "description": "모집 시작일, 개강일 이전 (null이면 비움, G5)"
           }
         },
         "type": "object",

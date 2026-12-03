@@ -1,5 +1,6 @@
 """academy 도메인 엔티티: HRD-Net 과정·회차, 운영과정, 기수, 수강 등록, 수강생 명단, 명단 동기화."""
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -19,6 +20,9 @@ from app.contexts.academy.domain.enums import (
 from app.shared.domain import AggregateRoot
 from app.shared.errors import BusinessRuleViolation
 from app.shared.normalization import normalize_name, normalize_phone
+
+# Airtable Base ID: app + 영문·숫자 14자 (decisions G6)
+AIRTABLE_BASE_ID = re.compile(r"app[A-Za-z0-9]{14}")
 
 
 def _require(condition: bool, message: str, code: str) -> None:
@@ -99,6 +103,8 @@ class Bootcamp(AggregateRoot):
 
     airtable_cohort_prefix: Airtable 수강생 명단의 기수 값 앞부분(예: "헬스케어 3기"의 "헬스케어").
     비어 있으면 명단 동기화 대상이 아니다 (decisions A18).
+    crm_base_id·employment_sheet_alias: 디스코드 역할부여 연동 값 (decisions G6).
+    동기화가 바꾸지 않는다.
     """
 
     hrd_net_bootcamp_id: uuid.UUID
@@ -106,12 +112,28 @@ class Bootcamp(AggregateRoot):
     code: str
     is_active: bool = True
     airtable_cohort_prefix: str | None = None
+    crm_base_id: str | None = None  # 베이스캠프 역할부여용 CRM 모집 Base ID (app + 14자)
+    employment_sheet_alias: str | None = None  # 수료생 역할부여용 취업운영시트 과정명
 
     def __post_init__(self) -> None:
         self.name = self.name.strip()
         self.code = self.code.strip().upper()
         if self.airtable_cohort_prefix is not None:
             self.airtable_cohort_prefix = self.airtable_cohort_prefix.strip() or None
+        if self.crm_base_id is not None:
+            self.crm_base_id = self.crm_base_id.strip() or None
+        if self.employment_sheet_alias is not None:
+            self.employment_sheet_alias = self.employment_sheet_alias.strip() or None
+        _require(
+            self.crm_base_id is None or AIRTABLE_BASE_ID.fullmatch(self.crm_base_id) is not None,
+            "CRM 모집 Base ID는 Airtable Base ID 형식(app으로 시작하는 17자)이어야 합니다.",
+            "invalid_bootcamp",
+        )
+        _require(
+            self.employment_sheet_alias is None or len(self.employment_sheet_alias) <= 50,
+            "취업운영시트 과정명은 50자 이하여야 합니다.",
+            "invalid_bootcamp",
+        )
         _require(
             self.airtable_cohort_prefix is None or len(self.airtable_cohort_prefix) <= 50,
             "Airtable 기수 별칭은 50자 이하여야 합니다.",
@@ -140,6 +162,9 @@ class Cohort(AggregateRoot):
     status: CohortStatus = CohortStatus.PLANNED
     discord_guild_id: str | None = None
     airtable_record_id: str | None = None  # Airtable 과정-기수 테이블 레코드 (A20)
+    # 모집 시작일 (G5). 개강일 이전인지는 운영진 수정에서만 검사한다
+    # (동기화가 개강일을 바꿔도 막지 않음)
+    recruitment_start_date: date | None = None
 
     def __post_init__(self) -> None:
         _require(self.cohort_number > 0, "기수 번호는 1 이상이어야 합니다.", "invalid_cohort")

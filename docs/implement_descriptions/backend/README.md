@@ -134,3 +134,4 @@
 | 130 | [출결 모델·마이그레이션·권한 코드 (AT-1)](130_attendance_models.md) | 완료 (#229) |
 | 131 | [Slack·Discord 어댑터와 연결 상태 (AT-2)](131_attendance_integrations.md) | 완료 (#230) |
 | 132 | [디스코드 모델·마이그레이션·권한 코드 (DB-1)](132_discord_models.md) | 완료 (#233) |
+| 133 | [학사 응답·수정에 디스코드 칸 (DB-2)](133_discord_academy_fields.md) | 완료 (#234) |

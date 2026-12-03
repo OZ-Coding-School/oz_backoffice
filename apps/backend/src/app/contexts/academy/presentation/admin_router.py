@@ -229,6 +229,14 @@ class BootcampUpdate(BaseModel):
     code: str | None = Field(default=None, min_length=1, max_length=20)
     is_active: bool | None = None
     airtable_cohort_prefix: str | None = Field(default=None, max_length=50)
+    crm_base_id: str | None = Field(
+        default=None,
+        max_length=100,
+        description="베이스캠프 역할부여용 CRM 모집 Base ID (app + 14자, null이면 비움, G6)",
+    )
+    employment_sheet_alias: str | None = Field(
+        default=None, max_length=50, description="수료생 역할부여용 취업운영시트 과정명 (G6)"
+    )
 
 
 class BootcampResponse(_FromEntity):
@@ -238,6 +246,8 @@ class BootcampResponse(_FromEntity):
     code: str
     is_active: bool
     airtable_cohort_prefix: str | None
+    crm_base_id: str | None = Field(default=None, description="CRM 모집 Base ID (G6)")
+    employment_sheet_alias: str | None = Field(default=None, description="취업운영시트 과정명 (G6)")
     hrd_net_id: str | None = Field(default=None, description="HRD 훈련과정 ID (A97)")
     hrd_bootcamp_name: str | None = Field(default=None, description="HRD 과정 이름 (A97)")
 
@@ -258,6 +268,9 @@ class CohortUpdate(BaseModel):
     end_date: date | None = None
     status: CohortStatus | None = None
     discord_guild_id: str | None = Field(default=None, max_length=32, pattern=r"^\d+$")
+    recruitment_start_date: date | None = Field(
+        default=None, description="모집 시작일, 개강일 이전 (null이면 비움, G5)"
+    )
 
 
 class CohortResponse(_FromEntity):
@@ -269,6 +282,7 @@ class CohortResponse(_FromEntity):
     end_date: date
     status: CohortStatus
     discord_guild_id: str | None
+    recruitment_start_date: date | None = Field(default=None, description="모집 시작일 (G5)")
     hrd_net_id: str | None = Field(default=None, description="연결된 HRD 회차의 훈련과정 ID (A97)")
     hrd_cohort_number: int | None = Field(default=None, description="HRD 회차 번호 (A97)")
 
