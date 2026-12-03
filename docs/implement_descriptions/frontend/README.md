@@ -80,3 +80,4 @@
 | 76 | [채팅 안내 카드 (F112)](76_chat_notice_cards.md) | 완료 (#222) |
 | 77 | [다크 모드 색 다듬기 (F113)](77_dark_theme_tone.md) | 완료 (#223) |
 | 78 | [운영진 Figma 마무리 (F58)](78_admin_figma_wrapup.md) | 완료 (#226) |
+| 79 | [FD-0 학사·직원 패널의 디스코드 칸](79_discord_admin_fields.md) | PR 진행 중 (#PR) |

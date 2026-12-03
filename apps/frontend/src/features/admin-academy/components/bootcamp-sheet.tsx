@@ -16,15 +16,18 @@ import { DiscardDialog } from "@/features/admin-org/components/shared";
 import { errorText } from "@/features/admin-org/text";
 import { hasPermission, type StaffAccess } from "@/features/staff/api";
 
-import { useSaveBootcamp, type Bootcamp } from "../api";
+import { useSaveBootcamp, type Bootcamp, type BootcampChanges } from "../api";
 
 const NO_TEAM = "none";
 const ALIAS_MAX = 50;
 const ALIAS_HELP =
   "Airtable 수강생 명단의 '기수' 값 앞부분(예: '헬스케어 3기'의 '헬스케어')이에요. 비우면 이 과정은 명단 동기화에서 빠져요.";
 const TEAM_HELP = "이 과정을 맡는 팀이에요. 조직 설정 > 부서의 팀 패널에서도 바꿀 수 있어요.";
+const CRM_HELP =
+  "디스코드 베이스캠프 역할부여가 최종 선발자를 읽고 '디코' 체크를 남기는 CRM 모집 Airtable Base예요. 주소의 app으로 시작하는 17자예요.";
+const CRM_PATTERN = /^app[A-Za-z0-9]{14}$/;
 
-/** 과정 패널 (F68·F74): 기본 정보(조회만)·운영(사용 여부·Airtable 별칭·담당 팀) */
+/** 과정 패널 (F68·F74): 기본 정보(조회만)·운영(사용 여부·Airtable 별칭·담당 팀)·디스코드(CRM Base ID, FD-0) */
 export function BootcampSheet({
   bootcamp: b,
   access,
@@ -81,6 +84,11 @@ export function BootcampSheet({
                 </PanelRow>
               ) : null}
             </PanelSection>
+            <PanelSection title="외부 연동 정보">
+              <PanelRow label="CRM 모집 Base ID" help={CRM_HELP}>
+                <span className="break-all">{b.crm_base_id ?? "—"}</span>
+              </PanelRow>
+            </PanelSection>
           </div>
         )}
       </SheetContent>
@@ -119,12 +127,16 @@ function BootcampForm({
   const [active, setActive] = useState(b.is_active);
   const [alias, setAlias] = useState(b.airtable_cohort_prefix ?? "");
   const [teamId, setTeamId] = useState(team?.id ?? NO_TEAM);
+  const [crm, setCrm] = useState(b.crm_base_id ?? "");
   const [error, setError] = useState<string | null>(null);
   const save = useSaveBootcamp(b);
   const nextAlias = alias.trim() || null;
-  const values: { is_active?: boolean; airtable_cohort_prefix?: string | null } = {};
+  const nextCrm = crm.trim() || null;
+  const crmInvalid = nextCrm !== null && !CRM_PATTERN.test(nextCrm);
+  const values: BootcampChanges = {};
   if (active !== b.is_active) values.is_active = active;
   if (nextAlias !== (b.airtable_cohort_prefix ?? null)) values.airtable_cohort_prefix = nextAlias;
+  if (nextCrm !== (b.crm_base_id ?? null)) values.crm_base_id = nextCrm;
   const teamChanged = teamId !== (team?.id ?? NO_TEAM);
   const dirty = Object.keys(values).length > 0 || teamChanged;
   const blocker = useBlocker({
@@ -134,6 +146,7 @@ function BootcampForm({
   });
   const onSubmit = async () => {
     setError(null);
+    if (crmInvalid) return;
     try {
       await save.mutateAsync({
         values,
@@ -205,6 +218,30 @@ function BootcampForm({
               )}
             </PanelRow>
           ) : null}
+        </PanelSection>
+        <PanelSection title="외부 연동 정보">
+          <PanelRow label="CRM 모집 Base ID" htmlFor={`${id}-crm`} help={CRM_HELP}>
+            {canEditBootcamp ? (
+              <>
+                <Input
+                  id={`${id}-crm`}
+                  maxLength={17}
+                  placeholder="예: appAbCdEfGh123456"
+                  aria-invalid={crmInvalid}
+                  className="font-normal"
+                  value={crm}
+                  onChange={(e) => setCrm(e.target.value)}
+                />
+                {crmInvalid ? (
+                  <p className="mt-1 text-caption font-normal text-destructive-text">
+                    app으로 시작하는 17자(영문·숫자)로 적어 주세요.
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <span className="break-all">{b.crm_base_id ?? "—"}</span>
+            )}
+          </PanelRow>
         </PanelSection>
         {error ? <Alert variant="error" title={error} /> : null}
       </div>

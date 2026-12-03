@@ -152,7 +152,7 @@ function CohortsPanel({
           className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
         >
           <div role="row" className={cn(COLUMNS, "bg-muted px-4 py-2.5 text-caption text-muted-foreground")}>
-            {["기수", "기간", "상태", "HRD 회차", "디스코드 서버"].map((h) => (
+            {["기수", "기간", "상태", "HRD 회차", "디스코드 서버 ID"].map((h) => (
               <span key={h} role="columnheader">
                 {h}
               </span>

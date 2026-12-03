@@ -78,6 +78,7 @@ describe("직원 수정 본문 (A89·A90)", () => {
     cohort_bootcamp_id: "",
     cohort_id: "",
     is_super_admin: false,
+    discord_user_id: "",
   };
   const all = { org: true, assign: true, superAdmin: true };
 
@@ -98,8 +99,22 @@ describe("직원 수정 본문 (A89·A90)", () => {
     });
   });
 
+  it("디스코드 ID는 앞뒤 공백을 빼고 보내고, 비우면 null (G13)", () => {
+    const withId = { ...initial, discord_user_id: "123456789012345678" };
+    expect(payload(OPTIONS, initial, { ...initial, discord_user_id: " 123456789012345678 " }, all)).toEqual({
+      discord_user_id: "123456789012345678",
+    });
+    expect(payload(OPTIONS, withId, { ...withId, discord_user_id: "" }, all)).toEqual({ discord_user_id: null });
+  });
+
   it("권한이 없는 항목은 바뀌어도 보내지 않는다", () => {
-    const changed = { ...initial, employment_type: "CONTRACT", bootcamp_ids: [], is_super_admin: true };
+    const changed = {
+      ...initial,
+      employment_type: "CONTRACT",
+      bootcamp_ids: [],
+      is_super_admin: true,
+      discord_user_id: "123456789012345678",
+    };
     expect(payload(OPTIONS, initial, changed, { org: false, assign: true, superAdmin: false })).toEqual({
       bootcamp_ids: [],
       cohort_ids: [],

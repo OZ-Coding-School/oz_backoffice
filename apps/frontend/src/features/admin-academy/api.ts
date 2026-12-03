@@ -68,6 +68,13 @@ export function cohortSettingsQuery(id: string) {
 }
 
 /** 과정 운영 항목: 사용 여부·Airtable 별칭(PATCH), 담당 팀(PUT). 바뀐 것만 보낸다 */
+/** 과정 수정 값 (보낸 칸만 바꾼다) */
+export type BootcampChanges = {
+  is_active?: boolean;
+  airtable_cohort_prefix?: string | null;
+  crm_base_id?: string | null;
+};
+
 export function useSaveBootcamp(bootcamp: Bootcamp) {
   const client = useQueryClient();
   return useMutation({
@@ -75,7 +82,7 @@ export function useSaveBootcamp(bootcamp: Bootcamp) {
       values,
       teamChange,
     }: {
-      values: { is_active?: boolean; airtable_cohort_prefix?: string | null };
+      values: BootcampChanges;
       teamChange?: { team_id: string | null };
     }) => {
       if (Object.keys(values).length)
@@ -102,10 +109,17 @@ export function useSaveBootcamp(bootcamp: Bootcamp) {
 }
 
 /** 기수 운영 항목: 상태·디스코드 서버 ID */
+/** 기수 수정 값 (보낸 칸만 바꾼다) */
+export type CohortChanges = {
+  status?: CohortStatus;
+  discord_guild_id?: string | null;
+  recruitment_start_date?: string | null;
+};
+
 export function useSaveCohort(cohort: Cohort) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: { status?: CohortStatus; discord_guild_id?: string | null }) =>
+    mutationFn: (body: CohortChanges) =>
       unwrap(api.PATCH("/api/v1/admin/cohorts/{cohort_id}", { params: { path: { cohort_id: cohort.id } }, body })),
     onSuccess: (saved) => {
       client.setQueryData(academyKeys.cohort(cohort.id), saved);
