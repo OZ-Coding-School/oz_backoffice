@@ -4069,6 +4069,123 @@ export interface paths {
         patch: operations["update_guild_target_api_v1_admin_discord_bot_tasks__task_id__guild_target_patch"];
         trace?: never;
     };
+    "/api/v1/admin/discord/bot-tasks/{task_id}/cohorts/{cohort_id}/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Cohort Execution
+         * @description 수동 실행 요청 → 워커로 보내고 202. 진행은 상세를 다시 불러 확인한다.
+         */
+        post: operations["request_cohort_execution_api_v1_admin_discord_bot_tasks__task_id__cohorts__cohort_id__executions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/bot-tasks/{task_id}/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Guild Execution
+         * @description 서버 대상 작업 수동 실행 (데이터 범위 전체만).
+         */
+        post: operations["request_guild_execution_api_v1_admin_discord_bot_tasks__task_id__executions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Executions
+         * @description 최근 순. 목록에서는 역할부여 실패 멤버 목록(result.members)을 뺀다.
+         */
+        get: operations["list_executions_api_v1_admin_discord_executions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/executions/status-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count Executions
+         * @description 상태별 건수 (목록과 같은 필터, 상태 제외).
+         */
+        get: operations["count_executions_api_v1_admin_discord_executions_status_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/executions/{execution_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Execution */
+        get: operations["get_execution_api_v1_admin_discord_executions__execution_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/executions/{execution_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Execution
+         * @description 대기 중인 실행만 취소한다 (409 `execution_not_cancelable`).
+         */
+        post: operations["cancel_execution_api_v1_admin_discord_executions__execution_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5399,6 +5516,11 @@ export interface components {
             employment_sheet_alias?: string | null;
         };
         /**
+         * BotTaskExecutionBy
+         * @enum {string}
+         */
+        BotTaskExecutionBy: "AUTO" | "USER";
+        /**
          * BotTaskScheduleType
          * @enum {string}
          */
@@ -6675,6 +6797,135 @@ export interface components {
              */
             confirm: string;
         };
+        /** DiscordExecutionCohort */
+        DiscordExecutionCohort: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Bootcamp Id
+             * Format: uuid
+             */
+            bootcamp_id: string;
+            /** Bootcamp Name */
+            bootcamp_name: string;
+            /** Cohort Number */
+            cohort_number: number;
+        };
+        /** DiscordExecutionRequest */
+        DiscordExecutionRequest: {
+            /**
+             * Dry Run
+             * @description 역할부여: 쓰지 않고 매칭 결과만
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * Notify Nickname
+             * @description 역할부여: 닉네임 안내 DM 보내기
+             * @default false
+             */
+            notify_nickname: boolean;
+        };
+        /** DiscordExecutionResponse */
+        DiscordExecutionResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            task: components["schemas"]["DiscordExecutionTask"] | null;
+            /**
+             * Target Id
+             * @description 기수 대상 실행이면 대상 ID
+             */
+            target_id: number | null;
+            /** @description 기수 대상 실행이면 기수 */
+            cohort: components["schemas"]["DiscordExecutionCohort"] | null;
+            /**
+             * Guild Id
+             * @description 서버 대상 실행이면 디스코드 서버 ID
+             */
+            guild_id: string | null;
+            execution_by: components["schemas"]["BotTaskExecutionBy"];
+            /** @description 수동 실행 요청자 */
+            executed_by: components["schemas"]["DiscordExecutionUser"] | null;
+            status: components["schemas"]["ExecutionStatus"];
+            failure_reason: components["schemas"]["ExecutionFailureReason"] | null;
+            /** @description 실패 사유 분류 (코드에서 계산) */
+            failure_category: components["schemas"]["FailureCategory"] | null;
+            /**
+             * Attempt
+             * @description 시도 횟수 (2 이상이면 멈춘 뒤 다시 실행)
+             */
+            attempt: number;
+            /**
+             * Progress
+             * @description 진행 단계 {stage, done, total, updated_at}
+             */
+            progress: {
+                [key: string]: unknown;
+            } | null;
+            /** Scheduled At */
+            scheduled_at: string | null;
+            /** Dry Run */
+            dry_run: boolean;
+            /** Notify Nickname */
+            notify_nickname: boolean;
+            /**
+             * Message Body
+             * @description 예약 메시지: 변수를 채워 보낸(보낼) 본문
+             */
+            message_body: string | null;
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            } | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Created At */
+            created_at: string | null;
+        };
+        /** DiscordExecutionStatusCounts */
+        DiscordExecutionStatusCounts: {
+            /** Total */
+            total: number;
+            /** Pending */
+            pending: number;
+            /** In Progress */
+            in_progress: number;
+            /** Completed */
+            completed: number;
+            /** Failed */
+            failed: number;
+            /** Canceled */
+            canceled: number;
+        };
+        /** DiscordExecutionTask */
+        DiscordExecutionTask: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            task_type: components["schemas"]["BotTaskType"];
+            target_type: components["schemas"]["DiscordGuildType"];
+        };
+        /** DiscordExecutionUser */
+        DiscordExecutionUser: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** DiscordGuildCohortResponse */
         DiscordGuildCohortResponse: {
             /**
@@ -7445,11 +7696,23 @@ export interface components {
          */
         EnrollmentStatus: "ENROLLED" | "COMPLETED" | "DROPPED" | "EARLY_EMPLOYED" | "TRANSFERRED";
         /**
+         * ExecutionFailureReason
+         * @description 실패 사유 코드 (원본 그대로, 봇 계약 G3). 분류는 코드에서 계산하고 저장하지 않는다.
+         * @enum {string}
+         */
+        ExecutionFailureReason: "EXPIRED_LATE_PICKUP" | "EXPIRED_UNCLAIMED" | "TIMEOUT_NO_REPORT" | "BOT_RESTARTED" | "GUILD_NOT_LINKED" | "BOT_NOT_IN_GUILD" | "CHANNEL_CREATE_FORBIDDEN" | "MESSAGE_SEND_FORBIDDEN" | "DISCORD_FORBIDDEN" | "CRM_BASE_ID_MISSING" | "KDT_ALIAS_MISSING" | "EMPLOYMENT_SHEET_ALIAS_MISSING" | "MESSAGE_VALUE_REQUIRED" | "MESSAGE_TOO_LONG" | "MESSAGE_MISSING" | "CHANNEL_NOT_FOUND" | "CHANNEL_NAME_DUPLICATED" | "DISCORD_MESSAGE_REJECTED" | "DISCORD_API_ERROR" | "CHANNEL_HISTORY_UNAVAILABLE" | "AIRTABLE_API_ERROR" | "GOOGLE_SHEETS_API_ERROR" | "QUEUE_PUBLISH_FAILED" | "UNSUPPORTED_TASK_TYPE" | "UNSUPPORTED_GUILD_TYPE" | "GUILD_TASK_NOT_SUPPORTED" | "UNEXPECTED_ERROR" | "UNKNOWN";
+        /**
          * ExecutionStatus
          * @description 실행 상태. 만료·타임아웃은 FAILED + 실패 사유, CANCELED는 운영진 취소만.
          * @enum {string}
          */
         ExecutionStatus: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "FAILED" | "CANCELED";
+        /**
+         * FailureCategory
+         * @description 실패 사유 분류 — 코드에서 계산한다(저장하지 않음). 대시보드 집계·목록 필터.
+         * @enum {string}
+         */
+        FailureCategory: "EXPIRED" | "TIMEOUT" | "BOT_RESTARTED" | "GUILD" | "PERMISSION" | "SETTING" | "EXTERNAL" | "UNSUPPORTED" | "UNKNOWN";
         /** FileUrlResponse */
         FileUrlResponse: {
             /** Url */
@@ -8826,6 +9089,17 @@ export interface components {
         Page_DiscordBotTaskListItem_: {
             /** Items */
             items: components["schemas"]["DiscordBotTaskListItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /** Page[DiscordExecutionResponse] */
+        Page_DiscordExecutionResponse_: {
+            /** Items */
+            items: components["schemas"]["DiscordExecutionResponse"][];
             /** Total */
             total: number;
             /** Limit */
@@ -19790,6 +20064,228 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscordBotTaskDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_cohort_execution_api_v1_admin_discord_bot_tasks__task_id__cohorts__cohort_id__executions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordExecutionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordExecutionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_guild_execution_api_v1_admin_discord_bot_tasks__task_id__executions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordExecutionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordExecutionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_executions_api_v1_admin_discord_executions_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["ExecutionStatus"] | null;
+                limit?: number;
+                offset?: number;
+                task_type?: components["schemas"]["BotTaskType"] | null;
+                target_type?: components["schemas"]["DiscordGuildType"] | null;
+                bot_task_id?: number | null;
+                cohort_id?: string | null;
+                /** @description 실패 사유 코드 (FAILED만 해당) */
+                failure_reason?: components["schemas"]["ExecutionFailureReason"] | null;
+                /** @description 실패 사유 분류 (FAILED만 해당) */
+                failure_category?: components["schemas"]["FailureCategory"] | null;
+                execution_by?: components["schemas"]["BotTaskExecutionBy"] | null;
+                /** @description 생성일 시작 (서울, 포함) */
+                created_from?: string | null;
+                /** @description 생성일 끝 (서울, 포함) */
+                created_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DiscordExecutionResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    count_executions_api_v1_admin_discord_executions_status_counts_get: {
+        parameters: {
+            query?: {
+                task_type?: components["schemas"]["BotTaskType"] | null;
+                target_type?: components["schemas"]["DiscordGuildType"] | null;
+                bot_task_id?: number | null;
+                cohort_id?: string | null;
+                /** @description 실패 사유 코드 (FAILED만 해당) */
+                failure_reason?: components["schemas"]["ExecutionFailureReason"] | null;
+                /** @description 실패 사유 분류 (FAILED만 해당) */
+                failure_category?: components["schemas"]["FailureCategory"] | null;
+                execution_by?: components["schemas"]["BotTaskExecutionBy"] | null;
+                /** @description 생성일 시작 (서울, 포함) */
+                created_from?: string | null;
+                /** @description 생성일 끝 (서울, 포함) */
+                created_to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordExecutionStatusCounts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_execution_api_v1_admin_discord_executions__execution_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordExecutionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_execution_api_v1_admin_discord_executions__execution_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                execution_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordExecutionResponse"];
                 };
             };
             /** @description Validation Error */

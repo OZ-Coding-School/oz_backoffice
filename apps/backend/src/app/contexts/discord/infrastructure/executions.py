@@ -1,0 +1,136 @@
+"""실행 이력 리포지토리 (decisions G3)."""
+
+import uuid
+from typing import Any
+
+from tortoise.expressions import Q
+from tortoise.functions import Count
+from tortoise.queryset import QuerySet
+
+from app.contexts.discord.domain.enums import (
+    BotTaskExecutionBy,
+    DiscordGuildType,
+    ExecutionFailureReason,
+    ExecutionStatus,
+)
+from app.contexts.discord.domain.executions import Execution, ExecutionFilter
+from app.contexts.discord.infrastructure.models import DiscordBotExecutionModel
+
+_RUNNING = [ExecutionStatus.PENDING.value, ExecutionStatus.IN_PROGRESS.value]
+
+
+def _entity(row: DiscordBotExecutionModel) -> Execution:
+    return Execution(
+        id=row.id,
+        bot_task_id=row.bot_task_id,  # type: ignore[attr-defined]
+        target_id=row.target_id,  # type: ignore[attr-defined]
+        cohort_id=row.cohort_id,  # type: ignore[attr-defined]
+        execution_by=BotTaskExecutionBy(row.execution_by),
+        executed_by=row.executed_by_id,  # type: ignore[attr-defined]
+        status=ExecutionStatus(row.status),
+        scheduled_at=row.scheduled_at,
+        dry_run=row.dry_run,
+        notify_nickname=row.notify_nickname,
+        message_body=row.message_body,
+        result=row.result,
+        error_message=row.error_message,
+        failure_reason=ExecutionFailureReason(row.failure_reason) if row.failure_reason else None,
+        attempt=row.attempt,
+        progress=row.progress,
+        started_at=row.started_at,
+        finished_at=row.finished_at,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def _filtered(where: ExecutionFilter) -> QuerySet[DiscordBotExecutionModel]:
+    query = DiscordBotExecutionModel.all()
+    if where.task_type is not None:
+        query = query.filter(bot_task__task_type=where.task_type)
+    if where.target_type is DiscordGuildType.COHORT:
+        query = query.filter(target_id__isnull=False)
+    elif where.target_type is not None:
+        query = query.filter(target_id__isnull=True, bot_task__target_type=where.target_type)
+    if where.bot_task_id is not None:
+        query = query.filter(bot_task_id=where.bot_task_id)
+    if where.cohort_id is not None:
+        query = query.filter(cohort_id=where.cohort_id)
+    if where.status is not None:
+        query = query.filter(status=where.status)
+    if where.failure_reasons is not None:
+        query = query.filter(failure_reason__in=[r.value for r in where.failure_reasons])
+    if where.execution_by is not None:
+        query = query.filter(execution_by=where.execution_by)
+    if where.created_from is not None:
+        query = query.filter(created_at__gte=where.created_from)
+    if where.created_before is not None:
+        query = query.filter(created_at__lt=where.created_before)
+    if where.visible_cohort_ids is not None:
+        query = query.filter(
+            Q(cohort_id__in=list(where.visible_cohort_ids))
+            | Q(cohort__bootcamp_id__in=list(where.visible_bootcamp_ids))
+        )
+    return query
+
+
+class TortoiseExecutionRepository:
+    async def add(self, execution: Execution) -> None:
+        row = await DiscordBotExecutionModel.create(
+            id=execution.id,
+            bot_task_id=execution.bot_task_id,
+            target_id=execution.target_id,
+            cohort_id=execution.cohort_id,
+            execution_by=execution.execution_by,
+            executed_by_id=execution.executed_by,
+            status=execution.status,
+            scheduled_at=execution.scheduled_at,
+            dry_run=execution.dry_run,
+            notify_nickname=execution.notify_nickname,
+            message_body=execution.message_body,
+            result=execution.result,
+            error_message=execution.error_message,
+            failure_reason=execution.failure_reason.value if execution.failure_reason else None,
+            attempt=execution.attempt,
+            progress=execution.progress,
+            started_at=execution.started_at,
+            finished_at=execution.finished_at,
+        )
+        execution.created_at, execution.updated_at = row.created_at, row.updated_at
+
+    async def get(self, execution_id: uuid.UUID) -> Execution | None:
+        row = await DiscordBotExecutionModel.get_or_none(id=execution_id)
+        return _entity(row) if row else None
+
+    async def search(
+        self, where: ExecutionFilter, *, limit: int, offset: int
+    ) -> tuple[list[Execution], int]:
+        query = _filtered(where)
+        total = await query.count()
+        rows = await query.order_by("-created_at", "-id").offset(offset).limit(limit)
+        return [_entity(row) for row in rows], total
+
+    async def count_by_status(self, where: ExecutionFilter) -> dict[ExecutionStatus, int]:
+        rows = (
+            await _filtered(where).annotate(n=Count("id")).group_by("status").values("status", "n")
+        )
+        return {ExecutionStatus(row["status"]): int(row["n"]) for row in rows}
+
+    async def transition(
+        self, execution_id: uuid.UUID, *, from_status: ExecutionStatus, **changes: Any
+    ) -> bool:
+        if isinstance(changes.get("failure_reason"), ExecutionFailureReason):
+            changes["failure_reason"] = changes["failure_reason"].value
+        updated = await DiscordBotExecutionModel.filter(id=execution_id, status=from_status).update(
+            **changes
+        )
+        return bool(updated)
+
+    async def has_running(self, bot_task_id: int, target_id: int | None) -> bool:
+        query = DiscordBotExecutionModel.filter(bot_task_id=bot_task_id, status__in=_RUNNING)
+        query = (
+            query.filter(target_id=target_id)
+            if target_id is not None
+            else query.filter(target_id__isnull=True)
+        )
+        return await query.exists()
