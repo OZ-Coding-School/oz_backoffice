@@ -68,6 +68,7 @@ class TaskCohort:
     cohort_number: int
     schedule: CohortSchedule
     discord_guild_id: str | None
+    crm_base_id: str | None = None  # 과정 CRM 모집 Base (베이스캠프 역할부여, G6)
 
     @property
     def label(self) -> str:

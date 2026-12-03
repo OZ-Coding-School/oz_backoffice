@@ -1,6 +1,8 @@
 """Discord REST v10 클라이언트 (decisions T5·T10)."""
 
+import json
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 import pytest
@@ -52,6 +54,7 @@ async def test_members_paginate_and_skip_bots() -> None:
     first[0] = {
         "user": {"id": "1", "username": "kim", "global_name": "김오즈"},
         "nick": "김오즈/1조",
+        "roles": ["7", 8],
     }
     first[1] = {"user": {"id": "2", "username": "bot", "bot": True}}
     route = respx.get(BASE_URL + "/guilds/10/members").mock(
@@ -63,6 +66,7 @@ async def test_members_paginate_and_skip_bots() -> None:
     members = await _client().list_members("10")
     assert len(members) == 1000  # 1000 + 1 - 봇 1
     assert (members[0].name, members[0].username) == ("김오즈/1조", "kim")
+    assert (members[0].role_ids, members[2].role_ids) == (("7", "8"), ())
     assert route.calls[1].request.url.params["after"] == "1000"
 
 
@@ -138,3 +142,37 @@ async def test_audit_log_reason_header() -> None:
     route = respx.delete(BASE_URL + "/channels/3").respond(204)
     await _client().request("DELETE", "/channels/3", reason="[admin] 홍길동: 채널 삭제")
     assert route.calls[0].request.headers["X-Audit-Log-Reason"].startswith("%5Badmin%5D")
+
+
+@respx.mock
+async def test_member_roles_and_direct_message() -> None:
+    put = respx.put(BASE_URL + "/guilds/10/members/1/roles/7").mock(
+        return_value=httpx.Response(204)
+    )
+    delete = respx.delete(BASE_URL + "/guilds/10/members/1/roles/8").mock(
+        return_value=httpx.Response(204)
+    )
+    dm = respx.post(BASE_URL + "/users/@me/channels").mock(
+        return_value=httpx.Response(200, json={"id": "55"})
+    )
+    sent = respx.post(BASE_URL + "/channels/55/messages").mock(
+        return_value=httpx.Response(200, json={"id": "99"})
+    )
+    client = _client()
+    await client.add_member_role("10", "1", "7", reason="역할부여")
+    await client.remove_member_role("10", "1", "8", reason="역할부여")
+    assert await client.send_direct_message("1", "안내") == "99"
+    assert put.calls[0].request.headers["X-Audit-Log-Reason"] == quote("역할부여")
+    assert delete.called
+    assert json.loads(dm.calls[0].request.content) == {"recipient_id": "1"}
+    assert json.loads(sent.calls[0].request.content)["allowed_mentions"]["parse"] == []
+
+
+@respx.mock
+async def test_guild_detail_owner() -> None:
+    respx.get(BASE_URL + "/guilds/10").mock(
+        return_value=httpx.Response(200, json={"id": "10", "name": "서버", "owner_id": "3"})
+    )
+    guild = await _client().get_guild("10")
+    assert guild is not None
+    assert guild.owner_id == "3"
