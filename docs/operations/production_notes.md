@@ -148,7 +148,8 @@ app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실�
 5. 메일 확인: `python -m app.cli send-test-mail <받는주소>`.
 6. 법정공휴일: 공휴일 화면(설정 > 공휴일)의 [지금 가져오기]로 올해·내년을 받는다. 받기 전에는 법정공휴일이 없는 것으로 계산된다(A95). 이후 매일 03:00 작업이 갱신한다.
 7. 명단 동기화: 첫 동기화는 운영진 화면(수동 실행) 또는 매시간 작업으로 돈다.
-8. worker·scheduler를 띄우고 로그에서 2-1의 모듈이 모두 `Importing tasks from module ...`으로 나오는지 확인한다.
+8. 디스코드 관리 전환은 `discord_cutover.md`를 따른다(원본 봇과 같은 토큰이라 순서가 중요하다).
+9. worker·scheduler를 띄우고 로그에서 2-1의 모듈이 모두 `Importing tasks from module ...`으로 나오는지 확인한다.
 
 ### 4-1. 마이그레이션 되돌리기
 - `aerich downgrade -v <번호>`는 테이블을 지운다. 운영에서는 백업을 먼저 받고 실행한다. 각 PR 본문 "참고 사항"에 되돌리는 방법을 적어 두었다.
@@ -175,3 +176,4 @@ app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실�
 - 2026-11-20: 녹화 서명 링크 경로의 프록시·접근 로그 참고사항 추가 (A68, BE-2b)
 - 2026-11-25: 법정공휴일 동기화 작업과 `HOLIDAY_DRIVER`·`HOLIDAY_API_KEY` 추가 (A95, BE-3n)
 - 2026-12-02: 출결 감시 Slack·Discord 봇 환경 변수 추가 (T5·T10, AT-2)
+- 2026-12-03: 디스코드 관리 전환 절차는 `discord_cutover.md`로 분리 (G23, DB-12)
