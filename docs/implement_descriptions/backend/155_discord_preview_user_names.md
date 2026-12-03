@@ -1,7 +1,7 @@
 # 155. 미리보기 담당자 이름 (DB-5d)
 
 - 상태: 완료
-- 관련 PR: #PR
+- 관련 PR: #263
 - 관련 결정: `docs/decisions.md` G27, F122(FD-3 화면)
 - 계획: `docs/implement_plans/discord_frontend.md` FD-3a 앞 백엔드 보완
 - 이전 기록: [154. 메시지 템플릿 목록 보완 (DB-5c)](154_discord_message_template_list.md)
