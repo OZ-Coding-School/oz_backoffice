@@ -1,7 +1,7 @@
 # 151. 디스코드 관리 전환 절차 (DB-12)
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #254
 - 관련 결정: `docs/decisions.md` G23 (G7 변경)
 - 계획: `docs/implement_plans/discord_backend.md` DB-12
 - 이전 기록: [150. 수료생 서버 역할부여 실행기 (DB-11b)](150_discord_alumni_role_automation.md)
