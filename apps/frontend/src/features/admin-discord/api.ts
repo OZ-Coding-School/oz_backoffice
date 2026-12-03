@@ -191,8 +191,163 @@ export function healthProblems(h: BotHealth): number {
   );
 }
 
-/** 봇 권한 이름 */
-export const PERMISSION_LABELS: Record<string, string> = { ADMINISTRATOR: "관리자" };
+export type DiscordPermission = components["schemas"]["DiscordPermission"];
+export type RoleCreate = components["schemas"]["DiscordRoleCreateRequest"];
+export type RoleUpdate = components["schemas"]["DiscordRoleUpdateRequest"];
+
+/** 권한 이름 (Discord 한국어 화면 기준) */
+export const PERMISSION_LABELS: Record<DiscordPermission, string> = {
+  VIEW_CHANNEL: "채널 보기",
+  MANAGE_CHANNELS: "채널 관리하기",
+  MANAGE_ROLES: "역할 관리하기",
+  MANAGE_GUILD_EXPRESSIONS: "표현 관리하기",
+  VIEW_AUDIT_LOG: "감사 로그 보기",
+  MANAGE_WEBHOOKS: "웹후크 관리하기",
+  MANAGE_GUILD: "서버 관리하기",
+  CREATE_INSTANT_INVITE: "초대 코드 만들기",
+  CHANGE_NICKNAME: "별명 변경하기",
+  MANAGE_NICKNAMES: "별명 관리하기",
+  KICK_MEMBERS: "멤버 추방하기",
+  BAN_MEMBERS: "멤버 차단하기",
+  MODERATE_MEMBERS: "멤버 타임아웃",
+  SEND_MESSAGES: "메시지 보내기",
+  SEND_MESSAGES_IN_THREADS: "스레드에서 메시지 보내기",
+  CREATE_PUBLIC_THREADS: "공개 스레드 만들기",
+  EMBED_LINKS: "링크 첨부",
+  ATTACH_FILES: "파일 첨부",
+  ADD_REACTIONS: "반응 추가하기",
+  USE_EXTERNAL_EMOJIS: "외부 이모지 사용",
+  MENTION_EVERYONE: "@everyone·@here·모든 역할 멘션하기",
+  MANAGE_MESSAGES: "메시지 관리",
+  MANAGE_THREADS: "스레드 관리하기",
+  READ_MESSAGE_HISTORY: "메시지 기록 보기",
+  SEND_TTS_MESSAGES: "TTS 메시지 보내기",
+  CONNECT: "음성 채널 연결",
+  SPEAK: "말하기",
+  STREAM: "영상",
+  PRIORITY_SPEAKER: "우선 발언권",
+  MUTE_MEMBERS: "멤버 마이크 음소거",
+  DEAFEN_MEMBERS: "멤버 헤드셋 음소거",
+  MOVE_MEMBERS: "멤버 이동",
+  ADMINISTRATOR: "관리자",
+};
+
+/** 권한 묶음 (F121) */
+export const PERMISSION_GROUPS: { title: string; items: DiscordPermission[] }[] = [
+  {
+    title: "일반",
+    items: [
+      "VIEW_CHANNEL",
+      "MANAGE_CHANNELS",
+      "MANAGE_ROLES",
+      "MANAGE_GUILD_EXPRESSIONS",
+      "VIEW_AUDIT_LOG",
+      "MANAGE_WEBHOOKS",
+      "MANAGE_GUILD",
+    ],
+  },
+  {
+    title: "멤버",
+    items: [
+      "CREATE_INSTANT_INVITE",
+      "CHANGE_NICKNAME",
+      "MANAGE_NICKNAMES",
+      "KICK_MEMBERS",
+      "BAN_MEMBERS",
+      "MODERATE_MEMBERS",
+    ],
+  },
+  {
+    title: "텍스트",
+    items: [
+      "SEND_MESSAGES",
+      "SEND_MESSAGES_IN_THREADS",
+      "CREATE_PUBLIC_THREADS",
+      "EMBED_LINKS",
+      "ATTACH_FILES",
+      "ADD_REACTIONS",
+      "USE_EXTERNAL_EMOJIS",
+      "MENTION_EVERYONE",
+      "MANAGE_MESSAGES",
+      "MANAGE_THREADS",
+      "READ_MESSAGE_HISTORY",
+      "SEND_TTS_MESSAGES",
+    ],
+  },
+  {
+    title: "음성",
+    items: ["CONNECT", "SPEAK", "STREAM", "PRIORITY_SPEAKER", "MUTE_MEMBERS", "DEAFEN_MEMBERS", "MOVE_MEMBERS"],
+  },
+  { title: "고급", items: ["ADMINISTRATOR"] },
+];
+
+/** 서버 전체에 영향을 주는 위험 권한: 최고 관리자만 붙이거나 뗀다 (G9, 백엔드 403 `dangerous_permission_super_admin_only`) */
+export const DANGEROUS_PERMISSIONS: ReadonlySet<DiscordPermission> = new Set([
+  "ADMINISTRATOR",
+  "MANAGE_GUILD",
+  "MANAGE_ROLES",
+  "MANAGE_CHANNELS",
+  "KICK_MEMBERS",
+  "BAN_MEMBERS",
+  "MANAGE_WEBHOOKS",
+]);
+
+/** 역할 만들기 (Discord가 맨 아래, @everyone 바로 위에 둔다) */
+export function useCreateRole(guildId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RoleCreate) =>
+      unwrap(
+        api.POST("/api/v1/admin/discord/guilds/{guild_id}/roles", { params: { path: { guild_id: guildId } }, body }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: discordKeys.roles(guildId) }),
+  });
+}
+
+/** 역할 수정: 보낸 칸만 (색은 null이면 색 없음) */
+export function useUpdateRole(guildId: string, roleId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RoleUpdate) =>
+      unwrap(
+        api.PATCH("/api/v1/admin/discord/guilds/{guild_id}/roles/{role_id}", {
+          params: { path: { guild_id: guildId, role_id: roleId } },
+          body,
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: discordKeys.roles(guildId) }),
+  });
+}
+
+/** 역할 삭제: 이름을 똑같이 보내야 한다 */
+export function useDeleteRole(guildId: string, roleId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (confirm: string) =>
+      unwrap(
+        api.DELETE("/api/v1/admin/discord/guilds/{guild_id}/roles/{role_id}", {
+          params: { path: { guild_id: guildId, role_id: roleId } },
+          body: { confirm },
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: discordKeys.roles(guildId) }),
+  });
+}
+
+/** 역할 순서 저장: 바뀐 역할의 위치만 (1이 @everyone 바로 위). 응답(새 목록)으로 캐시를 바꾼다 */
+export function useReorderRoles(guildId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (positions: { role_id: string; position: number }[]) =>
+      unwrap(
+        api.PATCH("/api/v1/admin/discord/guilds/{guild_id}/roles/positions", {
+          params: { path: { guild_id: guildId } },
+          body: { positions },
+        }),
+      ),
+    onSuccess: (r) => client.setQueryData(discordKeys.roles(guildId), r.items),
+  });
+}
 
 /** 봇 초대 링크 */
 export const botInviteQuery = queryOptions({

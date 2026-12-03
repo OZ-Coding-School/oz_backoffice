@@ -71,7 +71,8 @@ export function BotHealthSection({ guildId }: { guildId: string }) {
               description="봇은 관리자 권한으로 추가해요. 관리자 권한이 있으면 역할·채널 관리, 메시지 보내기·읽기가 모두 돼요."
             >
               {health.data.permissions.map((p) => {
-                const name = PERMISSION_LABELS[p.permission] ?? p.permission;
+                // 점검 응답의 권한 이름은 문자열이라 모르는 이름이면 그대로 보여 준다
+                const name = (PERMISSION_LABELS as Record<string, string>)[p.permission] ?? p.permission;
                 return (
                   <CheckRow
                     key={p.permission}

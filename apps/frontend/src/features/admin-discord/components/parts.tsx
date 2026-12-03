@@ -1,4 +1,12 @@
+import { useId, useState } from "react";
+import { toast } from "sonner";
+
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { errorText } from "@/features/admin-org/text";
 import { cn } from "@/lib/utils";
 
 import { GUILD_TYPE_LABELS, type DiscordGuild, type DiscordGuildType } from "../api";
@@ -42,4 +50,62 @@ export function GuildTypeBadge({ type }: { type: DiscordGuildType }) {
 /** 서버 연결 상태 (F97 진한 상태 배지) */
 export function LinkBadge({ linked }: { linked: boolean }) {
   return <Badge variant={linked ? "success" : "secondary"}>{linked ? "연결됨" : "미연결"}</Badge>;
+}
+
+/** 채널·역할 삭제 확인: 이름을 똑같이 입력해야 [삭제]가 켜진다 (백엔드도 이름을 확인, 422 `confirm_mismatch`) */
+export function NameConfirmDialog({
+  title,
+  description,
+  name,
+  onConfirm,
+  onClose,
+  onDeleted,
+}: {
+  title: string;
+  description: string;
+  name: string;
+  onConfirm: (confirm: string) => Promise<unknown>;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const id = useId();
+  const [confirm, setConfirm] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async () => {
+    setError(null);
+    setPending(true);
+    try {
+      await onConfirm(confirm);
+      toast.success(`${name}을(를) 삭제했어요`);
+      onDeleted();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+      <DialogContent className="flex max-w-120 flex-col gap-4 p-6">
+        <DialogTitle className="text-h2 text-foreground">{title}</DialogTitle>
+        <DialogDescription className="text-body text-muted-foreground">{description}</DialogDescription>
+        <div className="flex flex-col gap-2">
+          <label htmlFor={`${id}-confirm`} className="text-body text-foreground">
+            확인을 위해 <span className="text-body-strong">{name}</span>을(를) 입력하세요
+          </label>
+          <Input id={`${id}-confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
+        </div>
+        {error ? <Alert variant="error" title={error} /> : null}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose}>
+            취소
+          </Button>
+          <Button variant="destructive" disabled={confirm !== name || pending} onClick={() => void submit()}>
+            삭제
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }
