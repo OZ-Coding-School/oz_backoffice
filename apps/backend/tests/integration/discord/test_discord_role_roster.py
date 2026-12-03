@@ -4,7 +4,11 @@ from typing import Any
 
 import pytest
 
-from app.composition.discord_role_roster import DiscordRoleRoster, selection_formula
+from app.composition.discord_role_roster import (
+    DiscordGraduateRoster,
+    DiscordRoleRoster,
+    selection_formula,
+)
 from app.contexts.academy.domain.enums import EnrollmentStatus, StudentStatus
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.discord.domain.role_automation import RosterUnavailableError
@@ -89,3 +93,51 @@ async def test_basecamp_students_and_mark() -> None:
     fake.error = AirtableError("Airtable 요청이 실패했습니다 (HTTP 401).")
     with pytest.raises(RosterUnavailableError, match="401"):
         await roster.basecamp_students("appCrm", 3)
+
+
+async def test_graduates_are_completed_enrollments_without_early_employment() -> None:
+    cohort = await create_cohort(code="AH", cohort_number=6)
+    repo = TortoiseStudentRepository()
+    rows = [
+        make_student(cohort_id=cohort.id, name="수료", status=EnrollmentStatus.COMPLETED),
+        make_student(cohort_id=cohort.id, name="HRD수료", hrd_net_status=StudentStatus.COMPLETED),
+        make_student(
+            cohort_id=cohort.id, name="80%", hrd_net_status=StudentStatus.COMPLETED_80_PERCENT
+        ),
+        make_student(
+            cohort_id=cohort.id,
+            name="수료후취업",
+            hrd_net_status=StudentStatus.COMPLETED_AND_EMPLOYED,
+        ),
+        make_student(
+            cohort_id=cohort.id,
+            name="조기취업",
+            status=EnrollmentStatus.COMPLETED,
+            hrd_net_status=StudentStatus.EARLY_EMPLOYED,
+        ),
+        make_student(
+            cohort_id=cohort.id,
+            name="조기취업2",
+            status=EnrollmentStatus.EARLY_EMPLOYED,
+            hrd_net_status=StudentStatus.COMPLETED,
+        ),
+        make_student(cohort_id=cohort.id, name="수강중"),
+        make_student(
+            cohort_id=cohort.id,
+            name="삭제",
+            status=EnrollmentStatus.COMPLETED,
+            is_removed_in_source=True,
+        ),
+    ]
+    for row in rows:
+        await repo.add(row)
+
+    graduates = await DiscordGraduateRoster().graduates()
+
+    assert sorted(g.name for g in graduates) == sorted(["수료", "HRD수료", "80%", "수료후취업"])
+    first = graduates[0]
+    assert (first.course_code, first.cohort_number, first.cohort_end) == (
+        "AH",
+        6,
+        cohort.end_date,
+    )

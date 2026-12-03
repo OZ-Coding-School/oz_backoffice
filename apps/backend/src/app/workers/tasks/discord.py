@@ -1,7 +1,7 @@
 """디스코드 봇 작업 실행 (decisions G3·G15·G16, 얇은 래퍼).
 
 - `discord.run_execution(execution_id)`: 수동 실행·즉시 발송·정기 실행이 만든 실행을
-  `ExecutionWorker`로 처리한다. 실행기: 예약 메시지·역할부여(기수 대상, DB-11a).
+  `ExecutionWorker`로 처리한다. 실행기: 예약 메시지·역할부여(기수 대상 DB-11a, 수료생 서버 DB-11b).
 - `discord.schedule` (1분마다, Redis 잠금으로 하나만): 정기 실행 만들기·자동 끄기·멈춘 실행
   다시 보내기·만료(`DiscordScheduler`, G17). 시도마다 `oz:discord:scheduler:heartbeat`를 남긴다.
 - `discord.cleanup` (매일 04:40 KST): 끝난 실행 이력 180일 지난 것 삭제.
@@ -19,8 +19,9 @@ from typing import Any
 import httpx
 
 from app.composition.discord_message_context import DiscordMessageContextComposer
-from app.composition.discord_role_roster import DiscordRoleRoster
+from app.composition.discord_role_roster import DiscordGraduateRoster, DiscordRoleRoster
 from app.composition.discord_task_cohorts import DiscordTaskCohortsComposer
+from app.contexts.discord.application.alumni_role_runner import AlumniRoleAutomationRunner
 from app.contexts.discord.application.execution_worker import (
     ExecutionWorker,
     RunInput,
@@ -89,6 +90,11 @@ async def run_execution(execution_id: str) -> None:
                 if gateway
                 else _NotConfigured()
             )
+            alumni: Runner = (
+                AlumniRoleAutomationRunner(gateway, gateway, DiscordGraduateRoster(), now=clock.now)
+                if gateway
+                else _NotConfigured()
+            )
             executions = TortoiseExecutionRepository()
 
             def checkpoint(eid: uuid.UUID, attempt: int, progress: ProgressReporter) -> Checkpoint:
@@ -104,6 +110,7 @@ async def run_execution(execution_id: str) -> None:
                 runners={
                     (BotTaskType.RESERVATION_MESSAGE, DiscordGuildType.COHORT): reservation,
                     (BotTaskType.ROLE_AUTOMATION, DiscordGuildType.COHORT): roles,
+                    (BotTaskType.ROLE_AUTOMATION, DiscordGuildType.ALUMNI): alumni,
                 },
                 checkpoints=checkpoint,
                 lock=lambda name: RedisLock(redis, name),
