@@ -364,3 +364,151 @@ describe("디스코드 › 메시지 템플릿 (FD-3a)", () => {
     expect(within(bodySection).queryByRole("textbox", { name: "본문" })).not.toBeInTheDocument();
   });
 });
+
+describe("메시지 템플릿 본문 도우미 (FD-3b)", () => {
+  beforeEach(() => {
+    resetAuth();
+    mockSignedIn(ADMIN);
+  });
+
+  function mockGuilds() {
+    server.use(
+      http.get(apiUrl("/api/v1/admin/discord/guilds"), () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "g12",
+              name: "백엔드 12기 서버",
+              icon_url: null,
+              approximate_member_count: null,
+              approximate_presence_count: null,
+              guild_type: "COHORT",
+              cohort: { id: COHORT, bootcamp_id: BOOTCAMP, bootcamp_name: "백엔드", cohort_number: 12 },
+            },
+          ],
+        }),
+      ),
+      http.get(apiUrl("/api/v1/admin/discord/guilds/{guild_id}/roles"), () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "r1",
+              name: "BE 12기",
+              color: "#3366ff",
+              hoist: false,
+              mentionable: true,
+              managed: false,
+              is_everyone: false,
+              position: 2,
+              permissions: [],
+              manageable: true,
+            },
+            {
+              id: "g12",
+              name: "@everyone",
+              color: null,
+              hoist: false,
+              mentionable: false,
+              managed: false,
+              is_everyone: true,
+              position: 0,
+              permissions: [],
+              manageable: false,
+            },
+          ],
+        }),
+      ),
+      http.get(apiUrl("/api/v1/admin/discord/guilds/{guild_id}/channels"), () =>
+        HttpResponse.json({
+          uncategorized: [],
+          categories: [
+            {
+              id: "cat",
+              type: "CATEGORY",
+              name: "안내",
+              position: 0,
+              parent_id: null,
+              topic: null,
+              role_overwrites: [],
+              has_other_overwrites: false,
+              channels: [
+                {
+                  id: "ch1",
+                  type: "TEXT",
+                  name: "공지사항",
+                  position: 0,
+                  parent_id: "cat",
+                  topic: null,
+                  role_overwrites: [],
+                  has_other_overwrites: false,
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+    );
+  }
+
+  it("날짜 칩은 작은 창에서 계산·형식을 골라 넣는다", async () => {
+    mockApi();
+    await renderRoute(`${PATH}?cohort=${COHORT}&template=new`);
+    const user = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "템플릿 추가" });
+    await user.click(await within(form).findByRole("button", { name: "발송일 넣기" }));
+    const pop = await screen.findByRole("dialog", { name: "발송일 넣기" });
+    expect(within(pop).getByLabelText("넣을 글자")).toHaveTextContent("{발송일}");
+    await user.click(within(pop).getByRole("radio", { name: "날짜 계산" }));
+    const n = within(pop).getByLabelText("며칠·몇 주");
+    await user.clear(n);
+    await user.type(n, "2");
+    await user.click(within(pop).getByRole("radio", { name: "M/D(요일)" }));
+    expect(within(pop).getByLabelText("넣을 글자")).toHaveTextContent("{발송일+2주:M/D(요일)}");
+    await user.clear(n);
+    expect(within(pop).getByRole("button", { name: "넣기" })).toBeDisabled();
+    await user.type(n, "3");
+    await user.click(within(pop).getByRole("radio", { name: "D-day" }));
+    expect(within(pop).getByLabelText("넣을 글자")).toHaveTextContent("{D-day:발송일}");
+    await user.click(within(pop).getByRole("button", { name: "넣기" }));
+    expect(within(form).getByRole("textbox", { name: "본문" })).toHaveValue("{D-day:발송일}");
+  });
+
+  it("멘션 칩은 템플릿 기수의 서버 역할·채널에서 고르거나 직접 입력한다", async () => {
+    mockApi({ codes: [READ, MANAGE, "discord.guild.read"] });
+    mockGuilds();
+    await renderRoute(`${PATH}?cohort=${COHORT}&template=new`);
+    const user = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "템플릿 추가" });
+    await user.click(await within(form).findByRole("button", { name: "역할 멘션 넣기" }));
+    let pop = await screen.findByRole("dialog", { name: "역할 멘션 넣기" });
+    expect(within(pop).getByRole("combobox", { name: "서버" })).toHaveTextContent("백엔드 12기 · 백엔드 12기 서버");
+    const roles = await within(pop).findByRole("list", { name: "역할" });
+    expect(within(roles).queryByText("@everyone")).not.toBeInTheDocument();
+    await user.click(within(roles).getByRole("button", { name: "BE 12기" }));
+    const body = within(form).getByRole("textbox", { name: "본문" });
+    expect(body).toHaveValue("{@역할:BE 12기}");
+
+    await user.click(within(form).getByRole("button", { name: "채널 멘션 넣기" }));
+    pop = await screen.findByRole("dialog", { name: "채널 멘션 넣기" });
+    expect(await within(pop).findByRole("button", { name: "공지사항" })).toBeInTheDocument();
+    await user.type(within(pop).getByLabelText("채널 이름"), "질문방{enter}");
+    expect(body).toHaveValue("{@역할:BE 12기}{#채널:질문방}");
+    // 바깥 템플릿 폼은 제출되지 않는다
+    expect(screen.getByRole("form", { name: "템플릿 추가" })).toBeInTheDocument();
+  });
+
+  it("서버 조회 권한이 없으면 멘션은 직접 입력만", async () => {
+    mockApi();
+    await renderRoute(`${PATH}?cohort=${COHORT}&template=new`);
+    const user = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "템플릿 추가" });
+    await user.click(await within(form).findByRole("button", { name: "역할 멘션 넣기" }));
+    const pop = await screen.findByRole("dialog", { name: "역할 멘션 넣기" });
+    expect(within(pop).queryByRole("combobox", { name: "서버" })).not.toBeInTheDocument();
+    await user.click(within(pop).getByRole("button", { name: "넣기" }));
+    expect(within(pop).getByText("이름을 입력하세요.")).toBeInTheDocument();
+    await user.type(within(pop).getByLabelText("역할 이름"), "AH 3기");
+    await user.click(within(pop).getByRole("button", { name: "넣기" }));
+    expect(within(form).getByRole("textbox", { name: "본문" })).toHaveValue("{@역할:AH 3기}");
+  });
+});
