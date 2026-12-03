@@ -146,4 +146,4 @@
 | 142 | [디스코드 정기 실행 스케줄러 (DB-8)](142_discord_scheduler.md) | 완료 (#245) |
 | 143 | [기수 서버 템플릿 CRUD·구성 검증 (DB-9a)](143_discord_guild_templates.md) | 완료 (#246) |
 | 144 | [기수 서버 템플릿 적용 미리보기 (DB-9b)](144_discord_guild_template_plans.md) | 완료 (#247) |
-| 145 | [기수 서버 템플릿 적용·이력 (DB-9c)](145_discord_guild_template_applications.md) | PR 진행 중 |
+| 145 | [기수 서버 템플릿 적용·이력 (DB-9c)](145_discord_guild_template_applications.md) | 완료 (#248) |
