@@ -43,9 +43,11 @@ export interface GuildsSearch {
   tab?: GuildSheetTab;
   /** 채널 탭에서 고른 채널·카테고리 (F120) */
   channel?: string;
+  /** 역할 탭에서 고른 역할 (F121) */
+  role?: string;
 }
 
-export type GuildSheetTab = "channels";
+export type GuildSheetTab = "channels" | "roles";
 
 const TABS: { value: GuildTab | "all"; label: string }[] = [
   { value: "all", label: "전체" },
@@ -131,6 +133,7 @@ export function GuildsPage({ search }: { search: GuildsSearch }) {
               guild: undefined,
               tab: undefined,
               channel: undefined,
+              role: undefined,
             })
           }
         >
@@ -171,6 +174,7 @@ export function GuildsPage({ search }: { search: GuildsSearch }) {
                     guild: undefined,
                     tab: undefined,
                     channel: undefined,
+                    role: undefined,
                     linked: t.value === "all" ? undefined : t.value,
                   }}
                   aria-current={t.value === tab ? "page" : undefined}
@@ -238,7 +242,8 @@ export function GuildsPage({ search }: { search: GuildsSearch }) {
           canManage={canManage}
           search={search}
           onSelectChannel={(channel) => go({ channel }, true)}
-          onClose={() => go({ guild: undefined, tab: undefined, channel: undefined })}
+          onSelectRole={(role) => go({ role }, true)}
+          onClose={() => go({ guild: undefined, tab: undefined, channel: undefined, role: undefined })}
         />
       ) : null}
     </div>
@@ -256,7 +261,7 @@ function GuildRow({ guild: g, search, active }: { guild: DiscordGuild; search: G
         <GuildAvatar guild={g} size="sm" />
         <Link
           to="/admin/discord/guilds"
-          search={{ ...search, guild: g.id, channel: undefined }}
+          search={{ ...search, guild: g.id, channel: undefined, role: undefined }}
           className="truncate text-body-strong text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
         >
           {g.name}

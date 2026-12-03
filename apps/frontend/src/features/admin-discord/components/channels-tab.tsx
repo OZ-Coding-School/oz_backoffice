@@ -22,7 +22,6 @@ import { PanelActions, PanelRow, PanelSection } from "@/components/panel";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -50,6 +49,7 @@ import {
   type OverwriteValue,
   type RoleOverwrite,
 } from "../api";
+import { NameConfirmDialog } from "./parts";
 
 const ICONS: Record<ChannelType, LucideIcon> = {
   TEXT: Hash,
@@ -633,52 +633,20 @@ function DeleteDialog({
   onClose: () => void;
   onDeleted: () => void;
 }) {
-  const id = useId();
   const remove = useDeleteChannel(guildId, node.id);
-  const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const isCategory = node.type === "CATEGORY";
-  const onConfirm = async () => {
-    setError(null);
-    try {
-      await remove.mutateAsync(confirm);
-      toast.success(`${node.name}을(를) 삭제했어요`);
-      onDeleted();
-    } catch (e) {
-      setError(errorText(e));
-    }
-  };
   return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="flex max-w-120 flex-col gap-4 p-6">
-        <DialogTitle className="text-h2 text-foreground">
-          {isCategory ? "카테고리를" : "채널을"} 삭제할까요?
-        </DialogTitle>
-        <DialogDescription className="text-body text-muted-foreground">
-          {isCategory
-            ? "디스코드에서 카테고리가 지워져요. 안에 있던 채널은 지워지지 않고 카테고리 밖으로 나와요."
-            : "디스코드에서 채널과 그 안의 메시지가 모두 지워지고 되돌릴 수 없어요."}
-        </DialogDescription>
-        <div className="flex flex-col gap-2">
-          <label htmlFor={`${id}-confirm`} className="text-body text-foreground">
-            확인을 위해 <span className="text-body-strong">{node.name}</span>을(를) 입력하세요
-          </label>
-          <Input id={`${id}-confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
-        </div>
-        {error ? <Alert variant="error" title={error} /> : null}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>
-            취소
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={confirm !== node.name || remove.isPending}
-            onClick={() => void onConfirm()}
-          >
-            삭제
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <NameConfirmDialog
+      title={isCategory ? "카테고리를 삭제할까요?" : "채널을 삭제할까요?"}
+      description={
+        isCategory
+          ? "디스코드에서 카테고리가 지워져요. 안에 있던 채널은 지워지지 않고 카테고리 밖으로 나와요."
+          : "디스코드에서 채널과 그 안의 메시지가 모두 지워지고 되돌릴 수 없어요."
+      }
+      name={node.name}
+      onConfirm={(confirm) => remove.mutateAsync(confirm)}
+      onClose={onClose}
+      onDeleted={onDeleted}
+    />
   );
 }

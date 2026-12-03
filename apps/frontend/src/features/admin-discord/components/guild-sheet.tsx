@@ -31,6 +31,7 @@ import {
 } from "../api";
 import { BotHealthSection } from "./bot-health";
 import { ChannelsTab } from "./channels-tab";
+import { RolesTab } from "./roles-tab";
 import type { GuildSheetTab, GuildsSearch } from "./guilds-page";
 import { GuildAvatar, GuildTypeBadge, LinkBadge } from "./parts";
 
@@ -46,6 +47,7 @@ export function GuildSheet({
   canManage,
   search,
   onSelectChannel,
+  onSelectRole,
   onClose,
 }: {
   guild: DiscordGuild;
@@ -53,6 +55,7 @@ export function GuildSheet({
   canManage: boolean;
   search: GuildsSearch;
   onSelectChannel: (id: string | undefined) => void;
+  onSelectRole: (id: string | undefined) => void;
   onClose: () => void;
 }) {
   const [connecting, setConnecting] = useState(false);
@@ -97,6 +100,8 @@ export function GuildSheet({
             <SheetTabs search={search} />
             {search.tab === "channels" ? (
               <ChannelsTab guildId={g.id} selected={search.channel} canManage={canManage} onSelect={onSelectChannel} />
+            ) : search.tab === "roles" ? (
+              <RolesTab guildId={g.id} selected={search.role} canManage={canManage} onSelect={onSelectRole} />
             ) : (
               <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
                 <InfoSection guild={g} />
@@ -125,10 +130,11 @@ export function GuildSheet({
   );
 }
 
-/** 탭: 정보 · 채널 · 역할 (F119). 만든 탭만 — FD-2b까지 정보·채널 */
+/** 탭: 정보 · 채널 · 역할 (F119) */
 const TABS: { value: GuildSheetTab | undefined; label: string }[] = [
   { value: undefined, label: "정보" },
   { value: "channels", label: "채널" },
+  { value: "roles", label: "역할" },
 ];
 
 function SheetTabs({ search }: { search: GuildsSearch }) {
@@ -139,7 +145,7 @@ function SheetTabs({ search }: { search: GuildsSearch }) {
           <li key={t.label}>
             <Link
               to="/admin/discord/guilds"
-              search={{ ...search, tab: t.value, channel: undefined }}
+              search={{ ...search, tab: t.value, channel: undefined, role: undefined }}
               aria-current={search.tab === t.value ? "page" : undefined}
               className={cn(
                 "-mb-px inline-flex h-10 items-center border-b-2 px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",
