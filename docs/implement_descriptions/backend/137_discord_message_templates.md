@@ -1,7 +1,7 @@
 # 137. 메시지 변수 엔진·템플릿·변수 목록·미리보기 (DB-5b)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #240
 - 관련 결정: `docs/decisions.md` G9·G12·G13
 - 계획: `docs/implement_plans/discord_backend.md` DB-5b
 - 이전 기록: [136. 직원 디스코드 사용자 ID (DB-5a)](136_employee_discord_id.md)
@@ -48,7 +48,7 @@
 ## 검증
 - ruff, mypy(src·tests), lint-imports, pytest 1162개 통과(통합 포함). DBML 파서 검증(58개 테이블).
 - 새 테스트: `tests/unit/discord/test_message_variables.py`(원본 치환 테스트를 새 문법으로 옮긴 골든: 기수 값·주차/일차/종강까지 경계·서울 날짜·사용자 변수 우선순위·값 없음·2000자 / 문법 오류·형식·계산·D-day·멘션·담당자·멘션 바꾸기·유형 검사·선언 검사), `tests/api/test_discord_message_templates.py`(CRUD·정렬·분류·중복 409·검사 422·감사 로그, 범위별 보기·쓰기, 쓸 수 있는 기수, 변수 값과 담당자 태그(운영 매니저 직위만), 미리보기(멘션·값 오류·검사만·봇 작업 권한·범위 밖 403), 템플릿이 있는 기수 삭제 409).
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - DB-6 봇 작업 정의·대상(템플릿 복사·대상 기수 범위 검사).
