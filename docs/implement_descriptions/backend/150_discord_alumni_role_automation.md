@@ -1,7 +1,7 @@
 # 150. 수료생 서버 역할부여 실행기 (DB-11b)
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #253
 - 관련 결정: `docs/decisions.md` G11·G21·G22
 - 계획: `docs/implement_plans/discord_backend.md` DB-11
 - 이전 기록: [149. 기수 서버 역할부여 실행기 (DB-11a)](149_discord_role_automation.md)
@@ -31,6 +31,7 @@
 - ruff, mypy(src·tests), lint-imports, pytest 1358개 통과(통합 포함).
 - 새 테스트: `tests/unit/discord/test_alumni_role_runner.py`(원본 봇 테스트 이식: 역할 붙이기·떼기·대기자 유지, dry run, DM, 시작 실패, 결과 문구, 바꿀 것 없음, 제외 멤버, 실패 시 집계, 인원 집계, 이어서 실행, 진행 단계, 6개월 경계), `tests/integration/discord/test_discord_role_roster.py`(수료생 명단 기준).
 - 실제 수료생 서버 확인은 아직 하지 않았다.
+- CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - 테스트 서버(또는 OZ.NEXT dry run)에서 확인(사용자).

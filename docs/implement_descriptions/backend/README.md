@@ -151,4 +151,4 @@
 | 147 | [디스코드 대시보드 — 수료생·취업지원 (DB-10b)](147_discord_dashboard_alumni.md) | 완료 (#250) |
 | 148 | [디스코드 대시보드 — 서비스 운영 (DB-10c)](148_discord_dashboard_service.md) | 완료 (#251) |
 | 149 | [기수 서버 역할부여 실행기 (DB-11a)](149_discord_role_automation.md) | 완료 (#252) |
-| 150 | [수료생 서버 역할부여 실행기 (DB-11b)](150_discord_alumni_role_automation.md) | PR 진행 중 |
+| 150 | [수료생 서버 역할부여 실행기 (DB-11b)](150_discord_alumni_role_automation.md) | 완료 (#253) |
