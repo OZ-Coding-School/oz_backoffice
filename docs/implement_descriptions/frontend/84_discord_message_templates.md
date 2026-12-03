@@ -1,7 +1,7 @@
 # 84. FD-3a 메시지 템플릿 목록·패널·본문 미리보기
 
 - 상태: PR 진행 중
-- 관련 PR: #PR
+- 관련 PR: #264
 - 관련 결정: `docs/decisions.md` F123(본문 섹션에서 원문·편집 | 미리보기 전환, 디스코드 메시지 모양), F122(표 + 넓은 패널, 과정·기수 필터는 그 범위 템플릿만, 큰 입력칸 + 변수 칩), F119(넓은 패널), F116(선 구현 → 피드백 → 최종 Figma), G12(변수 문법), G26(목록 과정·기수 이름·검색·범위별 건수), G27(미리보기 담당자 이름)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-3
 - 이전 기록: [83. FD-2c 서버 패널 역할 탭](83_discord_roles.md), 백엔드 [137. DB-5b 메시지 템플릿](../backend/137_discord_message_templates.md), [154. DB-5c 템플릿 목록 보완](../backend/154_discord_message_template_list.md), [155. DB-5d 미리보기 담당자 이름](../backend/155_discord_preview_user_names.md)
