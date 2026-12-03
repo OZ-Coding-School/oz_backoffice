@@ -1,7 +1,7 @@
 # 80. FD-1 디스코드 모듈 · 서버 목록·연결
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #258
 - 관련 결정: `docs/decisions.md` F118(레일·패널·기수 패널 서버 이름), G25(수료생·취업지원 한 종류), F116(선 구현 → 피드백 → 최종 Figma), G4·G9(서버 연결·권한), F59(만든 메뉴만), F68(패널), F85(Segmented)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-1
 - 이전 기록: [79. FD-0 학사·직원 패널의 디스코드 칸](79_discord_admin_fields.md), 백엔드 [134. DB-3 서버](../backend/134_discord_guilds.md), [153. 서버 종류 하나로](../backend/153_merge_alumni_internship_guild.md)
@@ -29,7 +29,7 @@
 ## 검증
 - 프론트 lint·format·typecheck·단위 테스트·build·E2E 통과.
 - 개발 백엔드는 `DISCORD_DRIVER=console`이라 서버 목록이 `discord_not_configured`다. 화면 확인은 목록 응답을 모킹한 미리보기(서버 5개: 기수 연결 2·수료생·취업지원 1·미연결 2)로 했다. 개발 DB에는 헬스케어 8기·1인창업 8기에 가짜 서버 ID(`1100000000000000001`·`…002`)를 넣었다(확인 뒤 지워도 된다).
-- 사용자 로컬 확인 후 Figma 반영, CI 통과하면 병합.
+- 사용자 로컬 확인 후 Figma 반영, CI(프론트·E2E) 통과 후 병합.
 
 ### Figma (`OZ 백오피스` 파일, F116 최종 디자인)
 - 새 페이지 'Admin - 디스코드': 서버 목록, 서버 패널(연결됨), 서버 연결 폼 — 1440 라이트·다크.
