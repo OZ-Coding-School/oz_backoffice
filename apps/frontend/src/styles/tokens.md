@@ -47,6 +47,26 @@ Figma 값을 바꾸면 `index.css`의 `:root`(라이트)·`.dark`(다크)와 이
 | sidebar/sidebar-accent-foreground | `--sidebar-accent-foreground` | `text-sidebar-accent-foreground` | #6d28d9 | #c4b5fd |
 | sidebar/sidebar-border | `--sidebar-border` | `border-sidebar-border` | #e4e4e7 | #3f3f46 |
 
+### 디스코드 메시지 미리보기 (FD-3a)
+
+디스코드 메시지 미리보기(`features/admin-discord/components/discord-message.tsx`)에서만 쓴다. 디스코드 앱의 라이트·다크 색을 그대로 옮겼고 앱 테마를 따라간다. 글자는 `text-discord`(16/22)·`text-discord-h1`(24/33)·`-h2`(20/27)·`-h3`(16/22)·`-sub`(13/18)·`-code`(14/18)·`-meta`(12/22)·`-badge`(10/15).
+
+| 토큰 | 클래스 | 라이트 | 다크 |
+| --- | --- | --- | --- |
+| `--discord-bg` | `bg-discord-bg` | #ffffff | #313338 |
+| `--discord-hover` | `bg-discord-hover` | #f7f7f8 | #2e3035 |
+| `--discord-text` | `text-discord-text` | #313338 | #dbdee1 |
+| `--discord-header` | `text-discord-header` | #060607 | #f2f3f5 |
+| `--discord-muted` | `text-discord-muted` | #5c5e66 | #949ba4 |
+| `--discord-link` | `text-discord-link` | #006ce7 | #00a8fc |
+| `--discord-mention` | `bg-discord-mention` | #5865f2 15% | #5865f2 30% |
+| `--discord-mention-text` | `text-discord-mention-text` | #505cdc | #c9cdfb |
+| `--discord-code-bg` · `--discord-code-border` | `bg-discord-code-bg` · `border-discord-code-border` | #f2f3f5 · #e3e5e8 | #2b2d31 · #1e1f22 |
+| `--discord-quote` | `bg-discord-quote` | #c4c9ce | #4e5058 |
+| `--discord-spoiler` · `--discord-spoiler-hidden` | `bg-discord-spoiler` · `bg-discord-spoiler-hidden` | #e3e5e8 · #b5bac1 | 흰색 10% · #1e1f22 |
+| `--discord-blurple` | `bg-discord-blurple` | #5865f2 | #5865f2 |
+| `--discord-divider` | `border-discord-divider` | #e1e2e4 | #3f4147 |
+
 Tailwind 기본 색 팔레트(`bg-violet-600` 등)는 지웠다. `white`·`black`만 남긴다. `Primitives` 컬렉션(violet·zinc …)은 위 의미 색의 원본이라 코드에 따로 두지 않는다.
 
 ## 글자 (Figma 텍스트 스타일)

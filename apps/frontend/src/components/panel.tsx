@@ -68,11 +68,14 @@ export function PanelFullView({ link }: { link: Pick<LinkProps, "to" | "params" 
 export function PanelSection({
   title,
   icon: Icon,
+  actions,
   children,
 }: {
   title: string;
   /** 제목 앞 아이콘 (없으면 보라 띠) */
   icon?: LucideIcon;
+  /** 제목 줄 오른쪽 (예: 원문 | 미리보기 전환) */
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const id = useId();
@@ -81,22 +84,22 @@ export function PanelSection({
       aria-labelledby={id}
       className="shrink-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm"
     >
-      <h3
-        id={id}
-        className="flex items-center gap-2 border-b border-border/70 px-4 pt-3 pb-2.5 text-body-strong text-foreground"
-      >
-        {Icon ? (
-          <span
-            aria-hidden
-            className="inline-flex size-6 items-center justify-center rounded-md bg-primary/12 text-primary-text"
-          >
-            <Icon className="size-3.5" />
-          </span>
-        ) : (
-          <span aria-hidden className="h-3.5 w-1 rounded-full bg-primary" />
-        )}
-        {title}
-      </h3>
+      <div className="flex min-h-11 items-center gap-3 border-b border-border/70 px-4 pt-3 pb-2.5">
+        <h3 id={id} className="flex flex-1 items-center gap-2 text-body-strong text-foreground">
+          {Icon ? (
+            <span
+              aria-hidden
+              className="inline-flex size-6 items-center justify-center rounded-md bg-primary/12 text-primary-text"
+            >
+              <Icon className="size-3.5" />
+            </span>
+          ) : (
+            <span aria-hidden className="h-3.5 w-1 rounded-full bg-primary" />
+          )}
+          {title}
+        </h3>
+        {actions ? <div className="-my-1.5 shrink-0">{actions}</div> : null}
+      </div>
       <div className="flex flex-col gap-3 px-4 py-3.5">{children}</div>
     </section>
   );
