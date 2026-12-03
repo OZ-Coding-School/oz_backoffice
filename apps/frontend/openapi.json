@@ -15432,6 +15432,64 @@
           }
         }
       }
+    },
+    "/api/v1/admin/discord/bot-tasks/{task_id}/guild-target": {
+      "patch": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Update Guild Target",
+        "description": "서버 대상 작업의 대상 서버 켜기·끄기와 결과 채널 (데이터 범위 전체만).",
+        "operationId": "update_guild_target_api_v1_admin_discord_bot_tasks__task_id__guild_target_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordGuildTargetUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordBotTaskDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -21352,6 +21410,22 @@
             "type": "array",
             "maxItems": 200,
             "title": "Targets"
+          },
+          "target_type": {
+            "$ref": "#/components/schemas/DiscordGuildType",
+            "description": "COHORT(대상 기수) / ALUMNI(대상 서버, 역할부여만). 만든 뒤 바꿀 수 없다",
+            "default": "COHORT"
+          },
+          "guild_target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscordGuildTargetInput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "서버 대상 작업의 대상 서버"
           }
         },
         "type": "object",
@@ -21565,7 +21639,19 @@
               "$ref": "#/components/schemas/DiscordTaskTargetResponse"
             },
             "type": "array",
-            "title": "Targets"
+            "title": "Targets",
+            "description": "대상 기수 (서버 대상이면 빈 목록)"
+          },
+          "guild_target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscordGuildTargetResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "대상 서버 (기수 대상이면 null)"
           }
         },
         "type": "object",
@@ -21591,7 +21677,8 @@
           "is_active",
           "created_at",
           "updated_at",
-          "targets"
+          "targets",
+          "guild_target"
         ],
         "title": "DiscordBotTaskDetailResponse"
       },
@@ -21803,6 +21890,17 @@
           },
           "target_status_counts": {
             "$ref": "#/components/schemas/DiscordTargetStatusCounts"
+          },
+          "guild_target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscordGuildTargetSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "서버 대상 작업의 대상 서버"
           }
         },
         "type": "object",
@@ -21830,7 +21928,8 @@
           "updated_at",
           "target_count",
           "active_target_count",
-          "target_status_counts"
+          "target_status_counts",
+          "guild_target"
         ],
         "title": "DiscordBotTaskListItem"
       },
@@ -22746,6 +22845,176 @@
           "cohort"
         ],
         "title": "DiscordGuildResponse"
+      },
+      "DiscordGuildTargetInput": {
+        "properties": {
+          "guild_id": {
+            "type": "string",
+            "pattern": "^\\d{1,32}$",
+            "title": "Guild Id",
+            "description": "대상 디스코드 서버 ID"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          },
+          "channel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Id",
+            "description": "결과 채널 직접 선택"
+          },
+          "result_disabled": {
+            "type": "boolean",
+            "title": "Result Disabled",
+            "description": "결과를 채널에 남기지 않음",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "guild_id"
+        ],
+        "title": "DiscordGuildTargetInput",
+        "description": "서버 대상 작업의 대상 서버 (작업 대상 종류로 연결된 서버)."
+      },
+      "DiscordGuildTargetResponse": {
+        "properties": {
+          "guild_id": {
+            "type": "string",
+            "title": "Guild Id",
+            "description": "대상 디스코드 서버 ID"
+          },
+          "guild_type": {
+            "$ref": "#/components/schemas/DiscordGuildType"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "target_channel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Channel Id",
+            "description": "직접 고른 결과 채널 (null이면 작업의 채널 이름)"
+          },
+          "result_disabled": {
+            "type": "boolean",
+            "title": "Result Disabled"
+          },
+          "next_send_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Send At",
+            "description": "다음 실행 예정 시각 (꺼져 있으면 null)"
+          },
+          "last_execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscordLastExecution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "guild_id",
+          "guild_type",
+          "is_active",
+          "target_channel_id",
+          "result_disabled",
+          "next_send_at",
+          "last_execution"
+        ],
+        "title": "DiscordGuildTargetResponse"
+      },
+      "DiscordGuildTargetSummary": {
+        "properties": {
+          "guild_id": {
+            "type": "string",
+            "title": "Guild Id",
+            "description": "대상 디스코드 서버 ID"
+          },
+          "guild_type": {
+            "$ref": "#/components/schemas/DiscordGuildType"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guild_id",
+          "guild_type",
+          "is_active"
+        ],
+        "title": "DiscordGuildTargetSummary"
+      },
+      "DiscordGuildTargetUpdateRequest": {
+        "properties": {
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "channel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Id"
+          },
+          "result_disabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Disabled"
+          }
+        },
+        "type": "object",
+        "title": "DiscordGuildTargetUpdateRequest",
+        "description": "보낸 칸만 고친다. channel_id null이면 작업의 채널 이름으로 되돌린다."
       },
       "DiscordGuildType": {
         "type": "string",

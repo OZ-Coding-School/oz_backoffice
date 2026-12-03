@@ -75,8 +75,17 @@ class BotTask:
     send_until: date | None = None
     send_immediately: bool = False
     is_active: bool = True
+    # 서버 대상 작업의 대상 서버 (작업 1 : 서버 1, `discord_guilds`의 행)
+    guild_id: uuid.UUID | None = None
+    guild_target_active: bool = True
+    guild_target_channel_id: str | None = None  # 결과 채널 직접 선택
+    guild_result_disabled: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+    @property
+    def is_guild_task(self) -> bool:
+        return self.target_type is not DiscordGuildType.COHORT
 
     @property
     def is_message(self) -> bool:
@@ -283,6 +292,9 @@ class BotTaskRepository(Protocol):
         self, where: TaskFilter, *, limit: int, offset: int
     ) -> tuple[list[BotTask], int]: ...
     async def has_running_executions(self, task_id: int) -> bool: ...
+    async def latest_guild_executions(self, task_ids: list[int]) -> dict[int, LastExecution]:
+        """서버 대상 작업별 마지막 실행 (대상 기수가 없는 실행)."""
+        ...
 
 
 class TaskTargetRepository(Protocol):

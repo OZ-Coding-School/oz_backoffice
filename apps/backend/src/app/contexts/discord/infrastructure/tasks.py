@@ -46,6 +46,10 @@ def _task(row: DiscordBotTaskModel) -> BotTask:
         send_until=row.send_until,
         send_immediately=row.send_immediately,
         is_active=row.is_active,
+        guild_id=row.guild_id,  # type: ignore[attr-defined]
+        guild_target_active=row.guild_target_active,
+        guild_target_channel_id=row.guild_target_channel_id,
+        guild_result_disabled=row.guild_result_disabled,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -72,6 +76,10 @@ def _task_values(task: BotTask) -> dict[str, Any]:
         "send_until": task.send_until,
         "send_immediately": task.send_immediately,
         "is_active": task.is_active,
+        "guild_id": task.guild_id,
+        "guild_target_active": task.guild_target_active,
+        "guild_target_channel_id": task.guild_target_channel_id,
+        "guild_result_disabled": task.guild_result_disabled,
     }
 
 
@@ -105,7 +113,7 @@ class TortoiseBotTaskRepository:
 
     async def save(self, task: BotTask) -> None:
         values = _task_values(task)
-        for fixed in ("task_type", "target_type"):  # 만든 뒤 바꾸지 않는다
+        for fixed in ("task_type", "target_type", "guild_id"):  # 만든 뒤 바꾸지 않는다
             values.pop(fixed)
         await DiscordBotTaskModel.filter(id=task.id).update(**values)
         task.updated_at = (await DiscordBotTaskModel.get(id=task.id)).updated_at
@@ -142,6 +150,28 @@ class TortoiseBotTaskRepository:
         return await DiscordBotExecutionModel.filter(
             bot_task_id=task_id, status__in=_RUNNING
         ).exists()
+
+    async def latest_guild_executions(self, task_ids: list[int]) -> dict[int, LastExecution]:
+        if not task_ids:
+            return {}
+        rows = await connections.get("default").execute_query_dict(
+            'SELECT DISTINCT ON ("bot_task_id") "bot_task_id", "id", "status", "scheduled_at", '
+            '"finished_at", "created_at" FROM "discord_bot_executions" '
+            'WHERE "bot_task_id" = ANY($1) AND "target_id" IS NULL '
+            'ORDER BY "bot_task_id", "created_at" DESC',
+            [task_ids],
+        )
+        return {int(row["bot_task_id"]): _last(row) for row in rows}
+
+
+def _last(row: dict[str, Any]) -> LastExecution:
+    return LastExecution(
+        id=row["id"],
+        status=ExecutionStatus(row["status"]),
+        scheduled_at=row["scheduled_at"],
+        finished_at=row["finished_at"],
+        created_at=row["created_at"],
+    )
 
 
 class TortoiseTaskTargetRepository:
@@ -209,13 +239,4 @@ class TortoiseTaskTargetRepository:
             'ORDER BY "target_id", "created_at" DESC',
             [task_ids, target_ids],
         )
-        return {
-            int(row["target_id"]): LastExecution(
-                id=row["id"],
-                status=ExecutionStatus(row["status"]),
-                scheduled_at=row["scheduled_at"],
-                finished_at=row["finished_at"],
-                created_at=row["created_at"],
-            )
-            for row in rows
-        }
+        return {int(row["target_id"]): _last(row) for row in rows}

@@ -5,6 +5,8 @@
 - 메시지 작업: 조회는 범위 안 대상 기수가 하나라도 있으면, 등록·수정·삭제는 대상 기수 전부가
   범위 안일 때(대상이 없으면 전체만).
 - 대상 기수 추가·on/off·값·채널·해제는 그 기수의 `discord.task.manage`.
+- 서버 대상 작업(수료생 서버 역할부여, DB-6b): 조회·관리 모두 데이터 범위 전체만. 대상 서버는
+  작업 대상 종류로 연결된 서버여야 하고, 취업지원 서버 대상 작업은 아직 지원하지 않는다(422).
 메시지 작업은 등록할 때 템플릿의 본문·변수 선언·범위를 복사하고, 템플릿 범위 밖 기수는 대상으로
 지정할 수 없다(409). 대기·진행 중 실행이 있으면 작업·대상을 지울 수 없다(409).
 """
@@ -24,6 +26,7 @@ from app.contexts.discord.domain.enums import (
     CohortStage,
     DiscordGuildType,
 )
+from app.contexts.discord.domain.guilds import ConnectedGuild, ConnectedGuildRepository
 from app.contexts.discord.domain.message_variables import VariableInput
 from app.contexts.discord.domain.schedule import CohortSchedule
 from app.contexts.discord.domain.tasks import (
@@ -91,6 +94,14 @@ class TargetInput:
 
 
 @dataclass(frozen=True, slots=True)
+class GuildTargetInput:
+    guild_id: str  # 디스코드 서버 ID (작업 대상 종류로 연결된 서버)
+    is_active: bool = True
+    channel_id: str | None = None  # 결과 채널 직접 선택
+    result_disabled: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class TaskCreate:
     name: str
     task_type: BotTaskType
@@ -107,6 +118,8 @@ class TaskCreate:
     send_until: date | None = None
     is_active: bool = True
     targets: Sequence[TargetInput] = ()
+    target_type: DiscordGuildType = DiscordGuildType.COHORT
+    guild_target: GuildTargetInput | None = None
 
 
 UNSET: Any = object()  # 보내지 않은 값
@@ -132,9 +145,21 @@ class TargetView:
 
 
 @dataclass(frozen=True, slots=True)
+class GuildTargetView:
+    guild_id: str  # 디스코드 서버 ID
+    guild_type: DiscordGuildType
+    is_active: bool
+    target_channel_id: str | None
+    result_disabled: bool
+    next_send_at: datetime | None  # 작업·대상 서버가 켜져 있을 때
+    last_execution: LastExecution | None
+
+
+@dataclass(frozen=True, slots=True)
 class TaskDetail:
     task: BotTask
     targets: list[TargetView]
+    guild_target: GuildTargetView | None = None
 
 
 @dataclass(slots=True)
@@ -150,6 +175,7 @@ class TaskSummary:
     target_count: int
     active_target_count: int
     status_counts: StatusCounts = field(default_factory=StatusCounts)
+    guild: ConnectedGuild | None = None  # 서버 대상 작업의 대상 서버
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +210,7 @@ class BotTaskService:
         cohorts: TaskCohorts,
         templates: MessageTemplateService,
         channels: TextChannels,
+        guilds: ConnectedGuildRepository,
         permissions: PermissionChecker,
         audit: AuditRecorder,
         uow: UnitOfWork,
@@ -193,6 +220,7 @@ class BotTaskService:
         self._cohorts = cohorts
         self._templates = templates
         self._channels = channels
+        self._guilds = guilds
         self._permissions = permissions
         self._audit = audit
         self._uow = uow
@@ -238,12 +266,17 @@ class BotTaskService:
             item = counts.setdefault(target.bot_task_id, StatusCounts())
             name = status.value.lower()
             setattr(item, name, getattr(item, name) + 1)
+        guilds = {
+            g.id: g
+            for g in await self._guilds.list_by_ids([t.guild_id for t in tasks if t.guild_id])
+        }
         return [
             TaskSummary(
                 task=t,
                 target_count=totals.get(t.id or 0, (0, 0))[0],
                 active_target_count=totals.get(t.id or 0, (0, 0))[1],
                 status_counts=counts.get(t.id or 0, StatusCounts()),
+                guild=guilds.get(t.guild_id) if t.guild_id else None,
             )
             for t in tasks
         ], total
@@ -279,6 +312,10 @@ class BotTaskService:
         cohorts = await self._cohorts.get_many([t.cohort_id for t in request.targets])
         if len(cohorts) != len(request.targets):
             raise NotFoundError("기수를 찾을 수 없습니다.", code="cohort_not_found")
+        if request.target_type is not DiscordGuildType.COHORT:
+            return await self._create_guild_task(user_id, request, now=now)
+        if request.guild_target is not None:
+            raise _invalid(["기수 대상 작업에는 대상 서버를 지정할 수 없습니다."])
         task = BotTask(
             name=request.name,
             description=request.description,
@@ -355,6 +392,96 @@ class BotTaskService:
         async with self._uow:
             await self._tasks.delete(task)
             await self._record(user_id, "discord.task.delete", task)
+
+    # ------------------------------------------------------------------ 서버 대상 작업
+    async def _create_guild_task(
+        self, user_id: uuid.UUID, request: TaskCreate, *, now: datetime
+    ) -> TaskDetail:
+        """작업과 대상 서버를 한 번에 만든다 (원본 guild_bot_tasks는 작업 행의 칸, G10)."""
+        if request.target_type is DiscordGuildType.INTERNSHIP:
+            raise BusinessRuleViolation(
+                "취업지원 서버 대상 작업은 아직 지원하지 않습니다.", code="guild_task_not_supported"
+            )
+        errors: list[str] = []
+        if request.task_type is not BotTaskType.ROLE_AUTOMATION:
+            errors.append("서버 대상 작업은 역할부여 작업만 만들 수 있습니다.")
+        if request.targets:
+            errors.append("서버 대상 작업에는 대상 기수를 지정할 수 없습니다.")
+        target = request.guild_target
+        if target is None:
+            errors.append("서버 대상 작업은 대상 서버가 필요합니다.")
+        elif target.result_disabled and target.channel_id is not None:
+            errors.append("결과를 남기지 않는 서버에는 결과 채널을 지정할 수 없습니다.")
+        if errors or target is None:
+            raise _invalid(errors)
+        if not await self._permissions.has(user_id, MANAGE, PermissionTarget.global_()):
+            raise _denied()
+        guild = await self._guilds.get(target.guild_id)
+        if guild is None:
+            raise NotFoundError(
+                "연결되지 않은 서버입니다. 서버 연결을 먼저 하세요.", code="guild_not_connected"
+            )
+        if guild.guild_type is not request.target_type:
+            raise ConflictError(
+                "작업 대상 종류와 서버 종류가 다릅니다.", code="guild_type_mismatch"
+            )
+        task = BotTask(
+            name=request.name,
+            description=request.description,
+            task_type=request.task_type,
+            target_type=request.target_type,
+            schedule_type=request.schedule_type,
+            cron_expression=request.cron_expression,
+            once_scheduled_at=request.once_scheduled_at,
+            result_channel_name=request.result_channel_name,
+            is_active=request.is_active,
+            guild_id=guild.id,
+            guild_target_active=target.is_active,
+            guild_target_channel_id=target.channel_id,
+            guild_result_disabled=target.result_disabled,
+        )
+        self._check_task(task)
+        if target.channel_id is not None:
+            await self._ensure_guild_channel(guild.discord_guild_id, target.channel_id)
+        _ensure_once_in_future(task, now)
+        async with self._uow:
+            await self._tasks.add(task)
+            await self._record(user_id, "discord.task.create", task)
+        return await self._detail(task, [], now=now)
+
+    async def update_guild_target(
+        self, user_id: uuid.UUID, task_id: int, changes: Mapping[str, Any], *, now: datetime
+    ) -> TaskDetail:
+        """대상 서버 켜기·끄기와 결과 채널 (보낸 칸만, channel_id null = 작업의 채널 이름)."""
+        task, _ = await self._load(task_id)
+        if not task.is_guild_task or task.guild_id is None:
+            raise _invalid(["기수 대상 작업에는 대상 서버가 없습니다."])
+        if not await self._permissions.has(user_id, MANAGE, PermissionTarget.global_()):
+            raise _denied()
+        if "is_active" in changes:
+            task.guild_target_active = bool(changes["is_active"])
+        if "channel_id" in changes:
+            channel_id = changes["channel_id"]
+            if channel_id is not None:
+                guild = (await self._guilds.list_by_ids([task.guild_id]))[0]
+                await self._ensure_guild_channel(guild.discord_guild_id, channel_id)
+            task.guild_target_channel_id = channel_id
+        if changes.get("result_disabled") is not None:
+            task.guild_result_disabled = bool(changes["result_disabled"])
+            if task.guild_result_disabled:
+                task.guild_target_channel_id = None
+        if task.guild_result_disabled and task.guild_target_channel_id is not None:
+            raise _invalid(["결과를 남기지 않는 서버에는 결과 채널을 지정할 수 없습니다."])
+        async with self._uow:
+            await self._tasks.save(task)
+            await self._record(user_id, "discord.task.guild_target_update", task)
+        return await self._detail(task, [], now=now)
+
+    async def _ensure_guild_channel(self, guild_id: str, channel_id: str) -> None:
+        if channel_id not in await self._channels.text_channel_ids(guild_id):
+            raise BusinessRuleViolation(
+                "고른 채널이 대상 서버의 텍스트 채널이 아닙니다.", code="invalid_target_channel"
+            )
 
     # ------------------------------------------------------------------ 대상 기수
     async def upsert_target(
@@ -510,7 +637,27 @@ class BotTaskService:
     async def _detail(
         self, task: BotTask, targets: Sequence[TaskTarget], *, now: datetime
     ) -> TaskDetail:
-        return TaskDetail(task=task, targets=await self._target_views(task, targets, now=now))
+        guild_target = None
+        if task.guild_id is not None and task.id is not None:
+            guild = (await self._guilds.list_by_ids([task.guild_id]))[0]
+            last = (await self._tasks.latest_guild_executions([task.id])).get(task.id)
+            runs = next_runs(task, now=now, count=1)
+            guild_target = GuildTargetView(
+                guild_id=guild.discord_guild_id,
+                guild_type=guild.guild_type,
+                is_active=task.guild_target_active,
+                target_channel_id=task.guild_target_channel_id,
+                result_disabled=task.guild_result_disabled,
+                next_send_at=runs[0]
+                if runs and task.is_active and task.guild_target_active
+                else None,
+                last_execution=last,
+            )
+        return TaskDetail(
+            task=task,
+            targets=await self._target_views(task, targets, now=now),
+            guild_target=guild_target,
+        )
 
     async def _target_views(
         self, task: BotTask, targets: Sequence[TaskTarget], *, now: datetime
