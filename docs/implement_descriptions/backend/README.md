@@ -156,3 +156,4 @@
 | 152 | [취업운영시트 과정명 칸 없앰](152_remove_employment_sheet_alias.md) | 완료 (#255) |
 | 153 | [수료생·취업지원 서버 종류 하나로](153_merge_alumni_internship_guild.md) | 완료 (#257) |
 | 154 | [메시지 템플릿 목록 보완 (DB-5c)](154_discord_message_template_list.md) | 완료 (#262) |
+| 155 | [미리보기 담당자 이름 (DB-5d)](155_discord_preview_user_names.md) | 완료 (#PR) |
