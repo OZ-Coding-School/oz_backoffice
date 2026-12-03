@@ -56,6 +56,40 @@ class MessageContexts(Protocol):
         self, cohort_ids: Iterable[uuid.UUID]
     ) -> dict[uuid.UUID, uuid.UUID]: ...
     async def bootcamp_exists(self, bootcamp_id: uuid.UUID) -> bool: ...
+    async def labels(
+        self, bootcamp_ids: Iterable[uuid.UUID], cohort_ids: Iterable[uuid.UUID]
+    ) -> "TemplateLabels": ...
+
+
+@dataclass(frozen=True, slots=True)
+class CohortLabel:
+    bootcamp_id: uuid.UUID
+    cohort_number: int
+
+
+@dataclass(frozen=True, slots=True)
+class TemplateLabels:
+    """과정 이름·기수 번호 (응답 표시용, G26)."""
+
+    bootcamp_names: Mapping[uuid.UUID, str]
+    cohorts: Mapping[uuid.UUID, CohortLabel]
+
+    def bootcamp_name(self, template: MessageTemplate) -> str | None:
+        bootcamp_id = template.bootcamp_id
+        if template.cohort_id is not None and (c := self.cohorts.get(template.cohort_id)):
+            bootcamp_id = c.bootcamp_id
+        return self.bootcamp_names.get(bootcamp_id) if bootcamp_id else None
+
+    def cohort_number(self, template: MessageTemplate) -> int | None:
+        c = self.cohorts.get(template.cohort_id) if template.cohort_id else None
+        return c.cohort_number if c else None
+
+
+@dataclass(frozen=True, slots=True)
+class TemplateList:
+    items: list[MessageTemplate]
+    total: int
+    counts: dict[TemplateScope, int]  # 범위 필터만 뺀 범위별 건수 (G26)
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,9 +155,10 @@ class MessageTemplateService:
         cohort_id: uuid.UUID | None = None,
         category: MessageTemplateCategory | None = None,
         usable_for_cohort_id: uuid.UUID | None = None,
+        query: str | None = None,
         limit: int,
         offset: int,
-    ) -> tuple[list[MessageTemplate], int]:
+    ) -> TemplateList:
         usable_for = None
         if usable_for_cohort_id is not None:
             found = await self._contexts.bootcamp_ids_of([usable_for_cohort_id])
@@ -137,8 +172,19 @@ class MessageTemplateService:
             cohort_id=cohort_id,
             category=category,
             usable_for=usable_for,
+            query=query.strip() if query and query.strip() else None,
         )
-        return await self._templates.search(where, limit=limit, offset=offset)
+        items, total = await self._templates.search(where, limit=limit, offset=offset)
+        counts = await self._templates.count_by_scope(where)
+        return TemplateList(items=items, total=total, counts=counts)
+
+    async def labels(self, templates: Iterable[MessageTemplate]) -> TemplateLabels:
+        """응답에 붙일 과정 이름·기수 번호 (한 번에 모아 조회)."""
+        templates = list(templates)
+        return await self._contexts.labels(
+            {t.bootcamp_id for t in templates if t.bootcamp_id},
+            {t.cohort_id for t in templates if t.cohort_id},
+        )
 
     async def get_template(self, user_id: uuid.UUID, template_id: uuid.UUID) -> MessageTemplate:
         template = await self._templates.get(template_id)

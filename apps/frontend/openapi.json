@@ -14473,7 +14473,7 @@
           "admin-discord"
         ],
         "summary": "List Templates",
-        "description": "전체 → 과정 → 기수 템플릿, 각각 이름순.",
+        "description": "전체 → 과정 → 기수 템플릿, 각각 이름순. `counts`는 범위 필터만 뺀 범위별 건수.",
         "operationId": "list_templates_api_v1_admin_discord_message_templates_get",
         "security": [
           {
@@ -14571,6 +14571,25 @@
             "description": "이 기수를 대상으로 쓸 수 있는 템플릿만 (전체 + 그 과정 + 그 기수)"
           },
           {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 50
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이름 부분 일치 (G26)",
+              "title": "Q"
+            },
+            "description": "이름 부분 일치 (G26)"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -14600,7 +14619,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_DiscordMessageTemplateResponse_"
+                  "$ref": "#/components/schemas/DiscordMessageTemplatePage"
                 }
               }
             }
@@ -27030,6 +27049,42 @@
         ],
         "title": "DiscordMessageTemplateCreateRequest"
       },
+      "DiscordMessageTemplatePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordMessageTemplateResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/DiscordMessageTemplateScopeCounts",
+            "description": "범위 필터만 빼고 같은 조건의 범위별 건수 (G26)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "counts"
+        ],
+        "title": "DiscordMessageTemplatePage"
+      },
       "DiscordMessageTemplateRequest": {
         "properties": {
           "name": {
@@ -27111,6 +27166,30 @@
             ],
             "title": "Cohort Id"
           },
+          "bootcamp_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bootcamp Name",
+            "description": "과정 이름 (과정 템플릿은 그 과정, 기수 템플릿은 그 기수의 과정, G26)"
+          },
+          "cohort_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cohort Number",
+            "description": "기수 템플릿의 기수 번호 (G26)"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -27171,6 +27250,8 @@
           "scope",
           "bootcamp_id",
           "cohort_id",
+          "bootcamp_name",
+          "cohort_number",
           "name",
           "description",
           "category",
@@ -27180,6 +27261,29 @@
           "updated_at"
         ],
         "title": "DiscordMessageTemplateResponse"
+      },
+      "DiscordMessageTemplateScopeCounts": {
+        "properties": {
+          "ALL": {
+            "type": "integer",
+            "title": "All"
+          },
+          "BOOTCAMP": {
+            "type": "integer",
+            "title": "Bootcamp"
+          },
+          "COHORT": {
+            "type": "integer",
+            "title": "Cohort"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ALL",
+          "BOOTCAMP",
+          "COHORT"
+        ],
+        "title": "DiscordMessageTemplateScopeCounts"
       },
       "DiscordMessageVariable": {
         "properties": {
@@ -33114,37 +33218,6 @@
           "offset"
         ],
         "title": "Page[DiscordGuildTemplateSummary]"
-      },
-      "Page_DiscordMessageTemplateResponse_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/DiscordMessageTemplateResponse"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "total": {
-            "type": "integer",
-            "title": "Total"
-          },
-          "limit": {
-            "type": "integer",
-            "title": "Limit"
-          },
-          "offset": {
-            "type": "integer",
-            "title": "Offset"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "Page[DiscordMessageTemplateResponse]"
       },
       "Page_DiscordTemplateApplicationResponse_": {
         "properties": {

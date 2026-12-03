@@ -3886,7 +3886,7 @@ export interface paths {
         };
         /**
          * List Templates
-         * @description 전체 → 과정 → 기수 템플릿, 각각 이름순.
+         * @description 전체 → 과정 → 기수 템플릿, 각각 이름순. `counts`는 범위 필터만 뺀 범위별 건수.
          */
         get: operations["list_templates_api_v1_admin_discord_message_templates_get"];
         put?: never;
@@ -8083,6 +8083,19 @@ export interface components {
              */
             cohort_id?: string | null;
         };
+        /** DiscordMessageTemplatePage */
+        DiscordMessageTemplatePage: {
+            /** Items */
+            items: components["schemas"]["DiscordMessageTemplateResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** @description 범위 필터만 빼고 같은 조건의 범위별 건수 (G26) */
+            counts: components["schemas"]["DiscordMessageTemplateScopeCounts"];
+        };
         /**
          * DiscordMessageTemplateRequest
          * @description 이름·설명·분류·본문·변수를 통째로 저장한다 (범위는 바꿀 수 없음).
@@ -8114,6 +8127,16 @@ export interface components {
             bootcamp_id: string | null;
             /** Cohort Id */
             cohort_id: string | null;
+            /**
+             * Bootcamp Name
+             * @description 과정 이름 (과정 템플릿은 그 과정, 기수 템플릿은 그 기수의 과정, G26)
+             */
+            bootcamp_name: string | null;
+            /**
+             * Cohort Number
+             * @description 기수 템플릿의 기수 번호 (G26)
+             */
+            cohort_number: number | null;
             /** Name */
             name: string;
             /** Description */
@@ -8127,6 +8150,15 @@ export interface components {
             created_at: string | null;
             /** Updated At */
             updated_at: string | null;
+        };
+        /** DiscordMessageTemplateScopeCounts */
+        DiscordMessageTemplateScopeCounts: {
+            /** All */
+            ALL: number;
+            /** Bootcamp */
+            BOOTCAMP: number;
+            /** Cohort */
+            COHORT: number;
         };
         /**
          * DiscordMessageVariable
@@ -10524,17 +10556,6 @@ export interface components {
         Page_DiscordGuildTemplateSummary_: {
             /** Items */
             items: components["schemas"]["DiscordGuildTemplateSummary"][];
-            /** Total */
-            total: number;
-            /** Limit */
-            limit: number;
-            /** Offset */
-            offset: number;
-        };
-        /** Page[DiscordMessageTemplateResponse] */
-        Page_DiscordMessageTemplateResponse_: {
-            /** Items */
-            items: components["schemas"]["DiscordMessageTemplateResponse"][];
             /** Total */
             total: number;
             /** Limit */
@@ -21294,6 +21315,8 @@ export interface operations {
                 category?: components["schemas"]["MessageTemplateCategory"] | null;
                 /** @description 이 기수를 대상으로 쓸 수 있는 템플릿만 (전체 + 그 과정 + 그 기수) */
                 usable_for_cohort_id?: string | null;
+                /** @description 이름 부분 일치 (G26) */
+                q?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -21309,7 +21332,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_DiscordMessageTemplateResponse_"];
+                    "application/json": components["schemas"]["DiscordMessageTemplatePage"];
                 };
             };
             /** @description Validation Error */

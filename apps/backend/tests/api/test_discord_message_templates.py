@@ -116,6 +116,30 @@ async def test_crud_order_and_rules(client: AsyncClient, admin: dict[str, str]) 
     ]
 
 
+async def test_list_labels_search_and_counts(client: AsyncClient, admin: dict[str, str]) -> None:
+    """응답의 과정 이름·기수 번호, 이름 검색, 범위 필터만 뺀 범위별 건수 (G26)."""
+    cohort = await create_cohort()
+    course = await _create(client, admin, **_body("개강 공지"), bootcamp_id=str(cohort.bootcamp_id))
+    mine = await _create(client, admin, **_body("개강 만족도"), cohort_id=str(cohort.id))
+    everyone = await _create(client, admin, **_body("주간 안내"))
+    assert (course["bootcamp_name"], course["cohort_number"]) == (mine["bootcamp_name"], None)
+    assert str(mine["bootcamp_name"]).startswith("운영과정 ")
+    assert mine["cohort_number"] == cohort.cohort_number
+    assert (everyone["bootcamp_name"], everyone["cohort_number"]) == (None, None)
+    one = (await client.get(f"{API}/message-templates/{mine['id']}", headers=admin)).json()
+    assert one["cohort_number"] == cohort.cohort_number
+
+    listed = (await client.get(f"{API}/message-templates", headers=admin)).json()
+    assert listed["counts"] == {"ALL": 1, "BOOTCAMP": 1, "COHORT": 1}
+    searched = await client.get(
+        f"{API}/message-templates", params={"q": " 개강 ", "scope": "COHORT"}, headers=admin
+    )
+    body = searched.json()
+    assert [t["name"] for t in body["items"]] == ["개강 만족도"]
+    assert body["items"][0]["cohort_number"] == cohort.cohort_number
+    assert (body["total"], body["counts"]) == (1, {"ALL": 0, "BOOTCAMP": 1, "COHORT": 1})
+
+
 async def test_scope_visibility_and_write(
     client: AsyncClient, settings: Settings, admin: dict[str, str]
 ) -> None:

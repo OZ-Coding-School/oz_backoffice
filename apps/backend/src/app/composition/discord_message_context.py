@@ -12,6 +12,7 @@ from app.contexts.academy.infrastructure.repositories import (
     TortoiseCohortRepository,
 )
 from app.contexts.attendance.domain.enums import MANAGER_POSITION_NAME
+from app.contexts.discord.application.message_templates import CohortLabel, TemplateLabels
 from app.contexts.discord.domain.message_variables import CohortContext, StaffMember
 from app.contexts.identity.infrastructure.repositories import TortoiseUserRepository
 from app.contexts.organization.domain.entities import Employee
@@ -70,3 +71,16 @@ class DiscordMessageContextComposer:
         """기수 → 과정 (권한 범위의 기수가 속한 과정 템플릿을 보이게 할 때)."""
         cohorts = await TortoiseCohortRepository().list_by_ids(set(cohort_ids))
         return {c.id: c.bootcamp_id for c in cohorts}
+
+    async def labels(
+        self, bootcamp_ids: Iterable[uuid.UUID], cohort_ids: Iterable[uuid.UUID]
+    ) -> TemplateLabels:
+        """템플릿 응답의 과정 이름·기수 번호 (기수 템플릿은 그 기수의 과정)."""
+        cohorts = await TortoiseCohortRepository().list_by_ids(set(cohort_ids))
+        wanted = set(bootcamp_ids) | {c.bootcamp_id for c in cohorts}
+        # 과정은 수가 적어 한 번에 읽고 고른다
+        bootcamps = await TortoiseBootcampRepository().list_all() if wanted else []
+        return TemplateLabels(
+            bootcamp_names={b.id: b.name for b in bootcamps if b.id in wanted},
+            cohorts={c.id: CohortLabel(c.bootcamp_id, c.cohort_number) for c in cohorts},
+        )
