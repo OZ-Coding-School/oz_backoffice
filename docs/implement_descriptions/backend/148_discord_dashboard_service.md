@@ -1,7 +1,7 @@
 # 148. 디스코드 대시보드 — 서비스 운영 (DB-10c)
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #251
 - 관련 결정: `docs/decisions.md` G19·G20
 - 계획: `docs/implement_plans/discord_backend.md` DB-10c
 - 이전 기록: [147. 디스코드 대시보드 — 수료생·취업지원 (DB-10b)](147_discord_dashboard_alumni.md)
@@ -31,6 +31,7 @@
 - ruff, mypy(src·tests), lint-imports, pytest 1312개 통과(통합 포함). 개발 DB에서 마지막 마이그레이션(`45_…`) 확인(테스트 DB는 마이그레이션 SQL을 직접 적용해 aerich 이력이 없다).
 - 새 테스트: `tests/unit/discord/test_service_dashboard.py`(대기열 10분 경계, 처리 수치·사유·분류, 하루별), `tests/api/test_discord_service_dashboard.py`(상태·대기 주의·대기열 실패에도 DB 응답·최고 관리자만, 처리 현황(대상별 행·기간 밖 제외)·오류 목록·기간/건수·422·403).
 - 프론트 typecheck·format 통과.
+- CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - 디스코드 대시보드 API(DB-10) 완료. 다음 DB-11 역할부여 실행기 🔒.
