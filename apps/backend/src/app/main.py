@@ -15,6 +15,7 @@ from app.composition.cohort_summary import CohortSummaryComposer
 from app.composition.contract_people import ContractPeopleComposer
 from app.composition.discord_cohorts import DiscordCohortLinksComposer
 from app.composition.discord_message_context import DiscordMessageContextComposer
+from app.composition.discord_task_cohorts import DiscordTaskCohortsComposer
 from app.composition.member_links import MemberLinksComposer
 from app.composition.mentor_cohorts import MentorCohortComposer
 from app.composition.student_detail import StudentDetailComposer
@@ -141,6 +142,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.discord_cohort_links = DiscordCohortLinksComposer(app.state.audit_recorder)
     # 메시지 변수의 기수 정보·담당자 태그 (G12·G13)
     app.state.discord_message_contexts = DiscordMessageContextComposer()
+    app.state.discord_task_cohorts = DiscordTaskCohortsComposer()
     # 운영진 홈 처리할 일(A124)
     app.state.admin_home = AdminHomeComposer(
         cohorts=app.state.academy_catalog, roster=app.state.student_queries

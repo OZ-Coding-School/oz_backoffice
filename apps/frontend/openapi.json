@@ -14926,6 +14926,512 @@
           }
         ]
       }
+    },
+    "/api/v1/admin/discord/bot-tasks": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "List Tasks",
+        "description": "최근 등록 순. 역할부여 작업 + 범위 안 대상 기수가 있는 메시지 작업(전체 범위면 모두).",
+        "operationId": "list_tasks_api_v1_admin_discord_bot_tasks_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/BotTaskType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Type"
+            }
+          },
+          {
+            "name": "target_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DiscordGuildType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Type"
+            }
+          },
+          {
+            "name": "is_active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Is Active"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_DiscordBotTaskListItem_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Create Task",
+        "operationId": "create_task_api_v1_admin_discord_bot_tasks_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordBotTaskCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordBotTaskDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/bot-tasks/{task_id}": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Get Task",
+        "operationId": "get_task_api_v1_admin_discord_bot_tasks__task_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordBotTaskDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Update Task",
+        "operationId": "update_task_api_v1_admin_discord_bot_tasks__task_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordBotTaskUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordBotTaskDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Delete Task",
+        "operationId": "delete_task_api_v1_admin_discord_bot_tasks__task_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/bot-tasks/{task_id}/next-runs": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Next Runs",
+        "description": "기수 일정과 관계없는 다음 실행 5개 (cron 해석 확인용, 1회 작업은 하나).",
+        "operationId": "next_runs_api_v1_admin_discord_bot_tasks__task_id__next_runs_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordNextRunsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/bot-tasks/{task_id}/cohorts/{cohort_id}": {
+      "put": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Upsert Target",
+        "description": "대상 기수 추가·on/off·대상 기수별 값·채널 (메시지는 템플릿 범위 안만).",
+        "operationId": "upsert_target_api_v1_admin_discord_bot_tasks__task_id__cohorts__cohort_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordTaskTargetUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordTaskTargetResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Delete Target",
+        "operationId": "delete_target_api_v1_admin_discord_bot_tasks__task_id__cohorts__cohort_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/cohorts/{cohort_id}/bot-tasks": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "List Cohort Tasks",
+        "operationId": "list_cohort_tasks_api_v1_admin_discord_cohorts__cohort_id__bot_tasks_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordCohortTaskListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -18269,6 +18775,22 @@
         "type": "object",
         "title": "BootcampUpdate"
       },
+      "BotTaskScheduleType": {
+        "type": "string",
+        "enum": [
+          "CRON",
+          "ONCE"
+        ],
+        "title": "BotTaskScheduleType"
+      },
+      "BotTaskType": {
+        "type": "string",
+        "enum": [
+          "ROLE_AUTOMATION",
+          "RESERVATION_MESSAGE"
+        ],
+        "title": "BotTaskType"
+      },
       "BulkReactivateRequest": {
         "properties": {
           "assignment_ids": {
@@ -18850,6 +19372,17 @@
           "discord_guild_id"
         ],
         "title": "CohortResponse"
+      },
+      "CohortStage": {
+        "type": "string",
+        "enum": [
+          "PREPARING",
+          "RECRUITING",
+          "IN_PROGRESS",
+          "FINISHED"
+        ],
+        "title": "CohortStage",
+        "description": "기수 단계 (G5: 모집 시작일만 있어 모집과 베이스캠프를 하나로 본다)."
       },
       "CohortStatus": {
         "type": "string",
@@ -20656,6 +21189,1033 @@
         ],
         "title": "DiscordBotRoleOrderCheck"
       },
+      "DiscordBotTaskCreateRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "task_type": {
+            "$ref": "#/components/schemas/BotTaskType"
+          },
+          "schedule_type": {
+            "$ref": "#/components/schemas/BotTaskScheduleType"
+          },
+          "cron_expression": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron Expression",
+            "description": "Asia/Seoul"
+          },
+          "once_scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Once Scheduled At",
+            "description": "1회 실행 시각 (이후)"
+          },
+          "result_channel_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Channel Name",
+            "description": "결과를 남길 채널"
+          },
+          "message_body": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Body",
+            "description": "메시지 본문 ({변수}, G12)"
+          },
+          "target_channel_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Channel Name",
+            "description": "메시지: 기본 채널 이름 (없으면 보낼 때 만든다)"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id",
+            "description": "메시지: 쓸 템플릿 (본문·변수 선언·범위 복사)"
+          },
+          "message_values": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Values",
+            "description": "작업 공통 변수 값"
+          },
+          "send_stages": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CohortStage"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Stages",
+            "description": "스케줄링 메시지: 이 단계인 기수에만"
+          },
+          "send_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Until",
+            "description": "스케줄링 메시지: 발송 종료일"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTaskTargetInput"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Targets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "task_type",
+          "schedule_type"
+        ],
+        "title": "DiscordBotTaskCreateRequest"
+      },
+      "DiscordBotTaskDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "task_type": {
+            "$ref": "#/components/schemas/BotTaskType"
+          },
+          "target_type": {
+            "$ref": "#/components/schemas/DiscordGuildType"
+          },
+          "schedule_type": {
+            "$ref": "#/components/schemas/BotTaskScheduleType"
+          },
+          "cron_expression": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron Expression"
+          },
+          "once_scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Once Scheduled At"
+          },
+          "result_channel_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Channel Name"
+          },
+          "message_body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Body"
+          },
+          "target_channel_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Channel Name"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id",
+            "description": "등록할 때 쓴 템플릿 (지워졌으면 null)"
+          },
+          "template_bootcamp_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Bootcamp Id"
+          },
+          "template_cohort_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Cohort Id"
+          },
+          "message_variables": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordMessageVariable"
+            },
+            "type": "array",
+            "title": "Message Variables"
+          },
+          "message_values": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Values"
+          },
+          "send_stages": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CohortStage"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Stages"
+          },
+          "send_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Until"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTaskTargetResponse"
+            },
+            "type": "array",
+            "title": "Targets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "task_type",
+          "target_type",
+          "schedule_type",
+          "cron_expression",
+          "once_scheduled_at",
+          "result_channel_name",
+          "message_body",
+          "target_channel_name",
+          "template_id",
+          "template_bootcamp_id",
+          "template_cohort_id",
+          "message_variables",
+          "message_values",
+          "send_stages",
+          "send_until",
+          "is_active",
+          "created_at",
+          "updated_at",
+          "targets"
+        ],
+        "title": "DiscordBotTaskDetailResponse"
+      },
+      "DiscordBotTaskListItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "task_type": {
+            "$ref": "#/components/schemas/BotTaskType"
+          },
+          "target_type": {
+            "$ref": "#/components/schemas/DiscordGuildType"
+          },
+          "schedule_type": {
+            "$ref": "#/components/schemas/BotTaskScheduleType"
+          },
+          "cron_expression": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron Expression"
+          },
+          "once_scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Once Scheduled At"
+          },
+          "result_channel_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Channel Name"
+          },
+          "message_body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Body"
+          },
+          "target_channel_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Channel Name"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id",
+            "description": "등록할 때 쓴 템플릿 (지워졌으면 null)"
+          },
+          "template_bootcamp_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Bootcamp Id"
+          },
+          "template_cohort_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Cohort Id"
+          },
+          "message_variables": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordMessageVariable"
+            },
+            "type": "array",
+            "title": "Message Variables"
+          },
+          "message_values": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Values"
+          },
+          "send_stages": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CohortStage"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Stages"
+          },
+          "send_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Until"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "target_count": {
+            "type": "integer",
+            "title": "Target Count"
+          },
+          "active_target_count": {
+            "type": "integer",
+            "title": "Active Target Count"
+          },
+          "target_status_counts": {
+            "$ref": "#/components/schemas/DiscordTargetStatusCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "task_type",
+          "target_type",
+          "schedule_type",
+          "cron_expression",
+          "once_scheduled_at",
+          "result_channel_name",
+          "message_body",
+          "target_channel_name",
+          "template_id",
+          "template_bootcamp_id",
+          "template_cohort_id",
+          "message_variables",
+          "message_values",
+          "send_stages",
+          "send_until",
+          "is_active",
+          "created_at",
+          "updated_at",
+          "target_count",
+          "active_target_count",
+          "target_status_counts"
+        ],
+        "title": "DiscordBotTaskListItem"
+      },
+      "DiscordBotTaskResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "task_type": {
+            "$ref": "#/components/schemas/BotTaskType"
+          },
+          "target_type": {
+            "$ref": "#/components/schemas/DiscordGuildType"
+          },
+          "schedule_type": {
+            "$ref": "#/components/schemas/BotTaskScheduleType"
+          },
+          "cron_expression": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron Expression"
+          },
+          "once_scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Once Scheduled At"
+          },
+          "result_channel_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Channel Name"
+          },
+          "message_body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Body"
+          },
+          "target_channel_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Channel Name"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id",
+            "description": "등록할 때 쓴 템플릿 (지워졌으면 null)"
+          },
+          "template_bootcamp_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Bootcamp Id"
+          },
+          "template_cohort_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Cohort Id"
+          },
+          "message_variables": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordMessageVariable"
+            },
+            "type": "array",
+            "title": "Message Variables"
+          },
+          "message_values": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Values"
+          },
+          "send_stages": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CohortStage"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Stages"
+          },
+          "send_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Until"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "task_type",
+          "target_type",
+          "schedule_type",
+          "cron_expression",
+          "once_scheduled_at",
+          "result_channel_name",
+          "message_body",
+          "target_channel_name",
+          "template_id",
+          "template_bootcamp_id",
+          "template_cohort_id",
+          "message_variables",
+          "message_values",
+          "send_stages",
+          "send_until",
+          "is_active",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DiscordBotTaskResponse"
+      },
+      "DiscordBotTaskUpdateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "schedule_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BotTaskScheduleType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cron_expression": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron Expression"
+          },
+          "once_scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Once Scheduled At"
+          },
+          "result_channel_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Channel Name"
+          },
+          "message_body": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Body"
+          },
+          "target_channel_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Channel Name"
+          },
+          "message_values": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Values"
+          },
+          "send_stages": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CohortStage"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Stages"
+          },
+          "send_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Send Until"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "title": "DiscordBotTaskUpdateRequest",
+        "description": "보낸 칸만 고친다(종류·템플릿·변수 선언은 그대로). null이면 그 설정을 지운다."
+      },
       "DiscordCategoryResponse": {
         "properties": {
           "id": {
@@ -20984,6 +22544,44 @@
         "title": "DiscordChannelUpdateRequest",
         "description": "보낸 칸만 고친다. parent_id·topic은 null이면 해제. role_overwrites는 역할별 설정 전체."
       },
+      "DiscordCohortTaskItem": {
+        "properties": {
+          "target_id": {
+            "type": "integer",
+            "title": "Target Id"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "task": {
+            "$ref": "#/components/schemas/DiscordBotTaskResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_id",
+          "is_active",
+          "task"
+        ],
+        "title": "DiscordCohortTaskItem"
+      },
+      "DiscordCohortTaskListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordCohortTaskItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "DiscordCohortTaskListResponse"
+      },
       "DiscordDeleteConfirmRequest": {
         "properties": {
           "confirm": {
@@ -21158,6 +22756,56 @@
         ],
         "title": "DiscordGuildType",
         "description": "서버 종류. 기수 서버는 `cohorts.discord_guild_id`(G4), 나머지만 `discord_guilds`."
+      },
+      "DiscordLastExecution": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExecutionStatus"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "scheduled_at",
+          "finished_at",
+          "created_at"
+        ],
+        "title": "DiscordLastExecution"
       },
       "DiscordMessageMentions": {
         "properties": {
@@ -21676,6 +23324,23 @@
         ],
         "title": "DiscordMessageVariablesResponse"
       },
+      "DiscordNextRunsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "DiscordNextRunsResponse"
+      },
       "DiscordPermission": {
         "type": "string",
         "enum": [
@@ -21986,6 +23651,279 @@
           "description"
         ],
         "title": "DiscordSystemVariable"
+      },
+      "DiscordTargetStatusCounts": {
+        "properties": {
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting"
+          },
+          "in_progress": {
+            "type": "integer",
+            "title": "In Progress"
+          },
+          "ended": {
+            "type": "integer",
+            "title": "Ended"
+          }
+        },
+        "type": "object",
+        "required": [
+          "waiting",
+          "in_progress",
+          "ended"
+        ],
+        "title": "DiscordTargetStatusCounts"
+      },
+      "DiscordTaskCohort": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "bootcamp_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Bootcamp Id"
+          },
+          "bootcamp_name": {
+            "type": "string",
+            "title": "Bootcamp Name"
+          },
+          "cohort_number": {
+            "type": "integer",
+            "title": "Cohort Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bootcamp_id",
+          "bootcamp_name",
+          "cohort_number"
+        ],
+        "title": "DiscordTaskCohort"
+      },
+      "DiscordTaskTargetInput": {
+        "properties": {
+          "cohort_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cohort Id"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          },
+          "values": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values",
+            "description": "메시지: 대상 기수별 변수 값"
+          },
+          "channel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Id",
+            "description": "메시지: 보낼 채널 / 역할부여: 결과 채널 (직접 선택)"
+          },
+          "result_disabled": {
+            "type": "boolean",
+            "title": "Result Disabled",
+            "description": "역할부여: 결과를 채널에 남기지 않음",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "cohort_id"
+        ],
+        "title": "DiscordTaskTargetInput",
+        "description": "등록 때 함께 지정하는 대상 기수."
+      },
+      "DiscordTaskTargetResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "bot_task_id": {
+            "type": "integer",
+            "title": "Bot Task Id"
+          },
+          "cohort": {
+            "$ref": "#/components/schemas/DiscordTaskCohort"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "message_values": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Values"
+          },
+          "target_channel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Channel Id"
+          },
+          "result_disabled": {
+            "type": "boolean",
+            "title": "Result Disabled"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TargetStatus",
+            "description": "이 기수의 작업 상태 (대기·진행 중·종료)"
+          },
+          "next_send_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Send At",
+            "description": "다음 실행(발송) 예정 시각"
+          },
+          "last_execution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscordLastExecution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bot_task_id",
+          "cohort",
+          "is_active",
+          "message_values",
+          "target_channel_id",
+          "result_disabled",
+          "status",
+          "next_send_at",
+          "last_execution",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DiscordTaskTargetResponse"
+      },
+      "DiscordTaskTargetUpsertRequest": {
+        "properties": {
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "default": true
+          },
+          "values": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          },
+          "channel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Id"
+          },
+          "result_disabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Disabled"
+          }
+        },
+        "type": "object",
+        "title": "DiscordTaskTargetUpsertRequest",
+        "description": "보내지 않은 values·channel_id·result_disabled는 그대로 둔다(channel_id null = 기본 채널)."
       },
       "DisplayNamePreference": {
         "type": "string",
@@ -22430,6 +24368,18 @@
           "TRANSFERRED"
         ],
         "title": "EnrollmentStatus"
+      },
+      "ExecutionStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "IN_PROGRESS",
+          "COMPLETED",
+          "FAILED",
+          "CANCELED"
+        ],
+        "title": "ExecutionStatus",
+        "description": "실행 상태. 만료·타임아웃은 FAILED + 실패 사유, CANCELED는 운영진 취소만."
       },
       "FileUrlResponse": {
         "properties": {
@@ -25785,6 +27735,37 @@
           "offset"
         ],
         "title": "Page[ApplicantResponse]"
+      },
+      "Page_DiscordBotTaskListItem_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordBotTaskListItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[DiscordBotTaskListItem]"
       },
       "Page_DiscordMessageTemplateResponse_": {
         "properties": {
@@ -29941,6 +31922,15 @@
           "is_super_admin"
         ],
         "title": "SuperAdminResponse"
+      },
+      "TargetStatus": {
+        "type": "string",
+        "enum": [
+          "WAITING",
+          "IN_PROGRESS",
+          "ENDED"
+        ],
+        "title": "TargetStatus"
       },
       "TeamAccount": {
         "properties": {

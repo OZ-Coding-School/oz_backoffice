@@ -243,6 +243,11 @@ class GuildResourceService:
         return require_gateway(self._gateway)
 
     # ------------------------------------------------------------------ 채널
+    async def text_channel_ids(self, guild_id: str) -> set[str]:
+        """메시지를 보낼 수 있는 채널(텍스트·공지) ID — 작업의 직접 선택 채널 확인용(캐시 사용).
+        권한은 부르는 쪽이 본다."""
+        return {c.id for c in await self._channels(guild_id, refresh=False) if c.type in (0, 5)}
+
     async def list_channels(
         self, user_id: uuid.UUID, guild_id: str, *, refresh: bool = False
     ) -> ChannelTree:
