@@ -1,7 +1,7 @@
 # 81. FD-2a 넓은 서버 패널 · 정보 탭(봇 점검)
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #259
 - 관련 결정: `docs/decisions.md` F119(넓은 패널·탭·봇 점검 섹션·PR 셋), F118(서버 화면), F116(선 구현 → 피드백 → 최종 Figma), F59(만든 탭만), F68(패널)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-2
 - 이전 기록: [80. FD-1 디스코드 모듈 · 서버 목록·연결](80_discord_guilds.md), 백엔드 [134. DB-3 서버](../backend/134_discord_guilds.md)
@@ -24,6 +24,7 @@ FD-2 서버 상세(채널·역할·봇 점검)의 첫 PR. 처음에는 원본 �
 ## 검증
 - 프론트 lint·format·typecheck·단위 테스트(498)·build·E2E(60) 통과.
 - 개발 백엔드는 `DISCORD_DRIVER=console`이라 서버 API가 `discord_not_configured`다. 화면 확인은 서버·봇 점검 응답을 모킹한 미리보기(문제 있는 서버·정상 서버)로 했고, 사용자 확인을 받았다.
+- CI(프론트·E2E) 통과 후 병합.
 
 ### Figma (`OZ 백오피스` 파일, F116 최종 디자인)
 - Admin - 디스코드: 서버 패널 정보 탭(봇 점검 문제·정상), 서버 연결 폼 — 1440 라이트·다크로 교체. FD-1의 좁은 패널 화면은 '이전 화면' Section으로 옮김.
