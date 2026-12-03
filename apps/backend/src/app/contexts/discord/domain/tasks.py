@@ -266,6 +266,26 @@ def next_send_at(task: BotTask, schedule: CohortSchedule, *, now: datetime) -> d
     return None
 
 
+def send_times_between(
+    task: BotTask, schedule: CohortSchedule, *, start: datetime, end: datetime, limit: int = 500
+) -> list[datetime]:
+    """예약 메시지를 이 기수에 보낼 시각 중 start 초과 ~ end 이하 (발송 단계·종료일 반영)."""
+    if task.schedule_type is BotTaskScheduleType.ONCE:
+        at = task.once_scheduled_at
+        return [at] if at is not None and start < at <= end else []
+    if not task.cron_expression:
+        return []
+    found: list[datetime] = []
+    times = cron_times(task.cron_expression, start)
+    for _ in range(limit):
+        at = next(times)
+        if at > end:
+            break
+        if scheduled_status(task, schedule, business_date(at)) is TargetStatus.IN_PROGRESS:
+            found.append(at)
+    return found
+
+
 # ------------------------------------------------------------------ 저장소
 @dataclass(frozen=True, slots=True)
 class TaskFilter:

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any, Protocol
 
+from app.contexts.discord.domain.dashboard import RoleRun
 from app.contexts.discord.domain.enums import (
     BotTaskExecutionBy,
     BotTaskType,
@@ -120,6 +121,7 @@ class ExecutionFilter:
     target_type: DiscordGuildType | None = None
     bot_task_id: int | None = None
     cohort_id: uuid.UUID | None = None
+    bootcamp_id: uuid.UUID | None = None  # 이 과정 기수의 실행
     status: ExecutionStatus | None = None
     failure_reasons: tuple[ExecutionFailureReason, ...] | None = None
     execution_by: BotTaskExecutionBy | None = None
@@ -163,4 +165,10 @@ class ExecutionRepository(Protocol):
 
     async def has_running(self, bot_task_id: int, target_id: int | None) -> bool:
         """대기·진행 중 실행이 있는지 (target_id None이면 서버 대상 실행)."""
+        ...
+
+    async def role_runs(self, where: ExecutionFilter) -> list[RoleRun]:
+        """대시보드: 끝난(완료·실패) 기수 대상 역할부여 실행, dry run 제외, 오래된 순.
+
+        where의 기수·과정·생성 시각·보이는 범위만 쓴다."""
         ...

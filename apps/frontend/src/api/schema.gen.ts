@@ -4186,6 +4186,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/discord/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Summary */
+        get: operations["get_summary_api_v1_admin_discord_dashboard_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/dashboard/role-automation-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Role Stats */
+        get: operations["get_role_stats_api_v1_admin_discord_dashboard_role_automation_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/dashboard/role-automation-stats/bootcamps/{bootcamp_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Bootcamp Role Stats */
+        get: operations["get_bootcamp_role_stats_api_v1_admin_discord_dashboard_role_automation_stats_bootcamps__bootcamp_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/dashboard/role-automation-stats/cohorts/{cohort_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Cohort Role Stats */
+        get: operations["get_cohort_role_stats_api_v1_admin_discord_dashboard_role_automation_stats_cohorts__cohort_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/dashboard/upcoming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Upcoming */
+        get: operations["get_upcoming_api_v1_admin_discord_dashboard_upcoming_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/guild-templates": {
         parameters: {
             query?: never;
@@ -4405,6 +4490,14 @@ export interface components {
         ActivateRequest: {
             /** Reason */
             reason?: string | null;
+        };
+        /**
+         * ActiveRoleCohortResponse
+         * @description 지금 역할부여 기간인 기수 (기수별 보기의 기본 선택).
+         */
+        ActiveRoleCohortResponse: {
+            cohort: components["schemas"]["DashboardCohortRef"];
+            phase: components["schemas"]["RolePhase"];
         };
         /** AdjustRequest */
         AdjustRequest: {
@@ -5384,6 +5477,11 @@ export interface components {
              */
             error?: string | null;
         };
+        /**
+         * AutomationKind
+         * @enum {string}
+         */
+        AutomationKind: "MESSAGE" | "ROLE_AUTOMATION" | "ROLE_PERIOD_START" | "ROLE_PHASE_SWITCH" | "ROLE_PERIOD_END";
         /** AvailableTimesResponse */
         AvailableTimesResponse: {
             /**
@@ -5846,6 +5944,11 @@ export interface components {
             discord_guild_id?: string | null;
         };
         /**
+         * CohortEventKind
+         * @enum {string}
+         */
+        CohortEventKind: "RECRUITMENT_START" | "START" | "END";
+        /**
          * CohortMentorDeactivationReason
          * @enum {string}
          */
@@ -5930,6 +6033,23 @@ export interface components {
          * @enum {string}
          */
         CohortStage: "PREPARING" | "RECRUITING" | "IN_PROGRESS" | "FINISHED";
+        /**
+         * CohortStageCounts
+         * @description 종료되지 않은 기수 수 (G5).
+         */
+        CohortStageCounts: {
+            /** Total */
+            total: number;
+            /** Preparing */
+            preparing: number;
+            /**
+             * Recruiting
+             * @description 모집/베이스캠프
+             */
+            recruiting: number;
+            /** In Progress */
+            in_progress: number;
+        };
         /**
          * CohortStatus
          * @enum {string}
@@ -6346,6 +6466,37 @@ export interface components {
             /** Contract File Id */
             contract_file_id?: string | null;
         };
+        /** DashboardBootcampRef */
+        DashboardBootcampRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Code */
+            code: string;
+        };
+        /** DashboardCohortRef */
+        DashboardCohortRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Bootcamp Id
+             * Format: uuid
+             */
+            bootcamp_id: string;
+            /** Bootcamp Name */
+            bootcamp_name: string;
+            /** Bootcamp Code */
+            bootcamp_code: string;
+            /** Cohort Number */
+            cohort_number: number;
+        };
         /** DashboardResponse */
         DashboardResponse: {
             /**
@@ -6370,6 +6521,66 @@ export interface components {
             team: components["schemas"]["BalanceTotalsResponse"];
             /** @description 운영진 할 일 (지금 기준, A123) */
             todos: components["schemas"]["TodosResponse"];
+        };
+        /** DashboardSummaryResponse */
+        DashboardSummaryResponse: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** @description discord.guild.read */
+            cohorts: components["schemas"]["CohortStageCounts"] | null;
+            /**
+             * Unlinked Cohorts
+             * @description discord.guild.read — 종료되지 않았는데 서버가 연결되지 않은 기수 (개강일순)
+             */
+            unlinked_cohorts: components["schemas"]["UnlinkedCohortResponse"][] | null;
+            /** @description discord.task.read — 오늘 만든 실행 */
+            today_executions: components["schemas"]["DiscordExecutionStatusCounts"] | null;
+            /** @description discord.task.read */
+            failed_executions: components["schemas"]["FailedExecutionsResponse"] | null;
+            /**
+             * Unmatched
+             * @description discord.task.read — 명단에 없는 멤버가 있는 기수만 (많은 순)
+             */
+            unmatched: components["schemas"]["UnmatchedCohortResponse"][] | null;
+            /** @description discord.task.read */
+            messages: components["schemas"]["MessageSummaryResponse"] | null;
+        };
+        /** DashboardTaskRef */
+        DashboardTaskRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            task_type: components["schemas"]["BotTaskType"];
+            /** Cron Expression */
+            cron_expression: string | null;
+        };
+        /** DashboardUpcomingResponse */
+        DashboardUpcomingResponse: {
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /**
+             * Until
+             * Format: date
+             * @description 마지막 날 (오늘 + days)
+             */
+            until: string;
+            /**
+             * Automations
+             * @description discord.task.read — 켜진 작업·대상 기수만, 날짜·시각순
+             */
+            automations: components["schemas"]["UpcomingAutomationResponse"][] | null;
+            /**
+             * Cohort Events
+             * @description discord.guild.read — 날짜순
+             */
+            cohort_events: components["schemas"]["UpcomingCohortEventResponse"][] | null;
         };
         /**
          * DataScope
@@ -8378,6 +8589,19 @@ export interface components {
          * @enum {string}
          */
         ExecutionStatus: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "FAILED" | "CANCELED";
+        /** FailedExecutionsResponse */
+        FailedExecutionsResponse: {
+            /**
+             * Count
+             * @description 최근 24시간 실패한 실행 수
+             */
+            count: number;
+            /**
+             * Recent
+             * @description 최근 실패 5건 (최신순)
+             */
+            recent: components["schemas"]["DiscordExecutionResponse"][];
+        };
         /**
          * FailureCategory
          * @description 실패 사유 분류 — 코드에서 계산한다(저장하지 않음). 대시보드 집계·목록 필터.
@@ -9503,6 +9727,11 @@ export interface components {
             /** @description 멘토링 안내면 안내 정보 (A128). 예전 안내는 null */
             notice?: components["schemas"]["NoticeResponse"] | null;
         };
+        /** MessageSummaryResponse */
+        MessageSummaryResponse: {
+            /** @description 가장 먼저 보낼 예약 메시지 (없으면 null) */
+            next: components["schemas"]["NextMessageResponse"] | null;
+        };
         /**
          * MessageTemplateCategory
          * @enum {string}
@@ -9572,6 +9801,16 @@ export interface components {
             as_student: components["schemas"]["StudentTeamResponse"][];
             /** As Mentor */
             as_mentor: components["schemas"]["app__contexts__mentoring__presentation__team_router__TeamResponse"][];
+        };
+        /** NextMessageResponse */
+        NextMessageResponse: {
+            task: components["schemas"]["DashboardTaskRef"];
+            cohort: components["schemas"]["DashboardCohortRef"];
+            /**
+             * Send At
+             * Format: date-time
+             */
+            send_at: string;
         };
         /** NoteBody */
         NoteBody: {
@@ -9927,6 +10166,11 @@ export interface components {
             /** Phone Match */
             phone_match: boolean;
         };
+        /**
+         * PeriodState
+         * @enum {string}
+         */
+        PeriodState: "UPCOMING" | "ACTIVE" | "ENDED";
         /** PermissionDefinitionResponse */
         PermissionDefinitionResponse: {
             /** Code */
@@ -10382,6 +10626,190 @@ export interface components {
             nickname?: string | null;
             display_name_preference?: components["schemas"]["DisplayNamePreference"] | null;
         };
+        /** RoleAutomationStatsResponse */
+        RoleAutomationStatsResponse: {
+            view: components["schemas"]["RoleStatsView"];
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Period End
+             * Format: date
+             * @description 전체·과정별 = 오늘, 기수별 = 역할부여 기간 마지막 날 (미래일 수 있음)
+             */
+            period_end: string;
+            /** @description 과정별 보기의 과정 */
+            bootcamp: components["schemas"]["DashboardBootcampRef"] | null;
+            /** @description 기수별 보기의 기수 */
+            cohort: components["schemas"]["DashboardCohortRef"] | null;
+            totals: components["schemas"]["RoleStatsTotals"];
+            /**
+             * Daily
+             * @description period_start부터 오늘(또는 period_end 중 이른 날)까지 하루씩
+             */
+            daily: components["schemas"]["RoleStatsDay"][];
+            /**
+             * Bootcamp Rows
+             * @description 전체 보기: 과정별 행
+             */
+            bootcamp_rows: components["schemas"]["RoleStatsBootcampRow"][];
+            /**
+             * Cohort Rows
+             * @description 과정별 보기: 기수별 행
+             */
+            cohort_rows: components["schemas"]["RoleStatsCohortRow"][];
+            /**
+             * Phase Rows
+             * @description 기수별 보기: 역할 단계별 행
+             */
+            phase_rows: components["schemas"]["RoleStatsPhaseRow"][];
+            /** Active Cohorts */
+            active_cohorts: components["schemas"]["ActiveRoleCohortResponse"][];
+        };
+        /**
+         * RolePhase
+         * @enum {string}
+         */
+        RolePhase: "BASECAMP" | "COURSE";
+        /** RoleStatsBootcampRow */
+        RoleStatsBootcampRow: {
+            /** Executions */
+            executions: number;
+            /** Granted */
+            granted: number;
+            /** Failed Executions */
+            failed_executions: number;
+            /** Target Count */
+            target_count: number | null;
+            /** Matched Count */
+            matched_count: number | null;
+            /** Unmatched Count */
+            unmatched_count: number | null;
+            /** Last Executed At */
+            last_executed_at: string | null;
+            /** @description 마지막 실행 상태 (COMPLETED·FAILED) */
+            last_status: components["schemas"]["ExecutionStatus"] | null;
+            bootcamp: components["schemas"]["DashboardBootcampRef"];
+            /**
+             * Cohorts
+             * @description 실행이 있는 기수 (최근 기수 먼저)
+             */
+            cohorts: components["schemas"]["DashboardCohortRef"][];
+        };
+        /** RoleStatsCohortRow */
+        RoleStatsCohortRow: {
+            /** Executions */
+            executions: number;
+            /** Granted */
+            granted: number;
+            /** Failed Executions */
+            failed_executions: number;
+            /** Target Count */
+            target_count: number | null;
+            /** Matched Count */
+            matched_count: number | null;
+            /** Unmatched Count */
+            unmatched_count: number | null;
+            /** Last Executed At */
+            last_executed_at: string | null;
+            /** @description 마지막 실행 상태 (COMPLETED·FAILED) */
+            last_status: components["schemas"]["ExecutionStatus"] | null;
+            cohort: components["schemas"]["DashboardCohortRef"];
+            /** @description 오늘 역할부여 단계 (기간이 아니면 null) */
+            phase: components["schemas"]["RolePhase"] | null;
+            /**
+             * Period End
+             * Format: date
+             * @description 역할부여 기간 마지막 날 (개강 후 14일째)
+             */
+            period_end: string;
+        };
+        /** RoleStatsDay */
+        RoleStatsDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Executions */
+            executions: number;
+            /** Granted */
+            granted: number;
+            /** Failed Executions */
+            failed_executions: number;
+            /**
+             * Unmatched Count
+             * @description 그날 기수별 마지막 완료 실행의 명단에 없는 멤버 합 (없으면 null)
+             */
+            unmatched_count: number | null;
+        };
+        /** RoleStatsPhaseRow */
+        RoleStatsPhaseRow: {
+            /** Executions */
+            executions: number;
+            /** Granted */
+            granted: number;
+            /** Failed Executions */
+            failed_executions: number;
+            /** Target Count */
+            target_count: number | null;
+            /** Matched Count */
+            matched_count: number | null;
+            /** Unmatched Count */
+            unmatched_count: number | null;
+            /** Last Executed At */
+            last_executed_at: string | null;
+            /** @description 마지막 실행 상태 (COMPLETED·FAILED) */
+            last_status: components["schemas"]["ExecutionStatus"] | null;
+            phase: components["schemas"]["RolePhase"];
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            state: components["schemas"]["PeriodState"];
+        };
+        /** RoleStatsTotals */
+        RoleStatsTotals: {
+            /** Executions */
+            executions: number;
+            /** Granted */
+            granted: number;
+            /** Failed Executions */
+            failed_executions: number;
+            /** Target Count */
+            target_count: number | null;
+            /** Matched Count */
+            matched_count: number | null;
+            /** Unmatched Count */
+            unmatched_count: number | null;
+            /** Last Executed At */
+            last_executed_at: string | null;
+            /** @description 마지막 실행 상태 (COMPLETED·FAILED) */
+            last_status: components["schemas"]["ExecutionStatus"] | null;
+            /**
+             * Cohort Count
+             * @description 집계에 포함된 기수 수
+             */
+            cohort_count: number;
+            /**
+             * Active Cohort Count
+             * @description 그중 지금 역할부여 기간인 기수 수
+             */
+            active_cohort_count: number;
+        };
+        /**
+         * RoleStatsView
+         * @enum {string}
+         */
+        RoleStatsView: "ALL" | "BOOTCAMP" | "COHORT";
         /** RosterStudentResponse */
         RosterStudentResponse: {
             /**
@@ -11873,6 +12301,31 @@ export interface components {
             /** Reason */
             reason: string | null;
         };
+        /** UnlinkedCohortResponse */
+        UnlinkedCohortResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Bootcamp Id
+             * Format: uuid
+             */
+            bootcamp_id: string;
+            /** Bootcamp Name */
+            bootcamp_name: string;
+            /** Bootcamp Code */
+            bootcamp_code: string;
+            /** Cohort Number */
+            cohort_number: number;
+            stage: components["schemas"]["CohortStage"];
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+        };
         /** UnmappedRecordsResponse */
         UnmappedRecordsResponse: {
             /** Run Id */
@@ -11883,6 +12336,26 @@ export interface components {
             records: {
                 [key: string]: unknown;
             }[];
+        };
+        /**
+         * UnmatchedCohortResponse
+         * @description 역할부여 기간인 기수의 최근 완료 실행에서 명단에 없는 멤버 수 (닉네임은 실행 상세).
+         */
+        UnmatchedCohortResponse: {
+            cohort: components["schemas"]["DashboardCohortRef"];
+            phase: components["schemas"]["RolePhase"];
+            /** Unmatched Count */
+            unmatched_count: number;
+            /**
+             * Execution Id
+             * Format: uuid
+             */
+            execution_id: string;
+            /**
+             * Executed At
+             * Format: date-time
+             */
+            executed_at: string;
         };
         /** UnrecordedResponse */
         UnrecordedResponse: {
@@ -11903,6 +12376,34 @@ export interface components {
             starts_at: string;
             /** Title */
             title: string;
+        };
+        /** UpcomingAutomationResponse */
+        UpcomingAutomationResponse: {
+            kind: components["schemas"]["AutomationKind"];
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * At
+             * @description 메시지: 발송 시각, 오늘 역할부여: 오늘 다음 실행
+             */
+            at: string | null;
+            task: components["schemas"]["DashboardTaskRef"];
+            cohort: components["schemas"]["DashboardCohortRef"];
+            /** @description 역할부여: 그날의 역할 단계 */
+            phase: components["schemas"]["RolePhase"] | null;
+        };
+        /** UpcomingCohortEventResponse */
+        UpcomingCohortEventResponse: {
+            kind: components["schemas"]["CohortEventKind"];
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            cohort: components["schemas"]["DashboardCohortRef"];
         };
         /** UploadRequest */
         UploadRequest: {
@@ -20984,6 +21485,155 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscordExecutionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_summary_api_v1_admin_discord_dashboard_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummaryResponse"];
+                };
+            };
+        };
+    };
+    get_role_stats_api_v1_admin_discord_dashboard_role_automation_stats_get: {
+        parameters: {
+            query?: {
+                /** @description 전체·과정별 집계 기간 (오늘 포함 최근 N일) */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAutomationStatsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_bootcamp_role_stats_api_v1_admin_discord_dashboard_role_automation_stats_bootcamps__bootcamp_id__get: {
+        parameters: {
+            query?: {
+                /** @description 전체·과정별 집계 기간 (오늘 포함 최근 N일) */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                bootcamp_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAutomationStatsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_cohort_role_stats_api_v1_admin_discord_dashboard_role_automation_stats_cohorts__cohort_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAutomationStatsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_upcoming_api_v1_admin_discord_dashboard_upcoming_get: {
+        parameters: {
+            query?: {
+                /** @description 오늘 다음 날부터 며칠 앞까지 볼지 */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardUpcomingResponse"];
                 };
             };
             /** @description Validation Error */
