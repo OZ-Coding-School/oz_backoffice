@@ -39,6 +39,7 @@ from app.contexts.discord.domain.tasks import (
     TaskFilter,
     TaskTarget,
     TaskTargetRepository,
+    list_next_run,
     message_errors,
     missing_values,
     next_runs,
@@ -181,6 +182,16 @@ class TaskSummary:
     active_target_count: int
     status_counts: StatusCounts = field(default_factory=StatusCounts)
     guild: ConnectedGuild | None = None  # 서버 대상 작업의 대상 서버
+    next_run_at: datetime | None = (
+        None  # 일정 기준 다음 실행, 꺼졌거나 켜진 대상이 없으면 None (G28)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class TaskList:
+    items: list[TaskSummary]
+    total: int
+    counts: dict[str, int]  # 종류·대상 필터만 뺀 탭별 건수 (G28)
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,10 +251,11 @@ class BotTaskService:
         task_type: BotTaskType | None = None,
         target_type: DiscordGuildType | None = None,
         is_active: bool | None = None,
+        query: str | None = None,
         now: datetime,
         limit: int,
         offset: int,
-    ) -> tuple[list[TaskSummary], int]:
+    ) -> TaskList:
         scope = await self._permissions.scope_of(user_id, READ)
         where = TaskFilter(
             task_type=task_type,
@@ -252,8 +264,10 @@ class BotTaskService:
             visible_cohort_ids=None if scope.is_global else scope.cohort_ids,
             visible_bootcamp_ids=scope.bootcamp_ids,
             include_guild_tasks=scope.is_global,
+            query=query.strip() if query and query.strip() else None,
         )
         tasks, total = await self._tasks.search(where, limit=limit, offset=offset)
+        kind_counts = await self._tasks.count_by_kind(where)
         by_id = {t.id: t for t in tasks if t.id is not None}
         targets = await self._targets.list_by_tasks(list(by_id))
         cohorts = await self._cohorts.get_many({t.cohort_id for t in targets})
@@ -277,16 +291,20 @@ class BotTaskService:
             g.id: g
             for g in await self._guilds.list_by_ids([t.guild_id for t in tasks if t.guild_id])
         }
-        return [
+        items = [
             TaskSummary(
                 task=t,
                 target_count=totals.get(t.id or 0, (0, 0))[0],
                 active_target_count=totals.get(t.id or 0, (0, 0))[1],
                 status_counts=counts.get(t.id or 0, StatusCounts()),
                 guild=guilds.get(t.guild_id) if t.guild_id else None,
+                next_run_at=list_next_run(
+                    t, active_target_count=totals.get(t.id or 0, (0, 0))[1], now=now
+                ),
             )
             for t in tasks
-        ], total
+        ]
+        return TaskList(items=items, total=total, counts=kind_counts)
 
     async def get_task(self, user_id: uuid.UUID, task_id: int, *, now: datetime) -> TaskDetail:
         task, targets = await self._load(task_id)

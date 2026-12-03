@@ -244,6 +244,19 @@ def next_runs(task: BotTask, *, now: datetime, count: int = NEXT_RUN_COUNT) -> l
     return [next(times) for _ in range(count)]
 
 
+def list_next_run(task: BotTask, *, active_target_count: int, now: datetime) -> datetime | None:
+    """목록의 다음 실행 (G28): 일정 기준 첫 시각. 작업이 꺼졌거나 켜진 대상이 없으면 None."""
+    if not task.is_active:
+        return None
+    if task.target_type is DiscordGuildType.COHORT:
+        if active_target_count == 0:
+            return None
+    elif not task.guild_target_active:
+        return None
+    runs = next_runs(task, now=now, count=1)
+    return runs[0] if runs else None
+
+
 def next_send_at(task: BotTask, schedule: CohortSchedule, *, now: datetime) -> datetime | None:
     """이 기수에 다음으로 실행(발송)할 시각. 없으면 None."""
     if task.schedule_type is BotTaskScheduleType.ONCE:
@@ -297,6 +310,7 @@ class TaskFilter:
     visible_cohort_ids: frozenset[uuid.UUID] | None = None
     visible_bootcamp_ids: frozenset[uuid.UUID] = frozenset()
     include_guild_tasks: bool = True
+    query: str | None = None  # 이름 부분 일치 (G28)
 
 
 class BotTaskRepository(Protocol):
@@ -311,6 +325,10 @@ class BotTaskRepository(Protocol):
     async def search(
         self, where: TaskFilter, *, limit: int, offset: int
     ) -> tuple[list[BotTask], int]: ...
+    async def count_by_kind(self, where: TaskFilter) -> dict[str, int]:
+        """종류·대상 필터만 뺀 탭별 건수 (G28): 역할부여(기수)·예약 메시지·수료생 서버."""
+        ...
+
     async def has_running_executions(self, task_id: int) -> bool: ...
     async def list_active(self) -> list[BotTask]: ...
     async def list_guild_tasks(self, target_type: DiscordGuildType) -> list[BotTask]:
