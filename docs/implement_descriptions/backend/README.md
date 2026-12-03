@@ -152,3 +152,4 @@
 | 148 | [디스코드 대시보드 — 서비스 운영 (DB-10c)](148_discord_dashboard_service.md) | 완료 (#251) |
 | 149 | [기수 서버 역할부여 실행기 (DB-11a)](149_discord_role_automation.md) | 완료 (#252) |
 | 150 | [수료생 서버 역할부여 실행기 (DB-11b)](150_discord_alumni_role_automation.md) | 완료 (#253) |
+| 151 | [디스코드 관리 전환 절차 (DB-12)](151_discord_cutover_procedure.md) | PR 진행 중 |
