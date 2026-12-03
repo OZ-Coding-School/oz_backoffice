@@ -11,38 +11,27 @@
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
 from app.contexts.discord.application.execution_worker import RunInput
-from app.contexts.discord.application.reservation_runner import (
-    MESSAGE_CHANNEL_TYPES,
-    channel_name_key,
-)
+from app.contexts.discord.application.role_writer import AUDIT_REASON, GuildWriter, Sleep
 from app.contexts.discord.domain.enums import ExecutionFailureReason
 from app.contexts.discord.domain.guilds import (
     NICKNAME_CHANGE_REQUIRED_ROLE,
     DiscordCallError,
     DiscordGuildGateway,
-    GuildChannel,
     GuildMember,
     GuildRole,
-)
-from app.contexts.discord.domain.permissions import (
-    CHANNEL_TYPE_VALUES,
-    PERMISSION_BITS,
-    ChannelType,
 )
 from app.contexts.discord.domain.role_automation import (
     DM_SENT,
     GRANTED,
-    LOG_MESSAGE_ID,
     PHASE_LABELS,
     STAGE_APPLY_ROLES,
     STAGE_FETCH_ROSTER,
     STAGE_NOTIFY_DM,
-    STAGE_RESULT_LOG,
     STAGE_UPDATE_AIRTABLE,
     MemberGateway,
     MemberRef,
@@ -58,22 +47,15 @@ from app.contexts.discord.domain.role_automation import (
     merge_previous_granted,
     nickname_message,
     record_ids,
-    split_message,
 )
-from app.contexts.discord.domain.run import Checkpoint, ProgressReporter, RunnerError
+from app.contexts.discord.domain.run import Checkpoint, RunnerError
 from app.contexts.discord.domain.schedule import RolePhase, role_phase
 from app.shared.time import KST
 
 logger = logging.getLogger(__name__)
 
-CONCURRENCY = 5
 ROLE_GAP_SECONDS = 0.2
 DM_GAP_SECONDS = 0.3
-AUDIT_REASON = "[admin] 역할부여 자동화"
-_VIEW = PERMISSION_BITS["VIEW_CHANNEL"]
-_SEND = PERMISSION_BITS["SEND_MESSAGES"]
-
-Sleep = Callable[[float], Awaitable[None]]
 
 
 class RoleAutomationRunner:
@@ -90,8 +72,7 @@ class RoleAutomationRunner:
         self._members = members
         self._roster = roster
         self._now = now
-        self._sleep = sleep
-        self._semaphore = asyncio.Semaphore(CONCURRENCY)
+        self._writer = GuildWriter(discord, sleep=sleep)
 
     @property
     def discord(self) -> DiscordGuildGateway:
@@ -104,6 +85,10 @@ class RoleAutomationRunner:
     @property
     def roster(self) -> RoleRoster:
         return self._roster
+
+    @property
+    def writer(self) -> GuildWriter:
+        return self._writer
 
     async def __call__(self, run: RunInput, checkpoint: Checkpoint) -> dict[str, Any]:
         cohort = run.cohort
@@ -149,7 +134,7 @@ class RoleAutomationRunner:
             result = await update.run()
         except Exception as e:
             if log_to_channel:
-                await self.send_log(
+                await self._writer.send_log(
                     guild_id,
                     f"{cohort.label} {PHASE_LABELS[phase]} 역할부여 중 예외가 발생해 작업이 "
                     f"중단되었습니다.\n- 에러: `{e!r}`",
@@ -161,7 +146,9 @@ class RoleAutomationRunner:
             message = build_log_message(
                 cohort.label, phase, update.role_name, result, self._now().astimezone(KST)
             )
-            await self._send_log_once(guild_id, message, checkpoint, channel_id, channel_name)
+            await self._writer.send_log_once(
+                guild_id, message, checkpoint, channel_id, channel_name
+            )
         return {
             "phase": phase.value,
             "guild_id": guild_id,
@@ -169,119 +156,6 @@ class RoleAutomationRunner:
             "dry_run": dry_run,
             **result.summary(),
         }
-
-    # ------------------------------------------------------------------ 동시 실행
-    async def gather(
-        self,
-        items: list[Any],
-        call: Callable[[Any], Awaitable[None]],
-        progress: ProgressReporter | None,
-        *,
-        gap: float,
-        total: int | None = None,
-        start: int = 0,
-    ) -> list[BaseException | None]:
-        """5개씩 동시에 부르고 끝날 때마다 진행을 보고한다. 항목별 예외(없으면 None)."""
-        done = start
-        lock = asyncio.Lock()
-
-        async def one(item: Any) -> BaseException | None:
-            nonlocal done
-            async with self._semaphore:
-                try:
-                    await call(item)
-                    error: BaseException | None = None
-                except Exception as e:
-                    error = e
-                await self._sleep(gap)
-            async with lock:
-                done += 1
-                if progress is not None:
-                    await progress.advance(done, total)
-            return error
-
-        return list(await asyncio.gather(*(one(item) for item in items)))
-
-    # ------------------------------------------------------------------ 결과 채널
-    async def _send_log_once(
-        self,
-        guild_id: str,
-        message: str,
-        checkpoint: Checkpoint,
-        channel_id: str | None,
-        channel_name: str | None,
-    ) -> None:
-        await checkpoint.progress.stage(STAGE_RESULT_LOG)
-        if await checkpoint.get(LOG_MESSAGE_ID) is not None:
-            logger.info("결과 채널 메시지는 이전 시도에서 보냈습니다 - 서버 %s", guild_id)
-            return
-        sent = await self.send_log(
-            guild_id, message, channel_id=channel_id, channel_name=channel_name
-        )
-        if sent:
-            await checkpoint.set(LOG_MESSAGE_ID, sent[0])
-
-    async def send_log(
-        self,
-        guild_id: str,
-        message: str,
-        *,
-        channel_id: str | None,
-        channel_name: str | None,
-    ) -> list[str]:
-        """결과 채널에 남긴다. 직접 고른 채널이면 그 채널만(없으면 건너뜀), 아니면 이름으로 찾고
-        없으면 일반 멤버에게 보이지 않는 채널로 만든다. 실패는 기록만 한다(역할 변경은 유지)."""
-        try:
-            channel = await self._log_channel(guild_id, channel_id, channel_name)
-        except DiscordCallError as e:
-            logger.warning("서버 %s 결과 채널을 준비하지 못했습니다 - %s", guild_id, e.status)
-            return []
-        if channel is None:
-            return []
-        sent: list[str] = []
-        try:
-            for chunk in split_message(message):
-                sent.append(
-                    await self._discord.send_message(channel.id, chunk, role_ids=[], user_ids=[])
-                )
-        except DiscordCallError as e:
-            logger.warning("서버 %s 결과 채널 전송 실패 - %s", guild_id, e.status)
-        return sent
-
-    async def _log_channel(
-        self, guild_id: str, channel_id: str | None, channel_name: str | None
-    ) -> GuildChannel | None:
-        texts = [
-            c for c in await self._discord.channels(guild_id) if c.type in MESSAGE_CHANNEL_TYPES
-        ]
-        if channel_id is not None:
-            found = next((c for c in texts if c.id == channel_id), None)
-            if found is None:
-                logger.warning(
-                    "서버 %s에 결과 채널(%s)이 없어 남기지 않았습니다.", guild_id, channel_id
-                )
-            return found
-        if not channel_name:
-            return None
-        key = channel_name_key(channel_name)
-        found = next((c for c in texts if channel_name_key(c.name) == key), None)
-        if found is not None:
-            return found
-        logger.info("서버 %s에 %s 채널이 없어 만듭니다.", guild_id, channel_name)
-        bot_id = await self._discord.bot_user_id()
-        return await self._discord.create_channel(
-            guild_id,
-            {
-                "name": channel_name,
-                "type": CHANNEL_TYPE_VALUES[ChannelType.TEXT],
-                # 수강생 이름이 들어가므로 일반 멤버에게 보이지 않게 (관리자는 권한으로 본다)
-                "permission_overwrites": [
-                    {"id": guild_id, "type": 0, "allow": "0", "deny": str(_VIEW)},
-                    {"id": bot_id, "type": 1, "allow": str(_VIEW | _SEND), "deny": "0"},
-                ],
-            },
-            reason=f"{AUDIT_REASON} 결과 채널 생성",
-        )
 
 
 class _GuildUpdate:
@@ -392,7 +266,7 @@ class _GuildUpdate:
             await gateway.add_member_role(self._guild_id, member.id, role.id, reason=AUDIT_REASON)
 
         pending = [m for m in members if role.id not in m.role_ids]
-        await self._r.gather(pending, add, None, gap=ROLE_GAP_SECONDS)
+        await self._r.writer.gather(pending, add, None, gap=ROLE_GAP_SECONDS)
 
     async def _grant(
         self,
@@ -415,7 +289,7 @@ class _GuildUpdate:
             await checkpoint.add(GRANTED, member.id, member.name)
 
         targets = [m for m, _ in matched]
-        errors = await self._r.gather(
+        errors = await self._r.writer.gather(
             targets, grant, checkpoint.progress, gap=ROLE_GAP_SECONDS, total=len(targets)
         )
         granted: list[str] = []
@@ -472,7 +346,7 @@ class _GuildUpdate:
             await gateway.send_direct_message(member.id, message)
             await checkpoint.add(DM_SENT, member.id)
 
-        errors = await self._r.gather(
+        errors = await self._r.writer.gather(
             pending,
             send,
             checkpoint.progress,
