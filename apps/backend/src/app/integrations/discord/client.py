@@ -30,11 +30,14 @@ Sleep = Callable[[float], Awaitable[None]]
 class DiscordApiError(Exception):
     """Discord 호출 실패. `status`는 HTTP 상태(네트워크 오류면 0), `code`는 Discord 오류 코드."""
 
-    def __init__(self, path: str, status: int, code: int | None = None) -> None:
+    def __init__(
+        self, path: str, status: int, code: int | None = None, message: str | None = None
+    ) -> None:
         super().__init__(f"{path}: {status} {code}")
         self.path = path
         self.status = status
         self.code = code
+        self.message = message  # Discord가 준 오류 문장 (예: "Missing Permissions")
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +90,35 @@ class DiscordRole:
     position: int
     permissions: int  # 권한 비트
     managed: bool  # 봇·연동이 관리하는 역할
+    color: int = 0
+    hoist: bool = False
+    mentionable: bool = False
+
+    @classmethod
+    def from_payload(cls, r: dict[str, Any]) -> "DiscordRole":
+        return cls(
+            id=str(r["id"]),
+            name=str(r.get("name", "")),
+            position=int(r.get("position") or 0),
+            permissions=int(r.get("permissions") or 0),
+            managed=bool(r.get("managed")),
+            color=int(r.get("color") or 0),
+            hoist=bool(r.get("hoist")),
+            mentionable=bool(r.get("mentionable")),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DiscordOverwrite:
+    """채널 권한 덮어쓰기. type 0 = 역할, 1 = 멤버. allow·deny는 권한 비트."""
+
+    id: str
+    type: int
+    allow: int
+    deny: int
+
+    def to_payload(self) -> dict[str, Any]:
+        return {"id": self.id, "type": self.type, "allow": str(self.allow), "deny": str(self.deny)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +130,30 @@ class DiscordGuildChannel:
     type: int
     position: int
     parent_id: str | None
+    guild_id: str | None = None
+    topic: str | None = None
+    overwrites: tuple[DiscordOverwrite, ...] = ()
+
+    @classmethod
+    def from_payload(cls, c: dict[str, Any]) -> "DiscordGuildChannel":
+        return cls(
+            id=str(c["id"]),
+            name=str(c.get("name") or ""),
+            type=int(c.get("type") or 0),
+            position=int(c.get("position") or 0),
+            parent_id=str(c["parent_id"]) if c.get("parent_id") else None,
+            guild_id=str(c["guild_id"]) if c.get("guild_id") else None,
+            topic=c.get("topic"),
+            overwrites=tuple(
+                DiscordOverwrite(
+                    id=str(o["id"]),
+                    type=int(o.get("type") or 0),
+                    allow=int(o.get("allow") or 0),
+                    deny=int(o.get("deny") or 0),
+                )
+                for o in c.get("permission_overwrites") or []
+            ),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,7 +194,9 @@ class DiscordClient:
                 await self._sleep(wait)
                 continue
             if response.status_code >= 400:
-                raise DiscordApiError(path, response.status_code, _error_code(response))
+                raise DiscordApiError(
+                    path, response.status_code, _error_code(response), _error_message(response)
+                )
             if response.status_code == 204:
                 return None
             try:
@@ -194,16 +252,31 @@ class DiscordClient:
 
     async def list_roles(self, guild_id: str) -> list[DiscordRole]:
         data = await self.request("GET", f"/guilds/{guild_id}/roles")
-        return [
-            DiscordRole(
-                id=str(r["id"]),
-                name=str(r.get("name", "")),
-                position=int(r.get("position") or 0),
-                permissions=int(r.get("permissions") or 0),
-                managed=bool(r.get("managed")),
-            )
-            for r in data or []
-        ]
+        return [DiscordRole.from_payload(r) for r in data or []]
+
+    async def create_role(
+        self, guild_id: str, payload: dict[str, Any], *, reason: str
+    ) -> DiscordRole:
+        data = await self.request("POST", f"/guilds/{guild_id}/roles", json=payload, reason=reason)
+        return DiscordRole.from_payload(data)
+
+    async def modify_role(
+        self, guild_id: str, role_id: str, payload: dict[str, Any], *, reason: str
+    ) -> DiscordRole:
+        data = await self.request(
+            "PATCH", f"/guilds/{guild_id}/roles/{role_id}", json=payload, reason=reason
+        )
+        return DiscordRole.from_payload(data)
+
+    async def delete_role(self, guild_id: str, role_id: str, *, reason: str) -> None:
+        await self.request("DELETE", f"/guilds/{guild_id}/roles/{role_id}", reason=reason)
+
+    async def modify_role_positions(
+        self, guild_id: str, positions: list[tuple[str, int]], *, reason: str
+    ) -> list[DiscordRole]:
+        payload = [{"id": role_id, "position": position} for role_id, position in positions]
+        data = await self.request("PATCH", f"/guilds/{guild_id}/roles", json=payload, reason=reason)
+        return [DiscordRole.from_payload(r) for r in data or []]
 
     async def bot_role_ids(self, guild_id: str) -> list[str]:
         """서버에서 봇 멤버가 가진 역할 ID (@everyone 제외)."""
@@ -212,16 +285,34 @@ class DiscordClient:
 
     async def list_channels(self, guild_id: str) -> list[DiscordGuildChannel]:
         data = await self.request("GET", f"/guilds/{guild_id}/channels")
-        return [
-            DiscordGuildChannel(
-                id=str(c["id"]),
-                name=str(c.get("name", "")),
-                type=int(c.get("type") or 0),
-                position=int(c.get("position") or 0),
-                parent_id=str(c["parent_id"]) if c.get("parent_id") else None,
-            )
-            for c in data or []
-        ]
+        return [DiscordGuildChannel.from_payload(c) for c in data or []]
+
+    async def get_channel(self, channel_id: str) -> DiscordGuildChannel | None:
+        """채널 하나. 없거나 볼 수 없으면(403·404) None."""
+        try:
+            data = await self.request("GET", f"/channels/{channel_id}")
+        except DiscordApiError as e:
+            if e.status in (403, 404):
+                return None
+            raise
+        return DiscordGuildChannel.from_payload(data)
+
+    async def create_channel(
+        self, guild_id: str, payload: dict[str, Any], *, reason: str
+    ) -> DiscordGuildChannel:
+        data = await self.request(
+            "POST", f"/guilds/{guild_id}/channels", json=payload, reason=reason
+        )
+        return DiscordGuildChannel.from_payload(data)
+
+    async def modify_channel(
+        self, channel_id: str, payload: dict[str, Any], *, reason: str
+    ) -> DiscordGuildChannel:
+        data = await self.request("PATCH", f"/channels/{channel_id}", json=payload, reason=reason)
+        return DiscordGuildChannel.from_payload(data)
+
+    async def delete_channel(self, channel_id: str, *, reason: str) -> None:
+        await self.request("DELETE", f"/channels/{channel_id}", reason=reason)
 
     async def list_text_channels(self, guild_id: str) -> list[DiscordChannel]:
         data = await self.request("GET", f"/guilds/{guild_id}/channels")
@@ -271,3 +362,11 @@ def _error_code(response: httpx.Response) -> int | None:
     except (ValueError, AttributeError):
         return None
     return code if isinstance(code, int) else None
+
+
+def _error_message(response: httpx.Response) -> str | None:
+    try:
+        message = response.json().get("message")
+    except (ValueError, AttributeError):
+        return None
+    return str(message)[:300] if message else None

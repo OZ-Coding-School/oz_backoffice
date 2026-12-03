@@ -1,15 +1,25 @@
-"""Discord REST 클라이언트를 서버 조회 포트로 감싼다 (계획 DB-3).
+"""Discord REST 클라이언트를 서버 조회·변경 포트로 감싼다 (계획 DB-3·DB-4).
 
-클라이언트 오류는 `DiscordCallError(status)`로 바꾼다(토큰·본문 없음).
+클라이언트 오류는 `DiscordCallError(status, message)`로 바꾼다(토큰·본문 없음).
 """
+
+from collections.abc import Awaitable
+from typing import Any
 
 from app.contexts.discord.domain.guilds import (
     DiscordCallError,
     GuildChannel,
     GuildInfo,
     GuildRole,
+    Overwrite,
 )
-from app.integrations.discord.client import DiscordApiError, DiscordClient, DiscordGuildDetail
+from app.integrations.discord.client import (
+    DiscordApiError,
+    DiscordClient,
+    DiscordGuildChannel,
+    DiscordGuildDetail,
+    DiscordRole,
+)
 
 
 def _info(guild: DiscordGuildDetail) -> GuildInfo:
@@ -22,59 +32,98 @@ def _info(guild: DiscordGuildDetail) -> GuildInfo:
     )
 
 
+def _role(r: DiscordRole) -> GuildRole:
+    return GuildRole(
+        id=r.id,
+        name=r.name,
+        position=r.position,
+        permissions=r.permissions,
+        managed=r.managed,
+        color=r.color,
+        hoist=r.hoist,
+        mentionable=r.mentionable,
+    )
+
+
+def _channel(c: DiscordGuildChannel) -> GuildChannel:
+    return GuildChannel(
+        id=c.id,
+        name=c.name,
+        type=c.type,
+        position=c.position,
+        parent_id=c.parent_id,
+        guild_id=c.guild_id,
+        topic=c.topic,
+        overwrites=tuple(Overwrite(o.id, o.type, o.allow, o.deny) for o in c.overwrites),
+    )
+
+
+async def _call[T](call: Awaitable[T]) -> T:
+    try:
+        return await call
+    except DiscordApiError as e:
+        raise DiscordCallError(e.status, e.message) from e
+
+
 class RestGuildGateway:
     def __init__(self, client: DiscordClient) -> None:
         self._client = client
 
     async def application_id(self) -> str:
-        try:
-            return await self._client.application_id()
-        except DiscordApiError as e:
-            raise DiscordCallError(e.status) from e
+        return await _call(self._client.application_id())
 
     async def bot_guilds(self) -> list[GuildInfo]:
-        try:
-            return [_info(g) for g in await self._client.list_bot_guilds()]
-        except DiscordApiError as e:
-            raise DiscordCallError(e.status) from e
+        return [_info(g) for g in await _call(self._client.list_bot_guilds())]
 
     async def guild(self, guild_id: str) -> GuildInfo | None:
-        try:
-            guild = await self._client.get_guild(guild_id)
-        except DiscordApiError as e:
-            raise DiscordCallError(e.status) from e
+        guild = await _call(self._client.get_guild(guild_id))
         return _info(guild) if guild else None
 
     async def roles(self, guild_id: str) -> list[GuildRole]:
-        try:
-            rows = await self._client.list_roles(guild_id)
-        except DiscordApiError as e:
-            raise DiscordCallError(e.status) from e
-        return [
-            GuildRole(
-                id=r.id,
-                name=r.name,
-                position=r.position,
-                permissions=r.permissions,
-                managed=r.managed,
-            )
-            for r in rows
-        ]
+        return [_role(r) for r in await _call(self._client.list_roles(guild_id))]
 
     async def bot_role_ids(self, guild_id: str) -> list[str]:
-        try:
-            return await self._client.bot_role_ids(guild_id)
-        except DiscordApiError as e:
-            raise DiscordCallError(e.status) from e
+        return await _call(self._client.bot_role_ids(guild_id))
 
     async def channels(self, guild_id: str) -> list[GuildChannel]:
-        try:
-            rows = await self._client.list_channels(guild_id)
-        except DiscordApiError as e:
-            raise DiscordCallError(e.status) from e
-        return [
-            GuildChannel(
-                id=c.id, name=c.name, type=c.type, position=c.position, parent_id=c.parent_id
-            )
-            for c in rows
-        ]
+        return [_channel(c) for c in await _call(self._client.list_channels(guild_id))]
+
+    async def channel(self, channel_id: str) -> GuildChannel | None:
+        found = await _call(self._client.get_channel(channel_id))
+        return _channel(found) if found else None
+
+    async def create_channel(
+        self, guild_id: str, payload: dict[str, Any], *, reason: str
+    ) -> GuildChannel:
+        return _channel(await _call(self._client.create_channel(guild_id, payload, reason=reason)))
+
+    async def modify_channel(
+        self, channel_id: str, payload: dict[str, Any], *, reason: str
+    ) -> GuildChannel:
+        return _channel(
+            await _call(self._client.modify_channel(channel_id, payload, reason=reason))
+        )
+
+    async def delete_channel(self, channel_id: str, *, reason: str) -> None:
+        await _call(self._client.delete_channel(channel_id, reason=reason))
+
+    async def create_role(
+        self, guild_id: str, payload: dict[str, Any], *, reason: str
+    ) -> GuildRole:
+        return _role(await _call(self._client.create_role(guild_id, payload, reason=reason)))
+
+    async def modify_role(
+        self, guild_id: str, role_id: str, payload: dict[str, Any], *, reason: str
+    ) -> GuildRole:
+        return _role(
+            await _call(self._client.modify_role(guild_id, role_id, payload, reason=reason))
+        )
+
+    async def delete_role(self, guild_id: str, role_id: str, *, reason: str) -> None:
+        await _call(self._client.delete_role(guild_id, role_id, reason=reason))
+
+    async def modify_role_positions(
+        self, guild_id: str, positions: list[tuple[str, int]], *, reason: str
+    ) -> list[GuildRole]:
+        roles = await _call(self._client.modify_role_positions(guild_id, positions, reason=reason))
+        return [_role(r) for r in roles]
