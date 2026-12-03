@@ -327,7 +327,7 @@ describe("디스코드 › 메시지 템플릿 (FD-3a)", () => {
     const message = await within(sheet).findByRole("article", { name: "디스코드 메시지 미리보기" });
     expect(message).toHaveTextContent("OZ 봇앱오늘 오후 3:30@백엔드 12기 26자 설문: {설문 링크} @김조교");
     expect(within(message).getByText("26자").tagName).toBe("STRONG");
-    expect(within(sheet).getByRole("alert")).toHaveTextContent("{설문 링크} — 예약 메시지 작업에서 값을 넣어야");
+    expect(within(sheet).getByRole("alert")).toHaveTextContent("{설문 링크} — 값이 없어 변수 이름 그대로 보여요.");
     expect(calls.find((c) => c.method === "PREVIEW")?.body).toEqual({
       body: TEMPLATES[2]!.body,
       variables: TEMPLATES[2]!.variables,

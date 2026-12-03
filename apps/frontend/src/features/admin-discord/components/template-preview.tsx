@@ -176,7 +176,7 @@ export function TemplatePreview({
             <Alert
               variant="warning"
               title="값이 없는 변수가 있어요"
-              description={`${result.missing.map((n) => `{${n}}`).join(", ")} — 예약 메시지 작업에서 값을 넣어야 보낼 수 있어요.`}
+              description={`${result.missing.map((n) => `{${n}}`).join(", ")} — 값이 없어 변수 이름 그대로 보여요. 위에서 값을 넣으면 그 값으로 보여요.`}
             />
           ) : null}
           {result.warnings.length ? (
