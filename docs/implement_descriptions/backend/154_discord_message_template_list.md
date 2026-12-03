@@ -1,7 +1,7 @@
 # 154. 메시지 템플릿 목록 보완 (DB-5c)
 
 - 상태: 완료
-- 관련 PR: #PR
+- 관련 PR: #262
 - 관련 결정: `docs/decisions.md` G26, F122(FD-3 화면)
 - 계획: `docs/implement_plans/discord_frontend.md` FD-3 앞 백엔드 보완
 - 이전 기록: [137. DB-5b 메시지 변수 엔진·템플릿](137_discord_message_templates.md)
