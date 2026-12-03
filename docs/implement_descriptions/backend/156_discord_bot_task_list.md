@@ -1,7 +1,7 @@
 # 156. 봇 작업 목록 보완 (DB-6c)
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #266
 - 관련 결정: `docs/decisions.md` G28, F125(FD-4 PR 나누기)
 - 계획: `docs/implement_plans/discord_frontend.md` FD-4 앞 백엔드 보완
 - 이전 기록: [138. 기수 대상 봇 작업 (DB-6a)](138_discord_bot_tasks.md), [139. 서버 대상 봇 작업 (DB-6b)](139_discord_guild_tasks.md)
@@ -24,7 +24,7 @@ FD-4 봇 작업 목록은 종류 탭(역할부여·예약 메시지·수료생 �
 - F125 (사용자): DB-6c → FD-4a 목록·상세 패널 → FD-4b 등록·수정 위저드 → FD-4c 대상 기수 관리·수동 실행.
 
 ## 검증
-- ruff·mypy·mypy tests·lint-imports·pytest(통합 포함) 통과.
+- ruff·mypy·mypy tests·lint-imports·pytest(1359, 통합 포함) 통과, CI(#266) 통과.
 
 ## 남은 작업
 - FD-4a 봇 작업 목록·상세 패널.
