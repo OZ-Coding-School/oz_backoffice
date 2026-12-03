@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { staffAccessQuery } from "@/features/staff/api";
 import { cn } from "@/lib/utils";
+import { useGuildNames } from "@/features/admin-discord/api";
 
 import { bootcampsQuery, cohortsQuery, type Bootcamp, type Cohort } from "../api";
 import { COHORT_STATUS, hrdLabel, periodLabel } from "../labels";
@@ -121,6 +122,7 @@ function CohortsPanel({
 }) {
   const cohorts = useQuery(cohortsQuery(bootcamp.id));
   // 보관한 기수는 숨기고 최근 기수부터
+  const guildNames = useGuildNames();
   const visible = (cohorts.data ?? [])
     .filter((c) => c.status !== "ARCHIVED")
     .sort((a, b) => b.cohort_number - a.cohort_number);
@@ -152,14 +154,20 @@ function CohortsPanel({
           className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
         >
           <div role="row" className={cn(COLUMNS, "bg-muted px-4 py-2.5 text-caption text-muted-foreground")}>
-            {["기수", "기간", "상태", "HRD 회차", "디스코드 서버 ID"].map((h) => (
+            {["기수", "기간", "상태", "HRD 회차", "디스코드 서버"].map((h) => (
               <span key={h} role="columnheader">
                 {h}
               </span>
             ))}
           </div>
           {visible.map((c) => (
-            <CohortRow key={c.id} cohort={c} bootcampId={bootcamp.id} selected={c.id === selectedCohort} />
+            <CohortRow
+              key={c.id}
+              cohort={c}
+              bootcampId={bootcamp.id}
+              selected={c.id === selectedCohort}
+              guildNames={guildNames}
+            />
           ))}
         </div>
       )}
@@ -168,7 +176,17 @@ function CohortsPanel({
   );
 }
 
-function CohortRow({ cohort: c, bootcampId, selected }: { cohort: Cohort; bootcampId: string; selected: boolean }) {
+function CohortRow({
+  cohort: c,
+  bootcampId,
+  selected,
+  guildNames,
+}: {
+  cohort: Cohort;
+  bootcampId: string;
+  selected: boolean;
+  guildNames: Map<string, string> | null;
+}) {
   const status = COHORT_STATUS[c.status];
   return (
     <div
@@ -195,7 +213,7 @@ function CohortRow({ cohort: c, bootcampId, selected }: { cohort: Cohort; bootca
         {hrdLabel(c.hrd_net_id, c.hrd_cohort_number)}
       </span>
       <span role="cell" className="truncate text-body text-muted-foreground">
-        {c.discord_guild_id ?? "—"}
+        {c.discord_guild_id ? (guildNames?.get(c.discord_guild_id) ?? c.discord_guild_id) : "—"}
       </span>
     </div>
   );

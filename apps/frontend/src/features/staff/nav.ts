@@ -12,6 +12,7 @@ import {
   LayoutGrid,
   Network,
   Receipt,
+  Server,
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
@@ -22,6 +23,8 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react";
+
+import { DiscordIcon } from "@/components/icons/discord";
 
 import { hasPermission, type StaffAccess } from "./api";
 
@@ -51,7 +54,7 @@ export interface StaffModule {
 
 /**
  * 운영진 모듈 (F3·F58): 만든 화면만 넣고 PR마다 모듈·메뉴를 더한다.
- * 범위 밖 모듈(출결 감시·행정 업무·디스코드)은 넣지 않는다 (F15).
+ * 범위 밖 모듈(출결 감시)은 넣지 않는다 (F15).
  */
 const MODULES: StaffModule[] = [
   {
@@ -162,6 +165,21 @@ const MODULES: StaffModule[] = [
         label: "멘토링 정산",
         icon: Receipt,
         permissions: ["mentoring.settlement.read"],
+      },
+    ],
+  },
+  {
+    key: "discord",
+    label: "디스코드",
+    description: "서버",
+    icon: DiscordIcon,
+    // G8·F118: 서버 (대시보드·봇 작업·실행 이력·메시지 템플릿·서버 템플릿은 FD-2~FD-7에서 더한다)
+    items: [
+      {
+        to: "/admin/discord/guilds",
+        label: "서버",
+        icon: Server,
+        permissions: ["discord.guild.read"],
       },
     ],
   },

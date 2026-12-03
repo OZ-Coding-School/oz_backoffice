@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
-import { useBlocker } from "@tanstack/react-router";
+import { Link, useBlocker } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
+import { useGuildNames } from "@/features/admin-discord/api";
 import { ENROLLMENT_LABELS } from "@/features/admin-members/api";
 import { DiscardDialog } from "@/features/admin-org/components/shared";
 import { errorText } from "@/features/admin-org/text";
@@ -41,11 +42,6 @@ const ENROLLMENT_ORDER = ["ENROLLED", "COMPLETED", "DROPPED", "EARLY_EMPLOYED", 
 function schemaFor(startDate: string) {
   return z.object({
     status: z.enum(["PLANNED", "ONGOING", "ENDED", "INACTIVE", "ARCHIVED"]),
-    discord_guild_id: z
-      .string()
-      .trim()
-      .max(32, "디스코드 서버 ID는 32자까지예요.")
-      .regex(/^\d*$/, "숫자만 적어 주세요."),
     recruitment_start_date: z
       .string()
       .refine((v) => !v || v <= startDate, `개강일(${startDate.replaceAll("-", ".")}) 이전이어야 해요.`),
@@ -93,7 +89,7 @@ export function CohortSheet({
         ) : cohort.isError || !c ? (
           <ErrorState className="m-6" onRetry={() => void cohort.refetch()} />
         ) : editing ? (
-          <CohortForm cohort={c} bootcamp={bootcamp} onDone={() => setEditing(false)} />
+          <CohortForm cohort={c} bootcamp={bootcamp} access={access} onDone={() => setEditing(false)} />
         ) : (
           <CohortView cohort={c} bootcamp={bootcamp} access={access} />
         )}
@@ -116,6 +112,48 @@ function BasicSection({ cohort: c, bootcamp }: { cohort: Cohort; bootcamp: Bootc
   );
 }
 
+const DISCORD_HELP = "기수 서버 연결은 디스코드 › 서버에서 해요.";
+
+/** 외부 연동 정보 (F117·F118): 연결된 디스코드 서버 이름(작게 ID). 연결은 디스코드 › 서버에서만, 조회·수정 모두 같은 모습 */
+function IntegrationSection({ cohort: c, access }: { cohort: Cohort; access: StaffAccess }) {
+  const names = useGuildNames();
+  const canSeeGuilds = hasPermission(access, "discord.guild.read");
+  const id = c.discord_guild_id;
+  const name = id ? names?.get(id) : undefined;
+  return (
+    <PanelSection title="외부 연동 정보">
+      <PanelRow label="디스코드 서버" help={DISCORD_HELP} top="text">
+        {id ? (
+          <span className="flex flex-col">
+            {canSeeGuilds ? (
+              <Link
+                to="/admin/discord/guilds"
+                search={{ guild: id }}
+                className="break-all text-primary-text hover:underline"
+              >
+                {name ?? id}
+              </Link>
+            ) : (
+              <span className="break-all">{name ?? id}</span>
+            )}
+            {name ? <span className="text-caption font-normal text-muted-foreground">{id}</span> : null}
+          </span>
+        ) : canSeeGuilds ? (
+          <Link
+            to="/admin/discord/guilds"
+            search={{ linked: "unlinked" }}
+            className="font-normal text-primary-text hover:underline"
+          >
+            연결 안 됨 · 서버에서 연결하기
+          </Link>
+        ) : (
+          <span className="font-normal text-muted-foreground">연결 안 됨</span>
+        )}
+      </PanelRow>
+    </PanelSection>
+  );
+}
+
 function CohortView({ cohort: c, bootcamp, access }: { cohort: Cohort; bootcamp: Bootcamp; access: StaffAccess }) {
   const summary = useQuery(cohortSummaryQuery(c.id));
   const canSeeSettings = hasPermission(access, "mentoring.settings.read");
@@ -132,11 +170,7 @@ function CohortView({ cohort: c, bootcamp, access }: { cohort: Cohort; bootcamp:
           {c.recruitment_start_date ? c.recruitment_start_date.replaceAll("-", ".") : "—"}
         </PanelRow>
       </PanelSection>
-      <PanelSection title="외부 연동 정보">
-        <PanelRow label="디스코드 서버 ID">
-          <span className="break-all">{c.discord_guild_id ?? "—"}</span>
-        </PanelRow>
-      </PanelSection>
+      <IntegrationSection cohort={c} access={access} />
       {summary.isError ? <Alert variant="error" title="운영 정보를 불러오지 못했어요." /> : null}
       {s ? (
         <>
@@ -205,13 +239,22 @@ function CohortView({ cohort: c, bootcamp, access }: { cohort: Cohort; bootcamp:
   );
 }
 
-function CohortForm({ cohort: c, bootcamp, onDone }: { cohort: Cohort; bootcamp: Bootcamp; onDone: () => void }) {
+function CohortForm({
+  cohort: c,
+  bootcamp,
+  access,
+  onDone,
+}: {
+  cohort: Cohort;
+  bootcamp: Bootcamp;
+  access: StaffAccess;
+  onDone: () => void;
+}) {
   const id = useId();
   const form = useForm<Values>({
     resolver: zodResolver(schemaFor(c.start_date)),
     defaultValues: {
       status: c.status,
-      discord_guild_id: c.discord_guild_id ?? "",
       recruitment_start_date: c.recruitment_start_date ?? "",
     },
   });
@@ -228,8 +271,6 @@ function CohortForm({ cohort: c, bootcamp, onDone }: { cohort: Cohort; bootcamp:
     setError(null);
     const body: CohortChanges = {};
     if (v.status !== c.status) body.status = v.status;
-    const discord = v.discord_guild_id.trim() || null;
-    if (discord !== (c.discord_guild_id ?? null)) body.discord_guild_id = discord;
     const recruit = v.recruitment_start_date || null;
     if (recruit !== (c.recruitment_start_date ?? null)) body.recruitment_start_date = recruit;
     try {
@@ -282,22 +323,7 @@ function CohortForm({ cohort: c, bootcamp, onDone }: { cohort: Cohort; bootcamp:
             ) : null}
           </PanelRow>
         </PanelSection>
-        <PanelSection title="외부 연동 정보">
-          <PanelRow label="디스코드 서버 ID" htmlFor={`${id}-discord`}>
-            <Input
-              id={`${id}-discord`}
-              inputMode="numeric"
-              maxLength={32}
-              placeholder="서버 ID (숫자)"
-              aria-invalid={!!errors.discord_guild_id}
-              className="font-normal"
-              {...form.register("discord_guild_id")}
-            />
-            {errors.discord_guild_id ? (
-              <p className="mt-1 text-caption font-normal text-destructive-text">{errors.discord_guild_id.message}</p>
-            ) : null}
-          </PanelRow>
-        </PanelSection>
+        <IntegrationSection cohort={c} access={access} />
         {error ? <Alert variant="error" title={error} /> : null}
       </div>
       <div className="flex justify-end gap-2 border-t border-border px-6 py-3">

@@ -201,26 +201,55 @@ describe("학사 > 과정·기수 (FE-17a)", () => {
     expect(within(sheet).queryByRole("button", { name: "수정" })).not.toBeInTheDocument();
   });
 
-  it("기수 운영 항목 수정: 바뀐 값만 보낸다, 숫자가 아니면 오류", async () => {
+  it("기수 운영 항목 수정: 바뀐 값만 보낸다", async () => {
     const { patches } = mockApi();
     await renderRoute("/admin/academy/bootcamps?bootcamp=b1&cohort=c12");
     const sheet = await screen.findByRole("dialog", { name: "12기" });
     const user = userEvent.setup();
     await user.click(await within(sheet).findByRole("button", { name: "수정" }));
     const form = within(sheet).getByRole("form", { name: "기수 수정" });
-    const discord = within(form).getByRole("textbox", { name: "디스코드 서버 ID" });
-    await user.clear(discord);
-    await user.type(discord, "abc");
-    await user.click(within(form).getByRole("button", { name: "저장" }));
-    expect(await within(form).findByText("숫자만 적어 주세요.")).toBeInTheDocument();
-    await user.clear(discord);
+    expect(within(form).queryByRole("textbox", { name: /디스코드/ })).not.toBeInTheDocument();
     await user.click(within(form).getByRole("combobox", { name: "상태" }));
     await user.click(await screen.findByRole("option", { name: "비활성" }));
     await user.click(within(form).getByRole("button", { name: "저장" }));
-    await waitFor(() =>
-      expect(patches).toEqual([{ path: "cohort", body: { status: "INACTIVE", discord_guild_id: null } }]),
-    );
+    await waitFor(() => expect(patches).toEqual([{ path: "cohort", body: { status: "INACTIVE" } }]));
     expect(await screen.findByText("백엔드 부트캠프 12기를 저장했어요")).toBeInTheDocument();
+  });
+
+  it("외부 연동 정보: 서버 조회 권한이 있으면 서버 이름과 링크, 없으면 ID (F118)", async () => {
+    mockApi({ codes: [...ALL, "discord.guild.read"] });
+    server.use(
+      http.get(apiUrl("/api/v1/admin/discord/guilds"), () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "1203948576612345678",
+              name: "백엔드 12기",
+              icon_url: null,
+              approximate_member_count: 40,
+              approximate_presence_count: 10,
+              guild_type: "COHORT",
+              cohort: { id: "c12", bootcamp_id: "b1", bootcamp_name: "백엔드 부트캠프", cohort_number: 12 },
+            },
+          ],
+        }),
+      ),
+    );
+    await renderRoute("/admin/academy/bootcamps?bootcamp=b1&cohort=c12");
+    const sheet = await screen.findByRole("dialog", { name: "12기" });
+    const region = await within(sheet).findByRole("region", { name: "외부 연동 정보" });
+    const link = await within(region).findByRole("link", { name: "백엔드 12기" });
+    expect(link.getAttribute("href")).toMatch(/^\/admin\/discord\/guilds\?guild=.*1203948576612345678/);
+    expect(region).toHaveTextContent("1203948576612345678");
+  });
+
+  it("외부 연동 정보: 서버 조회 권한이 없으면 ID만 보여 준다", async () => {
+    mockApi();
+    await renderRoute("/admin/academy/bootcamps?bootcamp=b1&cohort=c12");
+    const sheet = await screen.findByRole("dialog", { name: "12기" });
+    const region = await within(sheet).findByRole("region", { name: "외부 연동 정보" });
+    expect(region).toHaveTextContent("1203948576612345678");
+    expect(within(region).queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("기수 모집 시작일: 개강일보다 늦으면 오류, 비우거나 고치면 보낸다 (FD-0)", async () => {
