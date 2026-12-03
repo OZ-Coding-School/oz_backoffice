@@ -1,7 +1,7 @@
 # 140. 봇 작업 실행 이력·수동 실행 요청 (DB-7a)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #243
 - 관련 결정: `docs/decisions.md` G3·G9·G15
 - 계획: `docs/implement_plans/discord_backend.md` DB-7a
 - 이전 기록: [139. 서버 대상 봇 작업 (DB-6b)](139_discord_guild_tasks.md)
@@ -35,7 +35,7 @@
 ## 검증
 - ruff, mypy(src·tests), lint-imports, pytest 1202개 통과(통합 포함). 워커·스케줄러를 새 작업 모듈로 다시 띄워 확인.
 - 새 테스트: `tests/api/test_discord_executions.py`(메시지 수동 실행·치환 저장·발행·중복 409·취소·다시 실행, 옵션 422, 2000자 초과 422·이력 없음, 발행 실패 FAILED·503, 실행기 없음 422, 대상 없음 404, 서버 대상 실행 전체만·잘못된 작업 422, 목록·실패 분류·실행 주체·생성일 필터·건수·멤버 빼기·상세에는 포함·담당 범위), `tests/unit/discord/test_execution_categories.py`.
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - DB-7b 워커 실행 틀·체크포인트·역할부여 잠금·예약 메시지 실행기·즉시 발송.
