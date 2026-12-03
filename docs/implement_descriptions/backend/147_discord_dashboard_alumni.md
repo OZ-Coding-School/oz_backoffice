@@ -1,7 +1,7 @@
 # 147. 디스코드 대시보드 — 수료생·취업지원 (DB-10b)
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #250
 - 관련 결정: `docs/decisions.md` G9·G11·G19
 - 계획: `docs/implement_plans/discord_backend.md` DB-10b
 - 이전 기록: [146. 디스코드 대시보드 — 과정 운영 (DB-10a)](146_discord_dashboard_course.md)
@@ -37,7 +37,7 @@
 ## 검증
 - ruff, mypy(src·tests), lint-imports, pytest 1307개 통과(통합 포함).
 - 새 테스트: `tests/unit/discord/test_alumni_dashboard.py`(작업 고르기, 멈춘 이유 순서, 인원·과정 인원 읽기, 확인 필요 수, 합계·하루별), `tests/api/test_discord_alumni_dashboard.py`(요약·현황·추이, dry run 제외, 과정 이름, 담당 범위만이면 null, 403, Discord 실패 시 나머지 응답).
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - 다음 DB-10c 서비스 운영 대시보드.
