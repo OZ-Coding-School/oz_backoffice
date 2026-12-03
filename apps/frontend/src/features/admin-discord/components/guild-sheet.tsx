@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useBlocker } from "@tanstack/react-router";
+import { Link, useBlocker } from "@tanstack/react-router";
+import { ArrowUpRight } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -65,22 +66,23 @@ export function GuildSheet({
             )
           }
           actions={
-            canManage && !connecting ? (
-              linked ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="border-destructive-text text-destructive-text hover:bg-destructive-subtle hover:text-destructive-text"
-                  onClick={() => setDisconnecting(true)}
-                >
-                  연결 해제
+            connecting ? null : (
+              <>
+                <Button variant="ghost" size="sm" asChild>
+                  <Link to="/admin/discord/guilds/$guildId" params={{ guildId: g.id }}>
+                    <ArrowUpRight aria-hidden />
+                    서버 상세
+                  </Link>
                 </Button>
-              ) : (
-                <Button size="sm" onClick={() => setConnecting(true)}>
-                  연결
-                </Button>
-              )
-            ) : null
+                {canManage ? (
+                  <ConnectionAction
+                    linked={linked}
+                    onConnect={() => setConnecting(true)}
+                    onDisconnect={() => setDisconnecting(true)}
+                  />
+                ) : null}
+              </>
+            )
           }
           onClose={onClose}
         />
@@ -106,6 +108,31 @@ export function GuildSheet({
         {disconnecting ? <DisconnectDialog guild={g} onClose={() => setDisconnecting(false)} /> : null}
       </SheetContent>
     </Sheet>
+  );
+}
+
+function ConnectionAction({
+  linked,
+  onConnect,
+  onDisconnect,
+}: {
+  linked: boolean;
+  onConnect: () => void;
+  onDisconnect: () => void;
+}) {
+  return linked ? (
+    <Button
+      variant="outline"
+      size="sm"
+      className="border-destructive-text text-destructive-text hover:bg-destructive-subtle hover:text-destructive-text"
+      onClick={onDisconnect}
+    >
+      연결 해제
+    </Button>
+  ) : (
+    <Button size="sm" onClick={onConnect}>
+      연결
+    </Button>
   );
 }
 

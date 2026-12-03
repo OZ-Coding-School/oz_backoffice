@@ -14,9 +14,13 @@ export function GuildAvatar({
   size = "md",
 }: {
   guild: Pick<DiscordGuild, "name" | "icon_url">;
-  size?: "sm" | "md";
+  size?: "sm" | "md" | "lg";
 }) {
-  const box = size === "sm" ? "size-8 rounded-lg text-caption" : "size-12 rounded-xl text-body-strong";
+  const box = {
+    sm: "size-8 rounded-lg text-caption",
+    md: "size-12 rounded-xl text-body-strong",
+    lg: "size-14 rounded-2xl text-h2 ring-4 ring-card",
+  }[size];
   return guild.icon_url ? (
     <img src={guild.icon_url} alt="" className={cn("shrink-0 object-cover", box)} />
   ) : (

@@ -227,6 +227,16 @@ describe("디스코드 › 서버 (FD-1)", () => {
     expect(calls).toEqual([{ method: "DELETE", id: "1002" }]);
   });
 
+  it("패널 머리의 [서버 상세]는 상세 페이지로", async () => {
+    mockApi();
+    await renderRoute("/admin/discord/guilds?guild=1002");
+    const sheet = await screen.findByRole("dialog", { name: "OZ.NEXT" });
+    expect(within(sheet).getByRole("link", { name: "서버 상세" })).toHaveAttribute(
+      "href",
+      "/admin/discord/guilds/1002",
+    );
+  });
+
   it("조회 권한만 있으면 [봇 추가]·[연결]이 없다", async () => {
     mockApi({ codes: ["discord.guild.read"] });
     await renderRoute("/admin/discord/guilds?guild=1003");
