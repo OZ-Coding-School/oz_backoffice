@@ -31,6 +31,7 @@ from app.contexts.access.application.grant_source import StaffGrantSource
 from app.contexts.audit.application.queries import AuditQueries
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.audit.infrastructure.repositories import TortoiseAuditLogRepository
+from app.contexts.discord.application.executions import RUNNABLE
 from app.contexts.educator.application.mentor_contracts import MentorContractQueries
 from app.contexts.educator.application.mentor_onboarding import MentorOnboarding
 from app.contexts.educator.application.mentor_queries import MentorQueries
@@ -59,6 +60,7 @@ from app.core.notifications import build_mail_sender, build_sms_sender
 from app.core.redis import create_redis
 from app.core.storage import build_s3_storage
 from app.workers.broker import broker
+from app.workers.tasks.discord import TaskiqExecutionDispatcher
 from app.workers.tasks.mentoring import TaskiqMeetScheduler
 from app.workers.tasks.notifications import TaskiqMailDispatcher
 from app.workers.tasks.roster import TaskiqRosterSyncDispatcher
@@ -143,6 +145,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # 메시지 변수의 기수 정보·담당자 태그 (G12·G13)
     app.state.discord_message_contexts = DiscordMessageContextComposer()
     app.state.discord_task_cohorts = DiscordTaskCohortsComposer()
+    # 디스코드 실행: 워커로 보내기, 실행기가 있는 작업 종류 (예약 메시지 DB-7b, 역할부여 DB-11)
+    app.state.discord_execution_dispatcher = TaskiqExecutionDispatcher()
+    app.state.discord_runnable = RUNNABLE
     # 운영진 홈 처리할 일(A124)
     app.state.admin_home = AdminHomeComposer(
         cohorts=app.state.academy_catalog, roster=app.state.student_queries
