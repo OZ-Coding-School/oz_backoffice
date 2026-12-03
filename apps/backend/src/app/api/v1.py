@@ -12,6 +12,7 @@ from app.contexts.access.presentation.super_admin_router import router as super_
 from app.contexts.attendance.presentation.connection_router import (
     router as attendance_connection_router,
 )
+from app.contexts.discord.presentation.guild_router import router as discord_guild_router
 from app.contexts.educator.presentation.admin_router import router as contract_router
 from app.contexts.educator.presentation.mentor_router import admin_router as mentor_admin_router
 from app.contexts.educator.presentation.mentor_router import me_router as mentor_me_router
@@ -153,3 +154,4 @@ router.include_router(chat_router)
 router.include_router(chat_me_router)
 router.include_router(chat_admin_router)
 router.include_router(attendance_connection_router)
+router.include_router(discord_guild_router)

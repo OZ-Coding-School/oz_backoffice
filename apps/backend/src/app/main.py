@@ -13,6 +13,7 @@ from app.composition.admin_home import AdminHomeComposer
 from app.composition.assignment_contracts import AssignmentContractListener
 from app.composition.cohort_summary import CohortSummaryComposer
 from app.composition.contract_people import ContractPeopleComposer
+from app.composition.discord_cohorts import DiscordCohortLinksComposer
 from app.composition.member_links import MemberLinksComposer
 from app.composition.mentor_cohorts import MentorCohortComposer
 from app.composition.student_detail import StudentDetailComposer
@@ -135,6 +136,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.mentor_cohorts = MentorCohortComposer()
     app.state.contract_people = ContractPeopleComposer()
     app.state.student_detail = StudentDetailComposer(app.state.student_queries)
+    # 디스코드 › 서버의 기수 연결은 학사 서비스로 cohorts.discord_guild_id를 바꾼다 (G4)
+    app.state.discord_cohort_links = DiscordCohortLinksComposer(app.state.audit_recorder)
     # 운영진 홈 처리할 일(A124)
     app.state.admin_home = AdminHomeComposer(
         cohorts=app.state.academy_catalog, roster=app.state.student_queries

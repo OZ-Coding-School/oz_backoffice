@@ -3702,6 +3702,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/discord/guilds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Guilds */
+        get: operations["list_guilds_api_v1_admin_discord_guilds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/guilds/bot-invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bot Invite */
+        get: operations["bot_invite_api_v1_admin_discord_guilds_bot_invite_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/guilds/{guild_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Guild */
+        get: operations["get_guild_api_v1_admin_discord_guilds__guild_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/guilds/{guild_id}/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connect Guild */
+        post: operations["connect_guild_api_v1_admin_discord_guilds__guild_id__connection_post"];
+        /** Disconnect Guild */
+        delete: operations["disconnect_guild_api_v1_admin_discord_guilds__guild_id__connection_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/guilds/{guild_id}/bot-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bot Health */
+        get: operations["bot_health_api_v1_admin_discord_guilds__guild_id__bot_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5828,6 +5914,135 @@ export interface components {
             /** Rules */
             rules?: string | null;
         };
+        /** DiscordBotChannelCheck */
+        DiscordBotChannelCheck: {
+            /**
+             * Channel Name
+             * @description 연결 기수의 켜진 작업이 결과를 남기는 채널
+             */
+            channel_name: string;
+            /** Exists */
+            exists: boolean;
+        };
+        /** DiscordBotHealthResponse */
+        DiscordBotHealthResponse: {
+            /** Guild Id */
+            guild_id: string;
+            /**
+             * Healthy
+             * @description 필요 권한이 모두 있고 관리할 역할이 모두 봇 역할보다 아래
+             */
+            healthy: boolean;
+            /** Permissions */
+            permissions: components["schemas"]["DiscordBotPermissionCheck"][];
+            /** Bot Top Role */
+            bot_top_role: string | null;
+            /**
+             * Role Checks
+             * @description 미연결·비기수 서버면 빈 목록
+             */
+            role_checks: components["schemas"]["DiscordBotRoleOrderCheck"][];
+            /**
+             * Channel Checks
+             * @description 없으면 봇이 만들 수 있으므로 healthy에는 영향 없음
+             */
+            channel_checks: components["schemas"]["DiscordBotChannelCheck"][];
+        };
+        /** DiscordBotInviteResponse */
+        DiscordBotInviteResponse: {
+            /**
+             * Url
+             * @description 봇을 서버에 추가하는 초대 링크 (OAuth2, scope=bot)
+             */
+            url: string;
+            /**
+             * Permissions
+             * @description 초대할 때 봇에 주는 권한 (관리자)
+             */
+            permissions: string[];
+        };
+        /** DiscordBotPermissionCheck */
+        DiscordBotPermissionCheck: {
+            /** Permission */
+            permission: string;
+            /** Granted */
+            granted: boolean;
+        };
+        /** DiscordBotRoleOrderCheck */
+        DiscordBotRoleOrderCheck: {
+            /**
+             * Role Name
+             * @description 봇이 부여·관리하는 역할
+             */
+            role_name: string;
+            /** Exists */
+            exists: boolean;
+            /**
+             * Below Bot
+             * @description 봇의 가장 높은 역할보다 아래인지 (역할이 없으면 null)
+             */
+            below_bot: boolean | null;
+        };
+        /** DiscordGuildCohortResponse */
+        DiscordGuildCohortResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Bootcamp Id
+             * Format: uuid
+             */
+            bootcamp_id: string;
+            /** Bootcamp Name */
+            bootcamp_name: string;
+            /** Cohort Number */
+            cohort_number: number;
+        };
+        /** DiscordGuildConnectRequest */
+        DiscordGuildConnectRequest: {
+            guild_type: components["schemas"]["DiscordGuildType"];
+            /**
+             * Cohort Id
+             * @description 기수 서버만 필수
+             */
+            cohort_id?: string | null;
+        };
+        /** DiscordGuildListResponse */
+        DiscordGuildListResponse: {
+            /** Items */
+            items: components["schemas"]["DiscordGuildResponse"][];
+        };
+        /** DiscordGuildResponse */
+        DiscordGuildResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Icon Url */
+            icon_url: string | null;
+            /**
+             * Approximate Member Count
+             * @description 대략적인 멤버 수 (Discord 근사치)
+             */
+            approximate_member_count: number | null;
+            /**
+             * Approximate Presence Count
+             * @description 대략적인 접속 중 멤버 수
+             */
+            approximate_presence_count: number | null;
+            /** @description 연결된 서버 종류 (미연결이면 null) */
+            guild_type: components["schemas"]["DiscordGuildType"] | null;
+            /** @description 연결된 기수 (기수 서버만) */
+            cohort: components["schemas"]["DiscordGuildCohortResponse"] | null;
+        };
+        /**
+         * DiscordGuildType
+         * @description 서버 종류. 기수 서버는 `cohorts.discord_guild_id`(G4), 나머지만 `discord_guilds`.
+         * @enum {string}
+         */
+        DiscordGuildType: "COHORT" | "ALUMNI" | "INTERNSHIP";
         /**
          * DisplayNamePreference
          * @description 수강생에게 보일 이름 (A22). NICKNAME은 닉네임이 있을 때만 고를 수 있다.
@@ -17214,6 +17429,194 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceChannelListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_guilds_api_v1_admin_discord_guilds_get: {
+        parameters: {
+            query?: {
+                /** @description 연결 여부로 거름 */
+                linked?: boolean | null;
+                guild_type?: components["schemas"]["DiscordGuildType"] | null;
+                /** @description 캐시를 쓰지 않고 Discord에서 새로 읽는다 */
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordGuildListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bot_invite_api_v1_admin_discord_guilds_bot_invite_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordBotInviteResponse"];
+                };
+            };
+        };
+    };
+    get_guild_api_v1_admin_discord_guilds__guild_id__get: {
+        parameters: {
+            query?: {
+                /** @description 캐시를 쓰지 않고 Discord에서 새로 읽는다 */
+                refresh?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordGuildResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_guild_api_v1_admin_discord_guilds__guild_id__connection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordGuildConnectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordGuildResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_guild_api_v1_admin_discord_guilds__guild_id__connection_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bot_health_api_v1_admin_discord_guilds__guild_id__bot_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Discord 서버 ID */
+                guild_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordBotHealthResponse"];
                 };
             };
             /** @description Validation Error */
