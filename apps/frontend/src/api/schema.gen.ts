@@ -6467,6 +6467,12 @@ export interface components {
              * @default true
              */
             is_active: boolean;
+            /**
+             * Send Immediately
+             * @description 메시지(ONCE): 등록과 함께 켜진 대상 기수마다 보낸다 (실행 시각 생략, G14)
+             * @default false
+             */
+            send_immediately: boolean;
             /** Targets */
             targets?: components["schemas"]["DiscordTaskTargetInput"][];
             /**
@@ -6530,6 +6536,11 @@ export interface components {
             targets: components["schemas"]["DiscordTaskTargetResponse"][];
             /** @description 대상 서버 (기수 대상이면 null) */
             guild_target: components["schemas"]["DiscordGuildTargetResponse"] | null;
+            /**
+             * Executions
+             * @description 즉시 발송으로 만든 실행 (등록 응답에만)
+             */
+            executions?: components["schemas"]["DiscordImmediateExecution"][];
         };
         /** DiscordBotTaskListItem */
         DiscordBotTaskListItem: {
@@ -7060,6 +7071,22 @@ export interface components {
          * @enum {string}
          */
         DiscordGuildType: "COHORT" | "ALUMNI" | "INTERNSHIP";
+        /** DiscordImmediateExecution */
+        DiscordImmediateExecution: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Cohort Id */
+            cohort_id: string | null;
+            status: components["schemas"]["ExecutionStatus"];
+            /**
+             * Failure Reason
+             * @description 보낼 수 없어 바로 실패한 경우의 사유 코드
+             */
+            failure_reason: string | null;
+        };
         /** DiscordLastExecution */
         DiscordLastExecution: {
             /**

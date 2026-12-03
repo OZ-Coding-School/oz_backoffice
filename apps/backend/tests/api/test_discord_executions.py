@@ -220,3 +220,47 @@ async def test_list_filters_counts_and_scope(
     nobody = await _staff(settings, {"discord.guild.read"}, all_data=True)
     assert (await client.get(f"{API}/executions", headers=nobody)).status_code == 403
     assert (await client.get(f"{API}/executions/{uuid.uuid4()}", headers=admin)).status_code == 404
+
+
+async def test_send_immediately(
+    client: AsyncClient, admin: dict[str, str], dispatcher: FakeDispatcher
+) -> None:
+    """G14: 1회 예약 메시지는 등록과 함께 켜진 대상 기수마다 실행을 만들어 보낸다."""
+    a, b, c = await create_cohort(), await create_cohort(), await create_cohort()
+    once = _message(
+        schedule_type="ONCE",
+        cron_expression=None,
+        send_stages=None,
+        send_immediately=True,
+        targets=[
+            {"cohort_id": str(a.id)},
+            {"cohort_id": str(b.id)},
+            {"cohort_id": str(c.id), "is_active": False},
+        ],
+    )
+    created = await _post(client, admin, once)
+    assert created.status_code == 201, created.text
+    task = created.json()
+    assert task["once_scheduled_at"] == "2026-11-05T00:00:00Z"  # 등록 시각
+    assert {e["cohort_id"] for e in task["executions"]} == {str(a.id), str(b.id)}  # 꺼진 기수 제외
+    assert {e["status"] for e in task["executions"]} == {"PENDING"}
+    assert len(dispatcher.sent) == 2
+    rows = await DiscordBotExecutionModel.filter(bot_task_id=task["id"])
+    assert {r.execution_by for r in rows} == {BotTaskExecutionBy.USER}
+    assert {r.scheduled_at.isoformat() for r in rows if r.scheduled_at} == {
+        "2026-11-05T00:00:00+00:00"
+    }
+
+    # 반복 작업·대상 없음은 422, 보낼 수 없는 본문이면 등록하지 않는다
+    cron = await _post(
+        client, admin, _message(send_immediately=True, targets=[{"cohort_id": str(a.id)}])
+    )
+    assert cron.json()["error"]["code"] == "invalid_bot_task"
+    empty = await _post(client, admin, {**once, "targets": []})
+    assert empty.json()["error"]["code"] == "invalid_bot_task"
+    too_long = await _post(
+        client,
+        admin,
+        {**once, "message_body": "가" * 1995 + "{과정명}", "targets": [{"cohort_id": str(a.id)}]},
+    )
+    assert too_long.json()["error"]["code"] == "message_not_sendable"

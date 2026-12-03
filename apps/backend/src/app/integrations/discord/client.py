@@ -157,6 +157,13 @@ class DiscordGuildChannel:
 
 
 @dataclass(frozen=True, slots=True)
+class DiscordMessage:
+    id: str
+    author_id: str
+    content: str
+
+
+@dataclass(frozen=True, slots=True)
 class DiscordMember:
     id: str
     name: str  # 서버 별명 > 전역 표시 이름 > 사용자 이름
@@ -314,6 +321,42 @@ class DiscordClient:
     async def delete_channel(self, channel_id: str, *, reason: str) -> None:
         await self.request("DELETE", f"/channels/{channel_id}", reason=reason)
 
+    async def send_message(
+        self,
+        channel_id: str,
+        content: str,
+        *,
+        role_ids: list[str] | None = None,
+        user_ids: list[str] | None = None,
+    ) -> str:
+        """메시지를 보내고 ID를 돌려준다. 알림은 고른 역할·사용자에게만(@everyone·@here 막음)."""
+        data = await self.request(
+            "POST",
+            f"/channels/{channel_id}/messages",
+            json={
+                "content": content,
+                "allowed_mentions": {"parse": [], "roles": role_ids or [], "users": user_ids or []},
+            },
+        )
+        return str(data["id"])
+
+    async def list_messages(
+        self, channel_id: str, *, after: str | None = None, limit: int = 50
+    ) -> list[DiscordMessage]:
+        """채널의 최근 메시지 (after 다음부터, 최대 100개)."""
+        params: dict[str, Any] = {"limit": min(max(limit, 1), 100)}
+        if after is not None:
+            params["after"] = after
+        data = await self.request("GET", f"/channels/{channel_id}/messages", params=params)
+        return [
+            DiscordMessage(
+                id=str(m["id"]),
+                author_id=str((m.get("author") or {}).get("id", "")),
+                content=str(m.get("content") or ""),
+            )
+            for m in data or []
+        ]
+
     async def list_text_channels(self, guild_id: str) -> list[DiscordChannel]:
         data = await self.request("GET", f"/guilds/{guild_id}/channels")
         rows = sorted(
@@ -370,3 +413,11 @@ def _error_message(response: httpx.Response) -> str | None:
     except (ValueError, AttributeError):
         return None
     return str(message)[:300] if message else None
+
+
+DISCORD_EPOCH_MS = 1420070400000
+
+
+def snowflake_at(at: Any) -> str:
+    """그 시각의 snowflake (채널 메시지를 시각 이후로 조회할 때 `after`로 쓴다)."""
+    return str((int(at.timestamp() * 1000) - DISCORD_EPOCH_MS) << 22)

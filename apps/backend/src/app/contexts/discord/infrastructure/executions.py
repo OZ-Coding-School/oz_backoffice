@@ -134,3 +134,9 @@ class TortoiseExecutionRepository:
             else query.filter(target_id__isnull=True)
         )
         return await query.exists()
+
+    async def set_progress(self, execution_id: uuid.UUID, progress: dict[str, Any]) -> bool:
+        updated = await DiscordBotExecutionModel.filter(
+            id=execution_id, status=ExecutionStatus.IN_PROGRESS
+        ).update(progress=progress)
+        return bool(updated)
