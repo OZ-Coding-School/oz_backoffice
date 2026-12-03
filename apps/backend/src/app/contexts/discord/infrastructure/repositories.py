@@ -26,6 +26,11 @@ class TortoiseConnectedGuildRepository:
         row = await DiscordGuildModel.get_or_none(discord_guild_id=discord_guild_id)
         return _to_entity(row) if row else None
 
+    async def list_by_ids(self, ids: list[uuid.UUID]) -> list[ConnectedGuild]:
+        if not ids:
+            return []
+        return [_to_entity(row) for row in await DiscordGuildModel.filter(id__in=ids)]
+
     async def list_by_discord_ids(self, discord_guild_ids: list[str]) -> list[ConnectedGuild]:
         if not discord_guild_ids:
             return []

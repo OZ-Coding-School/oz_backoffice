@@ -9,6 +9,7 @@ GET    /admin/discord/bot-tasks/{task_id}/next-runs              다음 실행 5
 PUT    /admin/discord/bot-tasks/{task_id}/cohorts/{cohort_id}    대상 기수 추가·on/off·값·채널
 DELETE /admin/discord/bot-tasks/{task_id}/cohorts/{cohort_id}    대상 기수 해제
 GET    /admin/discord/cohorts/{cohort_id}/bot-tasks              기수에 지정된 작업
+PATCH  /admin/discord/bot-tasks/{task_id}/guild-target           서버 대상 작업의 대상 서버
 
 작업 종류·대상 기수 범위별 권한은 서비스가 본다(G9). 즉시 발송은 DB-7(G14).
 """
@@ -29,6 +30,8 @@ from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.discord.application.bot_tasks import (
     UNSET,
     BotTaskService,
+    GuildTargetInput,
+    GuildTargetView,
     StatusCounts,
     TargetInput,
     TargetUpsert,
@@ -48,6 +51,7 @@ from app.contexts.discord.domain.enums import (
     ExecutionStatus,
 )
 from app.contexts.discord.domain.tasks import BotTask, TargetStatus
+from app.contexts.discord.infrastructure.repositories import TortoiseConnectedGuildRepository
 from app.contexts.discord.infrastructure.tasks import (
     TortoiseBotTaskRepository,
     TortoiseTaskTargetRepository,
@@ -84,6 +88,7 @@ def get_bot_task_service(
         cohorts=cast("TaskCohorts", request.app.state.discord_task_cohorts),
         templates=templates,
         channels=resources,
+        guilds=TortoiseConnectedGuildRepository(),
         permissions=checker,
         audit=cast("AuditRecorder", request.app.state.audit_recorder),
         uow=UnitOfWork(),
@@ -105,6 +110,30 @@ class DiscordTaskTargetInput(BaseModel):
         default=None, description="메시지: 보낼 채널 / 역할부여: 결과 채널 (직접 선택)"
     )
     result_disabled: bool = Field(default=False, description="역할부여: 결과를 채널에 남기지 않음")
+
+
+class DiscordGuildTargetInput(BaseModel):
+    """서버 대상 작업의 대상 서버 (작업 대상 종류로 연결된 서버)."""
+
+    guild_id: Snowflake = Field(description="대상 디스코드 서버 ID")
+    is_active: bool = True
+    channel_id: Snowflake | None = Field(default=None, description="결과 채널 직접 선택")
+    result_disabled: bool = Field(default=False, description="결과를 채널에 남기지 않음")
+
+
+class DiscordGuildTargetUpdateRequest(BaseModel):
+    """보낸 칸만 고친다. channel_id null이면 작업의 채널 이름으로 되돌린다."""
+
+    is_active: bool | None = None
+    channel_id: Snowflake | None = None
+    result_disabled: bool | None = None
+
+    @model_validator(mode="after")
+    def _required_not_null(self) -> Self:
+        for name in ("is_active", "result_disabled"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name}은(는) null일 수 없습니다.")
+        return self
 
 
 class DiscordBotTaskCreateRequest(BaseModel):
@@ -131,6 +160,13 @@ class DiscordBotTaskCreateRequest(BaseModel):
     send_until: date | None = Field(default=None, description="스케줄링 메시지: 발송 종료일")
     is_active: bool = True
     targets: list[DiscordTaskTargetInput] = Field(default_factory=list, max_length=200)
+    target_type: DiscordGuildType = Field(
+        default=DiscordGuildType.COHORT,
+        description="COHORT(대상 기수) / ALUMNI(대상 서버, 역할부여만). 만든 뒤 바꿀 수 없다",
+    )
+    guild_target: DiscordGuildTargetInput | None = Field(
+        default=None, description="서버 대상 작업의 대상 서버"
+    )
 
 
 class DiscordBotTaskUpdateRequest(BaseModel):
@@ -221,6 +257,21 @@ class DiscordBotTaskResponse(BaseModel):
     updated_at: datetime | None
 
 
+class DiscordGuildTargetSummary(BaseModel):
+    guild_id: str = Field(description="대상 디스코드 서버 ID")
+    guild_type: DiscordGuildType
+    is_active: bool
+
+
+class DiscordGuildTargetResponse(DiscordGuildTargetSummary):
+    target_channel_id: str | None = Field(
+        description="직접 고른 결과 채널 (null이면 작업의 채널 이름)"
+    )
+    result_disabled: bool
+    next_send_at: datetime | None = Field(description="다음 실행 예정 시각 (꺼져 있으면 null)")
+    last_execution: DiscordLastExecution | None
+
+
 class DiscordTargetStatusCounts(BaseModel):
     waiting: int
     in_progress: int
@@ -231,10 +282,16 @@ class DiscordBotTaskListItem(DiscordBotTaskResponse):
     target_count: int
     active_target_count: int
     target_status_counts: DiscordTargetStatusCounts
+    guild_target: DiscordGuildTargetSummary | None = Field(description="서버 대상 작업의 대상 서버")
 
 
 class DiscordBotTaskDetailResponse(DiscordBotTaskResponse):
-    targets: list[DiscordTaskTargetResponse]
+    targets: list[DiscordTaskTargetResponse] = Field(
+        description="대상 기수 (서버 대상이면 빈 목록)"
+    )
+    guild_target: DiscordGuildTargetResponse | None = Field(
+        description="대상 서버 (기수 대상이면 null)"
+    )
 
 
 class DiscordNextRunsResponse(BaseModel):
@@ -322,9 +379,37 @@ def _target(view: TargetView) -> DiscordTaskTargetResponse:
     )
 
 
+def _last(last: Any) -> DiscordLastExecution | None:
+    if last is None:
+        return None
+    return DiscordLastExecution(
+        id=last.id,
+        status=last.status,
+        scheduled_at=last.scheduled_at,
+        finished_at=last.finished_at,
+        created_at=last.created_at,
+    )
+
+
+def _guild_target(view: GuildTargetView | None) -> DiscordGuildTargetResponse | None:
+    if view is None:
+        return None
+    return DiscordGuildTargetResponse(
+        guild_id=view.guild_id,
+        guild_type=view.guild_type,
+        is_active=view.is_active,
+        target_channel_id=view.target_channel_id,
+        result_disabled=view.result_disabled,
+        next_send_at=view.next_send_at,
+        last_execution=_last(view.last_execution),
+    )
+
+
 def _detail(detail: TaskDetail) -> DiscordBotTaskDetailResponse:
     return DiscordBotTaskDetailResponse(
-        **_task_fields(detail.task), targets=[_target(v) for v in detail.targets]
+        **_task_fields(detail.task),
+        targets=[_target(v) for v in detail.targets],
+        guild_target=_guild_target(detail.guild_target),
     )
 
 
@@ -361,6 +446,13 @@ async def list_tasks(
                 target_count=s.target_count,
                 active_target_count=s.active_target_count,
                 target_status_counts=_counts(s.status_counts),
+                guild_target=DiscordGuildTargetSummary(
+                    guild_id=s.guild.discord_guild_id,
+                    guild_type=s.guild.guild_type,
+                    is_active=s.task.guild_target_active,
+                )
+                if s.guild
+                else None,
             )
             for s in items
         ],
@@ -391,6 +483,15 @@ async def create_task(
         send_stages=body.send_stages,
         send_until=body.send_until,
         is_active=body.is_active,
+        target_type=body.target_type,
+        guild_target=GuildTargetInput(
+            guild_id=body.guild_target.guild_id,
+            is_active=body.guild_target.is_active,
+            channel_id=body.guild_target.channel_id,
+            result_disabled=body.guild_target.result_disabled,
+        )
+        if body.guild_target
+        else None,
         targets=[
             TargetInput(
                 cohort_id=t.cohort_id,
@@ -482,3 +583,16 @@ async def list_cohort_tasks(
             for i in items
         ]
     )
+
+
+@router.patch("/bot-tasks/{task_id}/guild-target", response_model=DiscordBotTaskDetailResponse)
+async def update_guild_target(
+    user: Manager,
+    service: ServiceDep,
+    clock: ClockDep,
+    task_id: int,
+    body: DiscordGuildTargetUpdateRequest,
+) -> DiscordBotTaskDetailResponse:
+    """서버 대상 작업의 대상 서버 켜기·끄기와 결과 채널 (데이터 범위 전체만)."""
+    changes = body.model_dump(exclude_unset=True)
+    return _detail(await service.update_guild_target(user.id, task_id, changes, now=clock.now()))

@@ -10,9 +10,10 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 
 from app.contexts.academy.infrastructure.models import CohortModel
-from app.contexts.discord.domain.enums import ExecutionStatus
+from app.contexts.discord.domain.enums import DiscordGuildType, ExecutionStatus
 from app.contexts.discord.infrastructure.models import (
     DiscordBotExecutionModel,
+    DiscordGuildModel,
     DiscordTaskTargetModel,
 )
 from app.core.clock import FixedClock
@@ -254,3 +255,91 @@ async def test_target_channel_must_be_text_channel(
     )
     assert ok.status_code == 201, ok.text
     assert ok.json()["targets"][0]["target_channel_id"] == "70"
+
+
+# ------------------------------------------------------------------ 서버 대상 작업 (DB-6b)
+def _guild_task(**extra: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "name": "수료생 역할부여",
+        "target_type": "ALUMNI",
+        "guild_target": {"guild_id": "3"},
+        **extra,
+    }
+    return _role(**values)
+
+
+async def test_guild_task_create_update_delete(
+    client: AsyncClient, settings: Settings, admin: dict[str, str], discord: respx.MockRouter
+) -> None:
+    await DiscordGuildModel.create(discord_guild_id="3", guild_type=DiscordGuildType.ALUMNI)
+    await DiscordGuildModel.create(discord_guild_id="4", guild_type=DiscordGuildType.INTERNSHIP)
+    discord.get("/guilds/3/channels").respond(json=[{"id": "70", "name": "결과", "type": 0}])
+
+    # 연결 안 된 서버 404, 종류가 다른 서버 409, 취업지원 422, 메시지·대상 기수 422
+    missing = await _post(client, admin, _guild_task(guild_target={"guild_id": "9"}))
+    assert missing.json()["error"]["code"] == "guild_not_connected"
+    mismatch = await _post(client, admin, _guild_task(guild_target={"guild_id": "4"}))
+    assert mismatch.json()["error"]["code"] == "guild_type_mismatch"
+    internship = await _post(client, admin, _guild_task(target_type="INTERNSHIP"))
+    assert internship.json()["error"]["code"] == "guild_task_not_supported"
+    message = await _post(
+        client, admin, {**_message(), "target_type": "ALUMNI", "guild_target": {"guild_id": "3"}}
+    )
+    assert message.json()["error"]["code"] == "invalid_bot_task"
+    no_guild = await _post(client, admin, _role(target_type="ALUMNI"))
+    assert no_guild.json()["error"]["code"] == "invalid_bot_task"
+    cohort = await create_cohort()
+    with_target = await _post(client, admin, _guild_task(targets=[{"cohort_id": str(cohort.id)}]))
+    assert with_target.json()["error"]["code"] == "invalid_bot_task"
+
+    created = await _post(
+        client, admin, _guild_task(guild_target={"guild_id": "3", "channel_id": "70"})
+    )
+    assert created.status_code == 201, created.text
+    task = created.json()
+    assert (task["target_type"], task["targets"]) == ("ALUMNI", [])
+    guild_target = task["guild_target"]
+    assert (guild_target["guild_id"], guild_target["guild_type"]) == ("3", "ALUMNI")
+    assert guild_target["target_channel_id"] == "70"
+    assert guild_target["next_send_at"] == "2026-11-05T01:00:00Z"
+    listed = (await client.get(f"{API}/bot-tasks", headers=admin)).json()["items"]
+    assert listed[0]["guild_target"] == {"guild_id": "3", "guild_type": "ALUMNI", "is_active": True}
+
+    path = f"{API}/bot-tasks/{task['id']}"
+    off = await client.patch(
+        f"{path}/guild-target", json={"is_active": False, "result_disabled": True}, headers=admin
+    )
+    assert off.status_code == 200, off.text
+    target = off.json()["guild_target"]
+    assert (target["is_active"], target["result_disabled"], target["target_channel_id"]) == (
+        False,
+        True,
+        None,
+    )
+    assert target["next_send_at"] is None  # 꺼지면 다음 실행 없음
+    bad_channel = await client.patch(
+        f"{path}/guild-target", json={"result_disabled": False, "channel_id": "71"}, headers=admin
+    )
+    assert bad_channel.json()["error"]["code"] == "invalid_target_channel"
+    # 기수 대상 지정·기수 작업에 대상 서버 수정은 422
+    assert (
+        await client.put(f"{path}/cohorts/{cohort.id}", json={}, headers=admin)
+    ).status_code == 422
+    role = (await _post(client, admin, _role())).json()
+    assert (
+        await client.patch(
+            f"{API}/bot-tasks/{role['id']}/guild-target", json={"is_active": False}, headers=admin
+        )
+    ).status_code == 422
+
+    # 서버 대상 작업은 데이터 범위 전체만 (목록에서도 빠진다)
+    staff = await _staff(settings, {READ, MANAGE}, cohort_ids=(cohort.id,))
+    assert (await client.get(path, headers=staff)).status_code == 403
+    assert (await _post(client, staff, _guild_task())).status_code == 403
+    staff_list = (await client.get(f"{API}/bot-tasks", headers=staff)).json()["items"]
+    assert task["id"] not in {t["id"] for t in staff_list}
+    # 작업이 있는 서버는 연결 해제 409 (DB-3), 작업을 지우면 해제된다
+    unlink = await client.delete(f"{API}/guilds/3/connection", headers=admin)
+    assert unlink.json()["error"]["code"] == "guild_in_use"
+    assert (await client.delete(path, headers=admin)).status_code == 204
+    assert (await client.delete(f"{API}/guilds/3/connection", headers=admin)).status_code == 204

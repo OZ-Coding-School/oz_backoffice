@@ -4049,6 +4049,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/discord/bot-tasks/{task_id}/guild-target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Guild Target
+         * @description 서버 대상 작업의 대상 서버 켜기·끄기와 결과 채널 (데이터 범위 전체만).
+         */
+        patch: operations["update_guild_target_api_v1_admin_discord_bot_tasks__task_id__guild_target_patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6327,6 +6347,13 @@ export interface components {
             is_active: boolean;
             /** Targets */
             targets?: components["schemas"]["DiscordTaskTargetInput"][];
+            /**
+             * @description COHORT(대상 기수) / ALUMNI(대상 서버, 역할부여만). 만든 뒤 바꿀 수 없다
+             * @default COHORT
+             */
+            target_type: components["schemas"]["DiscordGuildType"];
+            /** @description 서버 대상 작업의 대상 서버 */
+            guild_target?: components["schemas"]["DiscordGuildTargetInput"] | null;
         };
         /** DiscordBotTaskDetailResponse */
         DiscordBotTaskDetailResponse: {
@@ -6374,8 +6401,13 @@ export interface components {
             created_at: string | null;
             /** Updated At */
             updated_at: string | null;
-            /** Targets */
+            /**
+             * Targets
+             * @description 대상 기수 (서버 대상이면 빈 목록)
+             */
             targets: components["schemas"]["DiscordTaskTargetResponse"][];
+            /** @description 대상 서버 (기수 대상이면 null) */
+            guild_target: components["schemas"]["DiscordGuildTargetResponse"] | null;
         };
         /** DiscordBotTaskListItem */
         DiscordBotTaskListItem: {
@@ -6428,6 +6460,8 @@ export interface components {
             /** Active Target Count */
             active_target_count: number;
             target_status_counts: components["schemas"]["DiscordTargetStatusCounts"];
+            /** @description 서버 대상 작업의 대상 서버 */
+            guild_target: components["schemas"]["DiscordGuildTargetSummary"] | null;
         };
         /** DiscordBotTaskResponse */
         DiscordBotTaskResponse: {
@@ -6694,6 +6728,80 @@ export interface components {
             guild_type: components["schemas"]["DiscordGuildType"] | null;
             /** @description 연결된 기수 (기수 서버만) */
             cohort: components["schemas"]["DiscordGuildCohortResponse"] | null;
+        };
+        /**
+         * DiscordGuildTargetInput
+         * @description 서버 대상 작업의 대상 서버 (작업 대상 종류로 연결된 서버).
+         */
+        DiscordGuildTargetInput: {
+            /**
+             * Guild Id
+             * @description 대상 디스코드 서버 ID
+             */
+            guild_id: string;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Channel Id
+             * @description 결과 채널 직접 선택
+             */
+            channel_id?: string | null;
+            /**
+             * Result Disabled
+             * @description 결과를 채널에 남기지 않음
+             * @default false
+             */
+            result_disabled: boolean;
+        };
+        /** DiscordGuildTargetResponse */
+        DiscordGuildTargetResponse: {
+            /**
+             * Guild Id
+             * @description 대상 디스코드 서버 ID
+             */
+            guild_id: string;
+            guild_type: components["schemas"]["DiscordGuildType"];
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Target Channel Id
+             * @description 직접 고른 결과 채널 (null이면 작업의 채널 이름)
+             */
+            target_channel_id: string | null;
+            /** Result Disabled */
+            result_disabled: boolean;
+            /**
+             * Next Send At
+             * @description 다음 실행 예정 시각 (꺼져 있으면 null)
+             */
+            next_send_at: string | null;
+            last_execution: components["schemas"]["DiscordLastExecution"] | null;
+        };
+        /** DiscordGuildTargetSummary */
+        DiscordGuildTargetSummary: {
+            /**
+             * Guild Id
+             * @description 대상 디스코드 서버 ID
+             */
+            guild_id: string;
+            guild_type: components["schemas"]["DiscordGuildType"];
+            /** Is Active */
+            is_active: boolean;
+        };
+        /**
+         * DiscordGuildTargetUpdateRequest
+         * @description 보낸 칸만 고친다. channel_id null이면 작업의 채널 이름으로 되돌린다.
+         */
+        DiscordGuildTargetUpdateRequest: {
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Channel Id */
+            channel_id?: string | null;
+            /** Result Disabled */
+            result_disabled?: boolean | null;
         };
         /**
          * DiscordGuildType
@@ -19647,6 +19755,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscordCohortTaskListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_guild_target_api_v1_admin_discord_bot_tasks__task_id__guild_target_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordGuildTargetUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordBotTaskDetailResponse"];
                 };
             };
             /** @description Validation Error */
