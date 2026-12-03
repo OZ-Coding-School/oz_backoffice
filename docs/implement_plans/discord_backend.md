@@ -1,7 +1,7 @@
 # 디스코드 관리(oz_discord_admin 이전) 백엔드 상세 구현계획
 
 > 상태: 계획 확정 (2026-12-02), 구현 전
-> 결정: `docs/decisions.md` §2-3 **G1~G10** (다르면 decisions가 우선)
+> 결정: `docs/decisions.md` §2-3 **G1~G11** (다르면 decisions가 우선). **2026-12-03 변경: 봇 컨테이너 없이 백엔드 워커가 Discord REST로 실행한다(G2·G3)**
 > 원본: `prev_tools/oz_discord_admin` — 어드민 백엔드 `apps/backend`, 봇 `apps/discord_bot`, 설계 `docs/implement_plan/backend/*`(특히 03 API, 04 봇 연동, 07 서버 템플릿, 08 메시지 템플릿, 13 서버 대상 작업, 14 대시보드), 스키마 `docs/backend_db_schema.dbml`
 > 화면 계획: `docs/implement_plans/discord_frontend.md`
 
@@ -15,12 +15,14 @@
 - 기수 서버 템플릿: 과정별·공통 템플릿, 구성 검증, 적용 미리보기, 적용(백엔드가 Discord REST로, 백그라운드)
 - 메시지 템플릿(전체·과정·기수 범위), 메시지 변수, 치환 미리보기
 - 봇 작업: 역할부여 자동화(기수 대상), 예약 메시지(단건 예약·즉시·스케줄링), 수료생 서버 역할부여(서버 대상), 대상 지정·on/off, 수동 실행·취소, 실행 이력·상태별 건수
-- 정기 실행 스케줄러, 봇 연동(Redis Stream + 내부 API, G3), 봇 heartbeat
+- 정기 실행 스케줄러, 워커 실행(Discord REST, G2·G3) — 역할부여 자동화·예약 메시지·수료생 서버 역할부여의 실행 규칙을 백엔드로 옮김
 - 디스코드 대시보드 3종(과정 운영 · 수료생·취업지원 · 서비스 운영)
-- 봇 앱 이전(`apps/discord_bot`, G2), 원본 DB 가져오기 CLI(G7)
+- 원본 DB 가져오기 CLI(G7)
 
 ### 제외
-- **봇에만 있던 기능 — 옮기지 않고 없앤다**(G2): OZ.NEXT 문의하기(FAQ)·집중 지원 신청·검토·과제 제출 View(`views/oz_next/*`), 임베딩 안내 메시지 자동 게시와 persistent View 등록(`events/embed_messages.py`, `on_ready`의 해당 부분), 버튼 응답 이벤트(`events/on_interaction.py`), 입장 시 대기자 역할(`events/member_join.py`), 쓰이지 않는 HRD-Net·공공데이터 연동(`integrations/hrd_net`·`integrations/public_data`)과 그 환경 변수(`HRD_NET_*`, `PUBLIC_DATA_API_KEY`, `OZ_NEXT_GUILD_ID`·`OZ_NEXT_AIRTABLE_BASE_ID`)
+- **봇 앱 자체**(G2): 봇 컨테이너·Redis Stream 실행 요청·봇 전용 내부 API·봇 heartbeat·봇 재시작 재처리 약속을 만들지 않는다. 원본 봇 코드는 옮기지 않고 실행 규칙만 다시 짠다
+- **봇에만 있던 기능 — 없앤다**(G2): OZ.NEXT 문의하기(FAQ)·집중 지원 신청·검토·과제 제출 View, 임베딩 안내 메시지 자동 게시, 버튼 응답 이벤트, 입장 시 대기자 역할(G11: 대기자 역할 자체를 없앰), 쓰이지 않는 HRD-Net·공공데이터 연동
+- **실제 Discord 서버 설정 변경**(G11): OZ.NEXT 대기자 역할 삭제·채널 권한 정리는 운영진이 직접 한다
 - 원본의 운영진·과정/기수·HRD 과정·직위 권한·운영진 가입 승인·운영진 관리(백오피스에 있음)
 - 설계만 있던 기능(하차자 역할 제거·추방, AI 질의응답, 채용 공고·인사이트 자동화)
 - 운영 배포 구성(배포는 최후순위) — 로컬 compose만
@@ -33,7 +35,7 @@
 2. 기존 테이블 변경은 칸 추가만: `cohorts.recruitment_start_date`(G5), `bootcamps.crm_base_id`·`employment_sheet_alias`(G6). NULL 허용이라 기존 데이터·동작 영향 없음. 학사 API 응답·수정에 새 필드만 더한다. Airtable 동기화(A20·A21)는 새 칸을 덮어쓰지 않는다.
 3. 기수 서버는 기존 `cohorts.discord_guild_id`를 쓴다(G4). 기존 학사 패널의 서버 ID 수정은 그대로 두고, 디스코드 › 서버 화면의 '기수에 연결'도 같은 칸을 바꾼다.
 4. 원본 테이블을 1:1로 옮기지 않는다: 서버 대상 작업의 대상(원본 `guild_bot_tasks`, 작업 1 : 서버 1)은 작업 행의 칸으로, 기수·서버 실행 이력(원본 두 테이블)은 한 테이블로, 원본 `course_integration_settings`는 `bootcamps` 칸으로, 원본 `staffs`는 `users`·`employees`로 합친다.
-5. 캐시·heartbeat·스케줄러 락은 Redis, 변경 감사는 `audit_logs`.
+5. 캐시·스케줄러 heartbeat·락은 Redis, 변경 감사는 `audit_logs`.
 6. 권한은 카탈로그에 추가만, 시드는 없는 것만.
 7. 매 PR에서 기존 테스트 전체가 고치지 않은 채 통과한다(권한 개수처럼 목록을 세는 테스트는 기대값만 갱신).
 
@@ -41,8 +43,7 @@
 
 ### 2.1 API
 - 운영진: `/api/v1/admin/discord/...` (백오피스 규칙: 소문자 오류 코드, `{items, total, limit, offset}`, 외부 ID 문자열 C4)
-- 봇 전용: `/internal/v1/...` — **원본 계약 그대로**(G3): 경로·필드·상태 전이·오류 코드(대문자)·실패 사유 코드. 인증 `Authorization: Bearer <INTERNAL_API_TOKEN>`. `/internal`은 운영 프록시에서 외부 노출을 막는다(배포 때)
-- 실행 요청: Redis Stream `bot:executions`(`MAXLEN ~ 10000`, 필드 `execution_id`, 서버 대상은 `target GUILD`), consumer group `discord-bot`
+- 실행(G3): 실행 이력을 `PENDING`으로 만든 뒤 커밋 후 taskiq 작업 `discord.run_execution(execution_id)`를 보낸다. 워커가 `IN_PROGRESS`로 바꾸고 실행·진행 단계 기록 후 `COMPLETED`/`FAILED`(실패 사유 코드)로 끝낸다. 상태 전이는 조건부 UPDATE(취소와 시작이 겹쳐도 하나만). 봇 전용 내부 API·Redis Stream은 없다
 
 ### 2.2 권한표 (G9)
 | 코드 | 범위 | 내용 |
@@ -55,14 +56,16 @@
 - 카탈로그 area '디스코드'. 개발 시드 직위 묶음은 DB-1에서 정한다(묻고 결정).
 
 ### 2.3 외부 연동
-- Discord REST: AT-2의 `integrations/discord/client.py`를 확장한다(채널·역할 CRUD, 서버 상세 `with_counts`, 봇 역할, 애플리케이션 ID, `X-Audit-Log-Reason`). 토큰은 같은 `DISCORD_BOT_TOKEN`(T10), 드라이버 `DISCORD_DRIVER`.
+- Discord REST: AT-2의 `integrations/discord/client.py`를 확장한다 — 관리 화면용(채널·역할 CRUD, 서버 상세 `with_counts`, 봇 역할, 애플리케이션 ID, `X-Audit-Log-Reason`)과 실행용(멤버 목록 페이지, 멤버 역할 부여·해제, DM 채널 열기·발송, 채널 생성, 메시지 발송 `allowed_mentions`, 채널 메시지 조회). 토큰은 같은 `DISCORD_BOT_TOKEN`(T10), 드라이버 `DISCORD_DRIVER`. 라우트별 rate limit 버킷·429 대기를 지킨다.
+- 실행용 외부 연동: Airtable(기존 `integrations/airtable`, KDT·CRM Base 조회·'디코' 체크 업데이트), Google Sheets(취업운영시트 읽기 — 기존 서비스 계정에 Sheets 범위 추가).
 - 캐시(Redis): 서버 목록·상세 5분, 채널·역할 60초, 변경 성공·연결 변경 때 지움, `refresh=true`.
 - 권한 비트·채널 종류 표는 원본 `discord_permissions.py`를 옮긴다.
 
 ### 2.4 백그라운드 작업 (taskiq)
 | 작업 | 주기 | 내용 (원본 `app/scheduler`) |
 | --- | --- | --- |
-| `discord.schedule` | 1분, Redis 락 | 정기 실행 생성(최근 30분 안의 예정 시각, cron Asia/Seoul·1회), 역할부여 단계·10시 닉네임 안내, 메시지 본문 치환·발행, 자동 꺼짐, `IN_PROGRESS` 30분 → `FAILED TIMEOUT_NO_REPORT`, `PENDING` 60분 → `FAILED EXPIRED_UNCLAIMED`, 서버 템플릿 적용 10분 넘음 → `FAILED`, heartbeat(`scheduler:heartbeat`) |
+| `discord.schedule` | 1분, Redis 락 | 정기 실행 생성(최근 30분 안의 예정 시각, cron Asia/Seoul·1회), 역할부여 단계·10시 닉네임 안내, 메시지 본문 치환, 실행 작업 보내기, 자동 꺼짐, `IN_PROGRESS` 30분 → `FAILED TIMEOUT_NO_REPORT`, `PENDING` 60분 → `FAILED EXPIRED_UNCLAIMED`, 서버 템플릿 적용 10분 넘음 → `FAILED`, heartbeat(`scheduler:heartbeat`) |
+| `discord.run_execution` | 요청 시 | 실행 1건(역할부여·예약 메시지·수료생 서버 역할부여)을 Discord REST로 실행. 진행 단계(`progress`)·단계별 체크포인트(Redis)로 워커가 재시작돼도 끝난 단계를 건너뛰고 이어서(최대 2회 시도) |
 | `discord.cleanup` | 매일 04:40 KST | 끝난 실행 이력 180일 지난 것 삭제 |
 | `discord.apply_guild_template` | 요청 시 | 서버 템플릿 적용(원본 `BackgroundTasks` → taskiq) |
 
@@ -78,14 +81,14 @@
 | 테이블 | 내용 | 비고 |
 | --- | --- | --- |
 | `discord_guilds` | 수료생·취업지원 서버 연결: `id`, `discord_guild_id`(UNIQUE), `guild_type`(ALUMNI·INTERNSHIP), `created_at` | 기수 서버는 `cohorts.discord_guild_id`(G4). 같은 서버 ID가 기수 서버로 연결돼 있으면 409 |
-| `discord_bot_tasks` | 작업 정의(원본 `bot_tasks`): `id` bigint(원본 계약의 정수 ID), `name`, `description`, `task_type`(ROLE_AUTOMATION·RESERVATION_MESSAGE), `target_type`(COHORT·ALUMNI·INTERNSHIP), `schedule_type`(CRON·ONCE), `cron_expression`, `once_scheduled_at`, `result_channel_name`, 메시지 칸(`message_body`, `target_channel_name`, `template_id`, `template_bootcamp_id`, `template_cohort_id`, `message_variables`, `message_values`, `send_stages`, `send_until`, `send_immediately`), `is_active`, **서버 대상 칸**(`guild_id` → `discord_guilds`, `guild_target_active`, `guild_target_channel_id`, `guild_result_disabled`), 시각 | 원본 CHECK(`check_schedule_type`·`check_message_source`·`check_task_template_scope`·`check_task_target_type`) + 서버 대상이면 `guild_id` 필수 |
+| `discord_bot_tasks` | 작업 정의(원본 `bot_tasks`): `id` bigint(원본과 같은 정수 ID, 가져오기 때 유지), `name`, `description`, `task_type`(ROLE_AUTOMATION·RESERVATION_MESSAGE), `target_type`(COHORT·ALUMNI·INTERNSHIP), `schedule_type`(CRON·ONCE), `cron_expression`, `once_scheduled_at`, `result_channel_name`, 메시지 칸(`message_body`, `target_channel_name`, `template_id`, `template_bootcamp_id`, `template_cohort_id`, `message_variables`, `message_values`, `send_stages`, `send_until`, `send_immediately`), `is_active`, **서버 대상 칸**(`guild_id` → `discord_guilds`, `guild_target_active`, `guild_target_channel_id`, `guild_result_disabled`), 시각 | 원본 CHECK(`check_schedule_type`·`check_message_source`·`check_task_template_scope`·`check_task_target_type`) + 서버 대상이면 `guild_id` 필수 |
 | `discord_task_targets` | 기수 대상(원본 `cohort_bot_tasks`): `bot_task_id`, `cohort_id`, `is_active`, `message_values`, `target_channel_id`, `result_disabled` | UNIQUE(task, cohort) |
 | `discord_bot_executions` | 실행 이력(원본 기수·서버 실행 두 테이블을 하나로): `id` uuid, `bot_task_id`, `target_id`(기수 대상, NULL이면 서버 대상), `cohort_id`, `execution_by`(AUTO·USER), `executed_by`(users, SET NULL), `status`(PENDING·IN_PROGRESS·COMPLETED·FAILED·CANCELED), `scheduled_at`, `dry_run`, `notify_nickname`, `message_body`, `result` jsonb, `error_message`, `failure_reason`, `attempt`, `progress` jsonb, `started_at`, `finished_at`, `created_at` | 부분 UNIQUE(target_id, scheduled_at)·(bot_task_id, scheduled_at WHERE target_id IS NULL) — 같은 실행 중복 생성 방지. 인덱스 (status, created_at), (cohort_id, created_at) |
 | `discord_message_templates` | `bootcamp_id`·`cohort_id`(둘 다 NULL = 전체, 하나만), `name`, `description`, `category`, `body`(2000자), `variables` jsonb | 범위별 이름 UNIQUE(전체는 부분 UNIQUE) |
 | `discord_guild_templates` | `bootcamp_id`(NULL = 공통), `name`, `description`, `content` jsonb | 과정 안·공통끼리 이름 UNIQUE |
 | `discord_guild_template_applications` | `template_id`(SET NULL), `template_name`, `cohort_id`, `guild_id`, `inputs`, `plan`, `result`, `status`, `applied_by`, 시각 | 기수 삭제 시 함께 |
 
-- Redis: `bot:heartbeat`, `scheduler:heartbeat`(원본 키), 디스코드 캐시(`oz:discord:…`), 스케줄러 락.
+- Redis: `scheduler:heartbeat`, 실행 체크포인트, 디스코드 캐시(`oz:discord:…`), 스케줄러 락.
 - `docs/database_schema_v2.dbml`에 반영·검증.
 
 ## 4. PR 계획
@@ -118,10 +121,11 @@
 - 기수 단계(G5: 준비·모집/베이스캠프·진행 중·종료)와 역할부여 단계 함수
 - 테스트: 원본 조합 검증·상태 계산 테스트를 옮겨서
 
-### DB-7. 실행·봇 연동 (Redis Stream·내부 API) 🔒
-- 수동 실행(`dry_run`·`notify_nickname`, 진행 중이면 409)·취소, 실행 이력 목록·상태별 건수·상세(기수·서버 대상 함께, 필터), 커밋 후 `XADD`(실패하면 `FAILED QUEUE_PUBLISH_FAILED`)
-- `/internal/v1`: 실행 정보(`executions/{id}`·`guild-executions/{id}`), 상태 보고(허용 전이, 예전 만료 보고 호환), 재처리 `restart`(최대 2회), 진행 단계 `progress`, heartbeat — **원본 응답 형식 그대로**(봇 `integrations/backend/schemas.py` 기준), 과정·기수·연동 값은 우리 데이터(`bootcamps.code·name·airtable_cohort_prefix·crm_base_id·employment_sheet_alias`, `cohorts.cohort_number·discord_guild_id·recruitment_start_date`)
-- 테스트: 원본 봇 스키마로 응답 검증(계약 테스트), 상태 전이·경쟁(조건부 UPDATE)
+### DB-7. 실행 틀·실행 이력·예약 메시지 실행 🔒
+- 수동 실행(`dry_run`·`notify_nickname`, 진행 중이면 409)·취소, 실행 이력 목록·상태별 건수·상세(기수·서버 대상 함께, 필터), 커밋 후 `discord.run_execution` 보내기(실패하면 `FAILED QUEUE_PUBLISH_FAILED`)
+- 워커 실행 틀: 상태 전이(조건부 UPDATE), 진행 단계·체크포인트, 30분 타임아웃 기준 시각, 실패 사유 코드 매핑(Discord 403·404·429·5xx, Airtable·Sheets 오류)
+- **예약 메시지 실행기**(원본 봇 `reservation_message.py` 규칙): 직접 고른 채널 또는 이름으로 찾기(없으면 만들기, 같은 이름 여럿이면 실패), 기수 역할 멘션 토큰 `<@&role:이름>` → 역할 ID, `allowed_mentions`는 그 역할만, 재처리 때 이미 보냈는지 채널 기록으로 확인
+- 테스트: 원본 봇 테스트(예약 메시지)를 옮겨서, 상태 전이·경쟁, respx로 Discord
 
 ### DB-8. 정기 실행 스케줄러
 - §2.4 `discord.schedule`·`discord.cleanup`, 자동 꺼짐, heartbeat, 원본 스케줄러 테스트를 옮겨서
@@ -133,26 +137,29 @@
 ### DB-10. 디스코드 대시보드 API
 - 과정 운영(`summary`·역할부여 현황 전체/과정/기수·`upcoming`), 수료생·취업지원(`alumni/summary`·`status`·`role-change-stats`), 서비스 운영(`service/status`·`execution-stats`·`errors`, 최고 관리자만) — 섹션별 권한, 없으면 null
 - 원본의 '가입 승인 대기' 섹션은 백오피스 운영진 홈에 있으므로 뺀다
+- 서비스 운영 탭은 봇·Stream 대기열 대신 **스케줄러 heartbeat·워커 대기 작업·Discord 연결 상태(AT-2 연결 확인)**·DB를 보여 준다(G2). 수료생 현황의 '대기' 인원은 G11 기준(상태 역할 없는 멤버)
 
-### DB-11. 봇 앱 이전 (`apps/discord_bot`) 🔒
-- 원본 봇 코드를 옮기고 연동 대상만 우리 백엔드로(`BACKEND_INTERNAL_URL`·`BACKEND_INTERNAL_API_TOKEN`·`BACKEND_REDIS_URL`), 원본 봇 테스트·CI 검사(ruff·mypy·pytest)를 우리 CI의 변경 감지에 추가, 로컬 compose 서비스 `discord_bot`
-- **옮기지 않고 없애는 것**(G2, §0 제외): `views/oz_next/*`, `events/embed_messages.py`·`on_interaction.py`·`member_join.py`, `integrations/hrd_net`·`public_data`, 관련 설정·테스트. `main.py`는 `on_ready` 리스너만 등록하고, `on_ready`는 실행 요청 연동 시작(`start_backend_integration`)만 한다. 남는 것: 실행 요청 소비·재처리·체크포인트, 역할부여 자동화, 예약 메시지, 수료생 서버 역할부여, heartbeat와 그 연동(Airtable·Google Sheets, `OZ_NEXT_EMPLOYMENT_SHEET_ID`)
-- 남는 봇 외부 연동(Airtable·Google Sheets)의 환경 변수를 `.env.example`·`external_setup.md`에 정리
-- 확인: 테스트 서버에서 역할부여 dry run·예약 메시지 1건 실제 실행
+### DB-11. 역할부여 실행기 (기수·수료생 서버) 🔒
+- **역할부여 자동화**(원본 봇 `role_automation/` 규칙): 멤버 목록(제외 역할·닉네임 키워드), 닉네임 규칙 `과정코드_기수_이름`, 베이스캠프 = CRM Base 최종선발 / 과정-기수 = KDT 수강생 정보 시트 대조, 기수 역할·캠프원·별명 수정 요청 역할 만들기·부여, Airtable '디코' 체크, 10시 닉네임 안내 DM, 결과 채널 기록(직접 고른 채널 / 이름으로 찾고 없으면 만들기), dry run, 실패 멤버 이유별 결과
+- **수료생 서버 역할부여**(원본 `alumni_role_automation.py` 규칙): 취업운영시트 → 과정 코드(`employment_sheet_alias`) → 수료생·과정 수료생·집중반/도약반 부여, 예전 과정·기수 역할 떼기, 역할별·과정별 인원 보고. **대기자 역할은 붙이거나 떼지 않고**(G11) '대기' 인원은 상태 역할 없는 멤버로 센다
+- 설정: Airtable KDT Base ID·취업운영시트 ID 환경 변수, 서비스 계정 Sheets 범위 — `.env.example`·`external_setup.md`
+- 테스트: 원본 봇 테스트(역할부여·수료생)를 옮겨 같은 결과, respx로 Discord·Airtable·Sheets
+- 확인: 테스트 서버에서 역할부여 dry run·실제 1건
 
 ### DB-12. 원본 DB 가져오기 CLI와 전환 절차
 - `python -m app.cli import-discord-admin --source-dsn <원본 DB> [--dry-run]`: 수료생·취업지원 서버, 기수 서버 ID·모집 시작일, 과정 연동 값, 봇 작업(대상 포함, 원본 정수 ID 유지), 메시지 템플릿, 서버 템플릿 — 과정 `code`, 기수 (과정 코드, 기수 번호)로 맞추고 못 맞춘 건 보고, 실행 이력 제외(G7)
-- `docs/operations/`에 전환 절차: 원본 스케줄러 중지 → 가져오기 → 봇을 우리 백엔드로 연결 → 확인 → 원본 어드민 종료(같은 작업이 두 번 실행되지 않게)
+- `docs/operations/`에 전환 절차: 원본 스케줄러·봇 중지 → 가져오기 → 우리 스케줄러·워커 켜기 → 확인 → 원본 어드민·봇 종료(같은 작업이 두 번 실행되지 않게, 같은 봇 토큰 사용)
 
 ## 5. 선행 준비물
-- [ ] 개발용 Discord 테스트 서버와 봇 초대(같은 봇 토큰 공유 시 운영 서버 영향 주의 — 개발용 봇 토큰 권장)
+- [ ] 개발용 Discord 테스트 서버와 개발용 봇 계정(SERVER MEMBERS INTENT 켜기, 메시지 발송 전 게이트웨이에 한 번 접속 — G2), 운영 봇 토큰과 섞지 않기
 - [ ] 원본 운영 DB 접속 정보(가져오기 때)
-- [ ] 봇이 쓰는 Airtable 키·Google 서비스 계정(취업운영시트)·KDT/OZ.NEXT 시트 ID(원본 봇 `.env` 항목 중 남는 것)
+- [ ] 실행기가 쓰는 Airtable(KDT·CRM Base) 접근 키, 취업운영시트 ID와 서비스 계정 Sheets 읽기 권한
 
 ## 6. 리스크
-- 봇 계약 차이 → 원본 봇의 응답 스키마로 계약 테스트, DB-11에서 실제 봇으로 확인
-- 같은 봇 토큰을 원본·새 백엔드가 동시에 쓰면 두 번 실행 → 전환 절차로 한쪽만
-- Discord 전역 한도(초당 50) → 대량 작업은 봇, 템플릿 적용은 순차·429 대기
+- 실행 규칙을 다시 짜며 생기는 차이 → 원본 봇 테스트를 옮겨 같은 결과 확인, 테스트 서버에서 dry run으로 원본과 비교
+- 같은 봇 토큰을 원본 봇·새 워커가 동시에 쓰면 두 번 실행 → 전환 절차로 한쪽만
+- Discord 한도(전역 초당 50, 라우트별 버킷) → 실행기는 순차·라우트 버킷 대기, 워커 동시 실행 수 제한
+- 큰 서버(OZ.NEXT)의 멤버 목록·역할 변경이 오래 걸림 → 진행 단계·체크포인트, 30분 타임아웃
 - 기수 단계 축소(G5)로 원본 '베이스캠프' 단계 메시지가 '모집/베이스캠프'로 합쳐짐 → 가져오기 때 `send_stages` 변환 보고
 
 ## 7. 진행 체크리스트
@@ -162,9 +169,9 @@
 - [ ] DB-4 채널·카테고리·역할 관리 🔒
 - [ ] DB-5 메시지 템플릿·변수·미리보기
 - [ ] DB-6 봇 작업 정의·대상
-- [ ] DB-7 실행·봇 연동 🔒
+- [ ] DB-7 실행 틀·실행 이력·예약 메시지 실행 🔒
 - [ ] DB-8 정기 실행 스케줄러
 - [ ] DB-9 기수 서버 템플릿 🔒
 - [ ] DB-10 디스코드 대시보드 API
-- [ ] DB-11 봇 앱 이전 🔒
+- [ ] DB-11 역할부여 실행기 (기수·수료생 서버) 🔒
 - [ ] DB-12 원본 DB 가져오기 CLI와 전환 절차
