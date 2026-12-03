@@ -179,11 +179,12 @@ class ExecutionWorker:
     async def _execute(
         self, execution: Execution, task: BotTask, runner: Runner, lock: Lock | None
     ) -> None:
-        reporter = ProgressReporter(lambda s, d, t: self._report(execution.id, s, d, t))
+        progress = _ProgressWriter(self._progress, execution.id, self._now)
+        reporter = ProgressReporter(progress.report)
         checkpoint = self._checkpoints(execution.id, execution.attempt, reporter)
         if not checkpoint.resumed:
             await checkpoint.delete()  # 같은 실행의 오래된 기록이 있으면 처음부터
-        heartbeat = asyncio.create_task(self._heartbeat(execution.id, reporter, lock))
+        heartbeat = asyncio.create_task(self._heartbeat(progress, lock))
         try:
             run = await self._input(execution, task)
             result = await runner(run, checkpoint)
@@ -219,20 +220,12 @@ class ExecutionWorker:
             guild_id = guilds[0].discord_guild_id if guilds else None
         return RunInput(execution, task, target, cohort, guild_id)
 
-    async def _heartbeat(
-        self, execution_id: uuid.UUID, reporter: ProgressReporter, lock: Lock | None
-    ) -> None:
+    async def _heartbeat(self, progress: "_ProgressWriter", lock: Lock | None) -> None:
         while True:
             await self._sleep(HEARTBEAT_SECONDS)
             if lock is not None:
                 await lock.extend()
-            await self._report(execution_id, reporter.stage_name or "RUNNING", None, None)
-
-    async def _report(
-        self, execution_id: uuid.UUID, stage: str, done: int | None, total: int | None
-    ) -> None:
-        progress = {"stage": stage, "done": done, "total": total, "updated_at": _iso(self._now())}
-        await self._progress.set_progress(execution_id, progress)
+            await progress.touch()
 
     async def _finish(self, execution: Execution, status: ExecutionStatus, **fields: Any) -> None:
         now = self._now()
@@ -269,6 +262,32 @@ class ExecutionWorker:
             ExecutionFailureReason.UNSUPPORTED_TASK_TYPE,
             "아직 실행기가 없는 작업입니다.",
         )
+
+
+class _ProgressWriter:
+    """진행 단계를 실행 이력에 남긴다. 마지막 값을 들고 있다가 잠금 안에서 순서대로 쓰므로
+    1분마다의 갱신(touch)이 더 새로운 단계를 덮어쓰지 않는다."""
+
+    def __init__(
+        self, store: ExecutionProgress, execution_id: uuid.UUID, now: Callable[[], datetime]
+    ) -> None:
+        self._store = store
+        self._id = execution_id
+        self._now = now
+        self._lock = asyncio.Lock()
+        self._state: dict[str, Any] = {"stage": "STARTED", "done": None, "total": None}
+
+    async def report(self, stage: str, done: int | None, total: int | None) -> None:
+        async with self._lock:
+            self._state = {"stage": stage, "done": done, "total": total}
+            await self._write()
+
+    async def touch(self) -> None:
+        async with self._lock:
+            await self._write()
+
+    async def _write(self) -> None:
+        await self._store.set_progress(self._id, {**self._state, "updated_at": _iso(self._now())})
 
 
 def _expired(execution: Execution, now: datetime) -> bool:
