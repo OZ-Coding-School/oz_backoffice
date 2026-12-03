@@ -3,18 +3,20 @@
 from typing import Any
 
 import pytest
+import respx
 from httpx import AsyncClient
 
+from app.contexts.academy.infrastructure.models import CohortModel
 from app.contexts.audit.infrastructure.models import AuditLogModel
 from app.contexts.discord.infrastructure.models import DiscordGuildTemplateApplicationModel
 from app.core.config import Settings
-from tests.api.test_discord_guilds import _staff, admin
+from tests.api.test_discord_guilds import _staff, admin, discord
 from tests.factories.academy import create_cohort
 from tests.factories.discord_templates import example
 
 pytestmark = pytest.mark.api
 
-__all__ = ["admin"]
+__all__ = ["admin", "discord"]
 
 API = "/api/v1/admin/discord"
 READ, MANAGE = "discord.guild_template.read", "discord.guild_template.manage"
@@ -144,3 +146,88 @@ async def test_dangerous_permissions_super_admin_only(
     assert same.status_code == 200, same.text
     removed = await client.put(path, json=_body("뺌", content=example()), headers=staff)
     assert removed.status_code == 403
+
+
+# ------------------------------------------------------------------ 적용 미리보기 (DB-9b)
+def _server(mock: respx.MockRouter, roles: list[dict[str, Any]] | None = None) -> None:
+    mock.get("/users/@me").respond(json={"id": "900", "username": "oz-bot"})
+    mock.get("/guilds/1/members/900").respond(json={"roles": ["50"]})
+    bot = {"id": "50", "name": "오즈봇", "position": 10, "permissions": "8", "managed": True}
+    everyone = {"id": "1", "name": "@everyone", "position": 0, "permissions": "0"}
+    mock.get("/guilds/1/roles").respond(json=[everyone, bot, *(roles or [])])
+    mock.get("/guilds/1/channels").respond(
+        json=[{"id": "10", "name": "공지", "type": 4, "position": 0, "permission_overwrites": []}]
+    )
+
+
+def _apply(template_id: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "template_id": template_id,
+        "variables": {"프로젝트명": "헬스 앱"},
+        "repeats": {"project": {"count": 1}, "study": {"rows": [{"주제": "알고리즘"}]}},
+        **extra,
+    }
+
+
+async def test_preview_plan(
+    client: AsyncClient, settings: Settings, admin: dict[str, str], discord: respx.MockRouter
+) -> None:
+    cohort = await create_cohort()
+    template = await _create(client, admin, bootcamp_id=None)
+    path = f"{API}/cohorts/{cohort.id}/guild-template-plans"
+
+    # 서버가 연결되지 않은 기수
+    unlinked = await client.post(path, json=_apply(template["id"]), headers=admin)
+    assert unlinked.json()["error"]["code"] == "cohort_guild_not_linked"
+
+    await CohortModel.filter(id=cohort.id).update(discord_guild_id="1")
+    _server(discord)
+    response = await client.post(path, json=_apply(template["id"]), headers=admin)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["guild_id"] == "1"
+    items = {i["id"]: i for i in body["items"]}
+    assert items["category:notice"]["action"] == "UPDATE"  # 같은 이름 카테고리를 맞춘다
+    assert items["role:team:1"]["action"] == "CREATE"
+    assert "spec" not in items["role:team:1"]
+    assert body["summary"]["create"] > 0
+
+    # 입력값 오류
+    missing = await client.post(path, json=_apply(template["id"], variables={}), headers=admin)
+    assert missing.status_code == 422
+    assert missing.json()["error"]["code"] == "invalid_template_input"
+
+    # 다른 과정 템플릿
+    other = await create_cohort()
+    foreign = await _create(client, admin, name="다른 과정", bootcamp_id=str(other.bootcamp_id))
+    mismatch = await client.post(path, json=_apply(foreign["id"]), headers=admin)
+    assert mismatch.json()["error"]["code"] == "guild_template_bootcamp_mismatch"
+
+    # 권한: 그 기수의 관리 권한이 있어야
+    reader = await _staff(settings, {READ}, cohort_ids=(cohort.id,))
+    assert (await client.post(path, json=_apply(template["id"]), headers=reader)).status_code == 403
+    elsewhere = await _staff(settings, {READ, MANAGE}, cohort_ids=(other.id,))
+    assert (
+        await client.post(path, json=_apply(template["id"]), headers=elsewhere)
+    ).status_code == 403
+    manager = await _staff(settings, {READ, MANAGE}, cohort_ids=(cohort.id,))
+    assert (
+        await client.post(path, json=_apply(template["id"]), headers=manager)
+    ).status_code == 200
+
+
+async def test_preview_dangerous_change_super_admin_only(
+    client: AsyncClient, settings: Settings, admin: dict[str, str], discord: respx.MockRouter
+) -> None:
+    cohort = await create_cohort()
+    await CohortModel.filter(id=cohort.id).update(discord_guild_id="1")
+    risky = example()
+    risky["roles"][0]["permissions"] = ["ADMINISTRATOR"]
+    template = await _create(client, admin, bootcamp_id=None, content=risky)
+    _server(discord)
+    path = f"{API}/cohorts/{cohort.id}/guild-template-plans"
+    staff = await _staff(settings, {READ, MANAGE}, all_data=True)
+    denied = await client.post(path, json=_apply(template["id"]), headers=staff)
+    assert denied.status_code == 403
+    assert denied.json()["error"]["code"] == "dangerous_permission_super_admin_only"
+    assert (await client.post(path, json=_apply(template["id"]), headers=admin)).status_code == 200

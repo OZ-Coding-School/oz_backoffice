@@ -4243,6 +4243,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/discord/cohorts/{cohort_id}/guild-template-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Plan
+         * @description 적용 미리보기: 항목마다 생성·변경·그대로·충돌·건너뜀 (서버 상태는 캐시 없이 최신).
+         */
+        post: operations["preview_plan_api_v1_admin_discord_cohorts__cohort_id__guild_template_plans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7480,6 +7500,88 @@ export interface components {
          * @enum {string}
          */
         DiscordPermission: "CREATE_INSTANT_INVITE" | "KICK_MEMBERS" | "BAN_MEMBERS" | "ADMINISTRATOR" | "MANAGE_CHANNELS" | "MANAGE_GUILD" | "ADD_REACTIONS" | "VIEW_AUDIT_LOG" | "PRIORITY_SPEAKER" | "STREAM" | "VIEW_CHANNEL" | "SEND_MESSAGES" | "SEND_TTS_MESSAGES" | "MANAGE_MESSAGES" | "EMBED_LINKS" | "ATTACH_FILES" | "READ_MESSAGE_HISTORY" | "MENTION_EVERYONE" | "USE_EXTERNAL_EMOJIS" | "CONNECT" | "SPEAK" | "MUTE_MEMBERS" | "DEAFEN_MEMBERS" | "MOVE_MEMBERS" | "CHANGE_NICKNAME" | "MANAGE_NICKNAMES" | "MANAGE_ROLES" | "MANAGE_WEBHOOKS" | "MANAGE_GUILD_EXPRESSIONS" | "MANAGE_THREADS" | "CREATE_PUBLIC_THREADS" | "SEND_MESSAGES_IN_THREADS" | "MODERATE_MEMBERS";
+        /** DiscordPlanItem */
+        DiscordPlanItem: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ROLE" | "EVERYONE" | "ROLE_ORDER" | "CATEGORY" | "CHANNEL";
+            /** Name */
+            name: string;
+            /**
+             * Parent
+             * @description 채널이 속한 카테고리 이름
+             */
+            parent: string | null;
+            /** Channel Type */
+            channel_type: ("TEXT" | "VOICE") | null;
+            /**
+             * Repeat Label
+             * @description 반복 기준 이름
+             */
+            repeat_label: string | null;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "CREATE" | "UPDATE" | "UNCHANGED" | "CONFLICT" | "SKIP";
+            /**
+             * Changes
+             * @description 바뀔 설정 (색·표시·권한·주제·역할별 권한 등)
+             */
+            changes: string[];
+            /**
+             * Reason
+             * @description 충돌·건너뜀 사유, 참고
+             */
+            reason: string | null;
+            /** Color */
+            color: string | null;
+            /** Hoist */
+            hoist: boolean | null;
+            /** Mentionable */
+            mentionable: boolean | null;
+            /** Permissions */
+            permissions: string[] | null;
+            /** Topic */
+            topic: string | null;
+            /** Overwrites */
+            overwrites: components["schemas"]["DiscordPlanOverwrite"][] | null;
+        };
+        /** DiscordPlanOverwrite */
+        DiscordPlanOverwrite: {
+            /**
+             * Role
+             * @description 역할 이름 (@everyone 포함)
+             */
+            role: string;
+            /**
+             * View Channel
+             * @enum {string}
+             */
+            view_channel: "allow" | "deny" | "inherit";
+            /**
+             * Send Messages
+             * @enum {string}
+             */
+            send_messages: "allow" | "deny" | "inherit";
+        };
+        /** DiscordPlanSummary */
+        DiscordPlanSummary: {
+            /** Create */
+            create: number;
+            /** Update */
+            update: number;
+            /** Unchanged */
+            unchanged: number;
+            /** Conflict */
+            conflict: number;
+            /** Skip */
+            skip: number;
+        };
         /** DiscordRoleCreateRequest */
         DiscordRoleCreateRequest: {
             /** Name */
@@ -7696,6 +7798,28 @@ export interface components {
             /** Result Disabled */
             result_disabled?: boolean | null;
         };
+        /** DiscordTemplateApplyRequest */
+        DiscordTemplateApplyRequest: {
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
+            /**
+             * Variables
+             * @description 사용자 변수 이름 → 값
+             */
+            variables?: {
+                [key: string]: string;
+            };
+            /**
+             * Repeats
+             * @description 반복 기준 키 → 입력
+             */
+            repeats?: {
+                [key: string]: components["schemas"]["DiscordTemplateRepeatInput"];
+            };
+        };
         /** DiscordTemplateCategory */
         DiscordTemplateCategory: {
             /** Key */
@@ -7750,6 +7874,40 @@ export interface components {
              * @enum {string}
              */
             send_messages: "allow" | "deny" | "inherit";
+        };
+        /** DiscordTemplatePlanResponse */
+        DiscordTemplatePlanResponse: {
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
+            /** Guild Id */
+            guild_id: string;
+            summary: components["schemas"]["DiscordPlanSummary"];
+            /** Items */
+            items: components["schemas"]["DiscordPlanItem"][];
+        };
+        /** DiscordTemplateRepeatInput */
+        DiscordTemplateRepeatInput: {
+            /**
+             * Count
+             * @description 개수 반복 (없으면 기본 개수)
+             */
+            count?: number | null;
+            /**
+             * Start
+             * @description 개수 반복 시작 번호
+             * @default 1
+             */
+            start: number;
+            /**
+             * Rows
+             * @description 목록 적용: 행마다 {기준 변수 이름: 값}
+             */
+            rows?: {
+                [key: string]: string;
+            }[] | null;
         };
         /**
          * DiscordTemplateRepeatSet
@@ -20796,6 +20954,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscordCohortTemplateOptions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_plan_api_v1_admin_discord_cohorts__cohort_id__guild_template_plans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordTemplateApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordTemplatePlanResponse"];
                 };
             };
             /** @description Validation Error */

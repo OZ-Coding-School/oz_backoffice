@@ -14,7 +14,18 @@ from typing import Any
 
 from app.contexts.access.application.permissions import PermissionChecker, PermissionTarget
 from app.contexts.audit.application.recorder import AuditRecorder
+from app.contexts.discord.application.bot_tasks import TaskCohorts
+from app.contexts.discord.application.guilds import discord_read, require_gateway
 from app.contexts.discord.application.message_templates import MessageContexts
+from app.contexts.discord.domain.guild_template_plan import (
+    ApplyInput,
+    DangerousChange,
+    GuildState,
+    Plan,
+    TemplateInputError,
+    build_plan,
+    expand,
+)
 from app.contexts.discord.domain.guild_templates import (
     GuildTemplate,
     GuildTemplateRepository,
@@ -23,6 +34,8 @@ from app.contexts.discord.domain.guild_templates import (
     dangerous_grants,
     validate_content,
 )
+from app.contexts.discord.domain.guilds import DiscordGuildGateway
+from app.contexts.discord.domain.permissions import PERMISSION_BITS
 from app.core.uow import UnitOfWork
 from app.shared.errors import (
     BusinessRuleViolation,
@@ -39,6 +52,13 @@ MANAGE = "discord.guild_template.manage"
 class TemplateView:
     template: GuildTemplate
     applied_cohort_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class PreviewResult:
+    template: GuildTemplate
+    guild_id: str
+    plan: Plan
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +84,11 @@ class GuildTemplateService:
         permissions: PermissionChecker,
         audit: AuditRecorder,
         uow: UnitOfWork,
+        cohorts: TaskCohorts | None = None,
+        discord: DiscordGuildGateway | None = None,
     ) -> None:
+        self._cohorts = cohorts
+        self._gateway = discord
         self._templates = templates
         self._contexts = contexts
         self._permissions = permissions
@@ -150,6 +174,75 @@ class GuildTemplateService:
         if not await self._permissions.has(user_id, READ, PermissionTarget.cohort(cohort_id)):
             raise _denied()
         return await self._templates.list_for_bootcamp(bootcamps[cohort_id])
+
+    # ------------------------------------------------------------------ 미리보기
+    async def preview(
+        self, actor: Actor, cohort_id: uuid.UUID, template_id: uuid.UUID, given: ApplyInput
+    ) -> PreviewResult:
+        """적용 미리보기: 입력으로 펼치고 서버의 지금 상태(캐시 없이)와 맞춘 계획.
+        적용(DB-9c)도 같은 계획을 만든다. 권한은 그 기수의 `discord.guild_template.manage`."""
+        if self._cohorts is None:
+            raise RuntimeError("미리보기에는 기수 조회가 필요합니다.")
+        cohort = (await self._cohorts.get_many([cohort_id])).get(cohort_id)
+        if cohort is None:
+            raise NotFoundError("기수를 찾을 수 없습니다.", code="cohort_not_found")
+        if not await self._permissions.has(
+            actor.user_id, MANAGE, PermissionTarget.cohort(cohort_id)
+        ):
+            raise _denied()
+        if cohort.discord_guild_id is None:
+            raise BusinessRuleViolation(
+                "기수에 디스코드 서버가 연결되어 있지 않습니다.", code="cohort_guild_not_linked"
+            )
+        template = await self._templates.get(template_id)
+        if template is None:
+            raise _not_found()
+        if template.bootcamp_id is not None and template.bootcamp_id != cohort.bootcamp_id:
+            raise BusinessRuleViolation(
+                "기수 과정의 템플릿이나 공통 템플릿만 적용할 수 있습니다.",
+                code="guild_template_bootcamp_mismatch",
+            )
+        system = {
+            "과정 코드": cohort.bootcamp_code,
+            "과정명": cohort.bootcamp_name,
+            "기수": f"{cohort.cohort_number}기",
+        }
+        try:
+            expanded = expand(template.content, system, given)
+            state = await self._guild_state(cohort.discord_guild_id)
+            plan = build_plan(expanded, state, super_admin=actor.is_super_admin)
+        except TemplateInputError as e:
+            raise BusinessRuleViolation(
+                "적용 입력값이 올바르지 않습니다: " + " / ".join(e.errors),
+                code="invalid_template_input",
+            ) from e
+        except DangerousChange as e:
+            raise PermissionDeniedError(
+                "적용하면 관리자·서버 관리 등 위험 권한이 바뀝니다. 최고 관리자만 적용할 수 "
+                "있습니다.",
+                code="dangerous_permission_super_admin_only",
+            ) from e
+        return PreviewResult(template, cohort.discord_guild_id, plan)
+
+    async def _guild_state(self, guild_id: str) -> GuildState:
+        """미리보기·적용은 캐시 없이 최신 서버 상태로 계획한다."""
+        discord = require_gateway(self._gateway)
+        roles = await discord_read(discord.roles(guild_id))
+        channels = await discord_read(discord.channels(guild_id))
+        bot_ids = set(await discord_read(discord.bot_role_ids(guild_id)))
+        bot_roles = [r for r in roles if r.id in bot_ids]
+        bot_top = max((r.position for r in bot_roles), default=0)
+        # 봇 연동 역할(managed)을 우선 쓰고, 없으면 봇의 가장 높은 역할
+        bot_role = max(bot_roles, key=lambda r: (r.managed, r.position), default=None)
+        admin = PERMISSION_BITS["ADMINISTRATOR"]
+        return GuildState(
+            guild_id=guild_id,
+            roles=roles,
+            channels=channels,
+            bot_top_position=bot_top,
+            bot_role=bot_role,
+            bot_is_admin=any(r.permissions & admin for r in bot_roles),
+        )
 
     # ------------------------------------------------------------------ 내부
     async def _visible(self, user_id: uuid.UUID) -> frozenset[uuid.UUID] | None:
