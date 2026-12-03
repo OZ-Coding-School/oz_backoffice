@@ -1,7 +1,7 @@
 # 139. 서버 대상 봇 작업 (DB-6b)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #242
 - 관련 결정: `docs/decisions.md` G4·G9·G10·G14
 - 계획: `docs/implement_plans/discord_backend.md` DB-6b
 - 이전 기록: [138. 기수 대상 봇 작업 정의·대상 기수 (DB-6a)](138_discord_bot_tasks.md)
@@ -32,7 +32,7 @@
 ## 검증
 - ruff, mypy(src·tests), lint-imports, pytest 1196개 통과(통합 포함).
 - 새 테스트(`tests/api/test_discord_bot_tasks.py`): 연결 안 된 서버 404·종류 다름 409·취업지원 422·메시지/대상 기수/서버 없음 422, 등록·상세·목록 요약, 끄기·결과 남기지 않음·다음 실행 없음, 채널 검사, 기수 대상 지정과 섞기 422, 기수 범위 직원 403·목록에서 빠짐, 작업이 있으면 연결 해제 409·삭제 후 해제.
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - DB-7 실행 틀·실행 이력·예약 메시지 실행·즉시 발송.

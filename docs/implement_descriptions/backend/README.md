@@ -140,4 +140,4 @@
 | 136 | [직원 디스코드 사용자 ID (DB-5a)](136_employee_discord_id.md) | 완료 (#239) |
 | 137 | [메시지 변수 엔진·템플릿·변수 목록·미리보기 (DB-5b)](137_discord_message_templates.md) | 완료 (#240) |
 | 138 | [기수 대상 봇 작업 정의·대상 기수 (DB-6a)](138_discord_bot_tasks.md) | 완료 (#241) |
-| 139 | [서버 대상 봇 작업 (DB-6b)](139_discord_guild_tasks.md) | PR 진행 중 |
+| 139 | [서버 대상 봇 작업 (DB-6b)](139_discord_guild_tasks.md) | 완료 (#242) |
