@@ -8,6 +8,7 @@ import { PanelActions, PanelHead, PanelRow, PanelSection } from "@/components/pa
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
@@ -26,6 +27,12 @@ import {
 import type { TemplatesSearch } from "./message-templates-page";
 import { TemplateForm } from "./template-form";
 import { BodyView, ScopeBadge, VariableSummary } from "./template-parts";
+import { TemplatePreview } from "./template-preview";
+
+const BODY_MODES = [
+  { value: "raw", label: "원문" },
+  { value: "preview", label: "미리보기" },
+] as const;
 
 /** 템플릿 패널 (F122): 넓은 오른쪽 패널. `new`면 추가 폼, 아니면 조회 → [수정]은 같은 자리 */
 export function TemplateSheet({
@@ -115,6 +122,8 @@ function TemplateDetail({ id, onClose }: { id: string; onClose: () => void }) {
 }
 
 function TemplateView({ template: t }: { template: MessageTemplate }) {
+  // 본문은 디스코드 메시지 미리보기가 먼저, [원문]은 변수 칩이 보이는 원래 본문 (F122)
+  const [bodyMode, setBodyMode] = useState<"raw" | "preview">("preview");
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
       <PanelSection title="기본 정보">
@@ -134,9 +143,26 @@ function TemplateView({ template: t }: { template: MessageTemplate }) {
         </PanelRow>
         <PanelRow label="수정일">{t.updated_at ? formatKstDayTime(t.updated_at) : "—"}</PanelRow>
       </PanelSection>
-      <PanelSection title="본문">
-        <BodyView body={t.body} />
-        <p className="text-right text-caption text-muted-foreground">{t.body.length.toLocaleString()} / 2,000자</p>
+      <PanelSection
+        title="본문"
+        actions={
+          <Segmented label="본문 보기" value={bodyMode} onChange={setBodyMode} options={BODY_MODES} className="w-44" />
+        }
+      >
+        {bodyMode === "preview" ? (
+          <TemplatePreview
+            scope={t.scope}
+            bootcampId={t.bootcamp_id}
+            cohortId={t.cohort_id}
+            body={t.body}
+            variables={t.variables}
+          />
+        ) : (
+          <>
+            <BodyView body={t.body} />
+            <p className="text-right text-caption text-muted-foreground">{t.body.length.toLocaleString()} / 2,000자</p>
+          </>
+        )}
       </PanelSection>
       <PanelSection title={`사용자 변수 ${t.variables.length}개`}>
         {t.variables.length ? (

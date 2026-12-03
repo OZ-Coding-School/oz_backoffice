@@ -58,6 +58,24 @@
   --sidebar-accent: #ede9fe;
   --sidebar-accent-foreground: #6d28d9;
   --sidebar-border: #e4e4e7;
+
+  /* 디스코드 메시지 미리보기 (FD-3a): 디스코드 라이트 테마 색 그대로 */
+  --discord-bg: #ffffff;
+  --discord-hover: #f7f7f8;
+  --discord-text: #313338;
+  --discord-header: #060607;
+  --discord-muted: #5c5e66;
+  --discord-link: #006ce7;
+  --discord-mention: rgb(88 101 242 / 0.15);
+  --discord-mention-text: #505cdc;
+  --discord-mention-hover: #5865f2;
+  --discord-code-bg: #f2f3f5;
+  --discord-code-border: #e3e5e8;
+  --discord-quote: #c4c9ce;
+  --discord-spoiler: #e3e5e8;
+  --discord-spoiler-hidden: #b5bac1;
+  --discord-blurple: #5865f2;
+  --discord-divider: #e1e2e4;
 }
 
 /* ── 색: 다크 ───────────────────────────────────────────── */
@@ -105,6 +123,24 @@
   --sidebar-accent: #2c2838;
   --sidebar-accent-foreground: #c4b5fd;
   --sidebar-border: #3f3f46;
+
+  /* 디스코드 다크 테마 색 */
+  --discord-bg: #313338;
+  --discord-hover: #2e3035;
+  --discord-text: #dbdee1;
+  --discord-header: #f2f3f5;
+  --discord-muted: #949ba4;
+  --discord-link: #00a8fc;
+  --discord-mention: rgb(88 101 242 / 0.3);
+  --discord-mention-text: #c9cdfb;
+  --discord-mention-hover: #5865f2;
+  --discord-code-bg: #2b2d31;
+  --discord-code-border: #1e1f22;
+  --discord-quote: #4e5058;
+  --discord-spoiler: rgb(255 255 255 / 0.1);
+  --discord-spoiler-hidden: #1e1f22;
+  --discord-blurple: #5865f2;
+  --discord-divider: #3f4147;
 }
 
 /*
@@ -156,6 +192,22 @@
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
+  --color-discord-bg: var(--discord-bg);
+  --color-discord-hover: var(--discord-hover);
+  --color-discord-text: var(--discord-text);
+  --color-discord-header: var(--discord-header);
+  --color-discord-muted: var(--discord-muted);
+  --color-discord-link: var(--discord-link);
+  --color-discord-mention: var(--discord-mention);
+  --color-discord-mention-text: var(--discord-mention-text);
+  --color-discord-mention-hover: var(--discord-mention-hover);
+  --color-discord-code-bg: var(--discord-code-bg);
+  --color-discord-code-border: var(--discord-code-border);
+  --color-discord-quote: var(--discord-quote);
+  --color-discord-spoiler: var(--discord-spoiler);
+  --color-discord-spoiler-hidden: var(--discord-spoiler-hidden);
+  --color-discord-blurple: var(--discord-blurple);
+  --color-discord-divider: var(--discord-divider);
 
   --font-sans: "Noto Sans KR Variable", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
   --font-mono: "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -194,6 +246,28 @@
   --text-caption-strong: 12px;
   --text-caption-strong--line-height: 16px;
   --text-caption-strong--font-weight: 500;
+
+  /* 디스코드 메시지 미리보기 글자 (디스코드 메시지와 같은 크기) */
+  --text-discord: 16px;
+  --text-discord--line-height: 22px;
+  --text-discord-h1: 24px;
+  --text-discord-h1--line-height: 33px;
+  --text-discord-h1--font-weight: 700;
+  --text-discord-h2: 20px;
+  --text-discord-h2--line-height: 27px;
+  --text-discord-h2--font-weight: 700;
+  --text-discord-h3: 16px;
+  --text-discord-h3--line-height: 22px;
+  --text-discord-h3--font-weight: 700;
+  --text-discord-sub: 13px;
+  --text-discord-sub--line-height: 18px;
+  --text-discord-code: 14px;
+  --text-discord-code--line-height: 18px;
+  --text-discord-meta: 12px;
+  --text-discord-meta--line-height: 22px;
+  --text-discord-badge: 10px;
+  --text-discord-badge--line-height: 15px;
+  --text-discord-badge--font-weight: 600;
 
   --radius-sm: 4px;
   --radius-md: 6px;

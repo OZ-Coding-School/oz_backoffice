@@ -3,6 +3,7 @@ import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from 
 import { api, unwrap } from "@/api/client";
 import type { components } from "@/api/schema.gen";
 import type { StaffAccess } from "@/features/staff/api";
+import { formatKst } from "@/lib/datetime";
 
 export type MessageTemplate = components["schemas"]["DiscordMessageTemplateResponse"];
 export type MessageTemplateCreate = components["schemas"]["DiscordMessageTemplateCreateRequest"];
@@ -14,6 +15,8 @@ export type VariableType = components["schemas"]["VariableType"];
 export type VariableInput = components["schemas"]["VariableInput"];
 export type SystemVariable = components["schemas"]["DiscordSystemVariable"];
 export type VariableKind = SystemVariable["kind"];
+export type MessagePreviewRequest = components["schemas"]["DiscordMessagePreviewRequest"];
+export type MessagePreview = components["schemas"]["DiscordMessagePreviewResponse"];
 
 /** 목록 필터 (주소 검색 파라미터와 같다, F122) */
 export interface TemplateFilter {
@@ -34,6 +37,7 @@ export const templateKeys = {
     ["admin-discord", "message-templates", "list", f.scope, f.category, f.bootcamp, f.cohort, f.q] as const,
   detail: (id: string) => ["admin-discord", "message-templates", "detail", id] as const,
   variables: () => ["admin-discord", "message-variables"] as const,
+  preview: (req: MessagePreviewRequest) => ["admin-discord", "message-previews", req] as const,
 };
 
 /** 범위 (G9·G12): 공통(모든 과정) · 과정 · 기수 */
@@ -114,6 +118,17 @@ export const messageVariablesQuery = queryOptions({
   queryFn: () => unwrap(api.GET("/api/v1/admin/discord/message-variables", { params: { query: {} } })),
   staleTime: 10 * 60_000,
 });
+
+/**
+ * 미리보기 (G12·G27): 기수·발송 시점·사용자 변수 값으로 본문을 치환한다. 읽기만 하는 요청이라 조회로 다룬다.
+ * 기수가 없으면 검사만 하고 본문은 없다.
+ */
+export const messagePreviewQuery = (req: MessagePreviewRequest) =>
+  queryOptions({
+    queryKey: templateKeys.preview(req),
+    queryFn: () => unwrap(api.POST("/api/v1/admin/discord/message-previews", { body: req })),
+    staleTime: 60_000,
+  });
 
 export function useCreateTemplate() {
   const client = useQueryClient();
@@ -217,4 +232,15 @@ export function splitBody(body: string): { text: string; variable: boolean }[] {
   }
   if (text) parts.push({ text, variable: false });
   return parts;
+}
+
+/** 디스코드 한국어 표기처럼: '오늘 오후 3:42' · '어제 오전 9:05' · '2026. 12. 5. 오후 3:42' */
+export function discordTimestamp(at: Date | string, now: Date = new Date()): string {
+  const day = formatKst(at, "yyyy-MM-dd");
+  const today = formatKst(now, "yyyy-MM-dd");
+  const yesterday = formatKst(now.getTime() - 86_400_000, "yyyy-MM-dd");
+  const time = formatKst(at, "a h:mm");
+  if (day === today) return `오늘 ${time}`;
+  if (day === yesterday) return `어제 ${time}`;
+  return `${formatKst(at, "yyyy. M. d.")} ${time}`;
 }

@@ -42,6 +42,12 @@ import {
 } from "../message-templates";
 import type { TemplatesSearch } from "./message-templates-page";
 import { ScopeBadge } from "./template-parts";
+import { TemplatePreview } from "./template-preview";
+
+const BODY_MODES = [
+  { value: "edit", label: "편집" },
+  { value: "preview", label: "미리보기" },
+] as const;
 
 const MANAGE = "discord.message_template.manage";
 const BODY_LIMIT = 2000;
@@ -137,6 +143,8 @@ export function TemplateForm({
   const [variables, setVariables] = useState<VariableDraft[]>(() => (template?.variables ?? []).map(draftOf));
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
+  // 본문 섹션 안에서 편집 ↔ 디스코드 메시지 미리보기 (F122)
+  const [bodyMode, setBodyMode] = useState<"edit" | "preview">("edit");
 
   // 범위·과정·기수는 처음엔 주소의 필터를 따르고(쓸 수 없으면 쓸 수 있는 첫 범위), 고르면 그 값
   const pickedScope = scope ?? (scopes.includes(initialScope) ? initialScope : (scopes[0] ?? "ALL"));
@@ -200,7 +208,10 @@ export function TemplateForm({
 
   const onSubmit = async () => {
     setTouched(true);
-    if (invalid) return;
+    if (invalid) {
+      setBodyMode("edit");
+      return;
+    }
     setError(null);
     const content = {
       name: name.trim(),
@@ -372,50 +383,73 @@ export function TemplateForm({
           </PanelRow>
         </PanelSection>
 
-        <PanelSection title="본문">
-          <div className="flex flex-col gap-2" aria-label="변수 넣기" role="group">
-            {KIND_ORDER.map((kind) => {
-              const items = systemVariables.filter((v) => v.kind === kind);
-              return items.length ? (
-                <ChipRow key={kind} label={VARIABLE_KIND_LABELS[kind]}>
-                  {items.map((v) => (
-                    <VariableChip key={v.name} name={v.name} title={v.description} onClick={() => insert(v.name)} />
-                  ))}
-                </ChipRow>
-              ) : null;
-            })}
-            {variables.some((v) => v.name.trim()) ? (
-              <ChipRow label="사용자 변수">
-                {[...new Set(names.filter(Boolean))].map((n) => (
-                  <VariableChip key={n} name={n} user onClick={() => insert(n)} />
-                ))}
-              </ChipRow>
-            ) : null}
-          </div>
-          <Textarea
-            ref={bodyRef}
-            aria-label="본문"
-            value={body}
-            rows={12}
-            placeholder={"예: {기수 역할} {기수} 여러분, {발송일:M/D(요일)} 주간 설문을 열었어요."}
-            aria-invalid={touched && !!problems.body}
-            onChange={(e) => setBody(e.target.value)}
-            className="font-normal"
-          />
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-caption text-muted-foreground">
-              칩을 누르면 커서 자리에 변수가 들어가요. 날짜는 {"{개강일:M/D(요일)}"}처럼 형식을, {"{개강일+2주}"}처럼
-              계산을 붙일 수 있어요. 중괄호 글자는 {"{{"}·{"}}"}로 써요.
-            </p>
-            <span
-              className={cn(
-                "shrink-0 text-caption tabular-nums",
-                body.length > BODY_LIMIT ? "text-destructive-text" : "text-muted-foreground",
-              )}
-            >
-              {body.length.toLocaleString()} / 2,000자
-            </span>
-          </div>
+        <PanelSection
+          title="본문"
+          actions={
+            <Segmented
+              label="본문 보기"
+              value={bodyMode}
+              onChange={setBodyMode}
+              options={BODY_MODES}
+              className="w-44"
+            />
+          }
+        >
+          {bodyMode === "preview" ? (
+            <TemplatePreview
+              scope={template?.scope ?? pickedScope}
+              bootcampId={template ? template.bootcamp_id : pickedBootcamp || null}
+              cohortId={template ? template.cohort_id : pickedCohort || null}
+              body={body}
+              variables={variables.filter((v) => v.name.trim()).map(toVariable)}
+            />
+          ) : (
+            <>
+              <div className="flex flex-col gap-2" aria-label="변수 넣기" role="group">
+                {KIND_ORDER.map((kind) => {
+                  const items = systemVariables.filter((v) => v.kind === kind);
+                  return items.length ? (
+                    <ChipRow key={kind} label={VARIABLE_KIND_LABELS[kind]}>
+                      {items.map((v) => (
+                        <VariableChip key={v.name} name={v.name} title={v.description} onClick={() => insert(v.name)} />
+                      ))}
+                    </ChipRow>
+                  ) : null;
+                })}
+                {variables.some((v) => v.name.trim()) ? (
+                  <ChipRow label="사용자 변수">
+                    {[...new Set(names.filter(Boolean))].map((n) => (
+                      <VariableChip key={n} name={n} user onClick={() => insert(n)} />
+                    ))}
+                  </ChipRow>
+                ) : null}
+              </div>
+              <Textarea
+                ref={bodyRef}
+                aria-label="본문"
+                value={body}
+                rows={12}
+                placeholder={"예: {기수 역할} {기수} 여러분, {발송일:M/D(요일)} 주간 설문을 열었어요."}
+                aria-invalid={touched && !!problems.body}
+                onChange={(e) => setBody(e.target.value)}
+                className="font-normal"
+              />
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-caption text-muted-foreground">
+                  칩을 누르면 커서 자리에 변수가 들어가요. 날짜는 {"{개강일:M/D(요일)}"}처럼 형식을, {"{개강일+2주}"}
+                  처럼 계산을 붙일 수 있어요. 중괄호 글자는 {"{{"}·{"}}"}로 써요.
+                </p>
+                <span
+                  className={cn(
+                    "shrink-0 text-caption tabular-nums",
+                    body.length > BODY_LIMIT ? "text-destructive-text" : "text-muted-foreground",
+                  )}
+                >
+                  {body.length.toLocaleString()} / 2,000자
+                </span>
+              </div>
+            </>
+          )}
           {touched && problems.body ? <FieldError>{problems.body}</FieldError> : null}
         </PanelSection>
 
