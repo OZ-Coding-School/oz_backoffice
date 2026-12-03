@@ -84,3 +84,4 @@
 | 80 | [FD-1 디스코드 모듈 · 서버 목록·연결](80_discord_guilds.md) | 완료 (#258) |
 | 81 | [FD-2a 넓은 서버 패널 · 정보 탭(봇 점검)](81_discord_guild_panel.md) | 완료 (#259) |
 | 82 | [FD-2b 서버 패널 채널 탭](82_discord_channels.md) | 완료 (#260) |
+| 83 | [FD-2c 서버 패널 역할 탭](83_discord_roles.md) | PR 진행 중 |
