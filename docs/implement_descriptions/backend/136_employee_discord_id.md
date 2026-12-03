@@ -1,7 +1,7 @@
 # 136. 직원 디스코드 사용자 ID (DB-5a)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #239
 - 관련 결정: `docs/decisions.md` G12·G13
 - 계획: `docs/implement_plans/discord_backend.md` DB-5a
 - 이전 기록: [135. 디스코드 채널·카테고리·역할 관리 (DB-4)](135_discord_guild_resources.md)
@@ -28,7 +28,7 @@
 - 마이그레이션: upgrade → migrate("No changes detected") → downgrade -v 45 → upgrade.
 - ruff, mypy(src·tests), lint-imports, pytest 통과(통합 포함).
 - 새 테스트: `tests/api/test_employee_discord_id.py`(저장·목록·다른 수정이 칸을 바꾸지 않음·중복 409·자기 자신 재저장·형식 422·비우기·권한 403), `tests/integration/discord/test_discord_models.py`(리포지토리 저장·DB UNIQUE).
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - DB-5b 메시지 변수 엔진·템플릿·변수 목록·미리보기.
