@@ -4271,6 +4271,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/discord/dashboard/alumni/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Alumni Summary */
+        get: operations["get_alumni_summary_api_v1_admin_discord_dashboard_alumni_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/dashboard/alumni/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Alumni Status */
+        get: operations["get_alumni_status_api_v1_admin_discord_dashboard_alumni_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/discord/dashboard/alumni/role-change-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Alumni Role Change Stats */
+        get: operations["get_alumni_role_change_stats_api_v1_admin_discord_dashboard_alumni_role_change_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/guild-templates": {
         parameters: {
             query?: never;
@@ -4914,6 +4965,259 @@ export interface components {
              * @description 이미 마감돼 다시 집계하지 않은 정산
              */
             closed: string[];
+        };
+        /** AlumniCourseCountsResponse */
+        AlumniCourseCountsResponse: {
+            /** Course Code */
+            course_code: string;
+            /**
+             * Course Name
+             * @description 과정 코드로 찾은 과정 이름 (없으면 null)
+             */
+            course_name: string | null;
+            /** Graduate */
+            graduate: number | null;
+            /** In Progress */
+            in_progress: number | null;
+            /** Finished */
+            finished: number | null;
+        };
+        /** AlumniFailedExecutionsResponse */
+        AlumniFailedExecutionsResponse: {
+            /**
+             * Count
+             * @description 최근 24시간 실패한 실행 수 (만료·타임아웃 포함)
+             */
+            count: number;
+            /**
+             * Recent
+             * @description 최근 실패 5건 (최신순)
+             */
+            recent: components["schemas"]["DiscordExecutionResponse"][];
+        };
+        /** AlumniGuildResponse */
+        AlumniGuildResponse: {
+            /** Guild Id */
+            guild_id: string;
+            /** Name */
+            name: string | null;
+            /** Member Count */
+            member_count: number | null;
+            /** Presence Count */
+            presence_count: number | null;
+            /**
+             * Bot In Guild
+             * @description 봇이 서버에 있는지 (Discord 조회 실패면 null)
+             */
+            bot_in_guild: boolean | null;
+            task: components["schemas"]["AlumniGuildTaskResponse"] | null;
+        };
+        /** AlumniGuildStatusResponse */
+        AlumniGuildStatusResponse: {
+            /** Guild Id */
+            guild_id: string;
+            /** Name */
+            name: string | null;
+            /**
+             * Execution Id
+             * @description 역할별 인원을 보고한 마지막 완료 실행 (dry run 제외, 없으면 null)
+             */
+            execution_id: string | null;
+            /** Executed At */
+            executed_at: string | null;
+            role_counts: components["schemas"]["AlumniRoleCountsResponse"] | null;
+            /** Course Counts */
+            course_counts: components["schemas"]["AlumniCourseCountsResponse"][] | null;
+        };
+        /**
+         * AlumniGuildTaskResponse
+         * @description 그 서버를 대상으로 하는 작업 (켜진 것 먼저, 그다음 먼저 만든 것).
+         */
+        AlumniGuildTaskResponse: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Is Active
+             * @description 작업 사용
+             */
+            is_active: boolean;
+            /**
+             * Target Active
+             * @description 대상 서버 사용
+             */
+            target_active: boolean;
+            /**
+             * Next Run At
+             * @description 다음 실행 (작업·대상이 켜져 있을 때만)
+             */
+            next_run_at: string | null;
+        };
+        /** AlumniInactiveResponse */
+        AlumniInactiveResponse: {
+            /** Guild Id */
+            guild_id: string;
+            /** @description 서버마다 하나 (봇 없음 → 작업 없음 → 작업 꺼짐 → 대상 꺼짐 순) */
+            reason: components["schemas"]["InactiveReason"];
+        };
+        /**
+         * AlumniMemberIssueResponse
+         * @description 서버별 마지막 완료 실행(dry run 제외, 48시간 안)에서 확인이 필요한 멤버 수.
+         *
+         *     셋 다 0인 서버는 넣지 않는다.
+         */
+        AlumniMemberIssueResponse: {
+            /** Guild Id */
+            guild_id: string;
+            /**
+             * Execution Id
+             * Format: uuid
+             */
+            execution_id: string;
+            /**
+             * Executed At
+             * Format: date-time
+             */
+            executed_at: string;
+            /**
+             * Unmatched Count
+             * @description 취업운영시트에 없음
+             */
+            unmatched_count: number;
+            /**
+             * Invalid Nickname Count
+             * @description 닉네임 규칙 미준수
+             */
+            invalid_nickname_count: number;
+            /**
+             * Grant Failed Count
+             * @description 역할 변경 실패
+             */
+            grant_failed_count: number;
+        };
+        /** AlumniNextRunResponse */
+        AlumniNextRunResponse: {
+            task: components["schemas"]["DashboardTaskRef"];
+            /** Guild Id */
+            guild_id: string;
+            /**
+             * Scheduled At
+             * Format: date-time
+             */
+            scheduled_at: string;
+        };
+        /** AlumniRoleChangeDayResponse */
+        AlumniRoleChangeDayResponse: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Runs */
+            runs: number;
+            /** Changed */
+            changed: number;
+            /**
+             * Failed
+             * @description 그날 실패한 실행이 있는지
+             */
+            failed: boolean;
+            /**
+             * Unmatched
+             * @description 그날 서버별 마지막 완료 실행의 시트에 없는 멤버 합 (없으면 null)
+             */
+            unmatched: number | null;
+        };
+        /** AlumniRoleChangeStatsResponse */
+        AlumniRoleChangeStatsResponse: {
+            period: components["schemas"]["StatsPeriod"];
+            /** @description discord.guild.read 데이터 범위 전체 */
+            totals: components["schemas"]["AlumniRoleChangeTotalsResponse"] | null;
+            /**
+             * Daily
+             * @description 기간 시작일부터 오늘까지 하루씩
+             */
+            daily: components["schemas"]["AlumniRoleChangeDayResponse"][] | null;
+        };
+        /** AlumniRoleChangeTotalsResponse */
+        AlumniRoleChangeTotalsResponse: {
+            /**
+             * Runs
+             * @description 끝난(완료·실패) 실행 수
+             */
+            runs: number;
+            /**
+             * Changed
+             * @description 완료 실행의 역할 변경(granted_count) 합
+             */
+            changed: number;
+            /** Failed Runs */
+            failed_runs: number;
+            /**
+             * Unmatched Latest
+             * @description 서버별 마지막 완료 실행의 시트에 없는 멤버 합 (없으면 null)
+             */
+            unmatched_latest: number | null;
+        };
+        /** AlumniRoleCountsResponse */
+        AlumniRoleCountsResponse: {
+            /**
+             * Graduate
+             * @description 수료생
+             */
+            graduate: number | null;
+            /**
+             * In Progress
+             * @description 집중반
+             */
+            in_progress: number | null;
+            /**
+             * Finished
+             * @description 도약반
+             */
+            finished: number | null;
+            /**
+             * Waiting
+             * @description 대기 (상태 역할이 없는 멤버, G11)
+             */
+            waiting: number | null;
+        };
+        /** AlumniSectionResponse */
+        AlumniSectionResponse: {
+            /**
+             * Guilds
+             * @description 연결된 수료생 서버 (연결한 순)
+             */
+            guilds: components["schemas"]["AlumniGuildResponse"][];
+            /** @description 오늘 만든 수료생 서버 실행 */
+            today_executions: components["schemas"]["DiscordExecutionStatusCounts"];
+            next_run: components["schemas"]["AlumniNextRunResponse"] | null;
+            failed_executions: components["schemas"]["AlumniFailedExecutionsResponse"];
+            /** Member Issues */
+            member_issues: components["schemas"]["AlumniMemberIssueResponse"][];
+            /** Inactive */
+            inactive: components["schemas"]["AlumniInactiveResponse"][];
+        };
+        /** AlumniStatusResponse */
+        AlumniStatusResponse: {
+            /**
+             * Guilds
+             * @description discord.guild.read 데이터 범위 전체
+             */
+            guilds: components["schemas"]["AlumniGuildStatusResponse"][] | null;
+        };
+        /** AlumniSummaryResponse */
+        AlumniSummaryResponse: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** @description discord.guild.read 데이터 범위 전체 */
+            alumni: components["schemas"]["AlumniSectionResponse"] | null;
+            /** @description discord.guild.read 데이터 범위 전체 */
+            internship: components["schemas"]["InternshipSectionResponse"] | null;
         };
         /**
          * AmendmentChanges
@@ -8677,6 +8981,27 @@ export interface components {
             created: boolean;
         };
         /**
+         * GuildInfoResponse
+         * @description 연결된 서버의 Discord 정보 (서버 목록과 같은 캐시).
+         *
+         *     Discord 조회가 실패하면 이름·인원·봇 참여가 null.
+         */
+        GuildInfoResponse: {
+            /** Guild Id */
+            guild_id: string;
+            /** Name */
+            name: string | null;
+            /** Member Count */
+            member_count: number | null;
+            /** Presence Count */
+            presence_count: number | null;
+            /**
+             * Bot In Guild
+             * @description 봇이 서버에 있는지 (Discord 조회 실패면 null)
+             */
+            bot_in_guild: boolean | null;
+        };
+        /**
          * GuildTemplateApplicationStatus
          * @enum {string}
          */
@@ -9084,6 +9409,16 @@ export interface components {
             name: string;
             /** Employee Count */
             employee_count: number;
+        };
+        /**
+         * InactiveReason
+         * @enum {string}
+         */
+        InactiveReason: "BOT_MISSING" | "NO_TASK" | "TASK_OFF" | "TARGET_OFF";
+        /** InternshipSectionResponse */
+        InternshipSectionResponse: {
+            /** Guilds */
+            guilds: components["schemas"]["GuildInfoResponse"][];
         };
         /** IntervalResponse */
         IntervalResponse: {
@@ -11641,6 +11976,19 @@ export interface components {
             mentor_id?: string | null;
             /** Student Id */
             student_id?: string | null;
+        };
+        /** StatsPeriod */
+        StatsPeriod: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
         };
         /** StatusCountsResponse */
         StatusCountsResponse: {
@@ -21634,6 +21982,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardUpcomingResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_alumni_summary_api_v1_admin_discord_dashboard_alumni_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlumniSummaryResponse"];
+                };
+            };
+        };
+    };
+    get_alumni_status_api_v1_admin_discord_dashboard_alumni_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlumniStatusResponse"];
+                };
+            };
+        };
+    };
+    get_alumni_role_change_stats_api_v1_admin_discord_dashboard_alumni_role_change_stats_get: {
+        parameters: {
+            query?: {
+                /** @description 전체·과정별 집계 기간 (오늘 포함 최근 N일) */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlumniRoleChangeStatsResponse"];
                 };
             };
             /** @description Validation Error */

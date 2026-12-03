@@ -16381,6 +16381,110 @@
         }
       }
     },
+    "/api/v1/admin/discord/dashboard/alumni/summary": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Get Alumni Summary",
+        "operationId": "get_alumni_summary_api_v1_admin_discord_dashboard_alumni_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlumniSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/discord/dashboard/alumni/status": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Get Alumni Status",
+        "operationId": "get_alumni_status_api_v1_admin_discord_dashboard_alumni_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlumniStatusResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/discord/dashboard/alumni/role-change-stats": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Get Alumni Role Change Stats",
+        "operationId": "get_alumni_role_change_stats_api_v1_admin_discord_dashboard_alumni_role_change_stats_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "description": "전체·과정별 집계 기간 (오늘 포함 최근 N일)",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "전체·과정별 집계 기간 (오늘 포함 최근 N일)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlumniRoleChangeStatsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/discord/guild-templates": {
       "get": {
         "tags": [
@@ -18247,6 +18351,668 @@
           "closed"
         ],
         "title": "AggregateResponse"
+      },
+      "AlumniCourseCountsResponse": {
+        "properties": {
+          "course_code": {
+            "type": "string",
+            "title": "Course Code"
+          },
+          "course_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Name",
+            "description": "과정 코드로 찾은 과정 이름 (없으면 null)"
+          },
+          "graduate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Graduate"
+          },
+          "in_progress": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Progress"
+          },
+          "finished": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished"
+          }
+        },
+        "type": "object",
+        "required": [
+          "course_code",
+          "course_name",
+          "graduate",
+          "in_progress",
+          "finished"
+        ],
+        "title": "AlumniCourseCountsResponse"
+      },
+      "AlumniFailedExecutionsResponse": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "최근 24시간 실패한 실행 수 (만료·타임아웃 포함)"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordExecutionResponse"
+            },
+            "type": "array",
+            "title": "Recent",
+            "description": "최근 실패 5건 (최신순)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "recent"
+        ],
+        "title": "AlumniFailedExecutionsResponse"
+      },
+      "AlumniGuildResponse": {
+        "properties": {
+          "guild_id": {
+            "type": "string",
+            "title": "Guild Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "member_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Count"
+          },
+          "presence_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presence Count"
+          },
+          "bot_in_guild": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot In Guild",
+            "description": "봇이 서버에 있는지 (Discord 조회 실패면 null)"
+          },
+          "task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlumniGuildTaskResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "guild_id",
+          "name",
+          "member_count",
+          "presence_count",
+          "bot_in_guild",
+          "task"
+        ],
+        "title": "AlumniGuildResponse"
+      },
+      "AlumniGuildStatusResponse": {
+        "properties": {
+          "guild_id": {
+            "type": "string",
+            "title": "Guild Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "execution_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Id",
+            "description": "역할별 인원을 보고한 마지막 완료 실행 (dry run 제외, 없으면 null)"
+          },
+          "executed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executed At"
+          },
+          "role_counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlumniRoleCountsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "course_counts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AlumniCourseCountsResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Course Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guild_id",
+          "name",
+          "execution_id",
+          "executed_at",
+          "role_counts",
+          "course_counts"
+        ],
+        "title": "AlumniGuildStatusResponse"
+      },
+      "AlumniGuildTaskResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "description": "작업 사용"
+          },
+          "target_active": {
+            "type": "boolean",
+            "title": "Target Active",
+            "description": "대상 서버 사용"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At",
+            "description": "다음 실행 (작업·대상이 켜져 있을 때만)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "is_active",
+          "target_active",
+          "next_run_at"
+        ],
+        "title": "AlumniGuildTaskResponse",
+        "description": "그 서버를 대상으로 하는 작업 (켜진 것 먼저, 그다음 먼저 만든 것)."
+      },
+      "AlumniInactiveResponse": {
+        "properties": {
+          "guild_id": {
+            "type": "string",
+            "title": "Guild Id"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/InactiveReason",
+            "description": "서버마다 하나 (봇 없음 → 작업 없음 → 작업 꺼짐 → 대상 꺼짐 순)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guild_id",
+          "reason"
+        ],
+        "title": "AlumniInactiveResponse"
+      },
+      "AlumniMemberIssueResponse": {
+        "properties": {
+          "guild_id": {
+            "type": "string",
+            "title": "Guild Id"
+          },
+          "execution_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Execution Id"
+          },
+          "executed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Executed At"
+          },
+          "unmatched_count": {
+            "type": "integer",
+            "title": "Unmatched Count",
+            "description": "취업운영시트에 없음"
+          },
+          "invalid_nickname_count": {
+            "type": "integer",
+            "title": "Invalid Nickname Count",
+            "description": "닉네임 규칙 미준수"
+          },
+          "grant_failed_count": {
+            "type": "integer",
+            "title": "Grant Failed Count",
+            "description": "역할 변경 실패"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guild_id",
+          "execution_id",
+          "executed_at",
+          "unmatched_count",
+          "invalid_nickname_count",
+          "grant_failed_count"
+        ],
+        "title": "AlumniMemberIssueResponse",
+        "description": "서버별 마지막 완료 실행(dry run 제외, 48시간 안)에서 확인이 필요한 멤버 수.\n\n셋 다 0인 서버는 넣지 않는다."
+      },
+      "AlumniNextRunResponse": {
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/DashboardTaskRef"
+          },
+          "guild_id": {
+            "type": "string",
+            "title": "Guild Id"
+          },
+          "scheduled_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Scheduled At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task",
+          "guild_id",
+          "scheduled_at"
+        ],
+        "title": "AlumniNextRunResponse"
+      },
+      "AlumniRoleChangeDayResponse": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "changed": {
+            "type": "integer",
+            "title": "Changed"
+          },
+          "failed": {
+            "type": "boolean",
+            "title": "Failed",
+            "description": "그날 실패한 실행이 있는지"
+          },
+          "unmatched": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unmatched",
+            "description": "그날 서버별 마지막 완료 실행의 시트에 없는 멤버 합 (없으면 null)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "runs",
+          "changed",
+          "failed",
+          "unmatched"
+        ],
+        "title": "AlumniRoleChangeDayResponse"
+      },
+      "AlumniRoleChangeStatsResponse": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/StatsPeriod"
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlumniRoleChangeTotalsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "discord.guild.read 데이터 범위 전체"
+          },
+          "daily": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AlumniRoleChangeDayResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily",
+            "description": "기간 시작일부터 오늘까지 하루씩"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "totals",
+          "daily"
+        ],
+        "title": "AlumniRoleChangeStatsResponse"
+      },
+      "AlumniRoleChangeTotalsResponse": {
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "title": "Runs",
+            "description": "끝난(완료·실패) 실행 수"
+          },
+          "changed": {
+            "type": "integer",
+            "title": "Changed",
+            "description": "완료 실행의 역할 변경(granted_count) 합"
+          },
+          "failed_runs": {
+            "type": "integer",
+            "title": "Failed Runs"
+          },
+          "unmatched_latest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unmatched Latest",
+            "description": "서버별 마지막 완료 실행의 시트에 없는 멤버 합 (없으면 null)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runs",
+          "changed",
+          "failed_runs",
+          "unmatched_latest"
+        ],
+        "title": "AlumniRoleChangeTotalsResponse"
+      },
+      "AlumniRoleCountsResponse": {
+        "properties": {
+          "graduate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Graduate",
+            "description": "수료생"
+          },
+          "in_progress": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Progress",
+            "description": "집중반"
+          },
+          "finished": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished",
+            "description": "도약반"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting",
+            "description": "대기 (상태 역할이 없는 멤버, G11)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "graduate",
+          "in_progress",
+          "finished",
+          "waiting"
+        ],
+        "title": "AlumniRoleCountsResponse"
+      },
+      "AlumniSectionResponse": {
+        "properties": {
+          "guilds": {
+            "items": {
+              "$ref": "#/components/schemas/AlumniGuildResponse"
+            },
+            "type": "array",
+            "title": "Guilds",
+            "description": "연결된 수료생 서버 (연결한 순)"
+          },
+          "today_executions": {
+            "$ref": "#/components/schemas/DiscordExecutionStatusCounts",
+            "description": "오늘 만든 수료생 서버 실행"
+          },
+          "next_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlumniNextRunResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failed_executions": {
+            "$ref": "#/components/schemas/AlumniFailedExecutionsResponse"
+          },
+          "member_issues": {
+            "items": {
+              "$ref": "#/components/schemas/AlumniMemberIssueResponse"
+            },
+            "type": "array",
+            "title": "Member Issues"
+          },
+          "inactive": {
+            "items": {
+              "$ref": "#/components/schemas/AlumniInactiveResponse"
+            },
+            "type": "array",
+            "title": "Inactive"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guilds",
+          "today_executions",
+          "next_run",
+          "failed_executions",
+          "member_issues",
+          "inactive"
+        ],
+        "title": "AlumniSectionResponse"
+      },
+      "AlumniStatusResponse": {
+        "properties": {
+          "guilds": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AlumniGuildStatusResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guilds",
+            "description": "discord.guild.read 데이터 범위 전체"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guilds"
+        ],
+        "title": "AlumniStatusResponse"
+      },
+      "AlumniSummaryResponse": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "alumni": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlumniSectionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "discord.guild.read 데이터 범위 전체"
+          },
+          "internship": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InternshipSectionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "discord.guild.read 데이터 범위 전체"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "alumni",
+          "internship"
+        ],
+        "title": "AlumniSummaryResponse"
       },
       "AmendmentChanges": {
         "properties": {
@@ -28567,6 +29333,69 @@
         ],
         "title": "GrantedResponse"
       },
+      "GuildInfoResponse": {
+        "properties": {
+          "guild_id": {
+            "type": "string",
+            "title": "Guild Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "member_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Count"
+          },
+          "presence_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presence Count"
+          },
+          "bot_in_guild": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot In Guild",
+            "description": "봇이 서버에 있는지 (Discord 조회 실패면 null)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guild_id",
+          "name",
+          "member_count",
+          "presence_count",
+          "bot_in_guild"
+        ],
+        "title": "GuildInfoResponse",
+        "description": "연결된 서버의 Discord 정보 (서버 목록과 같은 캐시).\n\nDiscord 조회가 실패하면 이름·인원·봇 참여가 null."
+      },
       "GuildTemplateApplicationStatus": {
         "type": "string",
         "enum": [
@@ -29703,6 +30532,32 @@
           "employee_count"
         ],
         "title": "ImpactTeam"
+      },
+      "InactiveReason": {
+        "type": "string",
+        "enum": [
+          "BOT_MISSING",
+          "NO_TASK",
+          "TASK_OFF",
+          "TARGET_OFF"
+        ],
+        "title": "InactiveReason"
+      },
+      "InternshipSectionResponse": {
+        "properties": {
+          "guilds": {
+            "items": {
+              "$ref": "#/components/schemas/GuildInfoResponse"
+            },
+            "type": "array",
+            "title": "Guilds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guilds"
+        ],
+        "title": "InternshipSectionResponse"
       },
       "IntervalResponse": {
         "properties": {
@@ -35961,6 +36816,26 @@
         ],
         "title": "StartBody",
         "description": "상대 하나: 팀(`team_id`), 수강생→멘토(`cohort_id`·`mentor_id`), 멘토→수강생(`student_id`)."
+      },
+      "StatsPeriod": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "StatsPeriod"
       },
       "StatusCountsResponse": {
         "properties": {

@@ -31,6 +31,17 @@ class DiscordTaskCohortsComposer:
         bootcamp = await TortoiseBootcampRepository().get(bootcamp_id)
         return _bootcamp(bootcamp) if bootcamp else None
 
+    async def bootcamp_names(self, codes: Iterable[str]) -> dict[str, str]:
+        """과정 코드 → 과정 이름 (수료생 현황 DB-10b)."""
+        wanted = set(codes)
+        if not wanted:
+            return {}
+        return {
+            b.code: b.name
+            for b in await TortoiseBootcampRepository().list_all()
+            if b.code in wanted
+        }
+
     async def _views(self, cohorts: list[Cohort]) -> list[TaskCohort]:
         if not cohorts:
             return []
