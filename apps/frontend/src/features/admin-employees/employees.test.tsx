@@ -75,7 +75,7 @@ function access(codes: string[], superAdmin = false): StaffAccess {
 
 const MANAGE = ["org.employee.read", "org.employee.manage", "staff.assignment.read", "staff.assignment.manage"];
 
-function mockApi({ codes = MANAGE, superAdmin = true, fail = false } = {}) {
+function mockApi({ codes = MANAGE, superAdmin = true, fail = false, discordTaken = false } = {}) {
   const calls: unknown[] = [];
   server.use(
     http.get(apiUrl("/api/v1/me/staff-access"), () => HttpResponse.json(access(codes, superAdmin))),
@@ -84,6 +84,12 @@ function mockApi({ codes = MANAGE, superAdmin = true, fail = false } = {}) {
     http.patch(apiUrl("/api/v1/admin/employees/{employee_id}"), async ({ request }) => {
       const body = (await request.json()) as Partial<Employee>;
       calls.push(body);
+      if (discordTaken) {
+        return HttpResponse.json(
+          { error: { code: "employee_discord_id_taken", message: "다른 직원이 쓰는 디스코드 ID입니다." } },
+          { status: 409 },
+        );
+      }
       if (fail) {
         return HttpResponse.json(
           { error: { code: "last_super_admin", message: "마지막 최고 관리자는 끌 수 없습니다." } },
@@ -177,6 +183,26 @@ describe("조직 설정 > 직원 (FE-15f)", () => {
     );
     expect(await screen.findByText("김운영님 정보를 저장했어요")).toBeInTheDocument();
     expect(within(sheet).queryByRole("form")).not.toBeInTheDocument();
+  });
+
+  it("디스코드 ID: 숫자 17~20자리만, 다른 직원과 겹치면 안내 (FD-0)", async () => {
+    const calls = mockApi({ discordTaken: true });
+    await renderRoute("/admin/org/employees?employee=e1");
+    const sheet = await screen.findByRole("dialog", { name: "김운영" });
+    expect(within(sheet).getByRole("region", { name: "외부 연동 정보" })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(within(sheet).getByRole("button", { name: "수정" }));
+    const form = within(sheet).getByRole("form", { name: "직원 수정" });
+    const discord = within(form).getByRole("textbox", { name: "디스코드 ID" });
+    await user.type(discord, "12345");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(await within(form).findByText("숫자 17~20자리로 적어 주세요.")).toBeInTheDocument();
+    expect(calls).toEqual([]);
+    await user.clear(discord);
+    await user.type(discord, "123456789012345678");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(await within(form).findByText("다른 직원이 이미 쓰는 디스코드 ID예요.")).toBeInTheDocument();
+    expect(calls).toEqual([{ discord_user_id: "123456789012345678" }]);
   });
 
   it("저장 오류는 패널 안에 보여 준다", async () => {

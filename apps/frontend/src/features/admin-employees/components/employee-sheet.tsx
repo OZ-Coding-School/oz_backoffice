@@ -9,6 +9,7 @@ import { PanelHead, PanelList, PanelRow as Row, PanelSection as Section } from "
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -25,6 +26,8 @@ import { employeeFormSchema as schema, payload, type Editable, type EmployeeForm
 import { NO_TEAM_LABEL } from "../groups";
 
 const SCOPE_TITLES = { COURSE: "담당 과정", COHORT: "담당 기수" } as const;
+const DISCORD_HELP =
+  "디스코드 메시지의 {운영 매니저}·{조교} 태그가 이 사용자를 멘션해요. 디스코드 개발자 모드에서 프로필을 우클릭해 'ID 복사'로 얻어요.";
 const SUPER_ADMIN_HELP = "직위와 상관없이 모든 권한과 모든 데이터를 볼 수 있어요. 최고 관리자만 바꿀 수 있어요.";
 const DATA_SCOPE_HELP =
   "직위에 따라 정해져요. '담당 과정·기수만'이면 담당한 과정·기수의 데이터만, '모든 과정·기수'면 전체를 볼 수 있어요.";
@@ -132,11 +135,17 @@ function EmployeeView({ employee, options }: { employee: Employee; options: Staf
           )}
         </Section>
       ) : null}
+      <Section title="외부 연동 정보">
+        <Row label="디스코드 ID" help={DISCORD_HELP}>
+          <span className="break-all">{employee.discord_user_id ?? "—"}</span>
+        </Row>
+      </Section>
     </>
   );
 }
 
 function errorText(e: unknown): string {
+  if (e instanceof ApiError && e.code === "employee_discord_id_taken") return "다른 직원이 이미 쓰는 디스코드 ID예요.";
   return e instanceof ApiError ? e.message : "저장하지 못했어요. 잠시 후 다시 시도해 주세요.";
 }
 
@@ -171,6 +180,7 @@ function EmployeeForm({
         assignments: (employee.assignments ?? []).map((a) => ({ bootcamp_id: a.bootcamp_id, cohort_id: a.cohort_id })),
       }),
       is_super_admin: employee.is_super_admin,
+      discord_user_id: employee.discord_user_id ?? "",
     }),
     [options, employee],
   );
@@ -388,6 +398,28 @@ function FormSections({
           )}
         </Section>
       ) : null}
+      <Section title="외부 연동 정보">
+        <Row label="디스코드 ID" htmlFor={`${id}-discord`} help={DISCORD_HELP}>
+          {editable.org ? (
+            <>
+              <Input
+                id={`${id}-discord`}
+                inputMode="numeric"
+                maxLength={20}
+                placeholder="사용자 ID (숫자)"
+                aria-invalid={!!errors.discord_user_id}
+                className="font-normal"
+                {...form.register("discord_user_id")}
+              />
+              {errors.discord_user_id ? (
+                <p className="mt-1 text-caption font-normal text-destructive-text">{errors.discord_user_id.message}</p>
+              ) : null}
+            </>
+          ) : (
+            <span className="break-all">{employee.discord_user_id ?? "—"}</span>
+          )}
+        </Row>
+      </Section>
     </>
   );
 }

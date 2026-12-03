@@ -208,7 +208,7 @@ describe("학사 > 과정·기수 (FE-17a)", () => {
     const user = userEvent.setup();
     await user.click(await within(sheet).findByRole("button", { name: "수정" }));
     const form = within(sheet).getByRole("form", { name: "기수 수정" });
-    const discord = within(form).getByRole("textbox", { name: "디스코드 서버" });
+    const discord = within(form).getByRole("textbox", { name: "디스코드 서버 ID" });
     await user.clear(discord);
     await user.type(discord, "abc");
     await user.click(within(form).getByRole("button", { name: "저장" }));
@@ -221,6 +221,23 @@ describe("학사 > 과정·기수 (FE-17a)", () => {
       expect(patches).toEqual([{ path: "cohort", body: { status: "INACTIVE", discord_guild_id: null } }]),
     );
     expect(await screen.findByText("백엔드 부트캠프 12기를 저장했어요")).toBeInTheDocument();
+  });
+
+  it("기수 모집 시작일: 개강일보다 늦으면 오류, 비우거나 고치면 보낸다 (FD-0)", async () => {
+    const { patches } = mockApi();
+    await renderRoute("/admin/academy/bootcamps?bootcamp=b1&cohort=c12");
+    const sheet = await screen.findByRole("dialog", { name: "12기" });
+    const user = userEvent.setup();
+    await user.click(await within(sheet).findByRole("button", { name: "수정" }));
+    const form = within(sheet).getByRole("form", { name: "기수 수정" });
+    const recruit = within(form).getByLabelText("모집 시작일");
+    await user.type(recruit, "2026-06-03");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(await within(form).findByText("개강일(2026.06.02) 이전이어야 해요.")).toBeInTheDocument();
+    await user.clear(recruit);
+    await user.type(recruit, "2026-05-11");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(patches).toEqual([{ path: "cohort", body: { recruitment_start_date: "2026-05-11" } }]));
   });
 
   it("과정 정보: 사용 여부·Airtable 별칭·담당 팀을 바꾼다", async () => {
@@ -250,5 +267,24 @@ describe("학사 > 과정·기수 (FE-17a)", () => {
     const sheet = await screen.findByRole("dialog", { name: "백엔드 부트캠프" });
     await within(sheet).findByText("기수 별칭");
     expect(within(sheet).queryByText("담당 팀")).not.toBeInTheDocument();
+  });
+
+  it("과정 CRM 모집 Base ID: 형식이 틀리면 오류, 맞으면 보낸다 (FD-0)", async () => {
+    const { patches } = mockApi();
+    await renderRoute("/admin/academy/bootcamps?bootcamp=b1&panel=bootcamp");
+    const sheet = await screen.findByRole("dialog", { name: "백엔드 부트캠프" });
+    expect(await within(sheet).findByRole("region", { name: "외부 연동 정보" })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(within(sheet).getByRole("button", { name: "수정" }));
+    const form = within(sheet).getByRole("form", { name: "과정 수정" });
+    const crm = within(form).getByRole("textbox", { name: "CRM 모집 Base ID" });
+    await user.type(crm, "base123");
+    expect(within(form).getByText("app으로 시작하는 17자(영문·숫자)로 적어 주세요.")).toBeInTheDocument();
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(patches).toEqual([]);
+    await user.clear(crm);
+    await user.type(crm, "appAbCdEfGh123456");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(patches).toEqual([{ path: "bootcamp", body: { crm_base_id: "appAbCdEfGh123456" } }]));
   });
 });

@@ -5,13 +5,19 @@ import { staffFormSchema } from "@/features/auth/staff-form";
 
 import type { Employee, EmployeeUpdate } from "./api";
 
-/** 직원 수정 폼: 운영진 신청 폼(F26)에 최고 관리자를 더한다 (A90) */
-export const employeeFormSchema = staffFormSchema.extend({ is_super_admin: z.boolean() });
+/** 직원 수정 폼: 운영진 신청 폼(F26)에 최고 관리자(A90)·디스코드 ID(G13)를 더한다 */
+export const employeeFormSchema = staffFormSchema.extend({
+  is_super_admin: z.boolean(),
+  discord_user_id: z
+    .string()
+    .trim()
+    .refine((v) => !v || /^\d{17,20}$/.test(v), "숫자 17~20자리로 적어 주세요."),
+});
 export type EmployeeFormValues = z.infer<typeof employeeFormSchema>;
 
 /** 보는 사람이 고칠 수 있는 항목 (A89·A90) */
 export interface Editable {
-  /** 부서·팀·직위·고용 형태 (org.employee.manage) */
+  /** 부서·팀·직위·고용 형태·디스코드 ID (org.employee.manage) */
   org: boolean;
   /** 담당 (staff.assignment.manage) */
   assign: boolean;
@@ -33,6 +39,8 @@ export function payload(
     if (v.position_id !== initial.position_id) body.position_id = v.position_id;
     if (v.employment_type !== initial.employment_type)
       body.employment_type = v.employment_type as Employee["employment_type"];
+    if (v.discord_user_id.trim() !== initial.discord_user_id.trim())
+      body.discord_user_id = v.discord_user_id.trim() || null;
   }
   const assignmentsChanged =
     v.position_id !== initial.position_id ||

@@ -27,20 +27,31 @@ import {
   useSaveCohort,
   type Bootcamp,
   type Cohort,
-  type CohortStatus,
+  type CohortChanges,
 } from "../api";
 import { COHORT_STATUS, COHORT_STATUS_ORDER, hrdLabel, periodLabel } from "../labels";
 
 const SYNC_HELP = "과정·기수·기간·HRD 회차는 Airtable 명단 동기화가 정해요. 여기서는 바꿀 수 없어요.";
 const STATUS_HELP =
   "개강 전·진행 중·종료는 동기화가 Airtable 진행상태로 바꿔요. 비활성·보관은 운영진이 정하고, 동기화가 덮어쓰지 않아요. 보관한 기수는 목록에서 숨겨요.";
+const RECRUIT_HELP =
+  "모집 시작일부터 개강 전날까지가 디스코드 작업의 '모집/베이스캠프' 단계예요. 비우면 개강 전 전체가 이 단계예요.";
 const ENROLLMENT_ORDER = ["ENROLLED", "COMPLETED", "DROPPED", "EARLY_EMPLOYED", "TRANSFERRED"];
 
-const schema = z.object({
-  status: z.enum(["PLANNED", "ONGOING", "ENDED", "INACTIVE", "ARCHIVED"]),
-  discord_guild_id: z.string().trim().max(32, "디스코드 서버 ID는 32자까지예요.").regex(/^\d*$/, "숫자만 적어 주세요."),
-});
-type Values = z.infer<typeof schema>;
+function schemaFor(startDate: string) {
+  return z.object({
+    status: z.enum(["PLANNED", "ONGOING", "ENDED", "INACTIVE", "ARCHIVED"]),
+    discord_guild_id: z
+      .string()
+      .trim()
+      .max(32, "디스코드 서버 ID는 32자까지예요.")
+      .regex(/^\d*$/, "숫자만 적어 주세요."),
+    recruitment_start_date: z
+      .string()
+      .refine((v) => !v || v <= startDate, `개강일(${startDate.replaceAll("-", ".")}) 이전이어야 해요.`),
+  });
+}
+type Values = z.infer<ReturnType<typeof schemaFor>>;
 
 /** 기수 패널 (F68·F74): 기본 정보(조회만)·운영(수정)·수강생·멘토·담당자·멘토링 설정 */
 export function CohortSheet({
@@ -117,7 +128,12 @@ function CohortView({ cohort: c, bootcamp, access }: { cohort: Cohort; bootcamp:
         <PanelRow label="상태" help={STATUS_HELP}>
           {COHORT_STATUS[c.status].label}
         </PanelRow>
-        <PanelRow label="디스코드 서버">
+        <PanelRow label="모집 시작일" help={RECRUIT_HELP}>
+          {c.recruitment_start_date ? c.recruitment_start_date.replaceAll("-", ".") : "—"}
+        </PanelRow>
+      </PanelSection>
+      <PanelSection title="외부 연동 정보">
+        <PanelRow label="디스코드 서버 ID">
           <span className="break-all">{c.discord_guild_id ?? "—"}</span>
         </PanelRow>
       </PanelSection>
@@ -192,8 +208,12 @@ function CohortView({ cohort: c, bootcamp, access }: { cohort: Cohort; bootcamp:
 function CohortForm({ cohort: c, bootcamp, onDone }: { cohort: Cohort; bootcamp: Bootcamp; onDone: () => void }) {
   const id = useId();
   const form = useForm<Values>({
-    resolver: zodResolver(schema),
-    defaultValues: { status: c.status, discord_guild_id: c.discord_guild_id ?? "" },
+    resolver: zodResolver(schemaFor(c.start_date)),
+    defaultValues: {
+      status: c.status,
+      discord_guild_id: c.discord_guild_id ?? "",
+      recruitment_start_date: c.recruitment_start_date ?? "",
+    },
   });
   const save = useSaveCohort(c);
   const [error, setError] = useState<string | null>(null);
@@ -206,10 +226,12 @@ function CohortForm({ cohort: c, bootcamp, onDone }: { cohort: Cohort; bootcamp:
   const { errors } = form.formState;
   const onSubmit = form.handleSubmit(async (v) => {
     setError(null);
-    const body: { status?: CohortStatus; discord_guild_id?: string | null } = {};
+    const body: CohortChanges = {};
     if (v.status !== c.status) body.status = v.status;
     const discord = v.discord_guild_id.trim() || null;
     if (discord !== (c.discord_guild_id ?? null)) body.discord_guild_id = discord;
+    const recruit = v.recruitment_start_date || null;
+    if (recruit !== (c.recruitment_start_date ?? null)) body.recruitment_start_date = recruit;
     try {
       if (Object.keys(body).length) await save.mutateAsync(body);
       form.reset(v);
@@ -244,7 +266,24 @@ function CohortForm({ cohort: c, bootcamp, onDone }: { cohort: Cohort; bootcamp:
               )}
             />
           </PanelRow>
-          <PanelRow label="디스코드 서버" htmlFor={`${id}-discord`}>
+          <PanelRow label="모집 시작일" htmlFor={`${id}-recruit`} help={RECRUIT_HELP}>
+            <Input
+              id={`${id}-recruit`}
+              type="date"
+              max={c.start_date}
+              aria-invalid={!!errors.recruitment_start_date}
+              className="font-normal"
+              {...form.register("recruitment_start_date")}
+            />
+            {errors.recruitment_start_date ? (
+              <p className="mt-1 text-caption font-normal text-destructive-text">
+                {errors.recruitment_start_date.message}
+              </p>
+            ) : null}
+          </PanelRow>
+        </PanelSection>
+        <PanelSection title="외부 연동 정보">
+          <PanelRow label="디스코드 서버 ID" htmlFor={`${id}-discord`}>
             <Input
               id={`${id}-discord`}
               inputMode="numeric"
