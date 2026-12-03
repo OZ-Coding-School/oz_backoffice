@@ -1,7 +1,7 @@
 # 146. 디스코드 대시보드 — 과정 운영 (DB-10a)
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #249
 - 관련 결정: `docs/decisions.md` G5·G9·G19
 - 계획: `docs/implement_plans/discord_backend.md` DB-10a
 - 이전 기록: [145. 기수 서버 템플릿 적용·이력 (DB-9c)](145_discord_guild_template_applications.md)
@@ -43,7 +43,7 @@
 ## 검증
 - ruff, mypy(src·tests), lint-imports, pytest 1301개 통과(통합 포함).
 - 새 테스트: `tests/unit/discord/test_dashboard.py`(마지막 완료 실행 합·숫자 아닌 값, 하루별, 서울 날짜, 단계 행 상태, 모집 시작일 없는 시작일, 단계 수, 기수·역할부여 일정, `send_times_between`), `tests/api/test_discord_dashboard.py`(요약 섹션별 권한·범위·403·401, 역할부여 전체/과정/기수·dry run 제외·범위·404·기간 검사, 일정 정렬·범위).
-- 프론트 typecheck·format 통과.
+- 프론트 typecheck·format 통과. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - 다음 DB-10b 수료생·취업지원 대시보드.
