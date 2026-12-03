@@ -43,6 +43,7 @@ import {
 import type { TemplatesSearch } from "./message-templates-page";
 import { ScopeBadge } from "./template-parts";
 import { TemplatePreview } from "./template-preview";
+import { DateVariableChip, MentionChip } from "./body-helpers";
 
 const BODY_MODES = [
   { value: "edit", label: "편집" },
@@ -193,11 +194,11 @@ export function TemplateForm({
   };
   const invalid = Object.values(problems).some(Boolean);
 
-  const insert = (token: string) => {
+  /** 커서 자리에 글자를 넣는다 (변수 칩·날짜 창·멘션 창) */
+  const insert = (text: string) => {
     const el = bodyRef.current;
     const start = el?.selectionStart ?? body.length;
     const end = el?.selectionEnd ?? body.length;
-    const text = `{${token}}`;
     setBody(body.slice(0, start) + text + body.slice(end));
     requestAnimationFrame(() => {
       if (!el) return;
@@ -410,19 +411,50 @@ export function TemplateForm({
                   const items = systemVariables.filter((v) => v.kind === kind);
                   return items.length ? (
                     <ChipRow key={kind} label={VARIABLE_KIND_LABELS[kind]}>
-                      {items.map((v) => (
-                        <VariableChip key={v.name} name={v.name} title={v.description} onClick={() => insert(v.name)} />
-                      ))}
+                      {items.map((v) =>
+                        v.value_kind === "DATE" ? (
+                          <DateVariableChip key={v.name} name={v.name} title={v.description} onInsert={insert} />
+                        ) : (
+                          <VariableChip
+                            key={v.name}
+                            name={v.name}
+                            title={v.description}
+                            onClick={() => insert(`{${v.name}}`)}
+                          />
+                        ),
+                      )}
                     </ChipRow>
                   ) : null;
                 })}
                 {variables.some((v) => v.name.trim()) ? (
                   <ChipRow label="사용자 변수">
-                    {[...new Set(names.filter(Boolean))].map((n) => (
-                      <VariableChip key={n} name={n} user onClick={() => insert(n)} />
-                    ))}
+                    {[...new Map(variables.filter((v) => v.name.trim()).map((v) => [v.name.trim(), v.type]))].map(
+                      ([n, type]) =>
+                        type === "DATE" ? (
+                          <DateVariableChip key={n} name={n} user onInsert={insert} />
+                        ) : (
+                          <VariableChip key={n} name={n} user onClick={() => insert(`{${n}}`)} />
+                        ),
+                    )}
                   </ChipRow>
                 ) : null}
+                <ChipRow label="멘션">
+                  {(["role", "channel"] as const).map((kind) => (
+                    <MentionChip
+                      key={kind}
+                      kind={kind}
+                      cohortId={template ? template.cohort_id : pickedCohort || null}
+                      bootcampId={
+                        template
+                          ? (template.bootcamp_id ?? null)
+                          : pickedScope === "COHORT"
+                            ? cohortBootcamp || null
+                            : pickedBootcamp || null
+                      }
+                      onInsert={insert}
+                    />
+                  ))}
+                </ChipRow>
               </div>
               <Textarea
                 ref={bodyRef}
@@ -436,8 +468,8 @@ export function TemplateForm({
               />
               <div className="flex items-start justify-between gap-3">
                 <p className="text-caption text-muted-foreground">
-                  칩을 누르면 커서 자리에 변수가 들어가요. 날짜는 {"{개강일:M/D(요일)}"}처럼 형식을, {"{개강일+2주}"}
-                  처럼 계산을 붙일 수 있어요. 중괄호 글자는 {"{{"}·{"}}"}로 써요.
+                  칩을 누르면 커서 자리에 변수가 들어가요. 날짜 칩은 형식·계산·D-day를, 멘션 칩은 서버의 역할·채널을
+                  골라 넣어요. 중괄호 글자는 {"{{"}·{"}}"}로 써요.
                 </p>
                 <span
                   className={cn(
