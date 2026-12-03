@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useBlocker } from "@tanstack/react-router";
-import { ArrowUpRight } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -15,7 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { DiscardDialog } from "@/features/admin-org/components/shared";
 import { errorText } from "@/features/admin-org/text";
-import { hasPermissionIn, staffAccessQuery, type StaffCohort } from "@/features/staff/api";
+import { hasPermission, hasPermissionIn, staffAccessQuery, type StaffCohort } from "@/features/staff/api";
+import { cn } from "@/lib/utils";
 import { pickableCohorts } from "@/features/staff/current-cohort";
 
 import {
@@ -23,10 +24,12 @@ import {
   GUILD_TYPE_LABELS,
   GUILD_TYPE_ORDER,
   useConnectGuild,
+  useRefreshGuild,
   useDisconnectGuild,
   type DiscordGuild,
   type DiscordGuildType,
 } from "../api";
+import { BotHealthSection } from "./bot-health";
 import { GuildAvatar, GuildTypeBadge, LinkBadge } from "./parts";
 
 const NUMBER = new Intl.NumberFormat("ko-KR");
@@ -51,7 +54,7 @@ export function GuildSheet({
   const linked = !!g.guild_type;
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <SheetContent aria-describedby={undefined}>
+      <SheetContent aria-describedby={undefined} className="w-220">
         <PanelHead
           title={g.name}
           description={`디스코드 서버 · ${g.id}`}
@@ -68,12 +71,7 @@ export function GuildSheet({
           actions={
             connecting ? null : (
               <>
-                <Button variant="ghost" size="sm" asChild>
-                  <Link to="/admin/discord/guilds/$guildId" params={{ guildId: g.id }}>
-                    <ArrowUpRight aria-hidden />
-                    서버 상세
-                  </Link>
-                </Button>
+                <RefreshButton guildId={g.id} />
                 {canManage ? (
                   <ConnectionAction
                     linked={linked}
@@ -89,25 +87,88 @@ export function GuildSheet({
         {connecting ? (
           <ConnectForm guild={g} guilds={guilds} onDone={() => setConnecting(false)} />
         ) : (
-          <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
-            <InfoSection guild={g} />
-            <PanelSection title="연결">
-              <PanelRow label="상태">{linked ? "연결됨" : "미연결"}</PanelRow>
-              <PanelRow label="종류" help={TYPE_HELP}>
-                {g.guild_type ? `${GUILD_TYPE_LABELS[g.guild_type]} 서버` : "—"}
-              </PanelRow>
-              {g.guild_type === "COHORT" ? (
-                <PanelRow label="연결 기수">{g.cohort ? cohortLabel(g.cohort) : "—"}</PanelRow>
+          <>
+            <SheetTabs />
+            <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
+              <InfoSection guild={g} />
+              <PanelSection title="연결">
+                <PanelRow label="상태">{linked ? "연결됨" : "미연결"}</PanelRow>
+                <PanelRow label="종류" help={TYPE_HELP}>
+                  {g.guild_type ? `${GUILD_TYPE_LABELS[g.guild_type]} 서버` : "—"}
+                </PanelRow>
+                {g.guild_type === "COHORT" ? (
+                  <PanelRow label="연결 기수">{g.cohort ? <CohortValue cohort={g.cohort} /> : "—"}</PanelRow>
+                ) : null}
+              </PanelSection>
+              {!linked ? (
+                <p className="text-caption text-muted-foreground">
+                  연결하지 않은 서버는 봇 작업의 대상이 될 수 없어요.
+                </p>
               ) : null}
-            </PanelSection>
-            {!linked ? (
-              <p className="text-caption text-muted-foreground">연결하지 않은 서버는 봇 작업의 대상이 될 수 없어요.</p>
-            ) : null}
-          </div>
+              <BotHealthSection guildId={g.id} />
+            </div>
+          </>
         )}
         {disconnecting ? <DisconnectDialog guild={g} onClose={() => setDisconnecting(false)} /> : null}
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** 탭: 정보 · 채널 · 역할 (F119). 만든 탭만 — FD-2a는 정보 */
+function SheetTabs() {
+  return (
+    <nav aria-label="서버 패널" className="border-b border-border px-6">
+      <ul className="flex gap-1">
+        <li>
+          <span
+            aria-current="page"
+            className="-mb-px inline-flex h-10 items-center border-b-2 border-primary px-3 text-body text-primary-text"
+          >
+            정보
+          </span>
+        </li>
+      </ul>
+    </nav>
+  );
+}
+
+/** [새로고침]: 서버 정보를 캐시 없이 다시 읽고 봇 점검도 다시 한다 */
+function RefreshButton({ guildId }: { guildId: string }) {
+  const refresh = useRefreshGuild(guildId);
+  const onClick = async () => {
+    try {
+      await refresh.mutateAsync();
+      toast.success("Discord에서 서버 정보를 다시 읽었어요");
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  };
+  return (
+    <Button variant="outline" size="sm" onClick={() => void onClick()} disabled={refresh.isPending}>
+      <RefreshCw aria-hidden className={cn("size-4", refresh.isPending && "animate-spin")} />
+      새로고침
+    </Button>
+  );
+}
+
+/** 연결 기수: 학사 조회 권한이 있으면 학사 기수 패널로 가는 [기수 보기] */
+function CohortValue({ cohort }: { cohort: NonNullable<DiscordGuild["cohort"]> }) {
+  const access = useQuery(staffAccessQuery);
+  const canAcademy = !!access.data && hasPermission(access.data, "academy.bootcamp.read");
+  return (
+    <span className="flex items-center gap-3">
+      {cohortLabel(cohort)}
+      {canAcademy ? (
+        <Link
+          to="/admin/academy/bootcamps"
+          search={{ bootcamp: cohort.bootcamp_id, cohort: cohort.id }}
+          className="text-body text-primary-text underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          기수 보기
+        </Link>
+      ) : null}
+    </span>
   );
 }
 

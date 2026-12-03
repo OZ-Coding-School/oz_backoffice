@@ -45,6 +45,7 @@ import { Route as StaffAdminAcademyBootcampsRouteImport } from './routes/_staff/
 import { Route as StaffAdminAcademyHrdRouteImport } from './routes/_staff/admin/academy/hrd'
 import { Route as StaffAdminAdministrationContractsRouteImport } from './routes/_staff/admin/administration/contracts'
 import { Route as StaffAdminAdministrationSettlementsRouteImport } from './routes/_staff/admin/administration/settlements'
+import { Route as StaffAdminDiscordGuildsRouteImport } from './routes/_staff/admin/discord/guilds'
 import { Route as StaffAdminMembersApprovalsRouteImport } from './routes/_staff/admin/members/approvals'
 import { Route as StaffAdminMembersUsersRouteImport } from './routes/_staff/admin/members/users'
 import { Route as StaffAdminMentoringDashboardRouteImport } from './routes/_staff/admin/mentoring/dashboard'
@@ -61,8 +62,6 @@ import { Route as MemberMentoringRequestsRequestIdChangeRouteImport } from './ro
 import { Route as MemberMentoringReservationsRequestIdChangeRouteImport } from './routes/_member/mentoring/reservations/$requestId_.change'
 import { Route as StaffAdminAcademyStudentsIndexRouteImport } from './routes/_staff/admin/academy/students/index'
 import { Route as StaffAdminAcademyStudentsStudentIdRouteImport } from './routes/_staff/admin/academy/students/$studentId'
-import { Route as StaffAdminDiscordGuildsIndexRouteImport } from './routes/_staff/admin/discord/guilds/index'
-import { Route as StaffAdminDiscordGuildsGuildIdRouteImport } from './routes/_staff/admin/discord/guilds/$guildId'
 import { Route as StaffAdminEducatorsMentorsIndexRouteImport } from './routes/_staff/admin/educators/mentors/index'
 import { Route as StaffAdminEducatorsMentorsMentorIdRouteImport } from './routes/_staff/admin/educators/mentors/$mentorId'
 import { Route as StaffAdminMentoringOneOnOneStudentIdRouteImport } from './routes/_staff/admin/mentoring/one-on-one_.$studentId'
@@ -264,6 +263,11 @@ const StaffAdminAdministrationSettlementsRoute =
     path: '/admin/administration/settlements',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffAdminDiscordGuildsRoute = StaffAdminDiscordGuildsRouteImport.update({
+  id: '/admin/discord/guilds',
+  path: '/admin/discord/guilds',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffAdminMembersApprovalsRoute =
   StaffAdminMembersApprovalsRouteImport.update({
     id: '/admin/members/approvals',
@@ -357,18 +361,6 @@ const StaffAdminAcademyStudentsStudentIdRoute =
     path: '/admin/academy/students/$studentId',
     getParentRoute: () => StaffRoute,
   } as any)
-const StaffAdminDiscordGuildsIndexRoute =
-  StaffAdminDiscordGuildsIndexRouteImport.update({
-    id: '/admin/discord/guilds/',
-    path: '/admin/discord/guilds/',
-    getParentRoute: () => StaffRoute,
-  } as any)
-const StaffAdminDiscordGuildsGuildIdRoute =
-  StaffAdminDiscordGuildsGuildIdRouteImport.update({
-    id: '/admin/discord/guilds/$guildId',
-    path: '/admin/discord/guilds/$guildId',
-    getParentRoute: () => StaffRoute,
-  } as any)
 const StaffAdminEducatorsMentorsIndexRoute =
   StaffAdminEducatorsMentorsIndexRouteImport.update({
     id: '/admin/educators/mentors/',
@@ -419,6 +411,7 @@ export interface FileRoutesByFullPath {
   '/admin/academy/hrd': typeof StaffAdminAcademyHrdRoute
   '/admin/administration/contracts': typeof StaffAdminAdministrationContractsRoute
   '/admin/administration/settlements': typeof StaffAdminAdministrationSettlementsRoute
+  '/admin/discord/guilds': typeof StaffAdminDiscordGuildsRoute
   '/admin/members/approvals': typeof StaffAdminMembersApprovalsRoute
   '/admin/members/users': typeof StaffAdminMembersUsersRoute
   '/admin/mentoring/dashboard': typeof StaffAdminMentoringDashboardRoute
@@ -442,12 +435,10 @@ export interface FileRoutesByFullPath {
   '/mentoring/requests/$requestId/change': typeof MemberMentoringRequestsRequestIdChangeRoute
   '/mentoring/reservations/$requestId/change': typeof MemberMentoringReservationsRequestIdChangeRoute
   '/admin/academy/students/$studentId': typeof StaffAdminAcademyStudentsStudentIdRoute
-  '/admin/discord/guilds/$guildId': typeof StaffAdminDiscordGuildsGuildIdRoute
   '/admin/educators/mentors/$mentorId': typeof StaffAdminEducatorsMentorsMentorIdRoute
   '/admin/mentoring/one-on-one/$studentId': typeof StaffAdminMentoringOneOnOneStudentIdRoute
   '/admin/mentoring/teams/$teamId': typeof StaffAdminMentoringTeamsTeamIdRoute
   '/admin/academy/students/': typeof StaffAdminAcademyStudentsIndexRoute
-  '/admin/discord/guilds/': typeof StaffAdminDiscordGuildsIndexRoute
   '/admin/educators/mentors/': typeof StaffAdminEducatorsMentorsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -475,6 +466,7 @@ export interface FileRoutesByTo {
   '/admin/academy/hrd': typeof StaffAdminAcademyHrdRoute
   '/admin/administration/contracts': typeof StaffAdminAdministrationContractsRoute
   '/admin/administration/settlements': typeof StaffAdminAdministrationSettlementsRoute
+  '/admin/discord/guilds': typeof StaffAdminDiscordGuildsRoute
   '/admin/members/approvals': typeof StaffAdminMembersApprovalsRoute
   '/admin/members/users': typeof StaffAdminMembersUsersRoute
   '/admin/mentoring/dashboard': typeof StaffAdminMentoringDashboardRoute
@@ -498,12 +490,10 @@ export interface FileRoutesByTo {
   '/mentoring/requests/$requestId/change': typeof MemberMentoringRequestsRequestIdChangeRoute
   '/mentoring/reservations/$requestId/change': typeof MemberMentoringReservationsRequestIdChangeRoute
   '/admin/academy/students/$studentId': typeof StaffAdminAcademyStudentsStudentIdRoute
-  '/admin/discord/guilds/$guildId': typeof StaffAdminDiscordGuildsGuildIdRoute
   '/admin/educators/mentors/$mentorId': typeof StaffAdminEducatorsMentorsMentorIdRoute
   '/admin/mentoring/one-on-one/$studentId': typeof StaffAdminMentoringOneOnOneStudentIdRoute
   '/admin/mentoring/teams/$teamId': typeof StaffAdminMentoringTeamsTeamIdRoute
   '/admin/academy/students': typeof StaffAdminAcademyStudentsIndexRoute
-  '/admin/discord/guilds': typeof StaffAdminDiscordGuildsIndexRoute
   '/admin/educators/mentors': typeof StaffAdminEducatorsMentorsIndexRoute
 }
 export interface FileRoutesById {
@@ -536,6 +526,7 @@ export interface FileRoutesById {
   '/_staff/admin/academy/hrd': typeof StaffAdminAcademyHrdRoute
   '/_staff/admin/administration/contracts': typeof StaffAdminAdministrationContractsRoute
   '/_staff/admin/administration/settlements': typeof StaffAdminAdministrationSettlementsRoute
+  '/_staff/admin/discord/guilds': typeof StaffAdminDiscordGuildsRoute
   '/_staff/admin/members/approvals': typeof StaffAdminMembersApprovalsRoute
   '/_staff/admin/members/users': typeof StaffAdminMembersUsersRoute
   '/_staff/admin/mentoring/dashboard': typeof StaffAdminMentoringDashboardRoute
@@ -559,12 +550,10 @@ export interface FileRoutesById {
   '/_member/mentoring/requests/$requestId_/change': typeof MemberMentoringRequestsRequestIdChangeRoute
   '/_member/mentoring/reservations/$requestId_/change': typeof MemberMentoringReservationsRequestIdChangeRoute
   '/_staff/admin/academy/students/$studentId': typeof StaffAdminAcademyStudentsStudentIdRoute
-  '/_staff/admin/discord/guilds/$guildId': typeof StaffAdminDiscordGuildsGuildIdRoute
   '/_staff/admin/educators/mentors/$mentorId': typeof StaffAdminEducatorsMentorsMentorIdRoute
   '/_staff/admin/mentoring/one-on-one_/$studentId': typeof StaffAdminMentoringOneOnOneStudentIdRoute
   '/_staff/admin/mentoring/teams_/$teamId': typeof StaffAdminMentoringTeamsTeamIdRoute
   '/_staff/admin/academy/students/': typeof StaffAdminAcademyStudentsIndexRoute
-  '/_staff/admin/discord/guilds/': typeof StaffAdminDiscordGuildsIndexRoute
   '/_staff/admin/educators/mentors/': typeof StaffAdminEducatorsMentorsIndexRoute
 }
 export interface FileRouteTypes {
@@ -594,6 +583,7 @@ export interface FileRouteTypes {
     | '/admin/academy/hrd'
     | '/admin/administration/contracts'
     | '/admin/administration/settlements'
+    | '/admin/discord/guilds'
     | '/admin/members/approvals'
     | '/admin/members/users'
     | '/admin/mentoring/dashboard'
@@ -617,12 +607,10 @@ export interface FileRouteTypes {
     | '/mentoring/requests/$requestId/change'
     | '/mentoring/reservations/$requestId/change'
     | '/admin/academy/students/$studentId'
-    | '/admin/discord/guilds/$guildId'
     | '/admin/educators/mentors/$mentorId'
     | '/admin/mentoring/one-on-one/$studentId'
     | '/admin/mentoring/teams/$teamId'
     | '/admin/academy/students/'
-    | '/admin/discord/guilds/'
     | '/admin/educators/mentors/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -650,6 +638,7 @@ export interface FileRouteTypes {
     | '/admin/academy/hrd'
     | '/admin/administration/contracts'
     | '/admin/administration/settlements'
+    | '/admin/discord/guilds'
     | '/admin/members/approvals'
     | '/admin/members/users'
     | '/admin/mentoring/dashboard'
@@ -673,12 +662,10 @@ export interface FileRouteTypes {
     | '/mentoring/requests/$requestId/change'
     | '/mentoring/reservations/$requestId/change'
     | '/admin/academy/students/$studentId'
-    | '/admin/discord/guilds/$guildId'
     | '/admin/educators/mentors/$mentorId'
     | '/admin/mentoring/one-on-one/$studentId'
     | '/admin/mentoring/teams/$teamId'
     | '/admin/academy/students'
-    | '/admin/discord/guilds'
     | '/admin/educators/mentors'
   id:
     | '__root__'
@@ -710,6 +697,7 @@ export interface FileRouteTypes {
     | '/_staff/admin/academy/hrd'
     | '/_staff/admin/administration/contracts'
     | '/_staff/admin/administration/settlements'
+    | '/_staff/admin/discord/guilds'
     | '/_staff/admin/members/approvals'
     | '/_staff/admin/members/users'
     | '/_staff/admin/mentoring/dashboard'
@@ -733,12 +721,10 @@ export interface FileRouteTypes {
     | '/_member/mentoring/requests/$requestId_/change'
     | '/_member/mentoring/reservations/$requestId_/change'
     | '/_staff/admin/academy/students/$studentId'
-    | '/_staff/admin/discord/guilds/$guildId'
     | '/_staff/admin/educators/mentors/$mentorId'
     | '/_staff/admin/mentoring/one-on-one_/$studentId'
     | '/_staff/admin/mentoring/teams_/$teamId'
     | '/_staff/admin/academy/students/'
-    | '/_staff/admin/discord/guilds/'
     | '/_staff/admin/educators/mentors/'
   fileRoutesById: FileRoutesById
 }
@@ -1004,6 +990,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffAdminAdministrationSettlementsRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/admin/discord/guilds': {
+      id: '/_staff/admin/discord/guilds'
+      path: '/admin/discord/guilds'
+      fullPath: '/admin/discord/guilds'
+      preLoaderRoute: typeof StaffAdminDiscordGuildsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/admin/members/approvals': {
       id: '/_staff/admin/members/approvals'
       path: '/admin/members/approvals'
@@ -1116,20 +1109,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffAdminAcademyStudentsStudentIdRouteImport
       parentRoute: typeof StaffRoute
     }
-    '/_staff/admin/discord/guilds/': {
-      id: '/_staff/admin/discord/guilds/'
-      path: '/admin/discord/guilds'
-      fullPath: '/admin/discord/guilds/'
-      preLoaderRoute: typeof StaffAdminDiscordGuildsIndexRouteImport
-      parentRoute: typeof StaffRoute
-    }
-    '/_staff/admin/discord/guilds/$guildId': {
-      id: '/_staff/admin/discord/guilds/$guildId'
-      path: '/admin/discord/guilds/$guildId'
-      fullPath: '/admin/discord/guilds/$guildId'
-      preLoaderRoute: typeof StaffAdminDiscordGuildsGuildIdRouteImport
-      parentRoute: typeof StaffRoute
-    }
     '/_staff/admin/educators/mentors/': {
       id: '/_staff/admin/educators/mentors/'
       path: '/admin/educators/mentors'
@@ -1240,6 +1219,7 @@ interface StaffRouteChildren {
   StaffAdminAcademyHrdRoute: typeof StaffAdminAcademyHrdRoute
   StaffAdminAdministrationContractsRoute: typeof StaffAdminAdministrationContractsRoute
   StaffAdminAdministrationSettlementsRoute: typeof StaffAdminAdministrationSettlementsRoute
+  StaffAdminDiscordGuildsRoute: typeof StaffAdminDiscordGuildsRoute
   StaffAdminMembersApprovalsRoute: typeof StaffAdminMembersApprovalsRoute
   StaffAdminMembersUsersRoute: typeof StaffAdminMembersUsersRoute
   StaffAdminMentoringDashboardRoute: typeof StaffAdminMentoringDashboardRoute
@@ -1253,12 +1233,10 @@ interface StaffRouteChildren {
   StaffAdminOrgPositionsRoute: typeof StaffAdminOrgPositionsRoute
   StaffAdminSettingsHolidaysRoute: typeof StaffAdminSettingsHolidaysRoute
   StaffAdminAcademyStudentsStudentIdRoute: typeof StaffAdminAcademyStudentsStudentIdRoute
-  StaffAdminDiscordGuildsGuildIdRoute: typeof StaffAdminDiscordGuildsGuildIdRoute
   StaffAdminEducatorsMentorsMentorIdRoute: typeof StaffAdminEducatorsMentorsMentorIdRoute
   StaffAdminMentoringOneOnOneStudentIdRoute: typeof StaffAdminMentoringOneOnOneStudentIdRoute
   StaffAdminMentoringTeamsTeamIdRoute: typeof StaffAdminMentoringTeamsTeamIdRoute
   StaffAdminAcademyStudentsIndexRoute: typeof StaffAdminAcademyStudentsIndexRoute
-  StaffAdminDiscordGuildsIndexRoute: typeof StaffAdminDiscordGuildsIndexRoute
   StaffAdminEducatorsMentorsIndexRoute: typeof StaffAdminEducatorsMentorsIndexRoute
 }
 
@@ -1270,6 +1248,7 @@ const StaffRouteChildren: StaffRouteChildren = {
     StaffAdminAdministrationContractsRoute,
   StaffAdminAdministrationSettlementsRoute:
     StaffAdminAdministrationSettlementsRoute,
+  StaffAdminDiscordGuildsRoute: StaffAdminDiscordGuildsRoute,
   StaffAdminMembersApprovalsRoute: StaffAdminMembersApprovalsRoute,
   StaffAdminMembersUsersRoute: StaffAdminMembersUsersRoute,
   StaffAdminMentoringDashboardRoute: StaffAdminMentoringDashboardRoute,
@@ -1284,14 +1263,12 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffAdminSettingsHolidaysRoute: StaffAdminSettingsHolidaysRoute,
   StaffAdminAcademyStudentsStudentIdRoute:
     StaffAdminAcademyStudentsStudentIdRoute,
-  StaffAdminDiscordGuildsGuildIdRoute: StaffAdminDiscordGuildsGuildIdRoute,
   StaffAdminEducatorsMentorsMentorIdRoute:
     StaffAdminEducatorsMentorsMentorIdRoute,
   StaffAdminMentoringOneOnOneStudentIdRoute:
     StaffAdminMentoringOneOnOneStudentIdRoute,
   StaffAdminMentoringTeamsTeamIdRoute: StaffAdminMentoringTeamsTeamIdRoute,
   StaffAdminAcademyStudentsIndexRoute: StaffAdminAcademyStudentsIndexRoute,
-  StaffAdminDiscordGuildsIndexRoute: StaffAdminDiscordGuildsIndexRoute,
   StaffAdminEducatorsMentorsIndexRoute: StaffAdminEducatorsMentorsIndexRoute,
 }
 

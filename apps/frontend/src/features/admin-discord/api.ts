@@ -13,8 +13,7 @@ export const discordKeys = {
   all: ["admin-discord"] as const,
   guilds: () => ["admin-discord", "guilds"] as const,
   invite: () => ["admin-discord", "bot-invite"] as const,
-  guild: (id: string) => ["admin-discord", "guild", id] as const,
-  health: (id: string) => ["admin-discord", "guild", id, "health"] as const,
+  health: (id: string) => ["admin-discord", "health", id] as const,
 };
 
 /** 서버 종류 (G4·G25): 기수 · 수료생·취업지원 */
@@ -57,17 +56,12 @@ function fetchGuild(id: string, refresh: boolean) {
   );
 }
 
-/** 서버 하나 (FD-2 상세 머리) */
-export const guildQuery = (id: string) =>
-  queryOptions({ queryKey: discordKeys.guild(id), queryFn: () => fetchGuild(id, false), staleTime: 60_000 });
-
-/** 상세 [새로고침]: 서버 정보를 캐시 없이 다시 읽고 탭 데이터(점검 등)도 다시 부른다 */
+/** 서버 패널 [새로고침]: 서버 정보를 캐시 없이 다시 읽고 봇 점검도 다시 부른다 */
 export function useRefreshGuild(id: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => fetchGuild(id, true),
     onSuccess: async (saved) => {
-      client.setQueryData(discordKeys.guild(id), saved);
       client.setQueryData<DiscordGuild[]>(discordKeys.guilds(), (old) =>
         old?.map((g) => (g.id === saved.id ? saved : g)),
       );
@@ -115,7 +109,6 @@ export function useConnectGuild(guildId: string) {
         }),
       ),
     onSuccess: (saved) => {
-      client.setQueryData(discordKeys.guild(saved.id), saved);
       client.setQueryData<DiscordGuild[]>(discordKeys.guilds(), (old) =>
         old?.map((g) => (g.id === saved.id ? saved : g)),
       );
@@ -137,7 +130,6 @@ export function useDisconnectGuild(guildId: string) {
       ),
     onSuccess: () => {
       const clear = (g: DiscordGuild) => ({ ...g, guild_type: null, cohort: null });
-      client.setQueryData<DiscordGuild>(discordKeys.guild(guildId), (old) => (old ? clear(old) : old));
       client.setQueryData<DiscordGuild[]>(discordKeys.guilds(), (old) =>
         old?.map((g) => (g.id === guildId ? clear(g) : g)),
       );

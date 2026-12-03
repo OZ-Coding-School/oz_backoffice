@@ -4,7 +4,7 @@ import { guildsQuery } from "@/features/admin-discord/api";
 import { GuildsPage, type GuildsSearch } from "@/features/admin-discord/components/guilds-page";
 
 /** 디스코드 › 서버 (FD-1·F118). 연결 탭 `linked`, 종류 `type`, 검색 `q`, 서버 패널 `guild` */
-export const Route = createFileRoute("/_staff/admin/discord/guilds/")({
+export const Route = createFileRoute("/_staff/admin/discord/guilds")({
   validateSearch: (search: Record<string, unknown>): GuildsSearch => {
     const out: GuildsSearch = {};
     if (search.linked === "linked" || search.linked === "unlinked") out.linked = search.linked;
