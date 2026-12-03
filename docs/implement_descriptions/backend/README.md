@@ -143,4 +143,4 @@
 | 139 | [서버 대상 봇 작업 (DB-6b)](139_discord_guild_tasks.md) | 완료 (#242) |
 | 140 | [봇 작업 실행 이력·수동 실행 요청 (DB-7a)](140_discord_executions.md) | 완료 (#243) |
 | 141 | [워커 실행 틀·예약 메시지 실행기·즉시 발송 (DB-7b)](141_discord_execution_worker.md) | 완료 (#244) |
-| 142 | [디스코드 정기 실행 스케줄러 (DB-8)](142_discord_scheduler.md) | PR 진행 중 |
+| 142 | [디스코드 정기 실행 스케줄러 (DB-8)](142_discord_scheduler.md) | 완료 (#245) |

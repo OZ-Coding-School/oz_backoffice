@@ -1,7 +1,7 @@
 # 142. 디스코드 정기 실행 스케줄러 (DB-8)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #245
 - 관련 결정: `docs/decisions.md` G3·G14·G15·G17
 - 계획: `docs/implement_plans/discord_backend.md` DB-8
 - 이전 기록: [141. 워커 실행 틀·예약 메시지 실행기·즉시 발송 (DB-7b)](141_discord_execution_worker.md)
@@ -30,7 +30,7 @@
 ## 검증
 - ruff, mypy(src·tests), lint-imports, pytest 1234개 통과(통합 포함).
 - 새 테스트 `tests/integration/discord/test_discord_scheduler.py`(원본 스케줄러 테스트를 옮김: 역할부여 회차·꺼진 대상 제외·중복 방지·10시 닉네임, 기간 밖·30분 창, 메시지 치환·2000자 초과 FAILED·즉시 발송 제외, 서버 대상 회차, 메시지 자동 끄기·역할부여는 유지, 멈춘 실행 다시 보내기·BOT_RESTARTED·멈추지 않은 실행 유지·2시간 타임아웃·대기 만료, 180일 정리).
-- 개발 환경 워커에서 `discord.schedule`이 1분마다 돌고 heartbeat가 남는 것 확인.
+- 개발 환경 워커에서 `discord.schedule`이 1분마다 돌고 heartbeat가 남는 것 확인. CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - DB-9 기수 서버 템플릿(+ 멈춘 적용 정리).
