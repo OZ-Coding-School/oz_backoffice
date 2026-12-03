@@ -146,6 +146,21 @@ class ExecutionRepository(Protocol):
         """지금 상태가 from_status일 때만 바꾼다. 바꿨으면 True."""
         ...
 
+    async def add_new(self, execution: Execution) -> bool:
+        """같은 (대상, 예정 시각) 실행이 이미 있으면 만들지 않고 False (정기 실행 중복 방지)."""
+        ...
+
+    async def list_in_progress(self) -> list[Execution]: ...
+    async def fail_pending_before(
+        self,
+        created_before: datetime,
+        *,
+        reason: ExecutionFailureReason,
+        message: str,
+        now: datetime,
+    ) -> int: ...
+    async def delete_finished_before(self, created_before: datetime) -> int: ...
+
     async def has_running(self, bot_task_id: int, target_id: int | None) -> bool:
         """대기·진행 중 실행이 있는지 (target_id None이면 서버 대상 실행)."""
         ...

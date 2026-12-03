@@ -1,8 +1,10 @@
 """실행 이력 리포지토리 (decisions G3)."""
 
 import uuid
+from datetime import datetime
 from typing import Any
 
+from tortoise.exceptions import IntegrityError
 from tortoise.expressions import Q
 from tortoise.functions import Count
 from tortoise.queryset import QuerySet
@@ -17,6 +19,11 @@ from app.contexts.discord.domain.executions import Execution, ExecutionFilter
 from app.contexts.discord.infrastructure.models import DiscordBotExecutionModel
 
 _RUNNING = [ExecutionStatus.PENDING.value, ExecutionStatus.IN_PROGRESS.value]
+_FINISHED = [
+    ExecutionStatus.COMPLETED.value,
+    ExecutionStatus.FAILED.value,
+    ExecutionStatus.CANCELED.value,
+]
 
 
 def _entity(row: DiscordBotExecutionModel) -> Execution:
@@ -97,6 +104,55 @@ class TortoiseExecutionRepository:
             finished_at=execution.finished_at,
         )
         execution.created_at, execution.updated_at = row.created_at, row.updated_at
+
+    async def add_new(self, execution: Execution) -> bool:
+        try:
+            await self.add(execution)
+        except IntegrityError:
+            return False
+        return True
+
+    async def list_in_progress(self) -> list[Execution]:
+        rows = await DiscordBotExecutionModel.filter(status=ExecutionStatus.IN_PROGRESS)
+        return [_entity(row) for row in rows]
+
+    async def fail_pending_before(
+        self,
+        created_before: datetime,
+        *,
+        reason: ExecutionFailureReason,
+        message: str,
+        now: datetime,
+    ) -> int:
+        return await DiscordBotExecutionModel.filter(
+            status=ExecutionStatus.PENDING, created_at__lt=created_before
+        ).update(
+            status=ExecutionStatus.FAILED,
+            failure_reason=reason.value,
+            error_message=message,
+            finished_at=now,
+            updated_at=now,
+        )
+
+    async def retry(self, execution_id: uuid.UUID, *, attempt: int, now: datetime) -> bool:
+        updated = await DiscordBotExecutionModel.filter(
+            id=execution_id, status=ExecutionStatus.IN_PROGRESS, attempt=attempt
+        ).update(
+            attempt=attempt + 1,
+            progress={
+                "stage": "RETRYING",
+                "done": None,
+                "total": None,
+                "updated_at": now.isoformat(),
+            },
+            updated_at=now,
+        )
+        return bool(updated)
+
+    async def delete_finished_before(self, created_before: datetime) -> int:
+        return await DiscordBotExecutionModel.filter(
+            status__in=_FINISHED, created_at__lt=created_before
+        ).delete()
 
     async def get(self, execution_id: uuid.UUID) -> Execution | None:
         row = await DiscordBotExecutionModel.get_or_none(id=execution_id)

@@ -151,6 +151,13 @@ class TortoiseBotTaskRepository:
             bot_task_id=task_id, status__in=_RUNNING
         ).exists()
 
+    async def list_active(self) -> list[BotTask]:
+        return [_task(row) for row in await DiscordBotTaskModel.filter(is_active=True)]
+
+    async def deactivate(self, task_ids: list[int]) -> None:
+        if task_ids:
+            await DiscordBotTaskModel.filter(id__in=task_ids).update(is_active=False)
+
     async def latest_guild_executions(self, task_ids: list[int]) -> dict[int, LastExecution]:
         if not task_ids:
             return {}
@@ -220,6 +227,10 @@ class TortoiseTaskTargetRepository:
 
     async def delete(self, target: TaskTarget) -> None:
         await DiscordTaskTargetModel.filter(id=target.id).delete()
+
+    async def deactivate(self, target_ids: list[int]) -> None:
+        if target_ids:
+            await DiscordTaskTargetModel.filter(id__in=target_ids).update(is_active=False)
 
     async def has_running_executions(self, target_id: int) -> bool:
         return await DiscordBotExecutionModel.filter(
