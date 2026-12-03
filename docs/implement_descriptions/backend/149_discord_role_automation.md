@@ -1,7 +1,7 @@
 # 149. 기수 서버 역할부여 실행기 (DB-11a)
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #252
 - 관련 결정: `docs/decisions.md` G14·G15·G16·G21
 - 계획: `docs/implement_plans/discord_backend.md` DB-11
 - 이전 기록: [148. 디스코드 대시보드 — 서비스 운영 (DB-10c)](148_discord_dashboard_service.md)
@@ -33,6 +33,7 @@
 - ruff, mypy(src·tests), lint-imports, pytest 1345개 통과(통합 포함).
 - 새 테스트: `tests/unit/discord/test_role_automation_runner.py`(원본 봇 테스트 이식: 기간 밖·시작 실패·dry run·베이스캠프·과정-기수·별명 역할 떼기·대상 없음·결과 채널 선택/없음/끔·실패 이유·명단 실패·'디코' 실패·이어서 실행·진행 단계), `tests/integration/discord/test_discord_role_roster.py`(students 제외 기준, CRM 조회·체크·오류), Discord·Airtable 클라이언트 단위 테스트 추가.
 - 실제 Discord 서버·CRM Base 확인은 아직 하지 않았다(아래 남은 작업).
+- CI(백엔드·프론트·E2E) 통과 후 병합(백엔드 PR).
 
 ## 남은 작업
 - 테스트 서버에서 dry run·실제 1건 확인(사용자). 운영 토큰에 CRM Base 쓰기 범위 추가(`docs/operations/external_setup.md` 6).
