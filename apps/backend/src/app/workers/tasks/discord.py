@@ -2,23 +2,30 @@
 
 - `discord.run_execution(execution_id)`: 수동 실행·즉시 발송·정기 실행이 만든 실행을
   `ExecutionWorker`로 처리한다. 실행기: 예약 메시지(기수 대상). 역할부여는 DB-11.
+- `discord.schedule` (1분마다, Redis 잠금으로 하나만): 정기 실행 만들기·자동 끄기·멈춘 실행
+  다시 보내기·만료(`DiscordScheduler`, G17). 시도마다 `oz:discord:scheduler:heartbeat`를 남긴다.
+- `discord.cleanup` (매일 04:40 KST): 끝난 실행 이력 180일 지난 것 삭제.
 
 이 모듈은 composition root라 여러 컨텍스트의 infrastructure를 직접 조립한다.
 """
 
+import json
 import logging
 import uuid
 from typing import Any
 
 import httpx
 
+from app.composition.discord_message_context import DiscordMessageContextComposer
 from app.composition.discord_task_cohorts import DiscordTaskCohortsComposer
 from app.contexts.discord.application.execution_worker import (
     ExecutionWorker,
     RunInput,
     Runner,
 )
+from app.contexts.discord.application.executions import RUNNABLE, ExecutionPublisher
 from app.contexts.discord.application.reservation_runner import ReservationMessageRunner
+from app.contexts.discord.application.scheduler import DiscordScheduler
 from app.contexts.discord.domain.enums import (
     BotTaskType,
     DiscordGuildType,
@@ -89,3 +96,64 @@ class TaskiqExecutionDispatcher:
 
     async def dispatch(self, execution_id: uuid.UUID) -> None:
         await run_execution.kiq(str(execution_id))
+
+
+EVERY_MINUTE = {"cron": "* * * * *"}
+DAILY_0440_KST = {"cron": "40 4 * * *", "cron_offset": "Asia/Seoul"}
+HEARTBEAT_KEY = "oz:discord:scheduler:heartbeat"
+HEARTBEAT_TTL_SECONDS = 24 * 60 * 60
+SCHEDULER_LOCK = "scheduler"
+
+
+def _scheduler() -> DiscordScheduler:
+    executions = TortoiseExecutionRepository()
+    return DiscordScheduler(
+        tasks=TortoiseBotTaskRepository(),
+        targets=TortoiseTaskTargetRepository(),
+        executions=executions,
+        retry=executions,
+        cohorts=DiscordTaskCohortsComposer(),
+        contexts=DiscordMessageContextComposer(),
+        dispatcher=ExecutionPublisher(executions, TaskiqExecutionDispatcher()),
+        runnable=RUNNABLE,
+    )
+
+
+@broker.task(task_name="discord.schedule", schedule=[EVERY_MINUTE])
+async def schedule() -> None:
+    redis = create_redis(get_settings().redis_url)
+    lock = RedisLock(redis, SCHEDULER_LOCK, lease_ms=2 * 60 * 1000)
+    try:
+        if not await lock.acquire():
+            return  # 앞 주기가 아직 돈다
+        now = SystemClock().now()
+        failed = False
+        try:
+            result = await _scheduler().run_once(now)
+            if result.changed:
+                logger.info("디스코드 스케줄러 - %s", result)
+        except Exception:
+            logger.exception("디스코드 스케줄러 실행 실패")
+            failed = True
+        await _heartbeat(redis, now=now, failed=failed)
+    finally:
+        await lock.release()
+        await redis.aclose()
+
+
+async def _heartbeat(redis: Any, *, now: Any, failed: bool) -> None:
+    """서비스 운영 대시보드용: 마지막 시도 시각과 마지막 실패 시각 (원본 scheduler:heartbeat)."""
+    previous = await redis.get(HEARTBEAT_KEY)
+    last_error = json.loads(previous).get("last_error_at") if previous else None
+    payload = {
+        "last_run_at": now.isoformat(),
+        "interval_seconds": 60,
+        "last_error_at": now.isoformat() if failed else last_error,
+    }
+    await redis.set(HEARTBEAT_KEY, json.dumps(payload), ex=HEARTBEAT_TTL_SECONDS)
+
+
+@broker.task(task_name="discord.cleanup", schedule=[DAILY_0440_KST])
+async def cleanup() -> None:
+    deleted = await _scheduler().cleanup(SystemClock().now())
+    logger.info("디스코드 실행 이력 정리 - %s건 삭제", deleted)

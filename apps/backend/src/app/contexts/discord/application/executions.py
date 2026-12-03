@@ -121,6 +121,45 @@ def build_execution(
     return failed, error
 
 
+class ExecutionPublisher:
+    """실행을 워커로 보낸다 (API 수동 실행·즉시 발송·스케줄러 공용)."""
+
+    def __init__(self, executions: ExecutionRepository, dispatcher: ExecutionDispatcher) -> None:
+        self._executions = executions
+        self._dispatcher = dispatcher
+
+    async def redispatch(self, execution_id: uuid.UUID) -> None:
+        """멈춘 실행을 다시 보낸다 (스케줄러, 진행 중 상태 그대로).
+
+        실패하면 다음 주기에 또 멈춤으로 잡힌다."""
+        try:
+            await self._dispatcher.dispatch(execution_id)
+        except Exception:
+            logger.exception("멈춘 디스코드 실행 다시 보내기 실패 - execution=%s", execution_id)
+
+    async def dispatch(self, execution: Execution, *, now: datetime) -> bool:
+        """대기 중인 실행을 워커로 보낸다. 보내지 못하면 FAILED로 바꾸고 False.
+
+        즉시 발송·정기 실행도 같이 쓴다."""
+        if execution.status is not ExecutionStatus.PENDING:
+            return True
+        try:
+            await self._dispatcher.dispatch(execution.id)
+        except Exception:
+            logger.exception("디스코드 실행 요청 발행 실패 - execution=%s", execution.id)
+            await self._executions.transition(
+                execution.id,
+                from_status=ExecutionStatus.PENDING,
+                status=ExecutionStatus.FAILED,
+                failure_reason=ExecutionFailureReason.QUEUE_PUBLISH_FAILED,
+                error_message="실행 요청을 워커로 보내지 못했습니다.",
+                finished_at=now,
+                updated_at=now,
+            )
+            return False
+        return True
+
+
 class ExecutionService:
     def __init__(
         self,
@@ -138,7 +177,7 @@ class ExecutionService:
         self._tasks = tasks
         self._targets = targets
         self._contexts = contexts
-        self._dispatcher = dispatcher
+        self._publisher = ExecutionPublisher(executions, dispatcher)
         self._permissions = permissions
         self._runnable = frozenset(runnable)
         self._uow = uow
@@ -303,26 +342,7 @@ class ExecutionService:
         return [e for e in [await self._executions.get(x.id) for x in executions] if e is not None]
 
     async def dispatch(self, execution: Execution, *, now: datetime) -> bool:
-        """대기 중인 실행을 워커로 보낸다. 보내지 못하면 FAILED로 바꾸고 False.
-
-        즉시 발송·정기 실행도 같이 쓴다."""
-        if execution.status is not ExecutionStatus.PENDING:
-            return True
-        try:
-            await self._dispatcher.dispatch(execution.id)
-        except Exception:
-            logger.exception("디스코드 실행 요청 발행 실패 - execution=%s", execution.id)
-            await self._executions.transition(
-                execution.id,
-                from_status=ExecutionStatus.PENDING,
-                status=ExecutionStatus.FAILED,
-                failure_reason=ExecutionFailureReason.QUEUE_PUBLISH_FAILED,
-                error_message="실행 요청을 워커로 보내지 못했습니다.",
-                finished_at=now,
-                updated_at=now,
-            )
-            return False
-        return True
+        return await self._publisher.dispatch(execution, now=now)
 
     # ------------------------------------------------------------------ 내부
     async def _create_and_dispatch(
