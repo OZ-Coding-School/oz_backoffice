@@ -13573,6 +13573,329 @@
           }
         }
       }
+    },
+    "/api/v1/admin/discord/guilds": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "List Guilds",
+        "operationId": "list_guilds_api_v1_admin_discord_guilds_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "linked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "연결 여부로 거름",
+              "title": "Linked"
+            },
+            "description": "연결 여부로 거름"
+          },
+          {
+            "name": "guild_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DiscordGuildType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Guild Type"
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "캐시를 쓰지 않고 Discord에서 새로 읽는다",
+              "default": false,
+              "title": "Refresh"
+            },
+            "description": "캐시를 쓰지 않고 Discord에서 새로 읽는다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordGuildListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/guilds/bot-invite": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Bot Invite",
+        "operationId": "bot_invite_api_v1_admin_discord_guilds_bot_invite_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordBotInviteResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/discord/guilds/{guild_id}": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Get Guild",
+        "operationId": "get_guild_api_v1_admin_discord_guilds__guild_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "guild_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,32}$",
+              "description": "Discord 서버 ID",
+              "title": "Guild Id"
+            },
+            "description": "Discord 서버 ID"
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "캐시를 쓰지 않고 Discord에서 새로 읽는다",
+              "default": false,
+              "title": "Refresh"
+            },
+            "description": "캐시를 쓰지 않고 Discord에서 새로 읽는다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordGuildResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/guilds/{guild_id}/connection": {
+      "post": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Connect Guild",
+        "operationId": "connect_guild_api_v1_admin_discord_guilds__guild_id__connection_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "guild_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,32}$",
+              "description": "Discord 서버 ID",
+              "title": "Guild Id"
+            },
+            "description": "Discord 서버 ID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordGuildConnectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordGuildResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Disconnect Guild",
+        "operationId": "disconnect_guild_api_v1_admin_discord_guilds__guild_id__connection_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "guild_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,32}$",
+              "description": "Discord 서버 ID",
+              "title": "Guild Id"
+            },
+            "description": "Discord 서버 ID"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/discord/guilds/{guild_id}/bot-health": {
+      "get": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Bot Health",
+        "operationId": "bot_health_api_v1_admin_discord_guilds__guild_id__bot_health_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "guild_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,32}$",
+              "description": "Discord 서버 ID",
+              "title": "Guild Id"
+            },
+            "description": "Discord 서버 ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordBotHealthResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -19140,6 +19463,316 @@
         },
         "type": "object",
         "title": "DepartmentUpdateRequest"
+      },
+      "DiscordBotChannelCheck": {
+        "properties": {
+          "channel_name": {
+            "type": "string",
+            "title": "Channel Name",
+            "description": "연결 기수의 켜진 작업이 결과를 남기는 채널"
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel_name",
+          "exists"
+        ],
+        "title": "DiscordBotChannelCheck"
+      },
+      "DiscordBotHealthResponse": {
+        "properties": {
+          "guild_id": {
+            "type": "string",
+            "title": "Guild Id"
+          },
+          "healthy": {
+            "type": "boolean",
+            "title": "Healthy",
+            "description": "필요 권한이 모두 있고 관리할 역할이 모두 봇 역할보다 아래"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordBotPermissionCheck"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "bot_top_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bot Top Role"
+          },
+          "role_checks": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordBotRoleOrderCheck"
+            },
+            "type": "array",
+            "title": "Role Checks",
+            "description": "미연결·비기수 서버면 빈 목록"
+          },
+          "channel_checks": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordBotChannelCheck"
+            },
+            "type": "array",
+            "title": "Channel Checks",
+            "description": "없으면 봇이 만들 수 있으므로 healthy에는 영향 없음"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guild_id",
+          "healthy",
+          "permissions",
+          "bot_top_role",
+          "role_checks",
+          "channel_checks"
+        ],
+        "title": "DiscordBotHealthResponse"
+      },
+      "DiscordBotInviteResponse": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "봇을 서버에 추가하는 초대 링크 (OAuth2, scope=bot)"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions",
+            "description": "초대할 때 봇에 주는 권한 (관리자)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "permissions"
+        ],
+        "title": "DiscordBotInviteResponse"
+      },
+      "DiscordBotPermissionCheck": {
+        "properties": {
+          "permission": {
+            "type": "string",
+            "title": "Permission"
+          },
+          "granted": {
+            "type": "boolean",
+            "title": "Granted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "permission",
+          "granted"
+        ],
+        "title": "DiscordBotPermissionCheck"
+      },
+      "DiscordBotRoleOrderCheck": {
+        "properties": {
+          "role_name": {
+            "type": "string",
+            "title": "Role Name",
+            "description": "봇이 부여·관리하는 역할"
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists"
+          },
+          "below_bot": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Below Bot",
+            "description": "봇의 가장 높은 역할보다 아래인지 (역할이 없으면 null)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role_name",
+          "exists",
+          "below_bot"
+        ],
+        "title": "DiscordBotRoleOrderCheck"
+      },
+      "DiscordGuildCohortResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "bootcamp_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Bootcamp Id"
+          },
+          "bootcamp_name": {
+            "type": "string",
+            "title": "Bootcamp Name"
+          },
+          "cohort_number": {
+            "type": "integer",
+            "title": "Cohort Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "bootcamp_id",
+          "bootcamp_name",
+          "cohort_number"
+        ],
+        "title": "DiscordGuildCohortResponse"
+      },
+      "DiscordGuildConnectRequest": {
+        "properties": {
+          "guild_type": {
+            "$ref": "#/components/schemas/DiscordGuildType"
+          },
+          "cohort_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cohort Id",
+            "description": "기수 서버만 필수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guild_type"
+        ],
+        "title": "DiscordGuildConnectRequest"
+      },
+      "DiscordGuildListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordGuildResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "DiscordGuildListResponse"
+      },
+      "DiscordGuildResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "icon_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon Url"
+          },
+          "approximate_member_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approximate Member Count",
+            "description": "대략적인 멤버 수 (Discord 근사치)"
+          },
+          "approximate_presence_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approximate Presence Count",
+            "description": "대략적인 접속 중 멤버 수"
+          },
+          "guild_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscordGuildType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "연결된 서버 종류 (미연결이면 null)"
+          },
+          "cohort": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscordGuildCohortResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "연결된 기수 (기수 서버만)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "icon_url",
+          "approximate_member_count",
+          "approximate_presence_count",
+          "guild_type",
+          "cohort"
+        ],
+        "title": "DiscordGuildResponse"
+      },
+      "DiscordGuildType": {
+        "type": "string",
+        "enum": [
+          "COHORT",
+          "ALUMNI",
+          "INTERNSHIP"
+        ],
+        "title": "DiscordGuildType",
+        "description": "서버 종류. 기수 서버는 `cohorts.discord_guild_id`(G4), 나머지만 `discord_guilds`."
       },
       "DisplayNamePreference": {
         "type": "string",

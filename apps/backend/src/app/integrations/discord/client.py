@@ -10,6 +10,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -20,6 +21,8 @@ MAX_ATTEMPTS = 3
 MAX_RETRY_AFTER_SECONDS = 30
 MEMBER_PAGE_LIMIT = 1000
 TEXT_CHANNEL_TYPES = (0, 5)  # 텍스트, 공지
+GUILD_PAGE_LIMIT = 200
+CDN_URL = "https://cdn.discordapp.com"
 
 Sleep = Callable[[float], Awaitable[None]]
 
@@ -53,6 +56,51 @@ class DiscordChannel:
 
 
 @dataclass(frozen=True, slots=True)
+class DiscordGuildDetail:
+    """봇이 들어간 서버 (대략적인 멤버·접속 수 포함, `with_counts`)."""
+
+    id: str
+    name: str
+    icon: str | None = None
+    approximate_member_count: int | None = None
+    approximate_presence_count: int | None = None
+
+    @property
+    def icon_url(self) -> str | None:
+        return f"{CDN_URL}/icons/{self.id}/{self.icon}.png" if self.icon else None
+
+    @classmethod
+    def from_payload(cls, data: dict[str, Any]) -> "DiscordGuildDetail":
+        return cls(
+            id=str(data["id"]),
+            name=str(data.get("name", "")),
+            icon=data.get("icon"),
+            approximate_member_count=data.get("approximate_member_count"),
+            approximate_presence_count=data.get("approximate_presence_count"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class DiscordRole:
+    id: str
+    name: str
+    position: int
+    permissions: int  # 권한 비트
+    managed: bool  # 봇·연동이 관리하는 역할
+
+
+@dataclass(frozen=True, slots=True)
+class DiscordGuildChannel:
+    """서버 채널 전체 (카테고리·음성 포함). type은 Discord 채널 종류 값."""
+
+    id: str
+    name: str
+    type: int
+    position: int
+    parent_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class DiscordMember:
     id: str
     name: str  # 서버 별명 > 전역 표시 이름 > 사용자 이름
@@ -66,9 +114,16 @@ class DiscordClient:
         self._token = token
         self._http = http
         self._sleep = sleep
+        self._bot_user_id: str | None = None
+        self._application_id: str | None = None
 
-    async def request(self, method: str, path: str, **kwargs: Any) -> Any:
+    async def request(
+        self, method: str, path: str, *, reason: str | None = None, **kwargs: Any
+    ) -> Any:
+        """`reason`은 변경 요청의 Discord 감사 로그 사유(`X-Audit-Log-Reason`, 512자까지)."""
         headers = {"Authorization": f"Bot {self._token}"}
+        if reason:
+            headers["X-Audit-Log-Reason"] = quote(reason[:512])
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
                 response = await self._http.request(
@@ -100,6 +155,73 @@ class DiscordClient:
     async def list_guilds(self) -> list[DiscordGuild]:
         data = await self.request("GET", "/users/@me/guilds")
         return [DiscordGuild(id=str(g["id"]), name=str(g.get("name", ""))) for g in data or []]
+
+    async def bot_user_id(self) -> str:
+        if self._bot_user_id is None:
+            self._bot_user_id = (await self.get_me()).id
+        return self._bot_user_id
+
+    async def application_id(self) -> str:
+        """봇 애플리케이션 ID (초대 링크 client_id). 바뀌지 않으므로 한 번만 묻는다."""
+        if self._application_id is None:
+            data = await self.request("GET", "/oauth2/applications/@me")
+            self._application_id = str(data["id"])
+        return self._application_id
+
+    async def list_bot_guilds(self) -> list[DiscordGuildDetail]:
+        """봇이 들어간 서버 전체 (멤버·접속 수 포함). 200개씩 `after`로 넘긴다."""
+        guilds: list[DiscordGuildDetail] = []
+        after: str | None = None
+        while True:
+            params: dict[str, Any] = {"limit": GUILD_PAGE_LIMIT, "with_counts": "true"}
+            if after is not None:
+                params["after"] = after
+            page = await self.request("GET", "/users/@me/guilds", params=params) or []
+            guilds.extend(DiscordGuildDetail.from_payload(row) for row in page)
+            if len(page) < GUILD_PAGE_LIMIT:
+                return guilds
+            after = str(page[-1]["id"])
+
+    async def get_guild(self, guild_id: str) -> DiscordGuildDetail | None:
+        """서버 상세. 봇이 없거나 없는 서버(403·404)면 None."""
+        try:
+            data = await self.request("GET", f"/guilds/{guild_id}", params={"with_counts": "true"})
+        except DiscordApiError as e:
+            if e.status in (403, 404):
+                return None
+            raise
+        return DiscordGuildDetail.from_payload(data)
+
+    async def list_roles(self, guild_id: str) -> list[DiscordRole]:
+        data = await self.request("GET", f"/guilds/{guild_id}/roles")
+        return [
+            DiscordRole(
+                id=str(r["id"]),
+                name=str(r.get("name", "")),
+                position=int(r.get("position") or 0),
+                permissions=int(r.get("permissions") or 0),
+                managed=bool(r.get("managed")),
+            )
+            for r in data or []
+        ]
+
+    async def bot_role_ids(self, guild_id: str) -> list[str]:
+        """서버에서 봇 멤버가 가진 역할 ID (@everyone 제외)."""
+        member = await self.request("GET", f"/guilds/{guild_id}/members/{await self.bot_user_id()}")
+        return [str(role_id) for role_id in (member or {}).get("roles", [])]
+
+    async def list_channels(self, guild_id: str) -> list[DiscordGuildChannel]:
+        data = await self.request("GET", f"/guilds/{guild_id}/channels")
+        return [
+            DiscordGuildChannel(
+                id=str(c["id"]),
+                name=str(c.get("name", "")),
+                type=int(c.get("type") or 0),
+                position=int(c.get("position") or 0),
+                parent_id=str(c["parent_id"]) if c.get("parent_id") else None,
+            )
+            for c in data or []
+        ]
 
     async def list_text_channels(self, guild_id: str) -> list[DiscordChannel]:
         data = await self.request("GET", f"/guilds/{guild_id}/channels")
