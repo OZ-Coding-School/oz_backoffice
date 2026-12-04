@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { PanelRow, PanelSection } from "@/components/panel";
@@ -16,20 +16,17 @@ import { DiscardDialog } from "@/features/admin-org/components/shared";
 import { errorText } from "@/features/admin-org/text";
 import { hasPermissionIn, staffAccessQuery, type StaffAccess } from "@/features/staff/api";
 import { pickableCohorts } from "@/features/staff/current-cohort";
-import { cn } from "@/lib/utils";
 
 import {
   canManageTemplate,
   CATEGORY_LABELS,
   CATEGORY_ORDER,
-  messageVariablesQuery,
   SCOPE_LABELS,
   SCOPE_ORDER,
   scopeTarget,
   useCreateTemplate,
   useUpdateTemplate,
   VARIABLE_INPUT_LABELS,
-  VARIABLE_KIND_LABELS,
   VARIABLE_TYPE_LABELS,
   VARIABLE_TYPE_ORDER,
   type MessageTemplate,
@@ -37,13 +34,12 @@ import {
   type TemplateScope,
   type UserVariable,
   type VariableInput,
-  type VariableKind,
   type VariableType,
 } from "../message-templates";
 import type { TemplatesSearch } from "./message-templates-page";
 import { ScopeBadge } from "./template-parts";
 import { TemplatePreview } from "./template-preview";
-import { DateVariableChip, MentionChip } from "./body-helpers";
+import { BODY_LIMIT, BodyEditor } from "./body-editor";
 
 const BODY_MODES = [
   { value: "edit", label: "편집" },
@@ -51,10 +47,8 @@ const BODY_MODES = [
 ] as const;
 
 const MANAGE = "discord.message_template.manage";
-const BODY_LIMIT = 2000;
 const MAX_VARIABLES = 20;
 const NONE = "__none__";
-const KIND_ORDER: VariableKind[] = ["COHORT", "SEND_TIME", "STAFF"];
 
 interface VariableDraft {
   key: number;
@@ -119,11 +113,9 @@ export function TemplateForm({
 }) {
   const id = useId();
   const access = useQuery(staffAccessQuery);
-  const variablesInfo = useQuery(messageVariablesQuery);
   const create = useCreateTemplate();
   const update = useUpdateTemplate(template?.id ?? "");
   const pending = create.isPending || update.isPending;
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   const allowed = useMemo(() => (access.data ? writable(access.data) : null), [access.data]);
   const scopes = allowed
@@ -194,19 +186,6 @@ export function TemplateForm({
   };
   const invalid = Object.values(problems).some(Boolean);
 
-  /** 커서 자리에 글자를 넣는다 (변수 칩·날짜 창·멘션 창) */
-  const insert = (text: string) => {
-    const el = bodyRef.current;
-    const start = el?.selectionStart ?? body.length;
-    const end = el?.selectionEnd ?? body.length;
-    setBody(body.slice(0, start) + text + body.slice(end));
-    requestAnimationFrame(() => {
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(start + text.length, start + text.length);
-    });
-  };
-
   const onSubmit = async () => {
     setTouched(true);
     if (invalid) {
@@ -240,7 +219,6 @@ export function TemplateForm({
     }
   };
 
-  const systemVariables = variablesInfo.data?.variables ?? [];
   const bootcampCohorts = (allowed?.cohorts ?? [])
     .filter((c) => c.bootcamp_id === cohortBootcamp)
     .sort((a, b) => b.cohort_number - a.cohort_number);
@@ -405,82 +383,20 @@ export function TemplateForm({
               variables={variables.filter((v) => v.name.trim()).map(toVariable)}
             />
           ) : (
-            <>
-              <div className="flex flex-col gap-2" aria-label="변수 넣기" role="group">
-                {KIND_ORDER.map((kind) => {
-                  const items = systemVariables.filter((v) => v.kind === kind);
-                  return items.length ? (
-                    <ChipRow key={kind} label={VARIABLE_KIND_LABELS[kind]}>
-                      {items.map((v) =>
-                        v.value_kind === "DATE" ? (
-                          <DateVariableChip key={v.name} name={v.name} title={v.description} onInsert={insert} />
-                        ) : (
-                          <VariableChip
-                            key={v.name}
-                            name={v.name}
-                            title={v.description}
-                            onClick={() => insert(`{${v.name}}`)}
-                          />
-                        ),
-                      )}
-                    </ChipRow>
-                  ) : null;
-                })}
-                {variables.some((v) => v.name.trim()) ? (
-                  <ChipRow label="사용자 변수">
-                    {[...new Map(variables.filter((v) => v.name.trim()).map((v) => [v.name.trim(), v.type]))].map(
-                      ([n, type]) =>
-                        type === "DATE" ? (
-                          <DateVariableChip key={n} name={n} user onInsert={insert} />
-                        ) : (
-                          <VariableChip key={n} name={n} user onClick={() => insert(`{${n}}`)} />
-                        ),
-                    )}
-                  </ChipRow>
-                ) : null}
-                <ChipRow label="멘션">
-                  {(["role", "channel"] as const).map((kind) => (
-                    <MentionChip
-                      key={kind}
-                      kind={kind}
-                      cohortId={template ? template.cohort_id : pickedCohort || null}
-                      bootcampId={
-                        template
-                          ? (template.bootcamp_id ?? null)
-                          : pickedScope === "COHORT"
-                            ? cohortBootcamp || null
-                            : pickedBootcamp || null
-                      }
-                      onInsert={insert}
-                    />
-                  ))}
-                </ChipRow>
-              </div>
-              <Textarea
-                ref={bodyRef}
-                aria-label="본문"
-                value={body}
-                rows={12}
-                placeholder={"예: {기수 역할} {기수} 여러분, {발송일:M/D(요일)} 주간 설문을 열었어요."}
-                aria-invalid={touched && !!problems.body}
-                onChange={(e) => setBody(e.target.value)}
-                className="font-normal"
-              />
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-caption text-muted-foreground">
-                  칩을 누르면 커서 자리에 변수가 들어가요. 날짜 칩은 형식·계산·D-day를, 멘션 칩은 서버의 역할·채널을
-                  골라 넣어요. 중괄호 글자는 {"{{"}·{"}}"}로 써요.
-                </p>
-                <span
-                  className={cn(
-                    "shrink-0 text-caption tabular-nums",
-                    body.length > BODY_LIMIT ? "text-destructive-text" : "text-muted-foreground",
-                  )}
-                >
-                  {body.length.toLocaleString()} / 2,000자
-                </span>
-              </div>
-            </>
+            <BodyEditor
+              body={body}
+              onChange={setBody}
+              userVariables={variables}
+              cohortId={template ? template.cohort_id : pickedCohort || null}
+              bootcampId={
+                template
+                  ? (template.bootcamp_id ?? null)
+                  : pickedScope === "COHORT"
+                    ? cohortBootcamp || null
+                    : pickedBootcamp || null
+              }
+              invalid={touched && !!problems.body}
+            />
           )}
           {touched && problems.body ? <FieldError>{problems.body}</FieldError> : null}
         </PanelSection>
@@ -528,44 +444,6 @@ export function TemplateForm({
 
 function FieldError({ children }: { children: string }) {
   return <p className="text-caption text-destructive-text">{children}</p>;
-}
-
-function ChipRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-start gap-3">
-      <span className="w-20 shrink-0 pt-1 text-caption text-muted-foreground">{label}</span>
-      <div className="flex flex-wrap gap-1.5">{children}</div>
-    </div>
-  );
-}
-
-function VariableChip({
-  name,
-  title,
-  user = false,
-  onClick,
-}: {
-  name: string;
-  title?: string;
-  user?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-label={`${name} 넣기`}
-      onClick={onClick}
-      className={cn(
-        "rounded-md px-2 py-1 text-caption ring-1 outline-none ring-inset focus-visible:ring-2 focus-visible:ring-ring",
-        user
-          ? "bg-info/12 text-info-text ring-info/30 hover:bg-info/20"
-          : "bg-primary/10 text-primary-text ring-primary/25 hover:bg-primary/18",
-      )}
-    >
-      {`{${name}}`}
-    </button>
-  );
 }
 
 /** 사용자 변수 카드: 이름 · 유형 · 입력 방식 · (선택지) · 기본값 · 설명 */
