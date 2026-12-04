@@ -87,3 +87,4 @@
 | 83 | [FD-2c 서버 패널 역할 탭](83_discord_roles.md) | 완료 (#261) |
 | 84 | [FD-3a 메시지 템플릿 목록·패널·본문 미리보기](84_discord_message_templates.md) | 완료 (#264) |
 | 85 | [FD-3b 메시지 템플릿 본문 도우미](85_discord_template_body_helpers.md) | 완료 (#265) |
+| 86 | [FD-4a 봇 작업 목록·상세 패널](86_discord_bot_tasks.md) | PR 진행 중 (#PR) |
