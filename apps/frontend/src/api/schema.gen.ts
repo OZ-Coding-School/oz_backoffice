@@ -3961,6 +3961,7 @@ export interface paths {
         /**
          * List Tasks
          * @description 최근 등록 순. 역할부여 작업 + 범위 안 대상 기수가 있는 메시지 작업(전체 범위면 모두).
+         *     `counts`는 종류·대상 필터만 뺀 탭별 건수.
          */
         get: operations["list_tasks_api_v1_admin_discord_bot_tasks_get"];
         put?: never;
@@ -7311,6 +7312,24 @@ export interface components {
              */
             executions?: components["schemas"]["DiscordImmediateExecution"][];
         };
+        /** DiscordBotTaskKindCounts */
+        DiscordBotTaskKindCounts: {
+            /**
+             * Role Automation
+             * @description 역할부여(기수 대상)
+             */
+            ROLE_AUTOMATION: number;
+            /**
+             * Reservation Message
+             * @description 예약 메시지
+             */
+            RESERVATION_MESSAGE: number;
+            /**
+             * Alumni
+             * @description 수료생 서버 대상
+             */
+            ALUMNI: number;
+        };
         /** DiscordBotTaskListItem */
         DiscordBotTaskListItem: {
             /** Id */
@@ -7364,6 +7383,24 @@ export interface components {
             target_status_counts: components["schemas"]["DiscordTargetStatusCounts"];
             /** @description 서버 대상 작업의 대상 서버 */
             guild_target: components["schemas"]["DiscordGuildTargetSummary"] | null;
+            /**
+             * Next Run At
+             * @description 일정 기준 다음 실행. 꺼졌거나 켜진 대상이 없거나 1회가 지났으면 null (G28)
+             */
+            next_run_at: string | null;
+        };
+        /** DiscordBotTaskPage */
+        DiscordBotTaskPage: {
+            /** Items */
+            items: components["schemas"]["DiscordBotTaskListItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** @description 종류·대상 필터만 빼고 같은 조건의 탭별 건수 (G28) */
+            counts: components["schemas"]["DiscordBotTaskKindCounts"];
         };
         /** DiscordBotTaskResponse */
         DiscordBotTaskResponse: {
@@ -10530,17 +10567,6 @@ export interface components {
         Page_ApplicantResponse_: {
             /** Items */
             items: components["schemas"]["ApplicantResponse"][];
-            /** Total */
-            total: number;
-            /** Limit */
-            limit: number;
-            /** Offset */
-            offset: number;
-        };
-        /** Page[DiscordBotTaskListItem] */
-        Page_DiscordBotTaskListItem_: {
-            /** Items */
-            items: components["schemas"]["DiscordBotTaskListItem"][];
             /** Total */
             total: number;
             /** Limit */
@@ -21554,6 +21580,8 @@ export interface operations {
                 task_type?: components["schemas"]["BotTaskType"] | null;
                 target_type?: components["schemas"]["DiscordGuildType"] | null;
                 is_active?: boolean | null;
+                /** @description 이름 부분 일치 (G28) */
+                q?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -21569,7 +21597,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_DiscordBotTaskListItem_"];
+                    "application/json": components["schemas"]["DiscordBotTaskPage"];
                 };
             };
             /** @description Validation Error */

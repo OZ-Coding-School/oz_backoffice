@@ -5,6 +5,7 @@ from typing import Any
 
 from tortoise import connections
 from tortoise.expressions import Q
+from tortoise.queryset import QuerySet
 
 from app.contexts.discord.domain.enums import (
     BotTaskScheduleType,
@@ -121,16 +122,18 @@ class TortoiseBotTaskRepository:
     async def delete(self, task: BotTask) -> None:
         await DiscordBotTaskModel.filter(id=task.id).delete()
 
-    async def search(
-        self, where: TaskFilter, *, limit: int, offset: int
-    ) -> tuple[list[BotTask], int]:
+    async def _filtered(
+        self, where: TaskFilter, *, with_kind: bool = True
+    ) -> QuerySet[DiscordBotTaskModel]:
         query = DiscordBotTaskModel.all()
-        if where.task_type is not None:
+        if with_kind and where.task_type is not None:
             query = query.filter(task_type=where.task_type)
-        if where.target_type is not None:
+        if with_kind and where.target_type is not None:
             query = query.filter(target_type=where.target_type)
         if where.is_active is not None:
             query = query.filter(is_active=where.is_active)
+        if where.query:
+            query = query.filter(name__icontains=where.query)
         if not where.include_guild_tasks:
             query = query.filter(target_type=DiscordGuildType.COHORT)
         if where.visible_cohort_ids is not None:
@@ -142,9 +145,27 @@ class TortoiseBotTaskRepository:
                 Q(task_type=BotTaskType.ROLE_AUTOMATION, target_type=DiscordGuildType.COHORT)
                 | Q(task_type=BotTaskType.RESERVATION_MESSAGE, id__in=list(set(message_ids)))
             )
+        return query
+
+    async def search(
+        self, where: TaskFilter, *, limit: int, offset: int
+    ) -> tuple[list[BotTask], int]:
+        query = await self._filtered(where)
         total = await query.count()
         rows = await query.order_by("-id").offset(offset).limit(limit)
         return [_task(row) for row in rows], total
+
+    async def count_by_kind(self, where: TaskFilter) -> dict[str, int]:
+        query = await self._filtered(where, with_kind=False)
+        return {
+            "ROLE_AUTOMATION": await query.filter(
+                task_type=BotTaskType.ROLE_AUTOMATION, target_type=DiscordGuildType.COHORT
+            ).count(),
+            "RESERVATION_MESSAGE": await query.filter(
+                task_type=BotTaskType.RESERVATION_MESSAGE
+            ).count(),
+            "ALUMNI": await query.filter(target_type=DiscordGuildType.ALUMNI).count(),
+        }
 
     async def has_running_executions(self, task_id: int) -> bool:
         return await DiscordBotExecutionModel.filter(

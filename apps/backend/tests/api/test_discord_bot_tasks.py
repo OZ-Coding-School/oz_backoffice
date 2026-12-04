@@ -301,6 +301,7 @@ async def test_guild_task_create_update_delete(
     assert guild_target["next_send_at"] == "2026-11-05T01:00:00Z"
     listed = (await client.get(f"{API}/bot-tasks", headers=admin)).json()["items"]
     assert listed[0]["guild_target"] == {"guild_id": "3", "guild_type": "ALUMNI", "is_active": True}
+    assert listed[0]["next_run_at"] == "2026-11-05T01:00:00Z"
 
     path = f"{API}/bot-tasks/{task['id']}"
     off = await client.patch(
@@ -314,6 +315,8 @@ async def test_guild_task_create_update_delete(
         None,
     )
     assert target["next_send_at"] is None  # 꺼지면 다음 실행 없음
+    listed = (await client.get(f"{API}/bot-tasks", headers=admin)).json()["items"]
+    assert listed[0]["next_run_at"] is None  # 대상 서버가 꺼지면 목록의 다음 실행도 없음 (G28)
     bad_channel = await client.patch(
         f"{path}/guild-target", json={"result_disabled": False, "channel_id": "71"}, headers=admin
     )
@@ -340,3 +343,66 @@ async def test_guild_task_create_update_delete(
     assert unlink.json()["error"]["code"] == "guild_in_use"
     assert (await client.delete(path, headers=admin)).status_code == 204
     assert (await client.delete(f"{API}/guilds/3/connection", headers=admin)).status_code == 204
+
+
+async def test_list_next_run_search_and_kind_counts(
+    app: FastAPI, client: AsyncClient, admin: dict[str, str]
+) -> None:
+    """목록 보완 (G28): 다음 실행·이름 검색·탭별 건수(종류·대상 필터만 뺌)."""
+    cohort = await create_cohort()
+    on = (
+        await _post(
+            client, admin, _role(name="개강 역할부여", targets=[{"cohort_id": str(cohort.id)}])
+        )
+    ).json()
+    no_target = (await _post(client, admin, _role(name="빈 역할부여"))).json()
+    off = (
+        await _post(
+            client,
+            admin,
+            _role(name="꺼진 역할부여", is_active=False, targets=[{"cohort_id": str(cohort.id)}]),
+        )
+    ).json()
+    once = (
+        await _post(
+            client,
+            admin,
+            _role(
+                name="지난 1회",
+                schedule_type="ONCE",
+                cron_expression=None,
+                once_scheduled_at="2026-11-06T00:00:00Z",
+                targets=[{"cohort_id": str(cohort.id)}],
+            ),
+        )
+    ).json()
+    await _post(client, admin, _message(name="주간 만족도"))
+
+    page = (await client.get(f"{API}/bot-tasks", headers=admin)).json()
+    runs = {i["id"]: i["next_run_at"] for i in page["items"]}
+    assert runs[on["id"]] == "2026-11-05T01:00:00Z"  # 오늘 10시(서울)
+    assert runs[no_target["id"]] is None  # 켜진 대상 없음
+    assert runs[off["id"]] is None  # 꺼진 작업
+    assert runs[once["id"]] == "2026-11-06T00:00:00Z"
+    assert page["counts"] == {"ROLE_AUTOMATION": 4, "RESERVATION_MESSAGE": 1, "ALUMNI": 0}
+
+    # 1회 시각이 지나면 없음
+    app.state.clock = FixedClock(datetime(2026, 11, 7, 0, 0, tzinfo=UTC))
+    later = (await client.get(f"{API}/bot-tasks", headers=admin)).json()["items"]
+    assert {i["id"]: i["next_run_at"] for i in later}[once["id"]] is None
+
+    # 종류 필터는 건수에 영향 없음, 검색·켜짐 필터는 건수에도 적용
+    roles = (
+        await client.get(
+            f"{API}/bot-tasks", params={"task_type": "RESERVATION_MESSAGE"}, headers=admin
+        )
+    ).json()
+    assert [i["name"] for i in roles["items"]] == ["주간 만족도"]
+    assert roles["counts"] == page["counts"]
+    found = (
+        await client.get(
+            f"{API}/bot-tasks", params={"q": "역할부여", "is_active": True}, headers=admin
+        )
+    ).json()
+    assert sorted(i["name"] for i in found["items"]) == ["개강 역할부여", "빈 역할부여"]
+    assert found["counts"] == {"ROLE_AUTOMATION": 2, "RESERVATION_MESSAGE": 0, "ALUMNI": 0}

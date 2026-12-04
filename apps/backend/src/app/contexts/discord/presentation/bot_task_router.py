@@ -291,6 +291,21 @@ class DiscordBotTaskListItem(DiscordBotTaskResponse):
     active_target_count: int
     target_status_counts: DiscordTargetStatusCounts
     guild_target: DiscordGuildTargetSummary | None = Field(description="서버 대상 작업의 대상 서버")
+    next_run_at: datetime | None = Field(
+        description="일정 기준 다음 실행. 꺼졌거나 켜진 대상이 없거나 1회가 지났으면 null (G28)"
+    )
+
+
+class DiscordBotTaskKindCounts(BaseModel):
+    ROLE_AUTOMATION: int = Field(description="역할부여(기수 대상)")
+    RESERVATION_MESSAGE: int = Field(description="예약 메시지")
+    ALUMNI: int = Field(description="수료생 서버 대상")
+
+
+class DiscordBotTaskPage(Page[DiscordBotTaskListItem]):
+    counts: DiscordBotTaskKindCounts = Field(
+        description="종류·대상 필터만 빼고 같은 조건의 탭별 건수 (G28)"
+    )
 
 
 class DiscordImmediateExecution(BaseModel):
@@ -445,7 +460,7 @@ def _counts(c: StatusCounts) -> DiscordTargetStatusCounts:
 
 
 # ------------------------------------------------------------------ 라우트
-@router.get("/bot-tasks", response_model=Page[DiscordBotTaskListItem])
+@router.get("/bot-tasks", response_model=DiscordBotTaskPage)
 async def list_tasks(
     user: Reader,
     service: ServiceDep,
@@ -453,20 +468,23 @@ async def list_tasks(
     task_type: BotTaskType | None = None,
     target_type: DiscordGuildType | None = None,
     is_active: bool | None = None,
+    q: Annotated[str | None, Query(max_length=50, description="이름 부분 일치 (G28)")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> Page[DiscordBotTaskListItem]:
-    """최근 등록 순. 역할부여 작업 + 범위 안 대상 기수가 있는 메시지 작업(전체 범위면 모두)."""
-    items, total = await service.list_tasks(
+) -> DiscordBotTaskPage:
+    """최근 등록 순. 역할부여 작업 + 범위 안 대상 기수가 있는 메시지 작업(전체 범위면 모두).
+    `counts`는 종류·대상 필터만 뺀 탭별 건수."""
+    listed = await service.list_tasks(
         user.id,
         task_type=task_type,
         target_type=target_type,
         is_active=is_active,
+        query=q,
         now=clock.now(),
         limit=limit,
         offset=offset,
     )
-    return Page(
+    return DiscordBotTaskPage(
         items=[
             DiscordBotTaskListItem(
                 **_task_fields(s.task),
@@ -480,12 +498,14 @@ async def list_tasks(
                 )
                 if s.guild
                 else None,
+                next_run_at=s.next_run_at,
             )
-            for s in items
+            for s in listed.items
         ],
-        total=total,
+        total=listed.total,
         limit=limit,
         offset=offset,
+        counts=DiscordBotTaskKindCounts(**listed.counts),
     )
 
 
