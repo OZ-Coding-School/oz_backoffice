@@ -1,6 +1,6 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Bot, Search } from "lucide-react";
+import { Bot, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ApiError } from "@/api/errors";
@@ -9,9 +9,11 @@ import { ErrorState } from "@/components/error-state";
 import { LoadMore } from "@/components/load-more";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Spinner } from "@/components/ui/spinner";
+import { hasPermission, staffAccessQuery } from "@/features/staff/api";
 import { formatKst } from "@/lib/datetime";
 import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
@@ -28,7 +30,8 @@ import {
   type TaskKind,
   type TaskKindCounts,
 } from "../bot-tasks";
-import { BotTaskSheet } from "./bot-task-sheet";
+import type { WizardStep } from "../task-draft";
+import { BotTaskSheet, NewTaskSheet } from "./bot-task-sheet";
 import { KindBadge } from "./bot-task-parts";
 
 export type BotTaskSheetTab = "targets" | "executions";
@@ -37,8 +40,11 @@ export interface BotTasksSearch {
   type?: TaskKind;
   active?: "on" | "off";
   q?: string;
-  task?: number;
+  /** 작업 패널 (`new`는 등록 위저드) */
+  task?: number | "new";
   tab?: BotTaskSheetTab;
+  /** 등록·수정 위저드 단계 (F127). 작업 ID와 함께 있으면 수정 */
+  step?: WizardStep;
 }
 
 const ACTIVE_OPTIONS = [
@@ -60,6 +66,8 @@ export function BotTasksPage({ search }: { search: BotTasksSearch }) {
   };
   const list = useInfiniteQuery(tasksQuery(filter));
   const guildNames = useGuildNames();
+  const access = useQuery(staffAccessQuery);
+  const canManage = !!access.data && hasPermission(access.data, "discord.task.manage");
   const [q, setQ] = useState(search.q ?? "");
   const debounced = useDebounced(q.trim());
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
@@ -80,12 +88,24 @@ export function BotTasksPage({ search }: { search: BotTasksSearch }) {
         icon={Bot}
         title="봇 작업"
         description="기수 서버의 역할부여·예약 메시지와 수료생 서버 역할부여를 정해진 일정에 실행해요."
+        actions={
+          canManage ? (
+            <Button asChild>
+              <Link to="/admin/discord/tasks" search={{ ...search, task: "new", step: "kind", tab: undefined }}>
+                <Plus />
+                작업 등록
+              </Link>
+            </Button>
+          ) : null
+        }
       />
       <div className="flex items-center gap-3">
         <Segmented
           label="켜짐"
           value={search.active ?? "all"}
-          onChange={(v) => go({ active: v === "all" ? undefined : v, task: undefined, tab: undefined })}
+          onChange={(v) =>
+            go({ active: v === "all" ? undefined : v, task: undefined, tab: undefined, step: undefined })
+          }
           options={ACTIVE_OPTIONS}
           className="w-56"
         />
@@ -147,8 +167,18 @@ export function BotTasksPage({ search }: { search: BotTasksSearch }) {
           ) : null}
         </div>
       )}
-      {search.task !== undefined ? (
-        <BotTaskSheet id={search.task} search={search} onClose={() => go({ task: undefined, tab: undefined })} />
+      {search.task === "new" ? (
+        <NewTaskSheet
+          step={search.step}
+          onStep={(step) => go({ step })}
+          onDone={(id) => go({ task: id, step: undefined, tab: undefined })}
+        />
+      ) : search.task !== undefined ? (
+        <BotTaskSheet
+          id={search.task}
+          search={search}
+          onClose={() => go({ task: undefined, tab: undefined, step: undefined })}
+        />
       ) : null}
     </div>
   );
@@ -171,7 +201,7 @@ function KindTabs({ search, counts }: { search: BotTasksSearch; counts: TaskKind
           <li key={t.label}>
             <Link
               to="/admin/discord/tasks"
-              search={{ ...search, type: t.value, task: undefined, tab: undefined }}
+              search={{ ...search, type: t.value, task: undefined, tab: undefined, step: undefined }}
               aria-current={search.type === t.value ? "page" : undefined}
               aria-label={t.n === undefined ? t.label : `${t.label} ${t.n}`}
               className={cn(
@@ -213,7 +243,7 @@ function TaskRow({
         <span className="flex min-w-0 items-center gap-2">
           <Link
             to="/admin/discord/tasks"
-            search={{ ...search, task: t.id, tab: undefined }}
+            search={{ ...search, task: t.id, tab: undefined, step: undefined }}
             className="truncate text-body-strong text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
           >
             {t.name}

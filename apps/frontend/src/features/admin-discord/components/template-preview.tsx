@@ -251,7 +251,7 @@ function List({ items }: { items: string[] }) {
   );
 }
 
-function ValueInput({
+export function ValueInput({
   variable: v,
   value,
   onChange,

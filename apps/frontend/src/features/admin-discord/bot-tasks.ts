@@ -14,6 +14,8 @@ export type Execution = components["schemas"]["DiscordExecutionResponse"];
 export type ExecutionStatus = components["schemas"]["ExecutionStatus"];
 export type FailureCategory = components["schemas"]["FailureCategory"];
 export type TaskKindCounts = components["schemas"]["DiscordBotTaskKindCounts"];
+export type BotTaskCreate = components["schemas"]["DiscordBotTaskCreateRequest"];
+export type BotTaskUpdate = components["schemas"]["DiscordBotTaskUpdateRequest"];
 
 /** 목록 탭 (F126): 역할부여(기수 대상) · 예약 메시지 · 수료생 서버 */
 export type TaskKind = keyof TaskKindCounts;
@@ -150,6 +152,25 @@ export function useToggleTask(id: number) {
           body: { is_active: isActive },
         }),
       ),
+    onSuccess: () => client.invalidateQueries({ queryKey: taskKeys.all }),
+  });
+}
+
+/** 등록 (F127): 대상 기수·대상 서버를 함께 보낸다. 1회 메시지는 등록과 함께 바로 보낼 수 있다 */
+export function useCreateTask() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BotTaskCreate) => unwrap(api.POST("/api/v1/admin/discord/bot-tasks", { body })),
+    onSuccess: () => client.invalidateQueries({ queryKey: taskKeys.all }),
+  });
+}
+
+/** 수정 (F127): 보낸 칸만 바뀐다 (종류·템플릿·변수 선언·대상은 그대로) */
+export function useUpdateTask(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BotTaskUpdate) =>
+      unwrap(api.PATCH("/api/v1/admin/discord/bot-tasks/{task_id}", { params: { path: { task_id: id } }, body })),
     onSuccess: () => client.invalidateQueries({ queryKey: taskKeys.all }),
   });
 }
