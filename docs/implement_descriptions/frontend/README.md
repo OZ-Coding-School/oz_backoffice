@@ -88,4 +88,4 @@
 | 84 | [FD-3a 메시지 템플릿 목록·패널·본문 미리보기](84_discord_message_templates.md) | 완료 (#264) |
 | 85 | [FD-3b 메시지 템플릿 본문 도우미](85_discord_template_body_helpers.md) | 완료 (#265) |
 | 86 | [FD-4a 봇 작업 목록·상세 패널](86_discord_bot_tasks.md) | 완료 (#268) |
-| 87 | [FD-4b 봇 작업 등록·수정 위저드](87_discord_bot_task_wizard.md) | PR 진행 중 |
+| 87 | [FD-4b 봇 작업 등록·수정 위저드](87_discord_bot_task_wizard.md) | 완료 (#269) |
