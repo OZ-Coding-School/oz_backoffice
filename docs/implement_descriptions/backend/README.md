@@ -159,4 +159,4 @@
 | 155 | [미리보기 담당자 이름 (DB-5d)](155_discord_preview_user_names.md) | 완료 (#263) |
 | 156 | [봇 작업 목록 보완 (DB-6c)](156_discord_bot_task_list.md) | 완료 (#266) |
 | 157 | [담당자 변수가 비면 이름 글자 그대로 (DB-5e)](157_discord_staff_variable_fallback.md) | 완료 (#267) |
-| 158 | [역할부여 작업 실행 허용 누락 수정](158_discord_role_runnable.md) | PR 진행 중 |
+| 158 | [역할부여 작업 실행 허용 누락 수정](158_discord_role_runnable.md) | 완료 (#270) |

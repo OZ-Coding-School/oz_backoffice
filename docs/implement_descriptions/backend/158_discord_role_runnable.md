@@ -1,7 +1,7 @@
 # 158. 역할부여 작업 실행 허용 누락 수정
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #270
 - 관련 결정: `docs/decisions.md` G15(실행 동시성), G21·G22(역할부여 실행기 DB-11)
 - 계획: `docs/implement_plans/discord_frontend.md` FD-4c 확인 중 발견
 - 이전 기록: [149. 기수 서버 역할부여 실행기 (DB-11a)](149_discord_role_automation.md), [150. 수료생 서버 역할부여 (DB-11b)](150_discord_alumni_role_automation.md)
