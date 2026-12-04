@@ -1,7 +1,7 @@
 # 157. 담당자 변수가 비면 이름 글자 그대로 (DB-5e)
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #267
 - 관련 결정: `docs/decisions.md` G29 (G12 보완)
 - 계획: `docs/implement_plans/discord_frontend.md` FD-4a 확인 중 백엔드 보완
 - 이전 기록: [155. 미리보기 담당자 이름 (DB-5d)](155_discord_preview_user_names.md)
