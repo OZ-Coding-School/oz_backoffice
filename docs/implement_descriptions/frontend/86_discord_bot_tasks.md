@@ -1,7 +1,7 @@
 # 86. FD-4a 봇 작업 목록·상세 패널
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #268
 - 관련 결정: `docs/decisions.md` F126(목록 탭·넓은 패널, 쉬운 말 일정, 본문 디스코드 미리보기, 미리보기 조건은 본문이 쓰는 변수만), F125(FD-4 PR 분할), F123(본문 미리보기 먼저), F116(선 구현 → 피드백 → 최종 Figma), G28(목록 다음 실행·검색·건수), G29(담당자 변수 빈 값 → 이름 글자)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-4
 - 이전 기록: [85. FD-3b 메시지 템플릿 본문 도우미](85_discord_template_body_helpers.md), 백엔드 [156. 봇 작업 목록 보완 (DB-6c)](../backend/156_discord_bot_task_list.md), [157. 담당자 변수 빈 값 (DB-5e)](../backend/157_discord_staff_variable_fallback.md)
