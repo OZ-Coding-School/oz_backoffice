@@ -9,6 +9,7 @@ import { server } from "@/mocks/node";
 import { renderRoute } from "@/test/render";
 
 import { progressText, resultLines } from "./bot-task-targets";
+import { memberGroups } from "./executions";
 import type { BotTaskDetail, Execution, TaskTarget } from "./bot-tasks";
 
 const ADMIN = makeMe({ name: "김관리", account_type: "STAFF", is_super_admin: false });
@@ -73,7 +74,10 @@ function task(id: number, extra: Partial<BotTaskDetail>): BotTaskDetail {
   };
 }
 
-const ROLE = task(1, { name: "개강 역할부여", targets: [target(10, 1, { is_active: false })] });
+const ROLE = task(1, {
+  name: "개강 역할부여",
+  targets: [target(10, 1, { is_active: false }), target(12, 1, { cohort: C13 })],
+});
 const MESSAGE = task(2, {
   name: "주간 만족도",
   task_type: "RESERVATION_MESSAGE",
@@ -216,6 +220,41 @@ function mockApi(codes = ["discord.task.read", "discord.task.manage", "discord.g
         return HttpResponse.json(execution({}), { status: 202 });
       },
     ),
+    http.get(apiUrl("/api/v1/admin/discord/executions"), ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      calls.push({ method: "HISTORY", path: q.toString() });
+      const items = [
+        execution({
+          id: "h1",
+          status: "COMPLETED",
+          execution_by: "AUTO",
+          executed_by: null,
+          dry_run: false,
+          scheduled_at: "2026-12-03T01:00:00Z",
+          started_at: "2026-12-03T01:00:05Z",
+          finished_at: "2026-12-03T01:01:00Z",
+          result: {
+            target_count: 5,
+            granted_count: 3,
+            unmatched_count: 2,
+            members: { unmatched: [{ user_id: "1", name: "홍길동" }], invalid_nickname: [] },
+            members_truncated: { unmatched: 1 },
+          },
+        }),
+        execution({ id: "h2", status: "PENDING", scheduled_at: "2026-12-04T01:00:00Z" }),
+      ].filter((e) => !q.get("status") || e.status === q.get("status"));
+      return HttpResponse.json({ items, total: items.length, limit: 20, offset: 0 });
+    }),
+    http.get(apiUrl("/api/v1/admin/discord/executions/status-counts"), () =>
+      HttpResponse.json({ total: 2, pending: 1, in_progress: 0, completed: 1, failed: 0, canceled: 0 }),
+    ),
+    http.post(apiUrl("/api/v1/admin/discord/executions/{execution_id}/cancel"), ({ params }) => {
+      calls.push({ method: "CANCEL", path: String(params.execution_id) });
+      return HttpResponse.json(
+        { error: { code: "execution_not_cancelable", message: "대기 중인 실행만 취소할 수 있습니다." } },
+        { status: 409 },
+      );
+    }),
     http.get(apiUrl("/api/v1/admin/discord/executions/{execution_id}"), () => {
       polls += 1;
       return HttpResponse.json(
@@ -364,5 +403,48 @@ describe("디스코드 › 봇 작업 대상·수동 실행 (FD-4c)", () => {
     expect(within(card).queryByRole("switch")).not.toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: "수정" })).not.toBeInTheDocument();
     expect(within(card).queryByRole("button", { name: "실행" })).not.toBeInTheDocument();
+  });
+  it("실패 멤버 이유별 묶음", () => {
+    expect(
+      memberGroups({
+        members: { grant_failed: [], unmatched: [{ user_id: "1", name: "", reason: "명단 없음" }] },
+        members_truncated: { unmatched: 4 },
+      }),
+    ).toEqual([
+      { key: "unmatched", label: "명단과 맞지 않음", members: [{ name: "1", reason: "명단 없음" }], more: 4 },
+    ]);
+    expect(memberGroups(null)).toEqual([]);
+  });
+
+  it("실행 이력 탭: 상태 건수·상태/기수로 거르기, 행을 펼치면 결과·실패 멤버, 대기 중이면 [실행 취소]", async () => {
+    const calls = mockApi();
+    await renderRoute(`${PATH}?task=1&tab=executions`);
+    const user = userEvent.setup();
+    const list = await screen.findByRole("list", { name: "실행 이력" });
+    expect(screen.getByRole("radio", { name: "대기 1" })).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "HISTORY")?.path).toContain("bot_task_id=1");
+
+    const rows = within(list).getAllByRole("button", { expanded: false });
+    await user.click(rows[0]!);
+    const detail = await within(list).findByRole("region", { name: "실행 상세" });
+    expect(detail).toHaveTextContent("정기 실행");
+    expect(within(detail).getByRole("region", { name: "명단과 맞지 않음" })).toHaveTextContent("명단과 맞지 않음 2명");
+    expect(detail).toHaveTextContent("홍길동");
+    expect(detail).toHaveTextContent("외 1명");
+    expect(within(detail).queryByRole("button", { name: "실행 취소" })).not.toBeInTheDocument();
+
+    await user.click(rows[1]!);
+    const pending = await within(list).findByRole("region", { name: "실행 상세" });
+    await user.click(within(pending).getByRole("button", { name: "실행 취소" }));
+    expect(await within(pending).findByText("대기 중인 실행만 취소할 수 있습니다.")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "CANCEL")?.path).toBe("h2");
+
+    await user.click(screen.getByRole("radio", { name: "완료 1" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "HISTORY").at(-1)?.path).toContain("status=COMPLETED"));
+    await user.click(screen.getByRole("combobox", { name: "기수" }));
+    await user.click(await screen.findByRole("option", { name: "백엔드 13기" }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === "HISTORY").at(-1)?.path).toContain(`cohort_id=${C13.id}`),
+    );
   });
 });

@@ -226,7 +226,7 @@ function CohortTargetCard({
         />
       ) : g ? (
         <>
-          <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 text-body">
+          <dl className="grid grid-cols-[minmax(112px,max-content)_minmax(0,1fr)] gap-x-8 gap-y-1.5 text-body">
             <Row label="다음 실행">
               {g.next_send_at ? <span className="tabular-nums">{dayTime(g.next_send_at)}</span> : <Muted>없음</Muted>}
             </Row>
@@ -498,7 +498,7 @@ function GuildTargetCard({
         </form>
       ) : (
         <>
-          <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 text-body">
+          <dl className="grid grid-cols-[minmax(112px,max-content)_minmax(0,1fr)] gap-x-8 gap-y-1.5 text-body">
             <Row label="다음 실행">
               {g.next_send_at ? <span className="tabular-nums">{dayTime(g.next_send_at)}</span> : <Muted>없음</Muted>}
             </Row>
@@ -643,7 +643,10 @@ function RunProgress({ id, onClose }: { id: string; onClose: () => void }) {
           {running && progress ? <span className="text-body text-foreground">{progressText(progress)}</span> : null}
         </div>
         {e && !running && lines.length ? (
-          <dl aria-label="실행 결과" className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-1 text-body">
+          <dl
+            aria-label="실행 결과"
+            className="grid grid-cols-[minmax(112px,max-content)_minmax(0,1fr)] gap-x-8 gap-y-1.5 text-body"
+          >
             {lines.map(([label, value]) => (
               <Row key={label} label={label}>
                 <span className="tabular-nums">{value}</span>
@@ -852,7 +855,7 @@ function LastExecution({ target: g }: { target: Pick<TaskTarget, "last_execution
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt className="text-muted-foreground">{label}</dt>
+      <dt className="whitespace-nowrap text-muted-foreground">{label}</dt>
       <dd className="min-w-0">{children}</dd>
     </>
   );

@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { KIND_ORDER, type TaskKind } from "@/features/admin-discord/bot-tasks";
+import { KIND_ORDER, type ExecutionStatus, type TaskKind } from "@/features/admin-discord/bot-tasks";
+
+const EXECUTION_STATUSES: ExecutionStatus[] = ["PENDING", "IN_PROGRESS", "COMPLETED", "FAILED", "CANCELED"];
 import { WIZARD_STEPS, type WizardStep } from "@/features/admin-discord/task-draft";
 import { BotTasksPage, type BotTasksSearch } from "@/features/admin-discord/components/bot-tasks-page";
 
-/** 디스코드 › 봇 작업 (FD-4a·F126). 종류 탭 `type`, 켜짐 `active`, 검색 `q`, 작업 패널 `task`(`new`는 등록), 패널 탭 `tab`, 등록·수정 단계 `step`(F127) */
+/** 디스코드 › 봇 작업 (FD-4a·F126). 종류 탭 `type`, 켜짐 `active`, 검색 `q`, 작업 패널 `task`(`new`는 등록), 패널 탭 `tab`, 등록·수정 단계 `step`(F127), 실행 이력 상태·기수 `run_status`·`run_cohort`(F129) */
 export const Route = createFileRoute("/_staff/admin/discord/tasks")({
   validateSearch: (search: Record<string, unknown>): BotTasksSearch => {
     const out: BotTasksSearch = {};
@@ -16,6 +18,12 @@ export const Route = createFileRoute("/_staff/admin/discord/tasks")({
     if (typeof out.task === "number" && (search.tab === "targets" || search.tab === "executions")) out.tab = search.tab;
     if (out.task !== undefined && WIZARD_STEPS.includes(search.step as WizardStep))
       out.step = search.step as WizardStep;
+    if (out.tab === "executions") {
+      if (EXECUTION_STATUSES.includes(search.run_status as ExecutionStatus))
+        out.run_status = search.run_status as ExecutionStatus;
+      if (typeof search.run_cohort === "string" && /^[0-9a-f-]{36}$/i.test(search.run_cohort))
+        out.run_cohort = search.run_cohort;
+    }
     return out;
   },
   component: function BotTasks() {

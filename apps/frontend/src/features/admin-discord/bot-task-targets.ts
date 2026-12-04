@@ -71,7 +71,11 @@ export function useRunTask(taskId: number) {
               body: options,
             }),
           ),
-    onSuccess: () => client.invalidateQueries({ queryKey: taskKeys.all }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: taskKeys.all }),
+        client.invalidateQueries({ queryKey: ["admin-discord", "executions"] }),
+      ]),
   });
 }
 

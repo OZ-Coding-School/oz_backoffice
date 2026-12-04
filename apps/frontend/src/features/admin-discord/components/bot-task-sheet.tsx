@@ -19,26 +19,24 @@ import { hasPermission, staffAccessQuery } from "@/features/staff/api";
 import { formatKst, formatKstDayTime } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
-import { cohortLabel } from "../api";
 import {
-  FAILURE_CATEGORY_LABELS,
   KIND_LABELS,
   nextRunsQuery,
   scheduleSummary,
   STAGE_LABELS,
-  taskExecutionsQuery,
   taskKind,
   taskQuery,
   useDeleteTask,
   useToggleTask,
   type BotTaskDetail,
 } from "../bot-tasks";
-import { ExecutionBadge, KindBadge } from "./bot-task-parts";
+import { KindBadge } from "./bot-task-parts";
 import type { BotTaskSheetTab, BotTasksSearch } from "./bot-tasks-page";
 import { BodyView } from "./template-parts";
 import { TemplatePreview } from "./template-preview";
 import { BotTaskWizard } from "./bot-task-wizard";
 import { TargetsTab } from "./bot-task-targets";
+import { ExecutionsTab } from "./bot-task-executions";
 import type { WizardStep } from "../task-draft";
 
 const MANAGE = "discord.task.manage";
@@ -67,7 +65,7 @@ export function NewTaskSheet({
   );
 }
 
-/** 봇 작업 패널 (F126): 넓은 패널, 탭 정보 · 대상 · 최근 실행. 머리에 켜기/끄기·[삭제] */
+/** 봇 작업 패널 (F126): 넓은 패널, 탭 정보 · 대상 · 실행 이력. 머리에 켜기/끄기·[삭제] */
 export function BotTaskSheet({ id, search, onClose }: { id: number; search: BotTasksSearch; onClose: () => void }) {
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
@@ -85,7 +83,10 @@ function TaskDetail({ id, search, onClose }: { id: number; search: BotTasksSearc
   const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
   const goStep = (step: WizardStep | undefined) =>
-    void navigate({ to: "/admin/discord/tasks", search: { ...search, step, tab: undefined } });
+    void navigate({
+      to: "/admin/discord/tasks",
+      search: { ...search, step, tab: undefined, run_status: undefined, run_cohort: undefined },
+    });
 
   if (task.isPending) {
     return (
@@ -133,7 +134,10 @@ function TaskDetail({ id, search, onClose }: { id: number; search: BotTasksSearc
             <div className="flex items-center gap-3">
               <ActiveSwitch task={t} />
               <Button variant="outline" size="sm" asChild>
-                <Link to="/admin/discord/tasks" search={{ ...search, step: "schedule", tab: undefined }}>
+                <Link
+                  to="/admin/discord/tasks"
+                  search={{ ...search, step: "schedule", tab: undefined, run_status: undefined, run_cohort: undefined }}
+                >
                   수정
                 </Link>
               </Button>
@@ -155,7 +159,7 @@ function TaskDetail({ id, search, onClose }: { id: number; search: BotTasksSearc
         {search.tab === "targets" ? (
           <TargetsTab task={t} />
         ) : search.tab === "executions" ? (
-          <ExecutionsTab taskId={t.id} />
+          <ExecutionsTab task={t} search={search} />
         ) : (
           <InfoTab task={t} />
         )}
@@ -168,7 +172,7 @@ function TaskDetail({ id, search, onClose }: { id: number; search: BotTasksSearc
 const TABS: { value: BotTaskSheetTab | undefined; label: string }[] = [
   { value: undefined, label: "정보" },
   { value: "targets", label: "대상" },
-  { value: "executions", label: "최근 실행" },
+  { value: "executions", label: "실행 이력" },
 ];
 
 function SheetTabs({ search, targetCount }: { search: BotTasksSearch; targetCount: number }) {
@@ -330,54 +334,6 @@ function InfoTab({ task: t }: { task: BotTaskDetail }) {
         </PanelSection>
       )}
     </>
-  );
-}
-
-function ExecutionsTab({ taskId }: { taskId: number }) {
-  const list = useQuery(taskExecutionsQuery(taskId));
-  if (list.isPending) {
-    return (
-      <div className="flex justify-center py-10">
-        <Spinner />
-      </div>
-    );
-  }
-  if (list.isError) return <ErrorState onRetry={() => void list.refetch()} />;
-  if (!list.data.items.length) return <p className="text-body text-muted-foreground">아직 실행한 적이 없어요.</p>;
-  return (
-    <div className="flex flex-col gap-2">
-      <ul
-        aria-label="최근 실행"
-        className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card"
-      >
-        {list.data.items.map((e) => (
-          <li
-            key={e.id}
-            className="grid grid-cols-[150px_minmax(0,1fr)_150px_72px] items-center gap-3 px-4 py-2.5 text-body"
-          >
-            <span className="tabular-nums">{formatKst(e.scheduled_at ?? e.created_at ?? "", "MM.dd (EEE) HH:mm")}</span>
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate">{e.cohort ? cohortLabel(e.cohort) : "수료생 서버"}</span>
-              {e.dry_run ? <Badge variant="outline">dry run</Badge> : null}
-              {e.failure_category ? (
-                <span className="truncate text-caption text-muted-foreground">
-                  {FAILURE_CATEGORY_LABELS[e.failure_category]}
-                </span>
-              ) : null}
-            </span>
-            <span className="truncate text-caption text-muted-foreground">
-              {e.execution_by === "USER" ? `수동${e.executed_by ? ` · ${e.executed_by.name}` : ""}` : "자동"}
-            </span>
-            <span className="justify-self-end">
-              <ExecutionBadge status={e.status} />
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="text-caption text-muted-foreground">
-        최근 {list.data.items.length}건{list.data.total > list.data.items.length ? ` / 전체 ${list.data.total}건` : ""}
-      </p>
-    </div>
   );
 }
 

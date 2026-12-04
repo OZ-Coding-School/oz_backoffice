@@ -28,6 +28,7 @@ import {
   type BotTaskListItem,
   type TaskFilter,
   type TaskKind,
+  type ExecutionStatus,
   type TaskKindCounts,
 } from "../bot-tasks";
 import type { WizardStep } from "../task-draft";
@@ -45,6 +46,9 @@ export interface BotTasksSearch {
   tab?: BotTaskSheetTab;
   /** 등록·수정 위저드 단계 (F127). 작업 ID와 함께 있으면 수정 */
   step?: WizardStep;
+  /** 실행 이력 탭 걸러 보기 (F129): 상태·기수 */
+  run_status?: ExecutionStatus;
+  run_cohort?: string;
 }
 
 const ACTIVE_OPTIONS = [
@@ -91,7 +95,17 @@ export function BotTasksPage({ search }: { search: BotTasksSearch }) {
         actions={
           canManage ? (
             <Button asChild>
-              <Link to="/admin/discord/tasks" search={{ ...search, task: "new", step: "kind", tab: undefined }}>
+              <Link
+                to="/admin/discord/tasks"
+                search={{
+                  ...search,
+                  task: "new",
+                  step: "kind",
+                  tab: undefined,
+                  run_status: undefined,
+                  run_cohort: undefined,
+                }}
+              >
                 <Plus />
                 작업 등록
               </Link>
@@ -104,7 +118,14 @@ export function BotTasksPage({ search }: { search: BotTasksSearch }) {
           label="켜짐"
           value={search.active ?? "all"}
           onChange={(v) =>
-            go({ active: v === "all" ? undefined : v, task: undefined, tab: undefined, step: undefined })
+            go({
+              active: v === "all" ? undefined : v,
+              task: undefined,
+              tab: undefined,
+              run_status: undefined,
+              run_cohort: undefined,
+              step: undefined,
+            })
           }
           options={ACTIVE_OPTIONS}
           className="w-56"
@@ -171,13 +192,17 @@ export function BotTasksPage({ search }: { search: BotTasksSearch }) {
         <NewTaskSheet
           step={search.step}
           onStep={(step) => go({ step })}
-          onDone={(id) => go({ task: id, step: undefined, tab: undefined })}
+          onDone={(id) =>
+            go({ task: id, step: undefined, tab: undefined, run_status: undefined, run_cohort: undefined })
+          }
         />
       ) : search.task !== undefined ? (
         <BotTaskSheet
           id={search.task}
           search={search}
-          onClose={() => go({ task: undefined, tab: undefined, step: undefined })}
+          onClose={() =>
+            go({ task: undefined, tab: undefined, run_status: undefined, run_cohort: undefined, step: undefined })
+          }
         />
       ) : null}
     </div>
@@ -201,7 +226,15 @@ function KindTabs({ search, counts }: { search: BotTasksSearch; counts: TaskKind
           <li key={t.label}>
             <Link
               to="/admin/discord/tasks"
-              search={{ ...search, type: t.value, task: undefined, tab: undefined, step: undefined }}
+              search={{
+                ...search,
+                type: t.value,
+                task: undefined,
+                tab: undefined,
+                run_status: undefined,
+                run_cohort: undefined,
+                step: undefined,
+              }}
               aria-current={search.type === t.value ? "page" : undefined}
               aria-label={t.n === undefined ? t.label : `${t.label} ${t.n}`}
               className={cn(
@@ -243,7 +276,14 @@ function TaskRow({
         <span className="flex min-w-0 items-center gap-2">
           <Link
             to="/admin/discord/tasks"
-            search={{ ...search, task: t.id, tab: undefined, step: undefined }}
+            search={{
+              ...search,
+              task: t.id,
+              tab: undefined,
+              run_status: undefined,
+              run_cohort: undefined,
+              step: undefined,
+            }}
             className="truncate text-body-strong text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
           >
             {t.name}
