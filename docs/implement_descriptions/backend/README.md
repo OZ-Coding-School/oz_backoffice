@@ -158,3 +158,4 @@
 | 154 | [메시지 템플릿 목록 보완 (DB-5c)](154_discord_message_template_list.md) | 완료 (#262) |
 | 155 | [미리보기 담당자 이름 (DB-5d)](155_discord_preview_user_names.md) | 완료 (#263) |
 | 156 | [봇 작업 목록 보완 (DB-6c)](156_discord_bot_task_list.md) | 완료 (#266) |
+| 157 | [담당자 변수가 비면 이름 글자 그대로 (DB-5e)](157_discord_staff_variable_fallback.md) | 완료 (#267) |
