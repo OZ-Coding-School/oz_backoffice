@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -39,6 +39,8 @@ import { ExecutionBadge, KindBadge, TargetStatusBadge } from "./bot-task-parts";
 import type { BotTaskSheetTab, BotTasksSearch } from "./bot-tasks-page";
 import { BodyView } from "./template-parts";
 import { TemplatePreview } from "./template-preview";
+import { BotTaskWizard } from "./bot-task-wizard";
+import type { WizardStep } from "../task-draft";
 
 const MANAGE = "discord.task.manage";
 const BODY_MODES = [
@@ -46,6 +48,25 @@ const BODY_MODES = [
   { value: "preview", label: "미리보기" },
 ] as const;
 const dayTime = (at: string) => formatKst(at, "yyyy. M. d. (EEE) HH:mm");
+
+/** 등록 위저드 패널 (F127) */
+export function NewTaskSheet({
+  step,
+  onStep,
+  onDone,
+}: {
+  step: WizardStep | undefined;
+  onStep: (step: WizardStep) => void;
+  onDone: (id?: number) => void;
+}) {
+  return (
+    <Sheet open onOpenChange={(open) => (open ? undefined : onDone())}>
+      <SheetContent aria-describedby={undefined} className="w-220">
+        <BotTaskWizard step={step} onStep={onStep} onDone={onDone} />
+      </SheetContent>
+    </Sheet>
+  );
+}
 
 /** 봇 작업 패널 (F126): 넓은 패널, 탭 정보 · 대상 · 최근 실행. 머리에 켜기/끄기·[삭제] */
 export function BotTaskSheet({ id, search, onClose }: { id: number; search: BotTasksSearch; onClose: () => void }) {
@@ -63,6 +84,9 @@ function TaskDetail({ id, search, onClose }: { id: number; search: BotTasksSearc
   const access = useQuery(staffAccessQuery);
   const canManage = !!access.data && hasPermission(access.data, MANAGE);
   const [deleting, setDeleting] = useState(false);
+  const navigate = useNavigate();
+  const goStep = (step: WizardStep | undefined) =>
+    void navigate({ to: "/admin/discord/tasks", search: { ...search, step, tab: undefined } });
 
   if (task.isPending) {
     return (
@@ -91,6 +115,9 @@ function TaskDetail({ id, search, onClose }: { id: number; search: BotTasksSearc
   }
   const t = task.data;
   const kind = taskKind(t);
+  if (search.step && canManage) {
+    return <BotTaskWizard key={t.id} task={t} step={search.step} onStep={goStep} onDone={() => goStep(undefined)} />;
+  }
   return (
     <>
       <PanelHead
@@ -106,6 +133,11 @@ function TaskDetail({ id, search, onClose }: { id: number; search: BotTasksSearc
           canManage ? (
             <div className="flex items-center gap-3">
               <ActiveSwitch task={t} />
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/admin/discord/tasks" search={{ ...search, step: "schedule", tab: undefined }}>
+                  수정
+                </Link>
+              </Button>
               <Button
                 variant="outline"
                 size="sm"
