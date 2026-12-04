@@ -51,8 +51,13 @@ READ = "discord.task.read"
 MANAGE = "discord.task.manage"
 
 Runnable = tuple[BotTaskType, DiscordGuildType]  # 실행기가 있는 (작업 종류, 대상 종류)
+# 실행기가 있는 작업 종류 (워커 `app.workers.tasks.discord`의 runners와 같아야 한다)
 RUNNABLE: frozenset[Runnable] = frozenset(
-    {(BotTaskType.RESERVATION_MESSAGE, DiscordGuildType.COHORT)}  # 역할부여는 DB-11에서 더한다
+    {
+        (BotTaskType.RESERVATION_MESSAGE, DiscordGuildType.COHORT),
+        (BotTaskType.ROLE_AUTOMATION, DiscordGuildType.COHORT),  # DB-11a
+        (BotTaskType.ROLE_AUTOMATION, DiscordGuildType.ALUMNI),  # DB-11b
+    }
 )
 
 
