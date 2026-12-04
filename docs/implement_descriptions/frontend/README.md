@@ -89,3 +89,4 @@
 | 85 | [FD-3b 메시지 템플릿 본문 도우미](85_discord_template_body_helpers.md) | 완료 (#265) |
 | 86 | [FD-4a 봇 작업 목록·상세 패널](86_discord_bot_tasks.md) | 완료 (#268) |
 | 87 | [FD-4b 봇 작업 등록·수정 위저드](87_discord_bot_task_wizard.md) | 완료 (#269) |
+| 88 | [FD-4c 봇 작업 대상 기수 관리·수동 실행·실행 이력 탭](88_discord_bot_task_targets_run.md) | 완료 (#271) |

@@ -91,7 +91,6 @@ export const taskKeys = {
   list: (f: TaskFilter) => ["admin-discord", "bot-tasks", "list", f.kind, f.active, f.q] as const,
   detail: (id: number) => ["admin-discord", "bot-tasks", "detail", id] as const,
   nextRuns: (id: number) => ["admin-discord", "bot-tasks", "next-runs", id] as const,
-  executions: (id: number) => ["admin-discord", "bot-tasks", "executions", id] as const,
 };
 
 /** 목록 (최근 등록 순). `counts`는 종류·대상 필터만 뺀 탭별 건수 (G28) */
@@ -131,14 +130,6 @@ export const nextRunsQuery = (id: number) =>
       unwrap(
         api.GET("/api/v1/admin/discord/bot-tasks/{task_id}/next-runs", { params: { path: { task_id: id } } }),
       ).then((r) => r.items),
-  });
-
-/** 이 작업의 최근 실행 20개 */
-export const taskExecutionsQuery = (id: number) =>
-  queryOptions({
-    queryKey: taskKeys.executions(id),
-    queryFn: () =>
-      unwrap(api.GET("/api/v1/admin/discord/executions", { params: { query: { bot_task_id: id, limit: 20 } } })),
   });
 
 /** 작업 켜기·끄기 */

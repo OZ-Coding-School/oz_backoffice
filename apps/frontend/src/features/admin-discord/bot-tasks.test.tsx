@@ -205,6 +205,9 @@ function mockApi(codes = ["discord.task.read", "discord.task.manage"]) {
       calls.push({ method: "EXECUTIONS", query: new URL(request.url).searchParams.toString() });
       return HttpResponse.json({ items: [EXECUTION], total: 1, limit: 20, offset: 0 });
     }),
+    http.get(apiUrl("/api/v1/admin/discord/executions/status-counts"), () =>
+      HttpResponse.json({ total: 1, pending: 0, in_progress: 0, completed: 0, failed: 1, canceled: 0 }),
+    ),
     http.get(apiUrl("/api/v1/admin/discord/message-variables"), () =>
       HttpResponse.json({
         variables: [
@@ -275,7 +278,7 @@ describe("디스코드 › 봇 작업 (FD-4a)", () => {
     await waitFor(() => expect(calls.at(-1)?.query).toContain("task_type=RESERVATION_MESSAGE"));
   });
 
-  it("패널: 정보(일정·다음 실행) → 대상 카드 → 최근 실행", async () => {
+  it("패널: 정보(일정·다음 실행) → 대상 카드 → 실행 이력", async () => {
     const calls = mockApi();
     await renderRoute(`${PATH}?task=1`);
     const user = userEvent.setup();
@@ -288,8 +291,8 @@ describe("디스코드 › 봇 작업 (FD-4a)", () => {
     expect(card).toHaveTextContent("진행 중");
     expect(card).toHaveTextContent("완료");
 
-    await user.click(screen.getByRole("link", { name: "최근 실행" }));
-    const list = await screen.findByRole("list", { name: "최근 실행" });
+    await user.click(screen.getByRole("link", { name: "실행 이력" }));
+    const list = await screen.findByRole("list", { name: "실행 이력" });
     expect(list).toHaveTextContent("dry run");
     expect(list).toHaveTextContent("서버");
     expect(list).toHaveTextContent("수동 · 김관리");
