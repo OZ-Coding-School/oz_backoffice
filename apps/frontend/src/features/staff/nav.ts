@@ -1,5 +1,6 @@
 import {
   BadgeCheck,
+  Bot,
   Building2,
   CalendarCheck,
   CalendarDays,
@@ -172,15 +173,21 @@ const MODULES: StaffModule[] = [
   {
     key: "discord",
     label: "디스코드",
-    description: "서버·메시지 템플릿",
+    description: "서버·봇 작업·메시지 템플릿",
     icon: DiscordIcon,
-    // G8·F118: 서버·메시지 템플릿 (대시보드·봇 작업·실행 이력·서버 템플릿은 FD-4~FD-7에서 더한다)
+    // G8·F118: 서버·봇 작업·메시지 템플릿 (대시보드·실행 이력·서버 템플릿은 FD-5~FD-7에서 더한다)
     items: [
       {
         to: "/admin/discord/guilds",
         label: "서버",
         icon: Server,
         permissions: ["discord.guild.read"],
+      },
+      {
+        to: "/admin/discord/tasks",
+        label: "봇 작업",
+        icon: Bot,
+        permissions: ["discord.task.read"],
       },
       {
         to: "/admin/discord/message-templates",

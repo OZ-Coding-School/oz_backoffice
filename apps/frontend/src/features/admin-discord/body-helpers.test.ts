@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { DiscordGuild } from "./api";
 import {
   addDays,
+  previewNeeds,
   dateExample,
   dateFormatError,
   dateToken,
@@ -94,5 +95,38 @@ describe("defaultGuild", () => {
     expect(defaultGuild(all, null, null)?.id).toBe("fe1");
     expect(defaultGuild([alumni], null, null)?.id).toBe("alumni");
     expect(defaultGuild([], null, null)).toBeUndefined();
+  });
+});
+
+describe("previewNeeds", () => {
+  const SYSTEM = [
+    { name: "기수", kind: "COHORT" },
+    { name: "기수 역할", kind: "COHORT" },
+    { name: "개강일", kind: "COHORT" },
+    { name: "발송일", kind: "SEND_TIME" },
+    { name: "주차", kind: "SEND_TIME" },
+    { name: "조교", kind: "STAFF" },
+  ];
+  const USER = [
+    { name: "설문", input: "COHORT" },
+    { name: "링크", input: "TASK" },
+  ];
+  const needs = (body: string) => previewNeeds(body, SYSTEM, USER);
+  it("변수가 없거나 멘션·작업 공통 값만 쓰면 둘 다 필요 없다", () => {
+    expect(needs("안녕하세요")).toEqual({ cohort: false, sendTime: false });
+    expect(needs("{@역할:수강생} {#채널:공지} {링크}")).toEqual({ cohort: false, sendTime: false });
+  });
+  it("기수·기수 역할·직원·기수별 값·개강일 계산은 기수만", () => {
+    for (const body of ["{기수}", "{기수 역할}", "{조교}", "{설문}", "{개강일+2주:M/D}"]) {
+      expect(needs(body)).toEqual({ cohort: true, sendTime: false });
+    }
+  });
+  it("발송일은 발송 시점만, 주차·D-day(개강일)는 둘 다", () => {
+    expect(needs("{발송일:M월 D일}")).toEqual({ cohort: false, sendTime: true });
+    expect(needs("{주차}")).toEqual({ cohort: true, sendTime: true });
+    expect(needs("{D-day:개강일}")).toEqual({ cohort: true, sendTime: true });
+  });
+  it("변수 목록을 모르면 둘 다 보인다", () => {
+    expect(previewNeeds("안녕", undefined, [])).toEqual({ cohort: true, sendTime: true });
   });
 });

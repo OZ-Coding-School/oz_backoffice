@@ -47,6 +47,7 @@ import { Route as StaffAdminAdministrationContractsRouteImport } from './routes/
 import { Route as StaffAdminAdministrationSettlementsRouteImport } from './routes/_staff/admin/administration/settlements'
 import { Route as StaffAdminDiscordGuildsRouteImport } from './routes/_staff/admin/discord/guilds'
 import { Route as StaffAdminDiscordMessageTemplatesRouteImport } from './routes/_staff/admin/discord/message-templates'
+import { Route as StaffAdminDiscordTasksRouteImport } from './routes/_staff/admin/discord/tasks'
 import { Route as StaffAdminMembersApprovalsRouteImport } from './routes/_staff/admin/members/approvals'
 import { Route as StaffAdminMembersUsersRouteImport } from './routes/_staff/admin/members/users'
 import { Route as StaffAdminMentoringDashboardRouteImport } from './routes/_staff/admin/mentoring/dashboard'
@@ -275,6 +276,11 @@ const StaffAdminDiscordMessageTemplatesRoute =
     path: '/admin/discord/message-templates',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffAdminDiscordTasksRoute = StaffAdminDiscordTasksRouteImport.update({
+  id: '/admin/discord/tasks',
+  path: '/admin/discord/tasks',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffAdminMembersApprovalsRoute =
   StaffAdminMembersApprovalsRouteImport.update({
     id: '/admin/members/approvals',
@@ -420,6 +426,7 @@ export interface FileRoutesByFullPath {
   '/admin/administration/settlements': typeof StaffAdminAdministrationSettlementsRoute
   '/admin/discord/guilds': typeof StaffAdminDiscordGuildsRoute
   '/admin/discord/message-templates': typeof StaffAdminDiscordMessageTemplatesRoute
+  '/admin/discord/tasks': typeof StaffAdminDiscordTasksRoute
   '/admin/members/approvals': typeof StaffAdminMembersApprovalsRoute
   '/admin/members/users': typeof StaffAdminMembersUsersRoute
   '/admin/mentoring/dashboard': typeof StaffAdminMentoringDashboardRoute
@@ -476,6 +483,7 @@ export interface FileRoutesByTo {
   '/admin/administration/settlements': typeof StaffAdminAdministrationSettlementsRoute
   '/admin/discord/guilds': typeof StaffAdminDiscordGuildsRoute
   '/admin/discord/message-templates': typeof StaffAdminDiscordMessageTemplatesRoute
+  '/admin/discord/tasks': typeof StaffAdminDiscordTasksRoute
   '/admin/members/approvals': typeof StaffAdminMembersApprovalsRoute
   '/admin/members/users': typeof StaffAdminMembersUsersRoute
   '/admin/mentoring/dashboard': typeof StaffAdminMentoringDashboardRoute
@@ -537,6 +545,7 @@ export interface FileRoutesById {
   '/_staff/admin/administration/settlements': typeof StaffAdminAdministrationSettlementsRoute
   '/_staff/admin/discord/guilds': typeof StaffAdminDiscordGuildsRoute
   '/_staff/admin/discord/message-templates': typeof StaffAdminDiscordMessageTemplatesRoute
+  '/_staff/admin/discord/tasks': typeof StaffAdminDiscordTasksRoute
   '/_staff/admin/members/approvals': typeof StaffAdminMembersApprovalsRoute
   '/_staff/admin/members/users': typeof StaffAdminMembersUsersRoute
   '/_staff/admin/mentoring/dashboard': typeof StaffAdminMentoringDashboardRoute
@@ -595,6 +604,7 @@ export interface FileRouteTypes {
     | '/admin/administration/settlements'
     | '/admin/discord/guilds'
     | '/admin/discord/message-templates'
+    | '/admin/discord/tasks'
     | '/admin/members/approvals'
     | '/admin/members/users'
     | '/admin/mentoring/dashboard'
@@ -651,6 +661,7 @@ export interface FileRouteTypes {
     | '/admin/administration/settlements'
     | '/admin/discord/guilds'
     | '/admin/discord/message-templates'
+    | '/admin/discord/tasks'
     | '/admin/members/approvals'
     | '/admin/members/users'
     | '/admin/mentoring/dashboard'
@@ -711,6 +722,7 @@ export interface FileRouteTypes {
     | '/_staff/admin/administration/settlements'
     | '/_staff/admin/discord/guilds'
     | '/_staff/admin/discord/message-templates'
+    | '/_staff/admin/discord/tasks'
     | '/_staff/admin/members/approvals'
     | '/_staff/admin/members/users'
     | '/_staff/admin/mentoring/dashboard'
@@ -1017,6 +1029,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffAdminDiscordMessageTemplatesRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/admin/discord/tasks': {
+      id: '/_staff/admin/discord/tasks'
+      path: '/admin/discord/tasks'
+      fullPath: '/admin/discord/tasks'
+      preLoaderRoute: typeof StaffAdminDiscordTasksRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/admin/members/approvals': {
       id: '/_staff/admin/members/approvals'
       path: '/admin/members/approvals'
@@ -1241,6 +1260,7 @@ interface StaffRouteChildren {
   StaffAdminAdministrationSettlementsRoute: typeof StaffAdminAdministrationSettlementsRoute
   StaffAdminDiscordGuildsRoute: typeof StaffAdminDiscordGuildsRoute
   StaffAdminDiscordMessageTemplatesRoute: typeof StaffAdminDiscordMessageTemplatesRoute
+  StaffAdminDiscordTasksRoute: typeof StaffAdminDiscordTasksRoute
   StaffAdminMembersApprovalsRoute: typeof StaffAdminMembersApprovalsRoute
   StaffAdminMembersUsersRoute: typeof StaffAdminMembersUsersRoute
   StaffAdminMentoringDashboardRoute: typeof StaffAdminMentoringDashboardRoute
@@ -1272,6 +1292,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffAdminDiscordGuildsRoute: StaffAdminDiscordGuildsRoute,
   StaffAdminDiscordMessageTemplatesRoute:
     StaffAdminDiscordMessageTemplatesRoute,
+  StaffAdminDiscordTasksRoute: StaffAdminDiscordTasksRoute,
   StaffAdminMembersApprovalsRoute: StaffAdminMembersApprovalsRoute,
   StaffAdminMembersUsersRoute: StaffAdminMembersUsersRoute,
   StaffAdminMentoringDashboardRoute: StaffAdminMentoringDashboardRoute,
