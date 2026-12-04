@@ -8,7 +8,7 @@
   `<@&role:이름>`·`<#channel:이름>` 토큰으로 두고 보낼 때 그 서버에서 이름으로 찾는다
   (없으면 `@이름`·`#이름` 글자, `resolve_mentions`).
 - 담당자 변수 `{운영 매니저}`·`{조교}`는 태그(`<@디스코드 ID>`, ID가 없으면 이름 글자),
-  여러 명이면 쉼표.
+  여러 명이면 쉼표. 담당자가 없으면 변수 이름 글자(`조교`) 그대로 (G29).
 - 사용자 변수는 템플릿에 선언한다(유형 텍스트·링크·날짜·숫자·선택지, 20개, 작업 공통·대상 기수별).
 """
 
@@ -371,8 +371,17 @@ class CohortContext:
     assistants: tuple[StaffMember, ...] = ()
 
 
-def _staff(members: Sequence[StaffMember]) -> str:
+def _staff(members: Sequence[StaffMember], fallback: str) -> str:
+    """담당자 태그. 담당자가 없으면 변수 이름 글자 그대로 (G29: 빈 값 대신 '조교'·'운영 매니저')."""
+    if not members:
+        return fallback
     return ", ".join(f"<@{m.discord_user_id}>" if m.discord_user_id else m.name for m in members)
+
+
+_STAFF_MEMBERS: dict[str, Callable[[CohortContext], Sequence[StaffMember]]] = {
+    "운영 매니저": lambda c: c.managers,
+    "조교": lambda c: c.assistants,
+}
 
 
 def system_values(context: CohortContext, at: datetime) -> dict[str, str | date]:
@@ -391,8 +400,8 @@ def system_values(context: CohortContext, at: datetime) -> dict[str, str | date]
         "주차": f"{since_start // 7 + 1}주차" if since_start >= 0 else "",
         "일차": f"{since_start + 1}일차" if since_start >= 0 else "",
         "종강까지": d_day(context.end_date, today),
-        "운영 매니저": _staff(context.managers),
-        "조교": _staff(context.assistants),
+        "운영 매니저": _staff(context.managers, "운영 매니저"),
+        "조교": _staff(context.assistants, "조교"),
     }
 
 
@@ -506,8 +515,8 @@ def render_message(
             else:
                 if part.name == "기수 역할":
                     roles.append(f"{context.bootcamp_code} {context.cohort_number}기")
-                if part.name in ("운영 매니저", "조교") and not value:
-                    warnings.append(f"{part.name}가 정해지지 않아 빈 값으로 나갑니다.")
+                if part.name in _STAFF_MEMBERS and not _STAFF_MEMBERS[part.name](context):
+                    warnings.append(f"{part.name}가 정해지지 않아 '{part.name}' 글자로 나갑니다.")
                 out.append(value)
     rendered = "".join(out)
     users = list(dict.fromkeys(_USER_MENTION.findall(rendered)))

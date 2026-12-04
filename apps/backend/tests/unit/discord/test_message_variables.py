@@ -147,11 +147,16 @@ def test_mentions_and_staff_tags() -> None:
     assert result.mentions.users == ["222222222222222222", "111111111111111111"]
 
 
-def test_staff_missing_is_warning() -> None:
+def test_staff_missing_is_name_text_with_warning() -> None:
+    """담당자가 없으면 빈 값 대신 변수 이름 글자 그대로 (G29)."""
     empty = CohortContext("AH", "AI 헬스케어", 3, date(2026, 3, 2), date(2026, 8, 28))
-    result = render_message("{조교}", context=empty, at=_at(date(2026, 3, 27)))
-    assert (result.body, result.missing) == ("", [])
-    assert result.warnings == ["조교가 정해지지 않아 빈 값으로 나갑니다."]
+    at = _at(date(2026, 3, 27))
+    result = render_message("문의: {조교} / {운영 매니저}", context=empty, at=at)
+    assert (result.body, result.missing) == ("문의: 조교 / 운영 매니저", [])
+    assert result.warnings == [
+        "조교가 정해지지 않아 '조교' 글자로 나갑니다.",
+        "운영 매니저가 정해지지 않아 '운영 매니저' 글자로 나갑니다.",
+    ]
 
 
 def test_resolve_mentions_by_name_or_text() -> None:
