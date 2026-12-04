@@ -156,7 +156,7 @@ export function stepProblems(step: WizardStep, d: TaskDraft, now: number, origin
   if (step === "targets") {
     if (d.kind === "ALUMNI" && !d.guildId) out.push("대상 서버를 고르세요.");
     if (isRepeatMessage(d) && d.stages.length === 0) out.push("보낼 기수 단계를 하나 이상 고르세요.");
-    if (d.sendNow && d.targets.length === 0) out.push("바로 보내려면 대상 기수를 하나 이상 고르세요.");
+    if (d.sendNow && d.targets.length === 0) out.push("즉시 발송하려면 대상 기수를 하나 이상 고르세요.");
     if (isMessage(d)) {
       for (const t of d.targets) {
         const missing = required(d.variables, "COHORT", t.values);

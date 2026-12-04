@@ -115,7 +115,7 @@ const SCHEDULE_TYPES = [
 ] as const;
 const ONCE_MODES = [
   { value: "at", label: "날짜·시각" },
-  { value: "now", label: "등록하면서 바로" },
+  { value: "now", label: "즉시 발송" },
 ] as const;
 
 export function ScheduleStep({
@@ -217,7 +217,7 @@ export function ScheduleStep({
         ) : (
           <>
             {isMessage(d) && !editing ? (
-              <PanelRow label="보낼 때" help="바로 보내려면 대상 단계에서 기수를 하나 이상 골라야 해요.">
+              <PanelRow label="보낼 때" help="즉시 발송하려면 대상 단계에서 기수를 하나 이상 골라야 해요.">
                 <Segmented
                   label="보낼 때"
                   value={d.sendNow ? "now" : "at"}
@@ -256,7 +256,7 @@ export function ScheduleStep({
       </PanelSection>
       <PanelSection title="다음 실행">
         {d.sendNow ? (
-          <p className="text-body text-foreground">등록하면 켜진 대상 기수에 바로 보내요.</p>
+          <p className="text-body text-foreground">등록하면 켜진 대상 기수에 즉시 발송해요.</p>
         ) : d.scheduleType === "CRON" && d.keepCron ? (
           <p className="text-body text-muted-foreground">지금 일정 그대로예요. 작업 패널에서 다음 실행을 확인해요.</p>
         ) : runs.length ? (
@@ -616,7 +616,7 @@ export function TargetsStep({ draft: d, onChange, editing }: StepProps & { editi
         <PanelSection title={`대상 기수 ${d.targets.length}`}>
           <p className="text-caption text-muted-foreground">
             {d.sendNow
-              ? "바로 보낼 기수를 하나 이상 골라요."
+              ? "즉시 발송할 기수를 하나 이상 골라요."
               : "지금 골라 두지 않아도 돼요. 대상 없이 등록하고 나중에 작업 패널에서 더할 수 있어요."}
             {d.scopeCohortId || d.scopeBootcampId ? " 템플릿 범위 안의 기수만 고를 수 있어요." : ""}
           </p>
@@ -703,7 +703,7 @@ export function ReviewStep({
   const schedule =
     d.scheduleType === "ONCE"
       ? d.sendNow
-        ? "1회 · 등록하면서 바로"
+        ? "1회 · 즉시 발송"
         : `1회 · ${dayTime(onceAt(d))}`
       : d.keepCron && task
         ? scheduleSummary(task, dayTime)

@@ -212,7 +212,7 @@ describe("디스코드 › 봇 작업 등록·수정 위저드 (FD-4b)", () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ task: 7 }));
   });
 
-  it("예약 메시지 1회 바로 보내기: 템플릿 본문·공통 값, 대상 기수가 없으면 막고 기수별 값과 함께 [등록하고 보내기]", async () => {
+  it("예약 메시지 1회 즉시 발송: 템플릿 본문·공통 값, 대상 기수가 없으면 막고 기수별 값과 함께 [등록하고 보내기]", async () => {
     const calls = mockApi();
     await renderRoute(`${PATH}?task=new&step=kind`);
     const sheet = await screen.findByRole("dialog", { name: "봇 작업 등록" });
@@ -221,7 +221,7 @@ describe("디스코드 › 봇 작업 등록·수정 위저드 (FD-4b)", () => {
     await user.click(next(sheet));
 
     await user.click(await within(sheet).findByRole("radio", { name: "1회" }));
-    await user.click(within(sheet).getByRole("radio", { name: "등록하면서 바로" }));
+    await user.click(within(sheet).getByRole("radio", { name: "즉시 발송" }));
     expect(within(sheet).queryByLabelText("날짜")).not.toBeInTheDocument();
     await user.click(next(sheet));
 
@@ -236,7 +236,7 @@ describe("디스코드 › 봇 작업 등록·수정 위저드 (FD-4b)", () => {
     await user.click(next(sheet));
 
     await user.click(await within(sheet).findByRole("button", { name: /^다음/ }));
-    expect(await within(sheet).findByText("바로 보내려면 대상 기수를 하나 이상 고르세요.")).toBeInTheDocument();
+    expect(await within(sheet).findByText("즉시 발송하려면 대상 기수를 하나 이상 고르세요.")).toBeInTheDocument();
     await user.click(within(sheet).getByRole("button", { name: "대상 기수 추가" }));
     const popover = await screen.findByRole("dialog", { name: "기수 고르기" });
     await user.type(within(popover).getByLabelText("과정·기수 검색"), "백엔드 12");
