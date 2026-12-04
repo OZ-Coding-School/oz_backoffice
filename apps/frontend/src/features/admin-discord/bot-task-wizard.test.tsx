@@ -212,7 +212,7 @@ describe("디스코드 › 봇 작업 등록·수정 위저드 (FD-4b)", () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ task: 7 }));
   });
 
-  it("예약 메시지 1회 즉시 발송: 템플릿 본문·공통 값, 대상 기수가 없으면 막고 기수별 값과 함께 [등록하고 보내기]", async () => {
+  it("예약 메시지 1회 즉시 발송: 템플릿 본문·공통 값, 대상 기수가 없으면 막고 기수별 값과 함께 [등록하고 즉시 발송]", async () => {
     const calls = mockApi();
     await renderRoute(`${PATH}?task=new&step=kind`);
     const sheet = await screen.findByRole("dialog", { name: "봇 작업 등록" });
@@ -245,7 +245,7 @@ describe("디스코드 › 봇 작업 등록·수정 위저드 (FD-4b)", () => {
     await user.type(within(target).getByRole("textbox", { name: "설문 값" }), "https://form/12");
     await user.click(next(sheet));
 
-    await user.click(await within(sheet).findByRole("button", { name: "등록하고 보내기" }));
+    await user.click(await within(sheet).findByRole("button", { name: "등록하고 즉시 발송" }));
     await waitFor(() => expect(calls.find((c) => c.method === "POST")).toBeDefined());
     expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
       task_type: "RESERVATION_MESSAGE",

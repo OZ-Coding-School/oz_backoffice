@@ -106,7 +106,9 @@ export function BotTaskWizard({
       } else {
         const created = await create.mutateAsync(createBody(draft));
         saved.current = true;
-        toast.success(draft.sendNow ? `${created.name} 작업을 등록하고 보냈어요` : `${created.name} 작업을 등록했어요`);
+        toast.success(
+          draft.sendNow ? `${created.name} 작업을 등록하고 즉시 발송했어요` : `${created.name} 작업을 등록했어요`,
+        );
         onDone(created.id);
       }
     } catch (e) {
@@ -221,7 +223,7 @@ export function BotTaskWizard({
           ) : null}
           {current === "review" ? (
             <Button type="submit" disabled={pending || (editing && !dirty)}>
-              {editing ? "저장" : draft.sendNow ? "등록하고 보내기" : "등록"}
+              {editing ? "저장" : draft.sendNow ? "등록하고 즉시 발송" : "등록"}
             </Button>
           ) : (
             <Button type="submit">다음 · {STEP_LABELS[steps[index + 1] ?? "review"]}</Button>
