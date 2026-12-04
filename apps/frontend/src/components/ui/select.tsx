@@ -62,3 +62,15 @@ export function SelectItem({ className, children, ...props }: ComponentProps<typ
     </SelectPrimitive.Item>
   );
 }
+
+/** 묶음 (카테고리별 채널 등) */
+export const SelectGroup = SelectPrimitive.Group;
+
+export function SelectLabel({ className, ...props }: ComponentProps<typeof SelectPrimitive.Label>) {
+  return (
+    <SelectPrimitive.Label
+      className={cn("px-2 pt-2 pb-0.5 text-caption-strong text-muted-foreground", className)}
+      {...props}
+    />
+  );
+}
