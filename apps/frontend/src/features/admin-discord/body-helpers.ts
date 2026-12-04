@@ -112,3 +112,40 @@ export function defaultGuild(
     guilds[0]
   );
 }
+
+/** 개강일 기준으로 계산해 기수도 필요한 발송 시점 변수 */
+const SEND_TIME_BY_COHORT = new Set(["주차", "일차", "종강까지"]);
+
+/**
+ * 미리보기에 무엇을 골라야 하는지 (사용자 요청): 본문이 쓰는 변수를 보고 기수·발송 시점이 필요한지 판단한다.
+ * - 기수: 기수·직원 변수, 기수별 값 사용자 변수, 개강일 기준 발송 시점 변수
+ * - 발송 시점: 발송 시점 변수, D-day
+ * 역할·채널 멘션(`{@역할:이름}`)은 이름 그대로라 둘 다 필요 없다. 시스템 변수 목록을 모르면 둘 다 필요하다고 본다.
+ */
+export function previewNeeds(
+  body: string,
+  system: { name: string; kind: string }[] | undefined,
+  user: { name: string; input?: string | null }[],
+): { cohort: boolean; sendTime: boolean } {
+  if (!system) return { cohort: true, sendTime: true };
+  const kinds = new Map(system.map((v) => [v.name, v.kind]));
+  const cohortInput = new Set(user.filter((v) => v.input === "COHORT").map((v) => v.name));
+  const needsCohort = (name: string) => {
+    const kind = kinds.get(name);
+    return kind === "COHORT" || kind === "STAFF" || SEND_TIME_BY_COHORT.has(name) || cohortInput.has(name);
+  };
+  let cohort = false;
+  let sendTime = false;
+  for (const [, inner = ""] of body.matchAll(/\{([^{}]+)\}/g)) {
+    if (inner.startsWith("@역할:") || inner.startsWith("#채널:")) continue;
+    if (inner.startsWith("D-day:")) {
+      sendTime = true;
+      cohort ||= needsCohort(inner.slice("D-day:".length).trim());
+      continue;
+    }
+    const name = (inner.split(":")[0] ?? "").replace(/\s*[+-]\s*\d{1,3}\s*(일|주)$/, "").trim();
+    cohort ||= needsCohort(name);
+    sendTime ||= kinds.get(name) === "SEND_TIME";
+  }
+  return { cohort, sendTime };
+}

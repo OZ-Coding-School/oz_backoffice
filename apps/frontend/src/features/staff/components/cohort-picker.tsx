@@ -56,6 +56,7 @@ export function CohortChooser({
   bootcampValue,
   onPickBootcamp,
   remember = true,
+  className,
 }: {
   cohorts: readonly StaffCohort[];
   value: string | undefined;
@@ -66,6 +67,8 @@ export function CohortChooser({
   bootcampValue?: string;
   onPickBootcamp?: (bootcamp: { id: string; name: string }) => void;
   remember?: boolean;
+  /** field 모양의 폭 바꾸기 (기본 w-64) */
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -128,7 +131,10 @@ export function CohortChooser({
       ) : (
         <PopoverPrimitive.Trigger
           aria-label={label}
-          className="flex h-9 w-64 items-center gap-2 rounded-md border border-input bg-background px-3 text-left text-body text-foreground outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "flex h-9 w-64 items-center gap-2 rounded-md border border-input bg-background px-3 text-left text-body text-foreground outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring",
+            className,
+          )}
         >
           <BookOpen aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate">{shown}</span>
