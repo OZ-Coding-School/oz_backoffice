@@ -19,7 +19,7 @@ import { hasPermission, staffAccessQuery } from "@/features/staff/api";
 import { formatKst, formatKstDayTime } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
-import { cohortLabel, useGuildNames } from "../api";
+import { cohortLabel } from "../api";
 import {
   FAILURE_CATEGORY_LABELS,
   KIND_LABELS,
@@ -32,14 +32,13 @@ import {
   useDeleteTask,
   useToggleTask,
   type BotTaskDetail,
-  type GuildTarget,
-  type TaskTarget,
 } from "../bot-tasks";
-import { ExecutionBadge, KindBadge, TargetStatusBadge } from "./bot-task-parts";
+import { ExecutionBadge, KindBadge } from "./bot-task-parts";
 import type { BotTaskSheetTab, BotTasksSearch } from "./bot-tasks-page";
 import { BodyView } from "./template-parts";
 import { TemplatePreview } from "./template-preview";
 import { BotTaskWizard } from "./bot-task-wizard";
+import { TargetsTab } from "./bot-task-targets";
 import type { WizardStep } from "../task-draft";
 
 const MANAGE = "discord.task.manage";
@@ -331,117 +330,6 @@ function InfoTab({ task: t }: { task: BotTaskDetail }) {
         </PanelSection>
       )}
     </>
-  );
-}
-
-function TargetsTab({ task: t }: { task: BotTaskDetail }) {
-  if (t.target_type === "ALUMNI") {
-    return t.guild_target ? <GuildTargetCard target={t.guild_target} /> : <Muted>대상 서버가 없어요.</Muted>;
-  }
-  if (!t.targets.length) {
-    return <p className="text-body text-muted-foreground">대상 기수가 없어요. 기수를 더하면 그 기수에 실행해요.</p>;
-  }
-  return (
-    <ul aria-label="대상 기수" className="flex flex-col gap-3">
-      {t.targets.map((target) => (
-        <TargetCard key={target.id} target={target} message={t.task_type === "RESERVATION_MESSAGE"} />
-      ))}
-    </ul>
-  );
-}
-
-function TargetCard({ target: g, message }: { target: TaskTarget; message: boolean }) {
-  const values = Object.entries(g.message_values ?? {});
-  return (
-    <li
-      aria-label={cohortLabel(g.cohort)}
-      className={cn("flex flex-col gap-2 rounded-xl border border-border bg-card p-4", !g.is_active && "opacity-70")}
-    >
-      <div className="flex items-center gap-2">
-        <span className="text-body-strong text-foreground">{cohortLabel(g.cohort)}</span>
-        <TargetStatusBadge status={g.status} />
-        {g.is_active ? null : <Badge variant="secondary">꺼짐</Badge>}
-      </div>
-      <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 text-body">
-        <dt className="text-muted-foreground">다음 실행</dt>
-        <dd className="tabular-nums">{g.next_send_at ? dayTime(g.next_send_at) : <Muted>없음</Muted>}</dd>
-        <dt className="text-muted-foreground">마지막 실행</dt>
-        <dd className="flex items-center gap-2 tabular-nums">
-          {g.last_execution ? (
-            <>
-              <ExecutionBadge status={g.last_execution.status} />
-              {dayTime(g.last_execution.scheduled_at ?? g.last_execution.created_at ?? "")}
-            </>
-          ) : (
-            <Muted>없음</Muted>
-          )}
-        </dd>
-        {message ? (
-          <>
-            <dt className="text-muted-foreground">채널</dt>
-            <dd>{g.target_channel_id ? `채널 ID ${g.target_channel_id}` : <Muted>작업의 채널 이름</Muted>}</dd>
-          </>
-        ) : (
-          <>
-            <dt className="text-muted-foreground">결과 채널</dt>
-            <dd>{g.result_disabled ? <Muted>남기지 않음</Muted> : "작업의 결과 채널"}</dd>
-          </>
-        )}
-        {values.length ? (
-          <>
-            <dt className="text-muted-foreground">기수별 값</dt>
-            <dd className="flex flex-col gap-0.5">
-              {values.map(([k, v]) => (
-                <span key={k} className="break-all">
-                  <span className="text-muted-foreground">{`{${k}}`}</span> {v}
-                </span>
-              ))}
-            </dd>
-          </>
-        ) : null}
-      </dl>
-    </li>
-  );
-}
-
-function GuildTargetCard({ target: g }: { target: GuildTarget }) {
-  const names = useGuildNames();
-  return (
-    <div
-      className={cn("flex flex-col gap-2 rounded-xl border border-border bg-card p-4", !g.is_active && "opacity-70")}
-    >
-      <div className="flex items-center gap-2">
-        <span className="text-body-strong text-foreground">
-          {names?.get(g.guild_id) ?? `수료생 서버 (${g.guild_id})`}
-        </span>
-        <Badge variant={g.is_active ? "success" : "secondary"}>{g.is_active ? "켜짐" : "꺼짐"}</Badge>
-      </div>
-      <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 text-body">
-        <dt className="text-muted-foreground">다음 실행</dt>
-        <dd className="tabular-nums">{g.next_send_at ? dayTime(g.next_send_at) : <Muted>없음</Muted>}</dd>
-        <dt className="text-muted-foreground">마지막 실행</dt>
-        <dd className="flex items-center gap-2 tabular-nums">
-          {g.last_execution ? (
-            <>
-              <ExecutionBadge status={g.last_execution.status} />
-              {dayTime(g.last_execution.scheduled_at ?? g.last_execution.created_at ?? "")}
-            </>
-          ) : (
-            <Muted>없음</Muted>
-          )}
-        </dd>
-        <dt className="text-muted-foreground">결과 채널</dt>
-        <dd>
-          {g.result_disabled ? (
-            <Muted>남기지 않음</Muted>
-          ) : g.target_channel_id ? (
-            `채널 ID ${g.target_channel_id}`
-          ) : (
-            "작업의 결과 채널"
-          )}
-        </dd>
-      </dl>
-    </div>
   );
 }
 
