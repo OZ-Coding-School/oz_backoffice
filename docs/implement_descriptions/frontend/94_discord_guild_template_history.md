@@ -1,7 +1,7 @@
 # 94. FD-6c-2 서버 템플릿 적용 이력
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 관련 PR: #278
 - 관련 결정: `docs/decisions.md` F136(이력 목록), F135(적용·상세), F129(무한 스크롤 이력)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6
 - 이전 기록: [93. FD-6c-1 서버 템플릿 적용](93_discord_guild_template_apply.md)
