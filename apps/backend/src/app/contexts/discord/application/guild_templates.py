@@ -20,6 +20,7 @@ from app.contexts.discord.application.message_templates import MessageContexts
 from app.contexts.discord.domain.guild_template_plan import (
     ApplyInput,
     DangerousChange,
+    Expanded,
     GuildState,
     Plan,
     TemplateInputError,
@@ -69,6 +70,16 @@ class PreviewResult:
     plan: Plan
     content: TemplateContent  # 계획에 쓴 구성 (조정했으면 조정한 구성, G33)
     adjusted: bool  # 템플릿 구성과 달랐는지
+
+
+@dataclass(frozen=True, slots=True)
+class ExpansionResult:
+    system: dict[str, str]  # 쓴 기수 정보 값 (과정 코드·과정명·기수)
+    expanded: Expanded
+
+
+# 예시 기수가 없을 때 펼쳐 보는 기수 정보 값 (G34, F138 예시 줄과 같은 값)
+EXAMPLE_SYSTEM = {"과정 코드": "OZ", "과정명": "오즈 과정", "기수": "1기"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,6 +262,47 @@ class GuildTemplateService:
                 code="dangerous_permission_super_admin_only",
             ) from e
         return PreviewResult(template, cohort.discord_guild_id, plan, used, adjusted)
+
+    async def expand_preview(
+        self,
+        user_id: uuid.UUID,
+        content: TemplateContent,
+        cohort_id: uuid.UUID | None,
+        given: ApplyInput,
+    ) -> ExpansionResult:
+        """저장 전 구성을 예시 값으로 펼쳐 본다 (G34, 등록·수정 위저드 미리보기).
+        적용 계획과 같은 펼치기 코드를 쓰고, 저장하거나 Discord를 부르지 않는다.
+        권한은 조회 — 예시 기수를 주면 그 기수의 조회 범위, 그 기수의 실제 기수 정보 값."""
+        if cohort_id is None:
+            await self._visible(user_id)
+            system = dict(EXAMPLE_SYSTEM)
+        else:
+            if self._cohorts is None:
+                raise RuntimeError("예시 기수 조회가 필요합니다.")
+            cohort = (await self._cohorts.get_many([cohort_id])).get(cohort_id)
+            if cohort is None:
+                raise NotFoundError("기수를 찾을 수 없습니다.", code="cohort_not_found")
+            if not await self._permissions.has(user_id, READ, PermissionTarget.cohort(cohort_id)):
+                raise _denied()
+            system = {
+                "과정 코드": cohort.bootcamp_code,
+                "과정명": cohort.bootcamp_name,
+                "기수": f"{cohort.cohort_number}기",
+            }
+        errors = validate_content(content)
+        if errors:
+            raise BusinessRuleViolation(
+                "템플릿 구성이 올바르지 않습니다: " + " / ".join(errors),
+                code="invalid_guild_template",
+            )
+        try:
+            expanded = expand(content, system, given)
+        except TemplateInputError as e:
+            raise BusinessRuleViolation(
+                "펼친 결과가 올바르지 않습니다: " + " / ".join(e.errors),
+                code="invalid_template_input",
+            ) from e
+        return ExpansionResult(system, expanded)
 
     async def _guild_state(self, guild_id: str) -> GuildState:
         """미리보기·적용은 캐시 없이 최신 서버 상태로 계획한다."""

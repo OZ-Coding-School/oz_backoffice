@@ -6,6 +6,7 @@ GET    /admin/discord/guild-templates/{template_id}       상세
 PUT    /admin/discord/guild-templates/{template_id}       이름·설명·구성 통째로
 DELETE /admin/discord/guild-templates/{template_id}       삭제 (적용 이력은 남음)
 GET    /admin/discord/cohorts/{cohort_id}/guild-templates 기수에 쓸 수 있는 템플릿
+POST   /admin/discord/guild-template-expansions           저장 전 구성 펼쳐 보기 (DB-9g)
 POST   /admin/discord/cohorts/{cohort_id}/guild-template-plans 적용 미리보기 (DB-9b)
 POST   /admin/discord/cohorts/{cohort_id}/guild-template-applications 적용 요청 202 (DB-9c)
 GET    /admin/discord/cohorts/{cohort_id}/guild-template-applications 적용 이력
@@ -34,6 +35,7 @@ from app.contexts.discord.application.guild_template_applications import (
 )
 from app.contexts.discord.application.guild_templates import (
     Actor,
+    ExpansionResult,
     GuildTemplateService,
     TemplateView,
 )
@@ -43,7 +45,12 @@ from app.contexts.discord.domain.guild_template_applications import (
     TemplateApplication,
     input_from_json,
 )
-from app.contexts.discord.domain.guild_template_plan import ApplyInput, PlanItem, RepeatValue
+from app.contexts.discord.domain.guild_template_plan import (
+    ApplyInput,
+    OverwriteSpec,
+    PlanItem,
+    RepeatValue,
+)
 from app.contexts.discord.domain.guild_templates import (
     TemplateContent,
     content_from_json,
@@ -391,8 +398,9 @@ class DiscordTemplateRepeatInput(BaseModel):
     values: list[Value] | None = Field(default=None, max_length=20, description="값 목록")
 
 
-class DiscordTemplateApplyInputs(BaseModel):
-    template_id: uuid.UUID
+class DiscordTemplateInputValues(BaseModel):
+    """물어볼 값·여러 개 만들기 입력 (적용·펼쳐 보기 공통)."""
+
     variables: dict[str, Value] = Field(default_factory=dict, description="사용자 변수 이름 → 값")
     repeats: dict[str, DiscordTemplateRepeatInput] = Field(
         default_factory=dict, description="여러 개 만들기 키 → 입력"
@@ -410,6 +418,10 @@ class DiscordTemplateApplyInputs(BaseModel):
                 for k, v in self.repeats.items()
             },
         )
+
+
+class DiscordTemplateApplyInputs(DiscordTemplateInputValues):
+    template_id: uuid.UUID
 
 
 class DiscordTemplateApplyRequest(DiscordTemplateApplyInputs):
@@ -500,6 +512,128 @@ async def preview_plan(
         summary=DiscordPlanSummary(**result.plan.summary),
         items=[plan_item(i) for i in result.plan.items],
     )
+
+
+# ------------------------------------------------------------------ 펼쳐 보기 (DB-9g)
+class DiscordGuildTemplateExpansionRequest(DiscordTemplateInputValues):
+    content: DiscordGuildTemplateContent = Field(description="저장 전 구성 전체")
+    cohort_id: uuid.UUID | None = Field(
+        default=None, description="예시 기수 (없으면 OZ · 오즈 과정 · 1기)"
+    )
+
+
+class DiscordExpandedOverwrite(BaseModel):
+    kind: Literal["TEMPLATE", "EVERYONE", "NAME"] = Field(
+        description="TEMPLATE = 펼친 역할 id, EVERYONE = @everyone, NAME = 서버 역할 이름"
+    )
+    ref: str
+    view_channel: OverwriteState
+    send_messages: OverwriteState
+
+
+class DiscordExpandedRole(BaseModel):
+    id: str
+    name: str
+    color: str | None
+    hoist: bool
+    mentionable: bool
+    permissions: list[DiscordPermission]
+    repeat_label: str | None = Field(description="여러 개 만든 역할이면 반복 표시")
+
+
+class DiscordExpandedCategory(BaseModel):
+    id: str
+    name: str
+    overwrites: list[DiscordExpandedOverwrite]
+    repeat_label: str | None
+
+
+class DiscordExpandedChannel(BaseModel):
+    id: str
+    category_id: str | None
+    type: Literal["TEXT", "VOICE"]
+    name: str
+    topic: str | None
+    sync_permissions: bool
+    overwrites: list[DiscordExpandedOverwrite]
+    repeat_label: str | None
+
+
+class DiscordGuildTemplateExpansionResponse(BaseModel):
+    system: dict[str, str] = Field(description="쓴 기수 정보 값 (과정 코드·과정명·기수)")
+    roles: list[DiscordExpandedRole] = Field(description="위가 높은 역할 (템플릿 역할 → 전용 역할)")
+    everyone_permissions: list[DiscordPermission] | None
+    categories: list[DiscordExpandedCategory]
+    channels: list[DiscordExpandedChannel]
+
+
+def _expanded_overwrites(rows: list[OverwriteSpec]) -> list[DiscordExpandedOverwrite]:
+    return [
+        DiscordExpandedOverwrite.model_validate(
+            {
+                "kind": o.kind,
+                "ref": o.ref,
+                "view_channel": o.view_channel,
+                "send_messages": o.send_messages,
+            }
+        )
+        for o in rows
+    ]
+
+
+def _expansion(result: ExpansionResult) -> DiscordGuildTemplateExpansionResponse:
+    e = result.expanded
+    return DiscordGuildTemplateExpansionResponse.model_validate(
+        {
+            "system": result.system,
+            "roles": [
+                {
+                    "id": r.id,
+                    "name": r.name,
+                    "color": r.color,
+                    "hoist": r.hoist,
+                    "mentionable": r.mentionable,
+                    "permissions": r.permissions,
+                    "repeat_label": r.repeat_label,
+                }
+                for r in e.roles
+            ],
+            "everyone_permissions": e.everyone_permissions,
+            "categories": [
+                {
+                    "id": c.id,
+                    "name": c.name,
+                    "overwrites": _expanded_overwrites(c.overwrites),
+                    "repeat_label": c.repeat_label,
+                }
+                for c in e.categories
+            ],
+            "channels": [
+                {
+                    "id": c.id,
+                    "category_id": c.category_id,
+                    "type": c.type,
+                    "name": c.name,
+                    "topic": c.topic,
+                    "sync_permissions": c.sync_permissions,
+                    "overwrites": _expanded_overwrites(c.overwrites),
+                    "repeat_label": c.repeat_label,
+                }
+                for c in e.channels
+            ],
+        }
+    )
+
+
+@router.post("/guild-template-expansions", response_model=DiscordGuildTemplateExpansionResponse)
+async def expand_template(
+    user: Reader, service: ServiceDep, body: DiscordGuildTemplateExpansionRequest
+) -> DiscordGuildTemplateExpansionResponse:
+    """저장 전 구성을 예시 값으로 펼쳐 본다 (G34): 적용과 같은 펼치기, 저장·Discord 호출 없음."""
+    result = await service.expand_preview(
+        user.id, body.content.domain(), body.cohort_id, body.domain()
+    )
+    return _expansion(result)
 
 
 # ------------------------------------------------------------------ 적용·이력 (DB-9c)

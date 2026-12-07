@@ -4451,6 +4451,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/discord/guild-template-expansions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Expand Template
+         * @description 저장 전 구성을 예시 값으로 펼쳐 본다 (G34): 적용과 같은 펼치기, 저장·Discord 호출 없음.
+         */
+        post: operations["expand_template_api_v1_admin_discord_guild_template_expansions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/cohorts/{cohort_id}/guild-template-applications": {
         parameters: {
             query?: never;
@@ -7748,6 +7768,80 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** DiscordExpandedCategory */
+        DiscordExpandedCategory: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Overwrites */
+            overwrites: components["schemas"]["DiscordExpandedOverwrite"][];
+            /** Repeat Label */
+            repeat_label: string | null;
+        };
+        /** DiscordExpandedChannel */
+        DiscordExpandedChannel: {
+            /** Id */
+            id: string;
+            /** Category Id */
+            category_id: string | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "TEXT" | "VOICE";
+            /** Name */
+            name: string;
+            /** Topic */
+            topic: string | null;
+            /** Sync Permissions */
+            sync_permissions: boolean;
+            /** Overwrites */
+            overwrites: components["schemas"]["DiscordExpandedOverwrite"][];
+            /** Repeat Label */
+            repeat_label: string | null;
+        };
+        /** DiscordExpandedOverwrite */
+        DiscordExpandedOverwrite: {
+            /**
+             * Kind
+             * @description TEMPLATE = 펼친 역할 id, EVERYONE = @everyone, NAME = 서버 역할 이름
+             * @enum {string}
+             */
+            kind: "TEMPLATE" | "EVERYONE" | "NAME";
+            /** Ref */
+            ref: string;
+            /**
+             * View Channel
+             * @enum {string}
+             */
+            view_channel: "allow" | "deny" | "inherit";
+            /**
+             * Send Messages
+             * @enum {string}
+             */
+            send_messages: "allow" | "deny" | "inherit";
+        };
+        /** DiscordExpandedRole */
+        DiscordExpandedRole: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Color */
+            color: string | null;
+            /** Hoist */
+            hoist: boolean;
+            /** Mentionable */
+            mentionable: boolean;
+            /** Permissions */
+            permissions: components["schemas"]["DiscordPermission"][];
+            /**
+             * Repeat Label
+             * @description 여러 개 만든 역할이면 반복 표시
+             */
+            repeat_label: string | null;
+        };
         /** DiscordGuildCohortResponse */
         DiscordGuildCohortResponse: {
             /**
@@ -7917,6 +8011,51 @@ export interface components {
              * @description null이면 모든 과정에서 쓰는 공통 템플릿 (데이터 범위 전체만)
              */
             bootcamp_id: string | null;
+        };
+        /** DiscordGuildTemplateExpansionRequest */
+        DiscordGuildTemplateExpansionRequest: {
+            /**
+             * Variables
+             * @description 사용자 변수 이름 → 값
+             */
+            variables?: {
+                [key: string]: string;
+            };
+            /**
+             * Repeats
+             * @description 여러 개 만들기 키 → 입력
+             */
+            repeats?: {
+                [key: string]: components["schemas"]["DiscordTemplateRepeatInput"];
+            };
+            /** @description 저장 전 구성 전체 */
+            content: components["schemas"]["DiscordGuildTemplateContent"];
+            /**
+             * Cohort Id
+             * @description 예시 기수 (없으면 OZ · 오즈 과정 · 1기)
+             */
+            cohort_id?: string | null;
+        };
+        /** DiscordGuildTemplateExpansionResponse */
+        DiscordGuildTemplateExpansionResponse: {
+            /**
+             * System
+             * @description 쓴 기수 정보 값 (과정 코드·과정명·기수)
+             */
+            system: {
+                [key: string]: string;
+            };
+            /**
+             * Roles
+             * @description 위가 높은 역할 (템플릿 역할 → 전용 역할)
+             */
+            roles: components["schemas"]["DiscordExpandedRole"][];
+            /** Everyone Permissions */
+            everyone_permissions: components["schemas"]["DiscordPermission"][] | null;
+            /** Categories */
+            categories: components["schemas"]["DiscordExpandedCategory"][];
+            /** Channels */
+            channels: components["schemas"]["DiscordExpandedChannel"][];
         };
         /** DiscordGuildTemplatePage */
         DiscordGuildTemplatePage: {
@@ -8700,11 +8839,6 @@ export interface components {
         /** DiscordTemplateApplyInputs */
         DiscordTemplateApplyInputs: {
             /**
-             * Template Id
-             * Format: uuid
-             */
-            template_id: string;
-            /**
              * Variables
              * @description 사용자 변수 이름 → 값
              */
@@ -8718,15 +8852,15 @@ export interface components {
             repeats?: {
                 [key: string]: components["schemas"]["DiscordTemplateRepeatInput"];
             };
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
         };
         /** DiscordTemplateApplyRequest */
         DiscordTemplateApplyRequest: {
             /**
-             * Template Id
-             * Format: uuid
-             */
-            template_id: string;
-            /**
              * Variables
              * @description 사용자 변수 이름 → 값
              */
@@ -8740,6 +8874,11 @@ export interface components {
             repeats?: {
                 [key: string]: components["schemas"]["DiscordTemplateRepeatInput"];
             };
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
             /** @description 이번 적용에만 쓸 구성 전체 (구성 조정 G32·G33). 없으면 템플릿 구성 */
             content?: components["schemas"]["DiscordGuildTemplateContent"] | null;
         };
@@ -22751,6 +22890,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscordTemplatePlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    expand_template_api_v1_admin_discord_guild_template_expansions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordGuildTemplateExpansionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordGuildTemplateExpansionResponse"];
                 };
             };
             /** @description Validation Error */
