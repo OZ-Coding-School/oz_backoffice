@@ -1,6 +1,6 @@
 # 160. 서버 템플릿 구성 형식 개편 (DB-9e)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #279
 - 관련 결정: `docs/decisions.md` G31(구성 형식 개편), G32(적용 입력 개편 — 시작 ~ 끝·값 목록 입력은 이 PR에서), F137(등록·수정 위저드)
 - 계획: `docs/implement_plans/discord_backend.md` DB-9e, `docs/implement_plans/discord_frontend.md` FD-6d
@@ -31,7 +31,8 @@ FD-6 화면을 쓰면서 반복 기준(개수 반복 `{번호}` · 목록 적용
 
 ## 검증
 - 백엔드 `ruff check`, `ruff format --check`, `mypy`, `mypy tests`, `lint-imports`, `pytest`(1375) 통과.
-- 프론트 `lint`, `format:check`, `typecheck`, `test`(625), `build` 통과.
+- 프론트 `lint`, `format:check`, `typecheck`, `test`(625), `build`, `e2e`(60) 통과.
+- 백엔드 PR이라 CI 통과 후 병합(사용자 규칙). 화면 확인은 FD-6d 위저드와 함께 받는다.
 
 ## 남은 작업
 - 개발 DB 마이그레이션 적용 후 새 형식 서버 템플릿 목데이터.
