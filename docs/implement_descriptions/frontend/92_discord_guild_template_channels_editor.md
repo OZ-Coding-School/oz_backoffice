@@ -1,7 +1,7 @@
 # 92. FD-6b-3 서버 템플릿 채널 탭 편집
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 번호 기록 예정)
+- 상태: 완료
+- 관련 PR: #276
 - 관련 결정: `docs/decisions.md` F132(편집기·원본 규칙), F134(채널 추가 위치·카테고리 삭제 확인), F120(서버 채널 탭 권한 편집 모양), G18(이름 변수)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6
 - 이전 기록: [91. FD-6b-2 서버 템플릿 역할 탭 편집](91_discord_guild_template_roles_editor.md)
