@@ -17077,6 +17077,53 @@
         }
       }
     },
+    "/api/v1/admin/discord/guild-template-expansions": {
+      "post": {
+        "tags": [
+          "admin-discord"
+        ],
+        "summary": "Expand Template",
+        "description": "저장 전 구성을 예시 값으로 펼쳐 본다 (G34): 적용과 같은 펼치기, 저장·Discord 호출 없음.",
+        "operationId": "expand_template_api_v1_admin_discord_guild_template_expansions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordGuildTemplateExpansionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordGuildTemplateExpansionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/discord/cohorts/{cohort_id}/guild-template-applications": {
       "post": {
         "tags": [
@@ -26159,6 +26206,225 @@
         ],
         "title": "DiscordExecutionUser"
       },
+      "DiscordExpandedCategory": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "overwrites": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordExpandedOverwrite"
+            },
+            "type": "array",
+            "title": "Overwrites"
+          },
+          "repeat_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "overwrites",
+          "repeat_label"
+        ],
+        "title": "DiscordExpandedCategory"
+      },
+      "DiscordExpandedChannel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "TEXT",
+              "VOICE"
+            ],
+            "title": "Type"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          },
+          "sync_permissions": {
+            "type": "boolean",
+            "title": "Sync Permissions"
+          },
+          "overwrites": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordExpandedOverwrite"
+            },
+            "type": "array",
+            "title": "Overwrites"
+          },
+          "repeat_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "category_id",
+          "type",
+          "name",
+          "topic",
+          "sync_permissions",
+          "overwrites",
+          "repeat_label"
+        ],
+        "title": "DiscordExpandedChannel"
+      },
+      "DiscordExpandedOverwrite": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "TEMPLATE",
+              "EVERYONE",
+              "NAME"
+            ],
+            "title": "Kind",
+            "description": "TEMPLATE = 펼친 역할 id, EVERYONE = @everyone, NAME = 서버 역할 이름"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "view_channel": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny",
+              "inherit"
+            ],
+            "title": "View Channel"
+          },
+          "send_messages": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny",
+              "inherit"
+            ],
+            "title": "Send Messages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "ref",
+          "view_channel",
+          "send_messages"
+        ],
+        "title": "DiscordExpandedOverwrite"
+      },
+      "DiscordExpandedRole": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "hoist": {
+            "type": "boolean",
+            "title": "Hoist"
+          },
+          "mentionable": {
+            "type": "boolean",
+            "title": "Mentionable"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordPermission"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "repeat_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Label",
+            "description": "여러 개 만든 역할이면 반복 표시"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "hoist",
+          "mentionable",
+          "permissions",
+          "repeat_label"
+        ],
+        "title": "DiscordExpandedRole"
+      },
       "DiscordGuildCohortResponse": {
         "properties": {
           "id": {
@@ -26613,6 +26879,106 @@
           "bootcamp_id"
         ],
         "title": "DiscordGuildTemplateCreateRequest"
+      },
+      "DiscordGuildTemplateExpansionRequest": {
+        "properties": {
+          "variables": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "object",
+            "title": "Variables",
+            "description": "사용자 변수 이름 → 값"
+          },
+          "repeats": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DiscordTemplateRepeatInput"
+            },
+            "type": "object",
+            "title": "Repeats",
+            "description": "여러 개 만들기 키 → 입력"
+          },
+          "content": {
+            "$ref": "#/components/schemas/DiscordGuildTemplateContent",
+            "description": "저장 전 구성 전체"
+          },
+          "cohort_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cohort Id",
+            "description": "예시 기수 (없으면 OZ · 오즈 과정 · 1기)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "title": "DiscordGuildTemplateExpansionRequest"
+      },
+      "DiscordGuildTemplateExpansionResponse": {
+        "properties": {
+          "system": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "System",
+            "description": "쓴 기수 정보 값 (과정 코드·과정명·기수)"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordExpandedRole"
+            },
+            "type": "array",
+            "title": "Roles",
+            "description": "위가 높은 역할 (템플릿 역할 → 전용 역할)"
+          },
+          "everyone_permissions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DiscordPermission"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Everyone Permissions"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordExpandedCategory"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordExpandedChannel"
+            },
+            "type": "array",
+            "title": "Channels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "system",
+          "roles",
+          "everyone_permissions",
+          "categories",
+          "channels"
+        ],
+        "title": "DiscordGuildTemplateExpansionResponse"
       },
       "DiscordGuildTemplatePage": {
         "properties": {
@@ -28749,11 +29115,6 @@
       },
       "DiscordTemplateApplyInputs": {
         "properties": {
-          "template_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Template Id"
-          },
           "variables": {
             "additionalProperties": {
               "type": "string",
@@ -28770,6 +29131,11 @@
             "type": "object",
             "title": "Repeats",
             "description": "여러 개 만들기 키 → 입력"
+          },
+          "template_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Template Id"
           }
         },
         "type": "object",
@@ -28780,11 +29146,6 @@
       },
       "DiscordTemplateApplyRequest": {
         "properties": {
-          "template_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Template Id"
-          },
           "variables": {
             "additionalProperties": {
               "type": "string",
@@ -28801,6 +29162,11 @@
             "type": "object",
             "title": "Repeats",
             "description": "여러 개 만들기 키 → 입력"
+          },
+          "template_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Template Id"
           },
           "content": {
             "anyOf": [

@@ -263,3 +263,90 @@ async def test_preview_dangerous_change_super_admin_only(
     assert denied.status_code == 403
     assert denied.json()["error"]["code"] == "dangerous_permission_super_admin_only"
     assert (await client.post(path, json=_apply(template["id"]), headers=admin)).status_code == 200
+
+
+# ------------------------------------------------------------------ 펼쳐 보기 (DB-9g, G34)
+EXPAND = f"{API}/guild-template-expansions"
+
+
+def _expand(**extra: Any) -> dict[str, Any]:
+    return {"content": example(), "variables": {"프로젝트명": "헬스 앱"}, **extra}
+
+
+async def test_expand_with_example_values(client: AsyncClient, admin: dict[str, str]) -> None:
+    logs = await AuditLogModel.all().count()
+    response = await client.post(EXPAND, json=_expand(), headers=admin)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["system"] == {"과정 코드": "OZ", "과정명": "오즈 과정", "기수": "1기"}
+    names = [r["name"] for r in body["roles"]]
+    assert names == ["OZ 1기", "알고리즘 스터디원", "OZ 1기 프로젝트 1팀", "OZ 1기 프로젝트 2팀"]
+    assert body["roles"][2]["repeat_label"] is not None
+    projects = [c for c in body["categories"] if c["repeat_label"]]
+    assert [c["name"] for c in projects] == ["프로젝트 1팀", "프로젝트 2팀"]
+    team_2 = next(r for r in body["roles"] if r["name"] == "OZ 1기 프로젝트 2팀")
+    assert projects[1]["overwrites"] == [
+        {
+            "kind": "EVERYONE",
+            "ref": "@everyone",
+            "view_channel": "deny",
+            "send_messages": "inherit",
+        },
+        {
+            "kind": "TEMPLATE",
+            "ref": team_2["id"],
+            "view_channel": "allow",
+            "send_messages": "inherit",
+        },
+    ]
+    meeting = [c for c in body["channels"] if c["category_id"] == projects[1]["id"]]
+    assert [(c["type"], c["name"], c["topic"]) for c in meeting] == [
+        ("TEXT", "회의", "헬스 앱 · 2팀"),
+        ("VOICE", "음성", None),
+    ]
+    # 입력으로 범위를 바꿔 본다, 저장·감사 로그 없음
+    wider = await client.post(
+        EXPAND, json=_expand(repeats={"project": {"start": 1, "end": 3}}), headers=admin
+    )
+    assert len([c for c in wider.json()["categories"] if c["repeat_label"]]) == 3
+    assert await AuditLogModel.all().count() == logs
+
+
+async def test_expand_uses_cohort_values(client: AsyncClient, admin: dict[str, str]) -> None:
+    cohort = await create_cohort(code="AH", cohort_number=3)
+    response = await client.post(EXPAND, json=_expand(cohort_id=str(cohort.id)), headers=admin)
+    assert response.status_code == 200, response.text
+    assert response.json()["system"]["과정 코드"] == "AH"
+    assert response.json()["system"]["기수"] == "3기"
+    assert response.json()["roles"][0]["name"] == "AH 3기"
+    missing = await client.post(
+        EXPAND, json=_expand(cohort_id="00000000-0000-7000-8000-000000000000"), headers=admin
+    )
+    assert missing.json()["error"]["code"] == "cohort_not_found"
+
+
+async def test_expand_errors(client: AsyncClient, admin: dict[str, str]) -> None:
+    # 빈 물어볼 값 · 값이 겹쳐 이름이 겹침 → 펼친 결과 오류
+    empty = await client.post(EXPAND, json=_expand(variables={}), headers=admin)
+    assert empty.status_code == 422
+    assert empty.json()["error"]["code"] == "invalid_template_input"
+    assert "사용자 변수 '프로젝트명' 값을 입력하세요." in empty.json()["error"]["message"]
+    # 구성이 잘못됨 → 저장과 같은 오류
+    broken = example()
+    broken["roles"][0]["name"] = "{없는 값}"
+    invalid = await client.post(EXPAND, json=_expand(content=broken), headers=admin)
+    assert invalid.status_code == 422
+    assert invalid.json()["error"]["code"] == "invalid_guild_template"
+
+
+async def test_expand_permissions(client: AsyncClient, settings: Settings) -> None:
+    cohort, other = await create_cohort(), await create_cohort()
+    reader = await _staff(settings, {READ}, cohort_ids=(cohort.id,))
+    assert (await client.post(EXPAND, json=_expand(), headers=reader)).status_code == 200
+    mine = _expand(cohort_id=str(cohort.id))
+    assert (await client.post(EXPAND, json=mine, headers=reader)).status_code == 200
+    theirs = _expand(cohort_id=str(other.id))
+    assert (await client.post(EXPAND, json=theirs, headers=reader)).status_code == 403
+    nobody = await _staff(settings, {"discord.guild.read"}, cohort_ids=(cohort.id,))
+    assert (await client.post(EXPAND, json=_expand(), headers=nobody)).status_code == 403
+    assert (await client.post(EXPAND, json=_expand())).status_code == 401
