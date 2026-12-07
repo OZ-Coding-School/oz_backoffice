@@ -420,18 +420,8 @@ class DiscordTemplateInputValues(BaseModel):
         )
 
 
-class DiscordTemplateApplyInputs(DiscordTemplateInputValues):
+class DiscordTemplateApplyRequest(DiscordTemplateInputValues):
     template_id: uuid.UUID
-
-
-class DiscordTemplateApplyRequest(DiscordTemplateApplyInputs):
-    content: DiscordGuildTemplateContent | None = Field(
-        default=None,
-        description="이번 적용에만 쓸 구성 전체 (구성 조정 G32·G33). 없으면 템플릿 구성",
-    )
-
-    def content_domain(self) -> TemplateContent | None:
-        return self.content.domain() if self.content is not None else None
 
 
 class DiscordPlanOverwrite(BaseModel):
@@ -503,9 +493,7 @@ async def preview_plan(
     user: Manager, service: PlannerDep, cohort_id: uuid.UUID, body: DiscordTemplateApplyRequest
 ) -> DiscordTemplatePlanResponse:
     """적용 미리보기: 항목마다 생성·변경·그대로·충돌·건너뜀 (서버 상태는 캐시 없이 최신)."""
-    result = await service.preview(
-        _actor(user), cohort_id, body.template_id, body.domain(), body.content_domain()
-    )
+    result = await service.preview(_actor(user), cohort_id, body.template_id, body.domain())
     return DiscordTemplatePlanResponse(
         template_id=result.template.id,
         guild_id=result.guild_id,
@@ -658,7 +646,6 @@ class DiscordTemplateApplicationResponse(BaseModel):
     summary: DiscordPlanSummary
     progress: DiscordApplicationProgress
     failed: int = Field(description="실패한 항목 수")
-    adjusted: bool = Field(description="템플릿 구성을 조정해 적용했는지 (G33)")
     error_message: str | None
     created_at: datetime | None
     started_at: datetime | None
@@ -673,10 +660,7 @@ class DiscordAppliedItem(DiscordPlanItem):
 
 
 class DiscordTemplateApplicationDetail(DiscordTemplateApplicationResponse):
-    inputs: DiscordTemplateApplyInputs
-    content: DiscordGuildTemplateContent | None = Field(
-        description="이번 적용에 쓴 구성 (G33). 구성 저장 이전 이력은 null"
-    )
+    inputs: DiscordTemplateApplyRequest
     items: list[DiscordAppliedItem]
 
 
@@ -699,7 +683,6 @@ async def _application_responses(
                 summary=DiscordPlanSummary(**a.plan.get("summary", {})),
                 progress=DiscordApplicationProgress(done=a.done, total=a.total),
                 failed=a.failed_count,
-                adjusted=a.adjusted,
                 error_message=a.error_message,
                 created_at=a.created_at,
                 started_at=a.started_at,
@@ -709,9 +692,9 @@ async def _application_responses(
     return responses
 
 
-def _apply_inputs(application: TemplateApplication) -> DiscordTemplateApplyInputs:
+def _apply_request(application: TemplateApplication) -> DiscordTemplateApplyRequest:
     given = input_from_json(application.inputs)
-    return DiscordTemplateApplyInputs(
+    return DiscordTemplateApplyRequest(
         template_id=application.template_id or application.id,
         variables=dict(given.variables),
         repeats={
@@ -738,9 +721,7 @@ async def start_application(
     body: DiscordTemplateApplyRequest,
 ) -> DiscordTemplateApplicationResponse:
     """적용 요청: 미리보기와 같은 계획을 저장하고 워커가 적용한다. 같은 서버에 진행 중이면 409."""
-    application = await service.start(
-        _actor(user), cohort_id, body.template_id, body.domain(), body.content_domain()
-    )
+    application = await service.start(_actor(user), cohort_id, body.template_id, body.domain())
     return (await _application_responses(users, [application]))[0]
 
 
@@ -790,14 +771,5 @@ async def get_application(
             )
         )
     return DiscordTemplateApplicationDetail(
-        **base.model_dump(),
-        inputs=_apply_inputs(application),
-        content=_stored_content(application),
-        items=items,
+        **base.model_dump(), inputs=_apply_request(application), items=items
     )
-
-
-def _stored_content(application: TemplateApplication) -> DiscordGuildTemplateContent | None:
-    if application.content is None:
-        return None
-    return _content(content_from_json(application.content))

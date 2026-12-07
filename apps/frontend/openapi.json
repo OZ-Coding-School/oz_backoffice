@@ -28885,11 +28885,6 @@
             "title": "Failed",
             "description": "실패한 항목 수"
           },
-          "adjusted": {
-            "type": "boolean",
-            "title": "Adjusted",
-            "description": "템플릿 구성을 조정해 적용했는지 (G33)"
-          },
           "error_message": {
             "anyOf": [
               {
@@ -28938,18 +28933,7 @@
             "title": "Finished At"
           },
           "inputs": {
-            "$ref": "#/components/schemas/DiscordTemplateApplyInputs"
-          },
-          "content": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DiscordGuildTemplateContent"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "이번 적용에 쓴 구성 (G33). 구성 저장 이전 이력은 null"
+            "$ref": "#/components/schemas/DiscordTemplateApplyRequest"
           },
           "items": {
             "items": {
@@ -28971,13 +28955,11 @@
           "summary",
           "progress",
           "failed",
-          "adjusted",
           "error_message",
           "created_at",
           "started_at",
           "finished_at",
           "inputs",
-          "content",
           "items"
         ],
         "title": "DiscordTemplateApplicationDetail"
@@ -29040,11 +29022,6 @@
             "title": "Failed",
             "description": "실패한 항목 수"
           },
-          "adjusted": {
-            "type": "boolean",
-            "title": "Adjusted",
-            "description": "템플릿 구성을 조정해 적용했는지 (G33)"
-          },
           "error_message": {
             "anyOf": [
               {
@@ -29105,44 +29082,12 @@
           "summary",
           "progress",
           "failed",
-          "adjusted",
           "error_message",
           "created_at",
           "started_at",
           "finished_at"
         ],
         "title": "DiscordTemplateApplicationResponse"
-      },
-      "DiscordTemplateApplyInputs": {
-        "properties": {
-          "variables": {
-            "additionalProperties": {
-              "type": "string",
-              "maxLength": 100
-            },
-            "type": "object",
-            "title": "Variables",
-            "description": "사용자 변수 이름 → 값"
-          },
-          "repeats": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/DiscordTemplateRepeatInput"
-            },
-            "type": "object",
-            "title": "Repeats",
-            "description": "여러 개 만들기 키 → 입력"
-          },
-          "template_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Template Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "template_id"
-        ],
-        "title": "DiscordTemplateApplyInputs"
       },
       "DiscordTemplateApplyRequest": {
         "properties": {
@@ -29167,17 +29112,6 @@
             "type": "string",
             "format": "uuid",
             "title": "Template Id"
-          },
-          "content": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DiscordGuildTemplateContent"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "이번 적용에만 쓸 구성 전체 (구성 조정 G32·G33). 없으면 템플릿 구성"
           }
         },
         "type": "object",

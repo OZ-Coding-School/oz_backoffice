@@ -1351,8 +1351,6 @@ Table discord_guild_template_applications {
   status GuildTemplateApplicationStatus [not null, default: 'PENDING']
   inputs jsonb [not null]
   plan jsonb [not null]
-  content jsonb [null, note: "이번 적용에 쓴 구성 (G33). 구성 조정 이전 이력은 null"]
-  adjusted boolean [not null, default: false, note: "템플릿 구성과 다른 구성으로 적용했는지 (G33)"]
   result jsonb [null]
   error_message varchar(500) [null]
   created_at timestamptz [not null, default: `now()`]

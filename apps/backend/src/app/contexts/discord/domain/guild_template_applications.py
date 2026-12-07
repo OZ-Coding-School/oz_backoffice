@@ -72,8 +72,6 @@ class TemplateApplication:
     status: GuildTemplateApplicationStatus = Status.PENDING
     inputs: dict[str, Any]
     plan: dict[str, Any]  # {"summary": {...}, "items": [PlanItem.to_json()]}
-    content: dict[str, Any] | None = None  # 이번 적용에 쓴 구성 (G33, 예전 이력은 None)
-    adjusted: bool = False  # 템플릿 구성과 다른 구성으로 적용했는지
     result: dict[str, Any] | None = None  # {"done", "total", "items": {항목 id: {status, error}}}
     error_message: str | None = None
     created_at: datetime | None = None
@@ -91,8 +89,6 @@ class TemplateApplication:
         requested_by: uuid.UUID,
         given: ApplyInput,
         plan: Plan,
-        content: dict[str, Any],
-        adjusted: bool,
     ) -> "TemplateApplication":
         return cls(
             id=new_id(),
@@ -103,8 +99,6 @@ class TemplateApplication:
             requested_by=requested_by,
             inputs=input_to_json(given),
             plan={"summary": plan.summary, "items": [i.to_json() for i in plan.items]},
-            content=content,
-            adjusted=adjusted,
             result=new_result(len(plan.items)),
         )
 
