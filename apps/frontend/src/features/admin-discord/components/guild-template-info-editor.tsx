@@ -2,6 +2,7 @@ import { Trash2 } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
@@ -11,19 +12,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { PERMISSION_GROUPS, type DiscordPermission } from "../api";
 import {
   DESCRIPTION_LIMIT,
-  INPUT_OPTIONS,
-  MAX_REPEAT,
-  MAX_REPEAT_SETS,
   MAX_VARIABLES,
   NAME_LIMIT,
-  newKey,
-  REPEAT_LABEL_LIMIT,
   VALUE_LIMIT,
   VARIABLE_NAME_LIMIT,
   type GuildTemplateDraft,
 } from "../guild-template-draft";
-import { repeatUsage, type GuildTemplateContent, type TemplateRepeatSet } from "../guild-templates";
-import { AddCard, RepeatVariables } from "./guild-template-fields";
+import { repeatUsage, repeatVariable, type GuildTemplateContent } from "../guild-templates";
+import { AddCard } from "./guild-template-fields";
 import { GuildTemplateScopeBadge } from "./guild-template-parts";
 import { PermissionGroup } from "./roles-tab";
 
@@ -113,7 +109,7 @@ export function InfoEditor({
       </PanelSection>
 
       <VariablesEditor draft={draft} setContent={setContent} />
-      <RepeatSetsEditor content={c} setContent={setContent} />
+      <RepeatSetsEditor content={c} />
 
       <PanelSection title="@everyone 권한">
         <Segmented
@@ -216,111 +212,42 @@ function VariablesEditor({
   );
 }
 
-function RepeatSetsEditor({
-  content,
-  setContent,
-}: {
-  content: GuildTemplateContent;
-  setContent: (next: Partial<GuildTemplateContent>) => void;
-}) {
+/** 여러 개 만들기 (G31): 지금은 보기만 — 만들고 고치는 것은 등록·수정 위저드(FD-6d)에서 */
+function RepeatSetsEditor({ content }: { content: GuildTemplateContent }) {
   const sets = content.repeat_sets ?? [];
-  const update = (i: number, next: Partial<TemplateRepeatSet>) =>
-    setContent({ repeat_sets: sets.map((s, j) => (j === i ? { ...s, ...next } : s)) });
-  const add = () =>
-    setContent({
-      repeat_sets: [
-        {
-          key: newKey(
-            "repeat",
-            sets.map((s) => s.key),
-          ),
-          label: "",
-          input: "COUNT",
-          default_count: 1,
-          variables: [],
-        },
-        ...sets,
-      ],
-    });
   return (
-    <PanelSection title={`반복 기준 ${sets.length}/${MAX_REPEAT_SETS}`}>
+    <PanelSection title={`여러 개 만들기 ${sets.length}개`}>
       <p className="text-caption text-muted-foreground">
-        역할·카테고리·채널을 여러 벌 만들 때 써요. 개수 반복은 {"{번호}"}로, 목록 적용은 줄마다 넣은 기준 변수 값으로
-        이름을 바꿔요. 어디서 반복할지는 역할·채널 탭에서 정해요.
+        숫자 범위는 {"{이름 번호}"}, 값 목록은 {"{이름}"}으로 이름을 바꿔요. 여러 개 만들기는 새 등록·수정 화면에서 고칠
+        수 있어요.
       </p>
-      <ul aria-label="반복 기준" className="flex flex-col gap-2">
-        {sets.length < MAX_REPEAT_SETS ? (
-          <li>
-            <AddCard label="반복 기준 추가" onClick={add} />
-          </li>
-        ) : null}
-        {sets.map((s, i) => {
-          const used = repeatUsage(content, s.key);
-          return (
-            <ItemCard key={s.key} label={`반복 기준 ${s.label || i + 1}`}>
-              <div className="flex items-center gap-2">
-                <Input
-                  aria-label="반복 기준 이름"
-                  value={s.label}
-                  maxLength={REPEAT_LABEL_LIMIT}
-                  placeholder="예: 팀"
-                  onChange={(e) => update(i, { label: e.target.value })}
-                  className="w-44"
-                />
-                <Segmented
-                  label="반복 방식"
-                  value={s.input}
-                  onChange={(input) =>
-                    update(i, input === "COUNT" ? { input, variables: [] } : { input, default_count: 1 })
-                  }
-                  options={INPUT_OPTIONS}
-                  className="w-56"
-                />
-                <span className="ml-auto text-caption text-muted-foreground">
-                  {used ? `${used}곳에서 씀` : "쓰는 곳 없음"}
+      {sets.length ? (
+        <ul aria-label="여러 개 만들기" className="flex flex-col gap-2">
+          {sets.map((s) => {
+            const used = repeatUsage(content, s.key);
+            return (
+              <ItemCard key={s.key} label={`여러 개 만들기 ${s.label}`}>
+                <div className="flex items-center gap-2">
+                  <span className="text-body-strong text-foreground">{s.label}</span>
+                  <Badge variant={s.kind === "LIST" ? "info" : "secondary"}>
+                    {s.kind === "LIST" ? "값 목록" : "숫자 범위"}
+                  </Badge>
+                  <span className="ml-auto text-caption text-muted-foreground">
+                    {used ? `${used}곳에서 씀` : "쓰는 곳 없음"}
+                  </span>
+                </div>
+                <span className="text-caption text-muted-foreground">
+                  {s.kind === "LIST"
+                    ? `{${repeatVariable(s)}} · 기본 값 ${(s.default_values ?? []).join(", ") || "없음"}`
+                    : `{${repeatVariable(s)}} · 기본 ${s.default_start} ~ ${s.default_end}`}
                 </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="px-2"
-                  aria-label={`${s.label || "새"} 반복 기준 빼기`}
-                  title={used ? "쓰는 곳이 있어 뺄 수 없어요" : undefined}
-                  disabled={used > 0}
-                  onClick={() => setContent({ repeat_sets: sets.filter((_, j) => j !== i) })}
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-              {s.input === "COUNT" ? (
-                <label className="flex items-center gap-2 text-body text-muted-foreground">
-                  기본 개수
-                  <Input
-                    type="number"
-                    aria-label="기본 개수"
-                    min={0}
-                    max={MAX_REPEAT}
-                    value={s.default_count}
-                    onChange={(e) =>
-                      update(i, {
-                        default_count: Math.min(MAX_REPEAT, Math.max(0, Math.trunc(Number(e.target.value)))),
-                      })
-                    }
-                    className="w-20"
-                  />
-                  <span className="text-caption">개 · {"{번호}"}는 1부터 매겨요 · 적용할 때 바꿀 수 있어요</span>
-                </label>
-              ) : (
-                <RepeatVariables
-                  label={s.label}
-                  variables={s.variables ?? []}
-                  onChange={(variables) => update(i, { variables })}
-                />
-              )}
-            </ItemCard>
-          );
-        })}
-      </ul>
+              </ItemCard>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-body text-muted-foreground">여러 개 만들기가 없어요.</p>
+      )}
     </PanelSection>
   );
 }

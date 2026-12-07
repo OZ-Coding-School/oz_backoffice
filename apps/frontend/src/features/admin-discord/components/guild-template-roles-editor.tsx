@@ -18,8 +18,8 @@ import {
   roleUsage,
   type GuildTemplateDraft,
 } from "../guild-template-draft";
-import type { GuildTemplateContent, TemplateRole } from "../guild-templates";
-import { AddCard, NameField, RepeatField } from "./guild-template-fields";
+import { repeatLabel, type GuildTemplateContent, type TemplateRole } from "../guild-templates";
+import { AddCard, NameField } from "./guild-template-fields";
 import { RoleDot, TemplateText } from "./guild-template-parts";
 import { PermissionGroup } from "./roles-tab";
 
@@ -63,7 +63,8 @@ export function RolesEditor({
         hoist: false,
         mentionable: false,
         permissions: [...NEW_ROLE_PERMISSIONS],
-        repeat: null,
+        range_repeat: null,
+        list_repeat: null,
       },
     ]);
     setSelected(key);
@@ -140,7 +141,7 @@ export function RolesEditor({
                 ) : (
                   <span className="min-w-0 flex-1 truncate text-muted-foreground">이름 없음</span>
                 )}
-                {r.repeat ? <Badge variant="info">반복</Badge> : null}
+                {r.range_repeat || r.list_repeat ? <Badge variant="info">여러 개</Badge> : null}
               </button>
             </li>
           ))}
@@ -154,13 +155,6 @@ export function RolesEditor({
             role={role}
             superAdmin={superAdmin}
             onUpdate={(patch) => update(role.key, patch)}
-            onCreateRepeatSet={(set) =>
-              setContent({
-                ...content,
-                repeat_sets: [...(content.repeat_sets ?? []), set],
-                roles: roles.map((r) => (r.key === role.key ? { ...r, repeat: set.key } : r)),
-              })
-            }
             onRemove={() => (roleUsage(content, role.key) > 0 ? setRemoving(role) : remove(role))}
           />
         ) : (
@@ -194,14 +188,12 @@ function RoleFields({
   role: r,
   superAdmin,
   onUpdate,
-  onCreateRepeatSet,
   onRemove,
 }: {
   content: GuildTemplateContent;
   role: TemplateRole;
   superAdmin: boolean;
   onUpdate: (patch: Partial<TemplateRole>) => void;
-  onCreateRepeatSet: (set: NonNullable<GuildTemplateContent["repeat_sets"]>[number]) => void;
   onRemove: () => void;
 }) {
   const id = useId();
@@ -233,7 +225,7 @@ function RoleFields({
             value={r.name}
             onChange={(name) => onUpdate({ name })}
             content={content}
-            repeatKey={r.repeat}
+            repeats={r}
             placeholder="예: {과정 코드} {기수}"
           />
         </PanelRow>
@@ -264,15 +256,7 @@ function RoleFields({
             onCheckedChange={(mentionable) => onUpdate({ mentionable })}
           />
         </PanelRow>
-        <PanelRow label="반복" top="text">
-          <RepeatField
-            content={content}
-            value={r.repeat}
-            onChange={(repeat) => onUpdate({ repeat })}
-            onCreate={onCreateRepeatSet}
-            hint="같은 반복 기준의 카테고리·채널 권한에서 이 역할을 고르면 같은 번호의 역할이 연결돼요."
-          />
-        </PanelRow>
+        <PanelRow label="여러 개 만들기">{repeatLabel(content, r) ?? "한 번만 만들어요"}</PanelRow>
       </PanelSection>
       <PanelSection title={`권한 ${perms.size}개`}>
         {superAdmin ? null : (

@@ -38,9 +38,9 @@ def input_to_json(given: ApplyInput) -> dict[str, Any]:
         "variables": dict(given.variables),
         "repeats": {
             key: {
-                "count": value.count,
                 "start": value.start,
-                "rows": [dict(row) for row in value.rows] if value.rows is not None else None,
+                "end": value.end,
+                "values": list(value.values) if value.values is not None else None,
             }
             for key, value in given.repeats.items()
         },
@@ -49,10 +49,11 @@ def input_to_json(given: ApplyInput) -> dict[str, Any]:
 
 def input_from_json(data: Mapping[str, Any]) -> ApplyInput:
     repeats = {
+        # 예전 형식(count·rows)으로 남은 입력은 기본값으로 본다 (G31 이전 개발 데이터)
         key: RepeatValue(
-            count=value.get("count"),
-            start=value.get("start", 1),
-            rows=tuple(value["rows"]) if value.get("rows") is not None else None,
+            start=value.get("start") if "end" in value else None,
+            end=value.get("end"),
+            values=tuple(value["values"]) if value.get("values") is not None else None,
         )
         for key, value in (data.get("repeats") or {}).items()
     }

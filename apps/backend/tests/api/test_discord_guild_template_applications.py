@@ -118,7 +118,7 @@ def _apply_body(template_id: str) -> dict[str, Any]:
     return {
         "template_id": template_id,
         "variables": {"프로젝트명": "헬스 앱"},
-        "repeats": {"project": {"count": 1}, "study": {"rows": [{"주제": "알고리즘"}]}},
+        "repeats": {"project": {"start": 1, "end": 1}, "study": {"values": []}},
     }
 
 
@@ -210,7 +210,7 @@ async def test_apply_runs_and_records_result(
     detail = (
         await client.get(f"{API}/guild-template-applications/{body['id']}", headers=admin)
     ).json()
-    assert detail["inputs"]["repeats"]["project"]["count"] == 1
+    assert detail["inputs"]["repeats"]["project"] == {"start": 1, "end": 1, "values": None}
     assert detail["inputs"]["variables"] == {"프로젝트명": "헬스 앱"}
     assert {i["status"] for i in detail["items"]} == {"SUCCEEDED"}
     assert detail["requested_by"]["name"]

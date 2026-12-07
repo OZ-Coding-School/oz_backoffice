@@ -109,13 +109,13 @@ export function useStartApplication(cohortId: string) {
 
 // ------------------------------------------------------------------ 입력
 
-/** 화면의 입력: 사용자 변수 값, 반복 기준마다 개수·시작 번호 또는 행 */
+/** 화면의 입력: 사용자 변수 값, 여러 개 만들기마다 시작 ~ 끝 번호 또는 값 목록 (G32) */
 export interface ApplyInputs {
   variables: Record<string, string>;
-  repeats: Record<string, { count: number; start: number; rows: Record<string, string>[] }>;
+  repeats: Record<string, { start: number; end: number; values: string[] }>;
 }
 
-/** 처음 값: 변수는 기본값, 개수 반복은 기본 개수·1번부터, 목록 적용은 빈 행 하나 */
+/** 처음 값: 변수는 기본값, 숫자 범위는 기본 시작 ~ 끝, 값 목록은 기본 값들(없으면 빈 줄 하나) */
 export function emptyInputs(template: GuildTemplate): ApplyInputs {
   const content = template.content;
   return {
@@ -124,9 +124,9 @@ export function emptyInputs(template: GuildTemplate): ApplyInputs {
       (content.repeat_sets ?? []).map((s) => [
         s.key,
         {
-          count: s.default_count ?? 1,
-          start: 1,
-          rows: s.input === "NAMES" ? [Object.fromEntries((s.variables ?? []).map((v) => [v, ""]))] : [],
+          start: s.default_start,
+          end: s.default_end,
+          values: s.kind === "LIST" ? (s.default_values?.length ? [...s.default_values] : [""]) : [],
         },
       ]),
     ),
@@ -150,21 +150,16 @@ export function applyBody(template: GuildTemplate, inputs: ApplyInputs): ApplyRe
         const r = inputs.repeats[s.key];
         return [
           s.key,
-          s.input === "NAMES"
-            ? {
-                start: 1,
-                rows: (r?.rows ?? []).map((row) =>
-                  Object.fromEntries((s.variables ?? []).map((v) => [v, (row[v] ?? "").trim()])),
-                ),
-              }
-            : { count: r?.count ?? s.default_count ?? 1, start: r?.start ?? 1 },
+          s.kind === "LIST"
+            ? { values: (r?.values ?? []).map((v) => v.trim()) }
+            : { start: r?.start ?? s.default_start, end: r?.end ?? s.default_end },
         ];
       }),
     ),
   };
 }
 
-/** 화면에서 먼저 알리는 입력 문제 (서버와 같은 규칙: 빈 값·개수·시작 번호·행 수) */
+/** 화면에서 먼저 알리는 입력 문제 (서버와 같은 규칙: 빈 값·번호 범위·개수·겹치는 값) */
 export function inputProblems(template: GuildTemplate, inputs: ApplyInputs): string[] {
   const problems: string[] = [];
   for (const v of template.content.variables ?? []) {
@@ -173,22 +168,26 @@ export function inputProblems(template: GuildTemplate, inputs: ApplyInputs): str
   }
   for (const s of template.content.repeat_sets ?? []) {
     const r = inputs.repeats[s.key];
-    if (s.input === "COUNT") {
-      const count = r?.count ?? 0;
-      const start = r?.start ?? 1;
-      if (!Number.isInteger(count) || count < 0 || count > MAX_REPEAT_COUNT)
-        problems.push(`'${s.label}' 개수는 0~${MAX_REPEAT_COUNT}개예요.`);
-      if (!Number.isInteger(start) || start < 1 || start > 999) problems.push(`'${s.label}' 시작 번호는 1~999예요.`);
+    if (s.kind === "RANGE") {
+      const start = r?.start ?? s.default_start;
+      const end = r?.end ?? s.default_end;
+      if (![start, end].every(Number.isInteger) || start < 1 || end > 999 || start > end)
+        problems.push(`'${s.label}' 번호는 1~999 안에서 시작 ≤ 끝이에요.`);
+      else if (end - start + 1 > MAX_REPEAT_COUNT) problems.push(`'${s.label}'은 ${MAX_REPEAT_COUNT}개까지예요.`);
       continue;
     }
-    const rows = r?.rows ?? [];
-    if (rows.length > MAX_ROWS) problems.push(`'${s.label}'은 ${MAX_ROWS}줄까지예요.`);
-    rows.forEach((row, i) => {
-      for (const name of s.variables ?? [])
-        if (!(row[name] ?? "").trim()) problems.push(`'${s.label}' ${i + 1}번째 줄의 '${name}' 값을 입력하세요.`);
+    const values = (r?.values ?? []).map((v) => v.trim());
+    if (values.length > MAX_ROWS) problems.push(`'${s.label}' 값은 ${MAX_ROWS}개까지예요.`);
+    values.forEach((v, i) => {
+      if (!v) problems.push(`'${s.label}' ${i + 1}번째 값을 입력하세요.`);
     });
+    const seen = new Set<string>();
+    for (const v of values.filter(Boolean)) {
+      if (seen.has(v)) problems.push(`'${s.label}' 값 '${v}'이 겹쳐요.`);
+      seen.add(v);
+    }
   }
-  return problems;
+  return [...new Set(problems)];
 }
 
 /** 입력 오류(`invalid_template_input`)는 항목별 문장으로 나눈다 */

@@ -145,13 +145,16 @@ class DiscordTemplateVariable(BaseModel):
 
 
 class DiscordTemplateRepeatSet(BaseModel):
-    """반복 기준. COUNT = 개수 반복({번호}), NAMES = 목록 적용(행마다 기준 변수 값)."""
+    """여러 개 만들기 (G31). RANGE = 숫자 범위(이름에 `{이름 번호}`), LIST = 값 목록(`{이름}`)."""
 
     key: Key
-    label: Annotated[str, Field(min_length=1, max_length=30)]
-    input: Literal["COUNT", "NAMES"] = "COUNT"
-    default_count: int = Field(default=1, ge=0, le=20)
-    variables: list[VarName] = Field(default_factory=list, max_length=5)
+    label: Annotated[str, Field(min_length=1, max_length=20)]
+    kind: Literal["RANGE", "LIST"] = "RANGE"
+    default_start: int = Field(default=1, ge=1, le=999, description="숫자 범위 기본 시작 번호")
+    default_end: int = Field(default=1, ge=1, le=999, description="숫자 범위 기본 끝 번호")
+    default_values: list[Annotated[str, Field(max_length=100)]] = Field(
+        default_factory=list, max_length=20, description="값 목록 기본 값들"
+    )
 
 
 class DiscordTemplateOverwrite(BaseModel):
@@ -169,7 +172,19 @@ class DiscordTemplateRole(BaseModel):
     hoist: bool = False
     mentionable: bool = False
     permissions: list[DiscordPermission] = Field(default_factory=list)
-    repeat: Key | None = Field(default=None, description="반복 기준 키")
+    range_repeat: Key | None = Field(default=None, description="숫자 범위 여러 개 만들기 키")
+    list_repeat: Key | None = Field(default=None, description="값 목록 여러 개 만들기 키")
+
+
+class DiscordTemplateOwnRole(BaseModel):
+    """여러 개 만드는 카테고리·채널의 전용 역할 — 항목과 같은 값으로 만들어진다 (G31)."""
+
+    key: Key
+    name: Text
+    color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] | None = None
+    hoist: bool = False
+    mentionable: bool = False
+    permissions: list[DiscordPermission] = Field(default_factory=list)
 
 
 class DiscordTemplateChannel(BaseModel):
@@ -178,7 +193,9 @@ class DiscordTemplateChannel(BaseModel):
     topic: Annotated[str, Field(max_length=1024)] | None = None
     sync_permissions: bool = False
     overwrites: list[DiscordTemplateOverwrite] = Field(default_factory=list, max_length=20)
-    repeat: Key | None = None
+    range_repeat: Key | None = None
+    list_repeat: Key | None = None
+    own_role: DiscordTemplateOwnRole | None = None
 
 
 class DiscordTemplateCategory(BaseModel):
@@ -186,7 +203,9 @@ class DiscordTemplateCategory(BaseModel):
     name: Text
     overwrites: list[DiscordTemplateOverwrite] = Field(default_factory=list, max_length=20)
     channels: list[DiscordTemplateChannel] = Field(default_factory=list, max_length=50)
-    repeat: Key | None = None
+    range_repeat: Key | None = None
+    list_repeat: Key | None = None
+    own_role: DiscordTemplateOwnRole | None = None
 
 
 class DiscordGuildTemplateContent(BaseModel):
@@ -365,18 +384,18 @@ Value = Annotated[str, Field(max_length=100)]
 
 
 class DiscordTemplateRepeatInput(BaseModel):
-    count: int | None = Field(default=None, ge=0, le=20, description="개수 반복 (없으면 기본 개수)")
-    start: int = Field(default=1, ge=1, le=999, description="개수 반복 시작 번호")
-    rows: list[dict[str, Value]] | None = Field(
-        default=None, max_length=20, description="목록 적용: 행마다 {기준 변수 이름: 값}"
-    )
+    """숫자 범위는 start ~ end, 값 목록은 values. 없으면 템플릿 기본값 (G32)."""
+
+    start: int | None = Field(default=None, ge=1, le=999, description="숫자 범위 시작 번호")
+    end: int | None = Field(default=None, ge=1, le=999, description="숫자 범위 끝 번호")
+    values: list[Value] | None = Field(default=None, max_length=20, description="값 목록")
 
 
 class DiscordTemplateApplyRequest(BaseModel):
     template_id: uuid.UUID
     variables: dict[str, Value] = Field(default_factory=dict, description="사용자 변수 이름 → 값")
     repeats: dict[str, DiscordTemplateRepeatInput] = Field(
-        default_factory=dict, description="반복 기준 키 → 입력"
+        default_factory=dict, description="여러 개 만들기 키 → 입력"
     )
 
     def domain(self) -> ApplyInput:
@@ -384,9 +403,9 @@ class DiscordTemplateApplyRequest(BaseModel):
             variables=dict(self.variables),
             repeats={
                 k: RepeatValue(
-                    count=v.count,
                     start=v.start,
-                    rows=tuple(v.rows) if v.rows is not None else None,
+                    end=v.end,
+                    values=tuple(v.values) if v.values is not None else None,
                 )
                 for k, v in self.repeats.items()
             },
@@ -405,7 +424,7 @@ class DiscordPlanItem(BaseModel):
     name: str
     parent: str | None = Field(description="채널이 속한 카테고리 이름")
     channel_type: Literal["TEXT", "VOICE"] | None
-    repeat_label: str | None = Field(description="반복 기준 이름")
+    repeat_label: str | None = Field(description="여러 개 만들기 이름 (조합이면 '트랙 × 팀')")
     action: Literal["CREATE", "UPDATE", "UNCHANGED", "CONFLICT", "SKIP"]
     changes: list[str] = Field(description="바뀔 설정 (색·표시·권한·주제·역할별 권한 등)")
     reason: str | None = Field(description="충돌·건너뜀 사유, 참고")
@@ -546,9 +565,9 @@ def _apply_request(application: TemplateApplication) -> DiscordTemplateApplyRequ
         variables=dict(given.variables),
         repeats={
             key: DiscordTemplateRepeatInput(
-                count=value.count,
                 start=value.start,
-                rows=[dict(row) for row in value.rows] if value.rows is not None else None,
+                end=value.end,
+                values=list(value.values) if value.values is not None else None,
             )
             for key, value in given.repeats.items()
         },

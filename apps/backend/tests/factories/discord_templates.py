@@ -9,12 +9,13 @@ EXAMPLE: dict[str, Any] = {
         {"name": "멘토링 요일", "default": "화요일"},
     ],
     "repeat_sets": [
-        {"key": "project", "label": "프로젝트 팀", "input": "COUNT", "default_count": 2},
-        {"key": "study", "label": "스터디", "input": "NAMES", "variables": ["주제"]},
+        # 숫자 범위 → {프로젝트 팀 번호}, 값 목록 → {주제} (G31)
+        {"key": "project", "label": "프로젝트 팀", "kind": "RANGE", "default_end": 2},
+        {"key": "study", "label": "주제", "kind": "LIST", "default_values": ["알고리즘"]},
     ],
     "roles": [
         {"key": "cohort", "name": "{과정 코드} {기수}", "color": "#7C3AED", "hoist": True},
-        {"key": "team", "name": "{과정 코드} {기수} 프로젝트 {번호}팀", "repeat": "project"},
+        {"key": "study", "name": "{주제} 스터디원", "list_repeat": "study"},
     ],
     "categories": [
         {
@@ -32,19 +33,27 @@ EXAMPLE: dict[str, Any] = {
             "key": "study",
             "name": "스터디",
             "channels": [
-                {"name": "스터디-{주제}", "repeat": "study", "topic": "{주제} · {멘토링 요일}"}
+                {"name": "스터디-{주제}", "list_repeat": "study", "topic": "{주제} · {멘토링 요일}"}
             ],
         },
         {
             "key": "project",
-            "name": "프로젝트 {번호}팀",
-            "repeat": "project",
+            "name": "프로젝트 {프로젝트 팀 번호}팀",
+            "range_repeat": "project",
+            "own_role": {
+                "key": "team",
+                "name": "{과정 코드} {기수} 프로젝트 {프로젝트 팀 번호}팀",
+            },
             "overwrites": [
                 {"role": "@everyone", "view_channel": "deny"},
                 {"role": "team", "view_channel": "allow"},
             ],
             "channels": [
-                {"name": "회의", "topic": "{프로젝트명} · {번호}팀", "sync_permissions": True},
+                {
+                    "name": "회의",
+                    "topic": "{프로젝트명} · {프로젝트 팀 번호}팀",
+                    "sync_permissions": True,
+                },
                 {"type": "VOICE", "name": "음성", "sync_permissions": True},
             ],
         },

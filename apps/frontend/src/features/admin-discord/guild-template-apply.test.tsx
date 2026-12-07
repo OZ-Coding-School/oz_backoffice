@@ -68,8 +68,8 @@ const COURSE = template(T_COURSE, "백엔드 기수 서버", {
     { name: "담당", default: "운영팀" },
   ],
   repeat_sets: [
-    { key: "team", label: "팀", input: "COUNT", default_count: 3, variables: [] },
-    { key: "study", label: "스터디", input: "NAMES", default_count: 1, variables: ["스터디명"] },
+    { key: "team", label: "팀", kind: "RANGE", default_start: 1, default_end: 3 },
+    { key: "study", label: "스터디", kind: "LIST", default_start: 1, default_end: 1, default_values: [] },
   ],
 });
 const PLAIN = template(T_PLAIN, "최소 구성");
@@ -132,7 +132,7 @@ function application(extra: Partial<TemplateApplication> = {}): TemplateApplicat
 function detail(extra: Partial<TemplateApplication> = {}): TemplateApplicationDetail {
   return {
     ...application(extra),
-    inputs: { template_id: T_COURSE, variables: { 트랙: "AI" }, repeats: { team: { count: 2, start: 1 } } },
+    inputs: { template_id: T_COURSE, variables: { 트랙: "AI" }, repeats: { team: { start: 1, end: 2 } } },
     items: ITEMS.map((i) => ({
       ...i,
       status: i.action === "CONFLICT" ? "SKIPPED" : i.id === "channel:notice:1" ? "FAILED" : "SUCCEEDED",
@@ -210,27 +210,28 @@ function mockApi({
 const TAB = `/admin/discord/guilds?guild=%221001%22&tab=templates`;
 
 describe("서버 템플릿 적용 입력 (FD-6c-1)", () => {
-  it("처음 값은 기본값·기본 개수·빈 줄 하나, 빈 값은 화면에서 먼저 알린다", () => {
+  it("처음 값은 기본값·기본 범위·빈 값 하나, 빈 값은 화면에서 먼저 알린다 (G32)", () => {
     const inputs = emptyInputs(COURSE);
     expect(inputs.variables).toEqual({ 트랙: "", 담당: "운영팀" });
-    expect(inputs.repeats.team).toEqual({ count: 3, start: 1, rows: [] });
-    expect(inputProblems(COURSE, inputs)).toEqual([
-      "'트랙' 값을 입력하세요.",
-      "'스터디' 1번째 줄의 '스터디명' 값을 입력하세요.",
-    ]);
-    inputs.repeats.team = { count: 21, start: 0, rows: [] };
-    expect(inputProblems(COURSE, inputs)).toContain("'팀' 개수는 0~20개예요.");
-    expect(inputProblems(COURSE, inputs)).toContain("'팀' 시작 번호는 1~999예요.");
+    expect(inputs.repeats.team).toEqual({ start: 1, end: 3, values: [] });
+    expect(inputs.repeats.study).toEqual({ start: 1, end: 1, values: [""] });
+    expect(inputProblems(COURSE, inputs)).toEqual(["'트랙' 값을 입력하세요.", "'스터디' 1번째 값을 입력하세요."]);
+    inputs.repeats.team = { start: 5, end: 2, values: [] };
+    expect(inputProblems(COURSE, inputs)).toContain("'팀' 번호는 1~999 안에서 시작 ≤ 끝이에요.");
+    inputs.repeats.team = { start: 1, end: 21, values: [] };
+    expect(inputProblems(COURSE, inputs)).toContain("'팀'은 20개까지예요.");
+    inputs.repeats.study = { start: 1, end: 1, values: ["CS", "CS"] };
+    expect(inputProblems(COURSE, inputs)).toContain("'스터디' 값 'CS'이 겹쳐요.");
   });
 
-  it("요청 본문은 값의 앞뒤 공백을 지우고 목록 적용은 행으로 보낸다", () => {
+  it("요청 본문은 값의 앞뒤 공백을 지우고 숫자 범위는 시작 ~ 끝, 값 목록은 값으로 보낸다", () => {
     const inputs = emptyInputs(COURSE);
     inputs.variables["트랙"] = " AI ";
-    inputs.repeats.study = { count: 1, start: 1, rows: [{ 스터디명: " 알고리즘 " }] };
+    inputs.repeats.study = { start: 1, end: 1, values: [" 알고리즘 "] };
     expect(applyBody(COURSE, inputs)).toEqual({
       template_id: T_COURSE,
       variables: { 트랙: "AI", 담당: "운영팀" },
-      repeats: { team: { count: 3, start: 1 }, study: { start: 1, rows: [{ 스터디명: "알고리즘" }] } },
+      repeats: { team: { start: 1, end: 3 }, study: { values: ["알고리즘"] } },
     });
   });
 });
@@ -278,12 +279,12 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
     expect(calls).toHaveLength(0);
     await user.type(screen.getByLabelText("트랙"), "AI");
     expect(screen.getByLabelText("담당")).toHaveAttribute("placeholder", "비우면 기본값 운영팀");
-    await user.clear(screen.getByLabelText("개수"));
-    await user.type(screen.getByLabelText("개수"), "2");
-    expect(screen.getByText("{번호}는 1, 2로 채워요.")).toBeInTheDocument();
-    await user.type(screen.getByLabelText("1번째 줄 스터디명"), "알고리즘");
-    await user.click(screen.getByRole("button", { name: "줄 추가" }));
-    await user.type(screen.getByLabelText("2번째 줄 스터디명"), "CS");
+    await user.clear(screen.getByLabelText("팀 끝 번호"));
+    await user.type(screen.getByLabelText("팀 끝 번호"), "2");
+    expect(screen.getByText("2개 만들어요. {팀 번호}는 1 ~ 2로 채워요.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("스터디 1번째 값"), "알고리즘");
+    await user.click(screen.getByRole("button", { name: "값 추가" }));
+    await user.type(screen.getByLabelText("스터디 2번째 값"), "CS");
     await user.click(screen.getByRole("button", { name: "다음 · 미리보기" }));
 
     // 미리보기: 요약, 충돌 안내, 처음엔 '그대로'를 숨긴다
@@ -299,8 +300,8 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
       template_id: T_COURSE,
       variables: { 트랙: "AI", 담당: "운영팀" },
       repeats: {
-        team: { count: 2, start: 1 },
-        study: { start: 1, rows: [{ 스터디명: "알고리즘" }, { 스터디명: "CS" }] },
+        team: { start: 1, end: 2 },
+        study: { values: ["알고리즘", "CS"] },
       },
     });
 
@@ -332,7 +333,7 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
     await user.click(await screen.findByRole("radio", { name: /백엔드 기수 서버/ }));
     await user.click(screen.getByRole("button", { name: "다음 · 값 입력" }));
     await user.type(await screen.findByLabelText("트랙"), "AI");
-    await user.type(screen.getByLabelText("1번째 줄 스터디명"), "알고리즘");
+    await user.type(screen.getByLabelText("스터디 1번째 값"), "알고리즘");
     await user.click(screen.getByRole("button", { name: "다음 · 미리보기" }));
     await screen.findByLabelText("항목 요약");
     expect(calls.map((c) => c.body.template_id)).toEqual([T_PLAIN, T_COURSE]);
@@ -369,8 +370,8 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
     await user.click(screen.getByRole("button", { name: "진행 보기" }));
     expect(await screen.findByText("적용을 마쳤어요")).toBeInTheDocument();
     expect(screen.getByText("AI")).toBeInTheDocument();
-    expect(screen.getByText("2개 · 1번부터")).toBeInTheDocument();
-    expect(screen.getByText("반복 · 팀")).toBeInTheDocument();
+    expect(screen.getByText("1 ~ 2")).toBeInTheDocument();
+    expect(screen.getByText("여러 개 만들기 · 팀")).toBeInTheDocument();
     expect(screen.getByRole("listitem", { name: "충돌 공지" })).toHaveTextContent("건너뜀");
     await user.click(screen.getByRole("button", { name: "템플릿 탭으로" }));
     expect(await screen.findByRole("button", { name: "템플릿 적용" })).toBeInTheDocument();

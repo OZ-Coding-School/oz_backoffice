@@ -196,7 +196,7 @@ def _apply(template_id: str, **extra: Any) -> dict[str, Any]:
     return {
         "template_id": template_id,
         "variables": {"프로젝트명": "헬스 앱"},
-        "repeats": {"project": {"count": 1}, "study": {"rows": [{"주제": "알고리즘"}]}},
+        "repeats": {"project": {"start": 1, "end": 1}, "study": {"values": []}},
         **extra,
     }
 

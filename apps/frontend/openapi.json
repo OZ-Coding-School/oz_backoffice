@@ -23942,7 +23942,7 @@
               }
             ],
             "title": "Repeat Label",
-            "description": "반복 기준 이름"
+            "description": "여러 개 만들기 이름 (조합이면 '트랙 × 팀')"
           },
           "action": {
             "type": "string",
@@ -27724,7 +27724,7 @@
               }
             ],
             "title": "Repeat Label",
-            "description": "반복 기준 이름"
+            "description": "여러 개 만들기 이름 (조합이면 '트랙 × 팀')"
           },
           "action": {
             "type": "string",
@@ -28745,7 +28745,7 @@
             },
             "type": "object",
             "title": "Repeats",
-            "description": "반복 기준 키 → 입력"
+            "description": "여러 개 만들기 키 → 입력"
           }
         },
         "type": "object",
@@ -28783,7 +28783,7 @@
             "maxItems": 50,
             "title": "Channels"
           },
-          "repeat": {
+          "range_repeat": {
             "anyOf": [
               {
                 "type": "string",
@@ -28793,7 +28793,29 @@
                 "type": "null"
               }
             ],
-            "title": "Repeat"
+            "title": "Range Repeat"
+          },
+          "list_repeat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,29}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List Repeat"
+          },
+          "own_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscordTemplateOwnRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -28845,7 +28867,7 @@
             "maxItems": 20,
             "title": "Overwrites"
           },
-          "repeat": {
+          "range_repeat": {
             "anyOf": [
               {
                 "type": "string",
@@ -28855,7 +28877,29 @@
                 "type": "null"
               }
             ],
-            "title": "Repeat"
+            "title": "Range Repeat"
+          },
+          "list_repeat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,29}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List Repeat"
+          },
+          "own_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscordTemplateOwnRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -28900,6 +28944,57 @@
         ],
         "title": "DiscordTemplateOverwrite"
       },
+      "DiscordTemplateOwnRole": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,29}$",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "hoist": {
+            "type": "boolean",
+            "title": "Hoist",
+            "default": false
+          },
+          "mentionable": {
+            "type": "boolean",
+            "title": "Mentionable",
+            "default": false
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordPermission"
+            },
+            "type": "array",
+            "title": "Permissions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "DiscordTemplateOwnRole",
+        "description": "여러 개 만드는 카테고리·채널의 전용 역할 — 항목과 같은 값으로 만들어진다 (G31)."
+      },
       "DiscordTemplatePlanResponse": {
         "properties": {
           "template_id": {
@@ -28933,37 +29028,40 @@
       },
       "DiscordTemplateRepeatInput": {
         "properties": {
-          "count": {
+          "start": {
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 20.0,
-                "minimum": 0.0
+                "maximum": 999.0,
+                "minimum": 1.0
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Count",
-            "description": "개수 반복 (없으면 기본 개수)"
-          },
-          "start": {
-            "type": "integer",
-            "maximum": 999.0,
-            "minimum": 1.0,
             "title": "Start",
-            "description": "개수 반복 시작 번호",
-            "default": 1
+            "description": "숫자 범위 시작 번호"
           },
-          "rows": {
+          "end": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "숫자 범위 끝 번호"
+          },
+          "values": {
             "anyOf": [
               {
                 "items": {
-                  "additionalProperties": {
-                    "type": "string",
-                    "maxLength": 100
-                  },
-                  "type": "object"
+                  "type": "string",
+                  "maxLength": 100
                 },
                 "type": "array",
                 "maxItems": 20
@@ -28972,12 +29070,13 @@
                 "type": "null"
               }
             ],
-            "title": "Rows",
-            "description": "목록 적용: 행마다 {기준 변수 이름: 값}"
+            "title": "Values",
+            "description": "값 목록"
           }
         },
         "type": "object",
-        "title": "DiscordTemplateRepeatInput"
+        "title": "DiscordTemplateRepeatInput",
+        "description": "숫자 범위는 start ~ end, 값 목록은 values. 없으면 템플릿 기본값 (G32)."
       },
       "DiscordTemplateRepeatSet": {
         "properties": {
@@ -28988,35 +29087,44 @@
           },
           "label": {
             "type": "string",
-            "maxLength": 30,
+            "maxLength": 20,
             "minLength": 1,
             "title": "Label"
           },
-          "input": {
+          "kind": {
             "type": "string",
             "enum": [
-              "COUNT",
-              "NAMES"
+              "RANGE",
+              "LIST"
             ],
-            "title": "Input",
-            "default": "COUNT"
+            "title": "Kind",
+            "default": "RANGE"
           },
-          "default_count": {
+          "default_start": {
             "type": "integer",
-            "maximum": 20.0,
-            "minimum": 0.0,
-            "title": "Default Count",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Default Start",
+            "description": "숫자 범위 기본 시작 번호",
             "default": 1
           },
-          "variables": {
+          "default_end": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Default End",
+            "description": "숫자 범위 기본 끝 번호",
+            "default": 1
+          },
+          "default_values": {
             "items": {
               "type": "string",
-              "maxLength": 20,
-              "minLength": 1
+              "maxLength": 100
             },
             "type": "array",
-            "maxItems": 5,
-            "title": "Variables"
+            "maxItems": 20,
+            "title": "Default Values",
+            "description": "값 목록 기본 값들"
           }
         },
         "type": "object",
@@ -29025,7 +29133,7 @@
           "label"
         ],
         "title": "DiscordTemplateRepeatSet",
-        "description": "반복 기준. COUNT = 개수 반복({번호}), NAMES = 목록 적용(행마다 기준 변수 값)."
+        "description": "여러 개 만들기 (G31). RANGE = 숫자 범위(이름에 `{이름 번호}`), LIST = 값 목록(`{이름}`)."
       },
       "DiscordTemplateRole": {
         "properties": {
@@ -29069,7 +29177,7 @@
             "type": "array",
             "title": "Permissions"
           },
-          "repeat": {
+          "range_repeat": {
             "anyOf": [
               {
                 "type": "string",
@@ -29079,8 +29187,21 @@
                 "type": "null"
               }
             ],
-            "title": "Repeat",
-            "description": "반복 기준 키"
+            "title": "Range Repeat",
+            "description": "숫자 범위 여러 개 만들기 키"
+          },
+          "list_repeat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,29}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List Repeat",
+            "description": "값 목록 여러 개 만들기 키"
           }
         },
         "type": "object",

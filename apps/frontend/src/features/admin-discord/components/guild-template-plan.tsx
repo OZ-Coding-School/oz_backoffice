@@ -152,7 +152,7 @@ function ItemRow({ item, results }: { item: PlanItem | AppliedItem; results: boo
           <ItemIcon item={item} />
           {item.parent ? <span className="shrink-0 text-muted-foreground">{item.parent} ›</span> : null}
           <span className="min-w-0 truncate">{item.name}</span>
-          {item.repeat_label ? <Badge variant="info">{item.repeat_label} 반복</Badge> : null}
+          {item.repeat_label ? <Badge variant="info">{`여러 개 · ${item.repeat_label}`}</Badge> : null}
         </span>
         {note ? <span className="text-caption text-muted-foreground">{note}</span> : null}
         {error ? <span className="text-caption text-destructive-text">{error}</span> : null}

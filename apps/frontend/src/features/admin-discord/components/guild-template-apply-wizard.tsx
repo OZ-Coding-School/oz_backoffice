@@ -35,7 +35,7 @@ import {
   type ApplyStep,
   type TemplatePlan,
 } from "../guild-template-apply";
-import type { GuildTemplate } from "../guild-templates";
+import { repeatVariable, type GuildTemplate } from "../guild-templates";
 import { GuildTemplateScopeBadge } from "./guild-template-parts";
 import { PlanItemList, PlanSummaryTiles } from "./guild-template-plan";
 import { StepBar } from "./step-bar";
@@ -300,7 +300,7 @@ function TemplateStep({
             {t.description ? <span className="pl-6 text-caption text-muted-foreground">{t.description}</span> : null}
             <span className="pl-6 text-caption text-muted-foreground tabular-nums">
               역할 {t.counts.roles} · 카테고리 {t.counts.categories} · 채널 {t.counts.channels}
-              {t.counts.repeat_sets ? ` · 반복 기준 ${t.counts.repeat_sets}` : ""}
+              {t.counts.repeat_sets ? ` · 여러 개 만들기 ${t.counts.repeat_sets}` : ""}
             </span>
           </button>
         );
@@ -324,7 +324,7 @@ function InputsStep({
   const variables = template.content.variables ?? [];
   const sets = template.content.repeat_sets ?? [];
   const setRepeat = (key: string, patch: Partial<ApplyInputs["repeats"][string]>) => {
-    const prev = inputs.repeats[key] ?? { count: 0, start: 1, rows: [] };
+    const prev = inputs.repeats[key] ?? { start: 1, end: 1, values: [] };
     onChange({ ...inputs, repeats: { ...inputs.repeats, [key]: { ...prev, ...patch } } });
   };
   return (
@@ -353,94 +353,87 @@ function InputsStep({
         </PanelSection>
       ) : null}
       {sets.map((s) => {
-        const r = inputs.repeats[s.key] ?? { count: 0, start: 1, rows: [] };
-        if (s.input === "COUNT") {
-          const numbers = Array.from(
-            { length: Math.max(0, Math.min(r.count, MAX_REPEAT_COUNT)) },
-            (_, i) => r.start + i,
-          );
+        const r = inputs.repeats[s.key] ?? { start: s.default_start, end: s.default_end, values: [] };
+        const variable = `{${repeatVariable(s)}}`;
+        if (s.kind === "RANGE") {
+          const count = r.end - r.start + 1;
           return (
-            <PanelSection key={s.key} title={`반복 · ${s.label}`}>
-              <PanelRow label="개수" htmlFor={`${id}-${s.key}-count`}>
+            <PanelSection key={s.key} title={`여러 개 만들기 · ${s.label}`}>
+              <PanelRow label="번호" htmlFor={`${id}-${s.key}-start`}>
                 <span className="flex items-center gap-2 font-normal">
                   <Input
-                    id={`${id}-${s.key}-count`}
+                    id={`${id}-${s.key}-start`}
+                    aria-label={`${s.label} 시작 번호`}
                     type="number"
-                    min={0}
-                    max={MAX_REPEAT_COUNT}
-                    value={r.count}
-                    onChange={(e) => setRepeat(s.key, { count: Math.trunc(Number(e.target.value)) })}
+                    min={1}
+                    max={999}
+                    value={r.start}
+                    onChange={(e) => setRepeat(s.key, { start: Math.trunc(Number(e.target.value)) })}
                     className="w-24"
                   />
-                  <span className="text-caption text-muted-foreground">개 (0~{MAX_REPEAT_COUNT})</span>
+                  <span aria-hidden className="text-muted-foreground">
+                    ~
+                  </span>
+                  <Input
+                    aria-label={`${s.label} 끝 번호`}
+                    type="number"
+                    min={1}
+                    max={999}
+                    value={r.end}
+                    onChange={(e) => setRepeat(s.key, { end: Math.trunc(Number(e.target.value)) })}
+                    className="w-24"
+                  />
                 </span>
               </PanelRow>
-              <PanelRow label="시작 번호" htmlFor={`${id}-${s.key}-start`}>
-                <Input
-                  id={`${id}-${s.key}-start`}
-                  type="number"
-                  min={1}
-                  max={999}
-                  value={r.start}
-                  onChange={(e) => setRepeat(s.key, { start: Math.trunc(Number(e.target.value)) })}
-                  className="w-24"
-                />
-              </PanelRow>
               <p className="text-caption text-muted-foreground">
-                {numbers.length
-                  ? `{번호}는 ${numbers.slice(0, 6).join(", ")}${numbers.length > 6 ? ` … ${numbers.at(-1)}` : ""}로 채워요.`
-                  : "0개면 이 반복으로 만드는 항목이 없어요."}
+                {count >= 1 && count <= MAX_REPEAT_COUNT
+                  ? `${count}개 만들어요. ${variable}는 ${r.start}${count > 1 ? ` ~ ${r.end}` : ""}로 채워요.`
+                  : `1~999 안에서 최대 ${MAX_REPEAT_COUNT}개까지 만들 수 있어요.`}
               </p>
             </PanelSection>
           );
         }
-        const names = s.variables ?? [];
         return (
-          <PanelSection key={s.key} title={`반복 · ${s.label}`}>
+          <PanelSection key={s.key} title={`여러 개 만들기 · ${s.label}`}>
             <p className="text-caption text-muted-foreground">
-              줄마다 값을 넣으면 줄 수만큼 만들어요. {"{번호}"}는 줄 순서예요. 최대 {MAX_ROWS}줄.
+              줄마다 값 하나. 값 수만큼 만들고 {variable}를 그 값으로 채워요. 최대 {MAX_ROWS}개.
             </p>
             <ol aria-label={`${s.label} 목록`} className="flex flex-col gap-2">
-              {r.rows.map((row, i) => (
+              {r.values.map((value, i) => (
                 <li key={i} className="flex items-center gap-2">
                   <span className="w-6 shrink-0 text-right text-caption text-muted-foreground tabular-nums">
                     {i + 1}
                   </span>
-                  {names.map((n) => (
-                    <Input
-                      key={n}
-                      aria-label={`${i + 1}번째 줄 ${n}`}
-                      value={row[n] ?? ""}
-                      maxLength={VALUE_LIMIT}
-                      placeholder={n}
-                      onChange={(e) =>
-                        setRepeat(s.key, {
-                          rows: r.rows.map((x, j) => (j === i ? { ...x, [n]: e.target.value } : x)),
-                        })
-                      }
-                    />
-                  ))}
+                  <Input
+                    aria-label={`${s.label} ${i + 1}번째 값`}
+                    value={value}
+                    maxLength={VALUE_LIMIT}
+                    placeholder={s.label}
+                    onChange={(e) =>
+                      setRepeat(s.key, { values: r.values.map((x, j) => (j === i ? e.target.value : x)) })
+                    }
+                  />
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label={`${i + 1}번째 줄 빼기`}
-                    onClick={() => setRepeat(s.key, { rows: r.rows.filter((_, j) => j !== i) })}
+                    aria-label={`${i + 1}번째 값 빼기`}
+                    onClick={() => setRepeat(s.key, { values: r.values.filter((_, j) => j !== i) })}
                   >
                     <Trash2 />
                   </Button>
                 </li>
               ))}
             </ol>
-            {r.rows.length < MAX_ROWS ? (
+            {r.values.length < MAX_ROWS ? (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 className="self-start"
-                onClick={() => setRepeat(s.key, { rows: [...r.rows, Object.fromEntries(names.map((n) => [n, ""]))] })}
+                onClick={() => setRepeat(s.key, { values: [...r.values, ""] })}
               >
-                <Plus />줄 추가
+                <Plus />값 추가
               </Button>
             ) : null}
           </PanelSection>

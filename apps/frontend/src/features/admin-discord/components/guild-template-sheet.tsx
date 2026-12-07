@@ -29,6 +29,7 @@ import {
   canManageGuildTemplate,
   guildTemplateQuery,
   repeatUsage,
+  repeatVariable,
   useDeleteGuildTemplate,
   type GuildTemplate,
 } from "../guild-templates";
@@ -38,8 +39,7 @@ import { TemplateChannelsTab, TemplateRolesTab } from "./guild-template-tabs";
 import type { GuildTemplatesSearch } from "./guild-templates-page";
 
 const EVERYONE_HELP = "서버의 모든 멤버가 기본으로 가지는 권한이에요. 비워 두면 서버 설정을 건드리지 않아요.";
-const REPEAT_HELP =
-  "같은 기준을 고른 역할·카테고리·채널이 함께 반복돼요. 개수 반복은 {번호}, 목록 적용은 기준 변수로 이름을 바꿔요.";
+const REPEAT_HELP = "숫자 범위는 {이름 번호}, 값 목록은 {이름}으로 이름을 바꿔요. 항목에 둘 다 걸면 조합만큼 만들어요.";
 
 /**
  * 서버 템플릿 패널 (F131·F132): 넓은 오른쪽 패널, 탭 정보 · 역할 · 채널. 머리에 [수정]·⋯(복제·삭제).
@@ -269,9 +269,9 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
         )}
       </PanelSection>
 
-      <PanelSection title={`반복 기준 ${repeatSets.length}개`}>
+      <PanelSection title={`여러 개 만들기 ${repeatSets.length}개`}>
         {repeatSets.length ? (
-          <ul aria-label="반복 기준" className="flex flex-col gap-2">
+          <ul aria-label="여러 개 만들기" className="flex flex-col gap-2">
             {repeatSets.map((s) => {
               const used = repeatUsage(c, s.key);
               return (
@@ -282,24 +282,24 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
                 >
                   <div className="flex items-center gap-2">
                     <span className="text-body-strong text-foreground">{s.label}</span>
-                    <Badge variant={s.input === "NAMES" ? "info" : "secondary"}>
-                      {s.input === "NAMES" ? "목록 적용" : "개수 반복"}
+                    <Badge variant={s.kind === "LIST" ? "info" : "secondary"}>
+                      {s.kind === "LIST" ? "값 목록" : "숫자 범위"}
                     </Badge>
                     <span className="ml-auto text-caption text-muted-foreground">
                       {used ? `${used}곳에서 씀` : "쓰는 곳 없음"}
                     </span>
                   </div>
                   <span className="text-caption text-muted-foreground">
-                    {s.input === "NAMES"
-                      ? `기준 변수 ${(s.variables ?? []).map((v) => `{${v}}`).join(" ")} · 적용할 때 줄마다 값을 넣어요`
-                      : `{번호}로 이름을 바꿔요 · 기본 ${s.default_count}개`}
+                    {s.kind === "LIST"
+                      ? `{${repeatVariable(s)}} · 기본 값 ${(s.default_values ?? []).join(", ") || "없음"}`
+                      : `{${repeatVariable(s)}} · 기본 ${s.default_start} ~ ${s.default_end}`}
                   </span>
                 </li>
               );
             })}
           </ul>
         ) : (
-          <p className="text-body text-muted-foreground">반복 기준이 없어요. 모든 항목을 한 번씩만 만들어요.</p>
+          <p className="text-body text-muted-foreground">여러 개 만들기가 없어요. 모든 항목을 한 번씩만 만들어요.</p>
         )}
         <p className="text-caption text-muted-foreground">{REPEAT_HELP}</p>
       </PanelSection>

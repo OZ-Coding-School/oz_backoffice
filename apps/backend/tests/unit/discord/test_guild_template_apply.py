@@ -53,8 +53,8 @@ def test_input_json_round_trip() -> None:
     given = ApplyInput(
         variables={"프로젝트명": "헬스 앱"},
         repeats={
-            "project": RepeatValue(count=2, start=3),
-            "study": RepeatValue(rows=({"주제": "CS"},)),
+            "project": RepeatValue(start=3, end=4),
+            "study": RepeatValue(values=("CS",)),
         },
     )
     assert input_from_json(input_to_json(given)) == given
