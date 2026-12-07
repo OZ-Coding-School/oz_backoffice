@@ -1,7 +1,7 @@
 # 159. 서버 템플릿 목록 보완 (DB-9d)
 
 - 상태: 완료
-- 관련 PR: (PR 번호)
+- 관련 PR: #272
 - 관련 결정: `docs/decisions.md` G30(목록 과정 이름·검색·범위별 건수), F130(FD-6 PR 나누기)
 - 계획: `docs/implement_plans/discord_frontend.md` FD-6
 - 이전 기록: [143. 서버 템플릿 CRUD·구성 검증 (DB-9a)](143_discord_guild_templates.md), [154. 메시지 템플릿 목록 보완 (DB-5c)](154_discord_message_template_list.md)
