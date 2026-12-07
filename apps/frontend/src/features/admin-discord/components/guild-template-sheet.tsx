@@ -1,0 +1,303 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { ApiError } from "@/api/errors";
+import { ErrorState } from "@/components/error-state";
+import { PanelHead, PanelRow, PanelSection } from "@/components/panel";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Spinner } from "@/components/ui/spinner";
+import { errorText } from "@/features/admin-org/text";
+import { staffAccessQuery } from "@/features/staff/api";
+import { formatKstDayTime } from "@/lib/datetime";
+import { cn } from "@/lib/utils";
+
+import { DANGEROUS_PERMISSIONS, PERMISSION_LABELS } from "../api";
+import {
+  canManageGuildTemplate,
+  guildTemplateQuery,
+  repeatUsage,
+  useDeleteGuildTemplate,
+  type GuildTemplate,
+} from "../guild-templates";
+import { GuildTemplateScopeBadge } from "./guild-template-parts";
+import { TemplateChannelsTab, TemplateRolesTab } from "./guild-template-tabs";
+import type { GuildTemplatesSearch, GuildTemplateTab } from "./guild-templates-page";
+
+const EVERYONE_HELP = "서버의 모든 멤버가 기본으로 가지는 권한이에요. 비워 두면 서버 설정을 건드리지 않아요.";
+const REPEAT_HELP =
+  "같은 기준을 고른 역할·카테고리·채널이 함께 반복돼요. 개수 반복은 {번호}, 목록 적용은 기준 변수로 이름을 바꿔요.";
+
+/** 서버 템플릿 패널 (F131): 넓은 오른쪽 패널, 탭 정보 · 역할 · 채널. 머리에 [삭제] (수정은 FD-6b) */
+export function GuildTemplateSheet({
+  id,
+  search,
+  onClose,
+}: {
+  id: string;
+  search: GuildTemplatesSearch;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
+      <SheetContent aria-describedby={undefined} className="w-220">
+        <TemplateDetail key={id} id={id} search={search} onClose={onClose} />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemplatesSearch; onClose: () => void }) {
+  const template = useQuery(guildTemplateQuery(id));
+  const access = useQuery(staffAccessQuery);
+  const [deleting, setDeleting] = useState(false);
+
+  if (template.isPending) {
+    return (
+      <>
+        <PanelHead title="서버 템플릿" description="불러오는 중" onClose={onClose} />
+        <div className="flex justify-center py-10">
+          <Spinner />
+        </div>
+      </>
+    );
+  }
+  if (template.isError) {
+    const notFound = template.error instanceof ApiError && template.error.status === 404;
+    return (
+      <>
+        <PanelHead title="서버 템플릿" description="서버 템플릿" onClose={onClose} />
+        <div className="p-6">
+          <ErrorState
+            title={notFound ? "템플릿을 찾을 수 없어요" : "템플릿을 불러오지 못했어요"}
+            {...(notFound ? { description: "삭제됐거나 볼 수 있는 범위 밖의 템플릿이에요." } : {})}
+            {...(notFound ? {} : { onRetry: () => void template.refetch() })}
+          />
+        </div>
+      </>
+    );
+  }
+  const t = template.data;
+  const canManage = !!access.data && canManageGuildTemplate(access.data, t.bootcamp_id);
+
+  return (
+    <>
+      <PanelHead
+        title={t.name}
+        description={`서버 템플릿 · ${t.bootcamp_name ?? "모든 과정"}`}
+        badges={<GuildTemplateScopeBadge bootcampId={t.bootcamp_id} />}
+        actions={
+          canManage ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-destructive-text text-destructive-text hover:bg-destructive-subtle hover:text-destructive-text"
+              onClick={() => setDeleting(true)}
+            >
+              삭제
+            </Button>
+          ) : null
+        }
+        onClose={onClose}
+      />
+      <SheetTabs search={search} template={t} />
+      {search.tab === "roles" ? (
+        <TemplateRolesTab content={t.content} />
+      ) : search.tab === "channels" ? (
+        <TemplateChannelsTab content={t.content} />
+      ) : (
+        <InfoTab template={t} />
+      )}
+      {deleting ? <DeleteDialog template={t} onClose={() => setDeleting(false)} onDeleted={onClose} /> : null}
+    </>
+  );
+}
+
+function SheetTabs({ search, template: t }: { search: GuildTemplatesSearch; template: GuildTemplate }) {
+  const tabs: { value: GuildTemplateTab | undefined; label: string; n?: number }[] = [
+    { value: undefined, label: "정보" },
+    { value: "roles", label: "역할", n: t.counts.roles },
+    { value: "channels", label: "채널", n: t.counts.channels },
+  ];
+  return (
+    <nav aria-label="템플릿 패널" className="border-b border-border px-6">
+      <ul className="flex gap-1">
+        {tabs.map((tab) => (
+          <li key={tab.label}>
+            <Link
+              to="/admin/discord/guild-templates"
+              search={{ ...search, tab: tab.value }}
+              aria-current={search.tab === tab.value ? "page" : undefined}
+              className={cn(
+                "-mb-px inline-flex h-10 items-center gap-1.5 border-b-2 px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                search.tab === tab.value
+                  ? "border-primary text-primary-text"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {tab.label}
+              {tab.n !== undefined ? <span>{tab.n}</span> : null}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** 정보 탭: 기본 정보 · 사용자 변수 · 반복 기준 · @everyone 권한 */
+function InfoTab({ template: t }: { template: GuildTemplate }) {
+  const c = t.content;
+  const variables = c.variables ?? [];
+  const repeatSets = c.repeat_sets ?? [];
+  return (
+    <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
+      <PanelSection title="기본 정보">
+        <PanelRow label="범위">
+          <span className="flex items-center gap-2">
+            <GuildTemplateScopeBadge bootcampId={t.bootcamp_id} />
+            {t.bootcamp_name ?? "모든 과정"}
+          </span>
+        </PanelRow>
+        <PanelRow label="설명" top="text">
+          {t.description ? (
+            <span className="font-normal whitespace-pre-wrap">{t.description}</span>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          )}
+        </PanelRow>
+        <PanelRow label="구성">
+          <span className="tabular-nums">
+            {`역할 ${t.counts.roles}개 · 카테고리 ${t.counts.categories}개 · 채널 ${t.counts.channels}개`}
+          </span>
+        </PanelRow>
+        <PanelRow label="적용한 기수" help="이 템플릿을 한 번이라도 적용한 기수 수예요.">
+          {t.applied_cohort_count ? `${t.applied_cohort_count}개` : "아직 없음"}
+        </PanelRow>
+        <PanelRow label="수정일">{t.updated_at ? formatKstDayTime(t.updated_at) : "—"}</PanelRow>
+      </PanelSection>
+
+      <PanelSection title={`사용자 변수 ${variables.length}개`}>
+        {variables.length ? (
+          <ul aria-label="사용자 변수" className="flex flex-col gap-2">
+            {variables.map((v) => (
+              <li
+                key={v.name}
+                aria-label={v.name}
+                className="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2.5"
+              >
+                <span className="text-body-strong text-foreground">{`{${v.name}}`}</span>
+                <span className="text-caption text-muted-foreground">
+                  {v.default ? `기본값 ${v.default}` : "기본값 없음 (적용할 때 꼭 입력)"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-body text-muted-foreground">
+            사용자 변수가 없어요. 이름에는 {"{과정 코드}"}·{"{과정명}"}·{"{기수}"}만 써요.
+          </p>
+        )}
+      </PanelSection>
+
+      <PanelSection title={`반복 기준 ${repeatSets.length}개`}>
+        {repeatSets.length ? (
+          <ul aria-label="반복 기준" className="flex flex-col gap-2">
+            {repeatSets.map((s) => {
+              const used = repeatUsage(c, s.key);
+              return (
+                <li
+                  key={s.key}
+                  aria-label={s.label}
+                  className="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="text-body-strong text-foreground">{s.label}</span>
+                    <Badge variant={s.input === "NAMES" ? "info" : "secondary"}>
+                      {s.input === "NAMES" ? "목록 적용" : "개수 반복"}
+                    </Badge>
+                    <span className="ml-auto text-caption text-muted-foreground">
+                      {used ? `${used}곳에서 씀` : "쓰는 곳 없음"}
+                    </span>
+                  </div>
+                  <span className="text-caption text-muted-foreground">
+                    {s.input === "NAMES"
+                      ? `기준 변수 ${(s.variables ?? []).map((v) => `{${v}}`).join(" ")} · 적용할 때 줄마다 값을 넣어요`
+                      : `{번호}로 이름을 바꿔요 · 기본 ${s.default_count}개`}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-body text-muted-foreground">반복 기준이 없어요. 모든 항목을 한 번씩만 만들어요.</p>
+        )}
+        <p className="text-caption text-muted-foreground">{REPEAT_HELP}</p>
+      </PanelSection>
+
+      <PanelSection title="@everyone 권한">
+        {c.everyone_permissions === null || c.everyone_permissions === undefined ? (
+          <p className="text-body text-muted-foreground">서버의 @everyone 권한을 건드리지 않아요.</p>
+        ) : c.everyone_permissions.length === 0 ? (
+          <p className="text-body text-foreground">모든 권한을 꺼요.</p>
+        ) : (
+          <ul aria-label="@everyone 권한" className="flex flex-wrap gap-1.5">
+            {c.everyone_permissions.map((p) => (
+              <li key={p}>
+                <Badge variant={DANGEROUS_PERMISSIONS.has(p) ? "warning" : "outline"}>{PERMISSION_LABELS[p]}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-caption text-muted-foreground">{EVERYONE_HELP}</p>
+      </PanelSection>
+    </div>
+  );
+}
+
+function DeleteDialog({
+  template: t,
+  onClose,
+  onDeleted,
+}: {
+  template: GuildTemplate;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const remove = useDeleteGuildTemplate(t.id);
+  const [error, setError] = useState<string | null>(null);
+  const onConfirm = async () => {
+    setError(null);
+    try {
+      await remove.mutateAsync();
+      toast.success(`${t.name} 템플릿을 삭제했어요`);
+      onDeleted();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+      <DialogContent className="flex max-w-120 flex-col gap-4 p-6">
+        <DialogTitle className="text-h2 text-foreground">템플릿을 삭제할까요?</DialogTitle>
+        <DialogDescription className="text-body text-muted-foreground">
+          {t.name} 템플릿을 삭제해요. 이미 적용한 기수 서버의 역할·채널은 그대로 두고, 적용 이력도 남아요.
+        </DialogDescription>
+        {error ? <Alert variant="error" title={error} /> : null}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose}>
+            취소
+          </Button>
+          <Button variant="destructive" disabled={remove.isPending} onClick={() => void onConfirm()}>
+            삭제
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

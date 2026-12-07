@@ -11,6 +11,7 @@ import {
   Layers,
   LayoutDashboard,
   LayoutGrid,
+  LayoutTemplate,
   Network,
   MessageSquareText,
   Receipt,
@@ -173,9 +174,9 @@ const MODULES: StaffModule[] = [
   {
     key: "discord",
     label: "디스코드",
-    description: "서버·봇 작업·메시지 템플릿",
+    description: "서버·봇 작업·템플릿",
     icon: DiscordIcon,
-    // G8·F118: 서버·봇 작업·메시지 템플릿 (대시보드·실행 이력·서버 템플릿은 FD-5~FD-7에서 더한다)
+    // G8·F118·F131: 서버·봇 작업·메시지 템플릿·서버 템플릿 (대시보드는 FD-7에서 더한다)
     items: [
       {
         to: "/admin/discord/guilds",
@@ -194,6 +195,12 @@ const MODULES: StaffModule[] = [
         label: "메시지 템플릿",
         icon: MessageSquareText,
         permissions: ["discord.message_template.read"],
+      },
+      {
+        to: "/admin/discord/guild-templates",
+        label: "서버 템플릿",
+        icon: LayoutTemplate,
+        permissions: ["discord.guild_template.read"],
       },
     ],
   },
