@@ -165,3 +165,4 @@
 | 161 | [서버 템플릿 적용 구성 조정 (DB-9f)](161_discord_guild_template_apply_content.md) | 완료 (#280) |
 | 162 | [서버 템플릿 카테고리 안 채널의 전용 역할 수정](162_discord_guild_template_inner_channel_own_role.md) | 완료 (#282) |
 | 163 | [서버 템플릿 펼쳐 보기 API (DB-9g)](163_discord_guild_template_expansion.md) | 완료 (#284) |
+| 164 | [서버 템플릿 구성 조정 없앰 (DB-9h)](164_discord_guild_template_remove_adjustment.md) | PR 진행 중 |
