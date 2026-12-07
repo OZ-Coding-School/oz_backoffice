@@ -451,3 +451,128 @@ describe("서버 템플릿 편집 (FD-6b-1)", () => {
     expect(screen.queryByRole("form", { name: "템플릿 수정" })).not.toBeInTheDocument();
   });
 });
+
+describe("서버 템플릿 역할 탭 편집 (FD-6b-2)", () => {
+  beforeEach(() => {
+    resetAuth();
+    mockSignedIn(ADMIN);
+  });
+
+  async function openRolesEdit() {
+    const calls = mockApi();
+    await renderRoute(`${PATH}?template=${T_COURSE}&tab=roles`);
+    const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
+    const user = userEvent.setup();
+    await user.click(within(sheet).getByRole("button", { name: "수정" }));
+    const form = await screen.findByRole("form", { name: "템플릿 수정" });
+    return { calls, user, form };
+  }
+  const putBody = (calls: { method: string; body?: unknown }[]) => {
+    const put = calls.find((c) => c.method === "PUT");
+    if (!put) throw new Error("PUT 요청이 없어요");
+    // 테스트 경계: 요청 본문은 화면이 만든 수정 요청이다
+    return (put.body as { content: GuildTemplateContent }).content;
+  };
+
+  it("역할 추가: 변수 칩으로 이름을 넣고 권한을 바꿔 저장하면 맨 아래에 새 역할", async () => {
+    const { calls, user, form } = await openRolesEdit();
+    await user.click(within(form).getByRole("button", { name: "역할 추가" }));
+    const editor = within(form).getByRole("region", { name: "역할 편집" });
+    expect(within(editor).getByRole("heading", { name: "새 역할" })).toBeInTheDocument();
+    await user.click(within(editor).getByRole("button", { name: "+ {기수}" }));
+    await user.type(within(editor).getByLabelText("이름"), " 멘토");
+    await user.click(within(editor).getByRole("button", { name: /^텍스트/ }));
+    await user.click(within(editor).getByRole("checkbox", { name: "메시지 보내기" }));
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(putBody(calls).roles?.at(-1)).toEqual({
+      key: "role_1",
+      name: "{기수} 멘토",
+      color: null,
+      hoist: false,
+      mentionable: false,
+      permissions: ["VIEW_CHANNEL"],
+      repeat: null,
+    });
+  });
+
+  it("반복 역할 이름에 반복 변수가 없으면 보내지 않고 알린다", async () => {
+    const { calls, user, form } = await openRolesEdit();
+    await user.click(within(form).getByRole("button", { name: /^번호\s*팀\s*반복$/ }));
+    const name = within(form).getByLabelText("이름");
+    await user.clear(name);
+    await user.type(name, "팀원");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent(
+      "역할 3번째(팀원): 반복 항목은 이름에 반복 변수({번호} 또는 기준 변수)가 있어야 해요.",
+    );
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("쓸 수 없는 변수가 있으면 알린다 (반복하지 않는 역할의 {번호})", async () => {
+    const { user, form } = await openRolesEdit();
+    const name = within(form).getByLabelText("이름");
+    await user.type(name, " {{번호}");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent("쓸 수 없는 변수가 있어요: {번호}");
+  });
+
+  it("손잡이에서 ↑로 순서를 바꿔 저장한다", async () => {
+    const { calls, user, form } = await openRolesEdit();
+    within(form)
+      .getByRole("button", { name: /^\{기수\} 수강생 순서 옮기기/ })
+      .focus();
+    await user.keyboard("{ArrowUp}");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(putBody(calls).roles?.map((r) => r.key)).toEqual(["student", "staff", "team-role"]);
+  });
+
+  it("쓰는 곳이 있는 역할은 확인 후 빼고 그 권한 줄도 함께 뺀다 (F133)", async () => {
+    const { calls, user, form } = await openRolesEdit();
+    await user.click(within(form).getByRole("button", { name: "역할 빼기" }));
+    const dialog = await screen.findByRole("dialog", { name: "역할을 뺄까요?" });
+    expect(dialog).toHaveTextContent("카테고리·채널 권한 1곳도 함께 빠져요");
+    await user.click(within(dialog).getByRole("button", { name: "빼기" }));
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    const content = putBody(calls);
+    expect(content.roles?.map((r) => r.key)).toEqual(["student", "team-role"]);
+    expect(content.categories?.[0]?.overwrites?.map((o) => o.role)).toEqual(["@everyone"]);
+  });
+
+  it("쓰는 곳이 없는 역할은 확인 없이 바로 뺀다", async () => {
+    const { user, form } = await openRolesEdit();
+    await user.click(within(form).getByRole("button", { name: /^기수\s*수강생$/ }));
+    await user.click(within(form).getByRole("button", { name: "역할 빼기" }));
+    expect(screen.queryByRole("dialog", { name: "역할을 뺄까요?" })).not.toBeInTheDocument();
+    expect(within(form).getByRole("list", { name: "역할 목록" })).not.toHaveTextContent("수강생");
+  });
+
+  it("반복으로 만들기: 그 자리에서 새 반복 기준을 만들어 고른다", async () => {
+    const { calls, user, form } = await openRolesEdit();
+    await user.click(within(form).getByRole("button", { name: /^기수\s*수강생$/ }));
+    await user.click(within(form).getByRole("switch", { name: "반복으로 만들기" }));
+    await user.click(within(form).getByRole("combobox", { name: "반복 기준" }));
+    await user.click(await screen.findByRole("option", { name: "+ 새 반복 기준 만들기" }));
+    const dialog = await screen.findByRole("dialog", { name: "새 반복 기준" });
+    await user.type(within(dialog).getByLabelText("이름"), "스터디");
+    await user.click(within(dialog).getByRole("radio", { name: "목록 적용" }));
+    await user.type(within(dialog).getByLabelText("스터디 기준 변수 이름"), "스터디명{Enter}");
+    await user.click(within(dialog).getByRole("button", { name: "만들기" }));
+    const name = within(form).getByLabelText("이름");
+    await user.clear(name);
+    await user.click(within(form).getByRole("button", { name: "+ {스터디명}" }));
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    const content = putBody(calls);
+    expect(content.repeat_sets?.at(-1)).toEqual({
+      key: "repeat_1",
+      label: "스터디",
+      input: "NAMES",
+      default_count: 1,
+      variables: ["스터디명"],
+    });
+    expect(content.roles?.find((r) => r.key === "student")).toMatchObject({ name: "{스터디명}", repeat: "repeat_1" });
+  });
+});

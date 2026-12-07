@@ -30,14 +30,15 @@ import {
 } from "../guild-templates";
 import { InfoEditor } from "./guild-template-info-editor";
 import { TemplateTabs } from "./guild-template-parts";
-import { TemplateChannelsTab, TemplateRolesTab } from "./guild-template-tabs";
+import { RolesEditor } from "./guild-template-roles-editor";
+import { TemplateChannelsTab } from "./guild-template-tabs";
 import type { GuildTemplatesSearch } from "./guild-templates-page";
 
 const templateOf = (search: object) => ("template" in search ? search.template : undefined);
 
 /**
  * 서버 템플릿 수정 모드 (F132): 조회와 같은 탭이 수정 칸이 되고, 아래 막대 [저장]으로 구성을 통째로 보낸다.
- * `template`이 있으면 수정, 없으면 추가(`copy`가 있으면 그 구성으로 시작). 역할·채널 탭 편집은 FD-6b-2·6b-3.
+ * `template`이 있으면 수정, 없으면 추가(`copy`가 있으면 그 구성으로 시작). 채널 탭 편집은 FD-6b-3.
  */
 export function TemplateEditor({
   template,
@@ -164,7 +165,7 @@ export function TemplateEditor({
         ) : null}
         <div className="flex min-h-0 flex-1 flex-col">
           {search.tab === "roles" ? (
-            <TemplateRolesTab content={draft.content} />
+            <RolesEditor draft={draft} onChange={setDraft} superAdmin={!!access.data?.is_super_admin} />
           ) : search.tab === "channels" ? (
             <TemplateChannelsTab content={draft.content} />
           ) : (
