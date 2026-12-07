@@ -1,0 +1,33 @@
+import { createFileRoute } from "@tanstack/react-router";
+
+import {
+  GuildTemplatesPage,
+  type GuildTemplatesSearch,
+  type GuildTemplateTab,
+} from "@/features/admin-discord/components/guild-templates-page";
+import { GUILD_TEMPLATE_SCOPES, type GuildTemplateScope } from "@/features/admin-discord/guild-templates";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid = (v: unknown) => (typeof v === "string" && UUID.test(v) ? v : undefined);
+const TABS: GuildTemplateTab[] = ["roles", "channels"];
+
+/** 디스코드 › 서버 템플릿 (FD-6a·F131). 범위 `scope`, 과정 `bootcamp`, 검색 `q`, 패널 `template`·탭 `tab` */
+export const Route = createFileRoute("/_staff/admin/discord/guild-templates")({
+  validateSearch: (search: Record<string, unknown>): GuildTemplatesSearch => {
+    const out: GuildTemplatesSearch = {};
+    if (GUILD_TEMPLATE_SCOPES.includes(search.scope as GuildTemplateScope))
+      out.scope = search.scope as GuildTemplateScope;
+    const bootcamp = uuid(search.bootcamp);
+    if (bootcamp) out.bootcamp = bootcamp;
+    if (typeof search.q === "string" && search.q.trim()) out.q = search.q.trim().slice(0, 50);
+    const template = uuid(search.template);
+    if (template) {
+      out.template = template;
+      if (TABS.includes(search.tab as GuildTemplateTab)) out.tab = search.tab as GuildTemplateTab;
+    }
+    return out;
+  },
+  component: function GuildTemplates() {
+    return <GuildTemplatesPage search={Route.useSearch()} />;
+  },
+});

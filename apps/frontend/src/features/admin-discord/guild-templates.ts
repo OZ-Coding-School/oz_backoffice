@@ -1,0 +1,115 @@
+import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { api, unwrap } from "@/api/client";
+import type { components } from "@/api/schema.gen";
+import type { StaffAccess } from "@/features/staff/api";
+
+export type GuildTemplate = components["schemas"]["DiscordGuildTemplateResponse"];
+export type GuildTemplateSummary = components["schemas"]["DiscordGuildTemplateSummary"];
+export type GuildTemplateContent = components["schemas"]["DiscordGuildTemplateContent"];
+export type TemplateRole = components["schemas"]["DiscordTemplateRole"];
+export type TemplateCategory = components["schemas"]["DiscordTemplateCategory"];
+export type TemplateChannel = components["schemas"]["DiscordTemplateChannel"];
+export type TemplateOverwrite = components["schemas"]["DiscordTemplateOverwrite"];
+export type TemplateRepeatSet = components["schemas"]["DiscordTemplateRepeatSet"];
+export type GuildTemplateScopeCounts = components["schemas"]["DiscordGuildTemplateScopeCounts"];
+
+/** 범위 탭 (G30): 전체(없음) · 과정 · 공통 */
+export type GuildTemplateScope = "BOOTCAMP" | "COMMON";
+export const GUILD_TEMPLATE_SCOPES: GuildTemplateScope[] = ["BOOTCAMP", "COMMON"];
+export const GUILD_TEMPLATE_SCOPE_LABELS: Record<GuildTemplateScope, string> = { BOOTCAMP: "과정", COMMON: "공통" };
+
+/** 목록 필터 (주소 검색 파라미터와 같다, F131) */
+export interface GuildTemplateFilter {
+  scope?: GuildTemplateScope;
+  /** 그 과정의 템플릿만 */
+  bootcamp?: string;
+  q?: string;
+}
+
+const PAGE_SIZE = 50;
+const MANAGE = "discord.guild_template.manage";
+export const EVERYONE = "@everyone";
+
+export const guildTemplateKeys = {
+  all: ["admin-discord", "guild-templates"] as const,
+  list: (f: GuildTemplateFilter) => ["admin-discord", "guild-templates", "list", f.scope, f.bootcamp, f.q] as const,
+  detail: (id: string) => ["admin-discord", "guild-templates", "detail", id] as const,
+};
+
+/** 목록 (공통 → 과정, 이름순). `counts`는 과정·공통 필터만 뺀 범위별 건수 (G30) */
+export function guildTemplatesQuery(f: GuildTemplateFilter) {
+  return infiniteQueryOptions({
+    queryKey: guildTemplateKeys.list(f),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET("/api/v1/admin/discord/guild-templates", {
+          params: {
+            query: {
+              limit: PAGE_SIZE,
+              offset: pageParam,
+              ...(f.scope ? { common: f.scope === "COMMON" } : {}),
+              ...(f.bootcamp ? { bootcamp_id: f.bootcamp } : {}),
+              ...(f.q ? { q: f.q } : {}),
+            },
+          },
+        }),
+      ),
+    getNextPageParam: (last) => (last.offset + last.items.length < last.total ? last.offset + last.limit : undefined),
+  });
+}
+
+export const guildTemplateQuery = (id: string) =>
+  queryOptions({
+    queryKey: guildTemplateKeys.detail(id),
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/admin/discord/guild-templates/{template_id}", { params: { path: { template_id: id } } })),
+  });
+
+export function useDeleteGuildTemplate(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.DELETE("/api/v1/admin/discord/guild-templates/{template_id}", { params: { path: { template_id: id } } }),
+      ),
+    onSuccess: () => {
+      client.removeQueries({ queryKey: guildTemplateKeys.detail(id) });
+      return client.invalidateQueries({ queryKey: [...guildTemplateKeys.all, "list"] });
+    },
+  });
+}
+
+/** 고치기·지우기 (G9): 과정 템플릿은 그 과정 범위, 공통 템플릿은 데이터 범위 전체만 */
+export function canManageGuildTemplate(
+  access: Pick<StaffAccess, "is_super_admin" | "permissions">,
+  bootcampId: string | null,
+): boolean {
+  if (access.is_super_admin) return true;
+  return access.permissions.some(
+    (p) => p.code === MANAGE && (p.is_global || (bootcampId !== null && p.bootcamp_ids.includes(bootcampId))),
+  );
+}
+
+/** 비공개: @everyone 채널 보기를 거부한 카테고리·채널 (원본 화면 규칙) */
+export function isPrivate(overwrites: readonly TemplateOverwrite[]): boolean {
+  return overwrites.some((o) => o.role === EVERYONE && o.view_channel === "deny");
+}
+
+/** 반복 기준을 쓰는 곳 수 (역할·카테고리·채널) */
+export function repeatUsage(content: GuildTemplateContent, key: string): number {
+  const categories = content.categories ?? [];
+  const channels = [...(content.channels ?? []), ...categories.flatMap((c) => c.channels ?? [])];
+  return [...(content.roles ?? []), ...categories, ...channels].filter((x) => x.repeat === key).length;
+}
+
+/** 채널 권한의 역할: 템플릿 역할(키) · @everyone · 서버에 있는 역할 이름 */
+export type OverwriteRole =
+  { kind: "template"; role: TemplateRole } | { kind: "everyone" } | { kind: "server"; name: string };
+
+export function overwriteRole(content: GuildTemplateContent, role: string): OverwriteRole {
+  if (role === EVERYONE) return { kind: "everyone" };
+  const found = (content.roles ?? []).find((r) => r.key === role);
+  return found ? { kind: "template", role: found } : { kind: "server", name: role };
+}
