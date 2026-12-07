@@ -285,7 +285,7 @@ class _Expander:
             if category.own_role is not None:
                 for it in self._contexts(category.repeats):
                     self._role(expanded, category.own_role, category.repeats, it)
-        for channel in self.c.channels:
+        for channel in self.c.own_role_channels():
             if channel.own_role is not None:
                 for it in self._contexts(channel.repeats):
                     self._role(expanded, channel.own_role, channel.repeats, it)

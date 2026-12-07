@@ -150,6 +150,23 @@ def test_loose_repeated_channel_with_own_role() -> None:
     assert _errors(data) == []
 
 
+def test_own_role_of_channel_in_single_category() -> None:
+    """하나만 만드는 카테고리 안의 여러 개 만드는 채널도 전용 역할을 둘 수 있다 (G31)."""
+    data = example()
+    data["categories"][1]["channels"][0].update(
+        own_role={"key": "member", "name": "{주제} 참여자"},
+        overwrites=[{"role": "member", "view_channel": "allow"}],
+    )
+    assert _errors(data) == []
+    data["categories"][1]["channels"][0]["own_role"]["key"] = "team"  # 다른 전용 역할과 같은 키
+    assert any("역할" in e and "team" in e for e in _errors(data))
+    # 다른 항목(카테고리 안 채널)의 전용 역할은 쓸 수 없다
+    data = example()
+    data["categories"][1]["channels"][0]["own_role"] = {"key": "member", "name": "{주제} 참여자"}
+    data["categories"][0]["overwrites"].append({"role": "member", "view_channel": "allow"})
+    assert any("다른 항목의 전용 역할은" in e for e in _errors(data))
+
+
 def test_repeat_set_rules() -> None:
     errors = _errors(
         example(

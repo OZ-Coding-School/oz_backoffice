@@ -153,10 +153,15 @@ class TemplateContent:
     channels: tuple[TemplateChannel, ...] = ()  # 카테고리 밖 채널
 
     def own_roles(self) -> list[TemplateRole]:
-        """카테고리·채널의 전용 역할 (구성 순서)."""
+        """카테고리·채널의 전용 역할 (구성 순서: 카테고리, 카테고리 안 채널, 카테고리 밖 채널)."""
         roles = [c.own_role for c in self.categories if c.own_role is not None]
-        roles += [ch.own_role for ch in self.channels if ch.own_role is not None]
+        roles += [ch.own_role for ch in self.own_role_channels() if ch.own_role is not None]
         return roles
+
+    def own_role_channels(self) -> list[TemplateChannel]:
+        """전용 역할을 둘 수 있는 채널: 여러 개 만들지 않는 카테고리 안 채널과 카테고리 밖 채널."""
+        inner = [ch for c in self.categories if not c.repeats for ch in c.channels]
+        return [*inner, *self.channels]
 
     @property
     def counts(self) -> dict[str, int]:

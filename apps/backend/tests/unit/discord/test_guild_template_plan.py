@@ -147,6 +147,22 @@ def test_expand_loose_channel_own_role() -> None:
     assert expanded.roles[-1].name == "CS 질문자"
 
 
+def test_expand_own_role_of_channel_in_single_category() -> None:
+    data = example()
+    data["categories"][1]["channels"][0].update(
+        own_role={"key": "member", "name": "{주제} 참여자"},
+        overwrites=[{"role": "member", "view_channel": "allow"}],
+    )
+    expanded = expand(_content(data), SYSTEM, _input())
+    assert [r.name for r in expanded.roles if r.name.endswith("참여자")] == [
+        "알고리즘 참여자",
+        "CS 참여자",
+    ]
+    studies = [c for c in expanded.channels if c.category_id == "category:study"]
+    assert [o.ref for o in studies[1].overwrites] == ["role:member:2"]
+    assert "role:member:2" in [r.id for r in expanded.roles]
+
+
 def test_expand_input_errors() -> None:
     given = ApplyInput(
         variables={},
