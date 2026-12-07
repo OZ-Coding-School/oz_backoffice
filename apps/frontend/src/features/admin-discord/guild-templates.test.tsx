@@ -576,3 +576,146 @@ describe("서버 템플릿 역할 탭 편집 (FD-6b-2)", () => {
     expect(content.roles?.find((r) => r.key === "student")).toMatchObject({ name: "{스터디명}", repeat: "repeat_1" });
   });
 });
+
+describe("서버 템플릿 채널 탭 편집 (FD-6b-3)", () => {
+  beforeEach(() => {
+    resetAuth();
+    mockSignedIn(ADMIN);
+  });
+
+  async function openChannelsEdit() {
+    const calls = mockApi();
+    await renderRoute(`${PATH}?template=${T_COURSE}&tab=channels`);
+    const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
+    const user = userEvent.setup();
+    await user.click(within(sheet).getByRole("button", { name: "수정" }));
+    const form = await screen.findByRole("form", { name: "템플릿 수정" });
+    return { calls, user, form };
+  }
+  const saved = async (calls: { method: string; body?: unknown }[]) => {
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    const put = calls.find((c) => c.method === "PUT");
+    if (!put) throw new Error("PUT 요청이 없어요");
+    // 테스트 경계: 요청 본문은 화면이 만든 수정 요청이다
+    return (put.body as { content: GuildTemplateContent }).content;
+  };
+  const tree = (form: HTMLElement) => within(within(form).getByRole("navigation", { name: "채널 목록" }));
+
+  it("채널 추가: 고른 카테고리 끝에 넣고 이름·주제를 넣어 저장한다 (F134)", async () => {
+    const { calls, user, form } = await openChannelsEdit();
+    await user.click(tree(form).getByRole("button", { name: /^운영진\s*(비공개)?$/ }));
+    await user.click(within(form).getByRole("button", { name: "채널 추가" }));
+    const editor = within(form).getByRole("region", { name: "채널 편집" });
+    expect(within(editor).getByRole("combobox", { name: "카테고리" })).toHaveTextContent("운영진");
+    await user.type(within(editor).getByLabelText("이름"), "자료실");
+    const topic = within(editor).getByRole("group", { name: "채널 주제에 변수 넣기" });
+    await user.click(within(topic).getByRole("button", { name: "+ {기수}" }));
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    const content = await saved(calls);
+    expect(content.categories?.[0]?.channels?.at(-1)).toEqual({
+      type: "TEXT",
+      name: "자료실",
+      topic: "{기수}",
+      sync_permissions: true,
+      overwrites: [],
+      repeat: null,
+    });
+  });
+
+  it("카테고리 밖 채널을 고른 채 채널을 추가하면 '카테고리 없음' 끝에 넣는다", async () => {
+    const { calls, user, form } = await openChannelsEdit();
+    await user.click(within(form).getByRole("button", { name: "채널 추가" }));
+    const editor = within(form).getByRole("region", { name: "채널 편집" });
+    expect(within(editor).getByRole("combobox", { name: "카테고리" })).toHaveTextContent("카테고리 없음");
+    await user.click(within(editor).getByRole("radio", { name: "음성" }));
+    await user.type(within(editor).getByLabelText("이름"), "라운지");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    const content = await saved(calls);
+    expect(content.channels?.map((c) => [c.type, c.name, c.topic])).toEqual([
+      ["TEXT", "공지", "{기수} 공지"],
+      ["VOICE", "라운지", null],
+    ]);
+  });
+
+  it("채널의 카테고리를 바꾸면 그 카테고리 끝으로 옮긴다", async () => {
+    const { calls, user, form } = await openChannelsEdit();
+    const editor = within(form).getByRole("region", { name: "채널 편집" });
+    await user.click(within(editor).getByRole("combobox", { name: "카테고리" }));
+    await user.click(await screen.findByRole("option", { name: "운영진" }));
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    const content = await saved(calls);
+    expect(content.channels).toEqual([]);
+    expect(content.categories?.[0]?.channels?.map((c) => c.name)).toEqual(["운영-회의", "공지"]);
+  });
+
+  it("카테고리 손잡이에서 ↓로 순서를 바꾼다", async () => {
+    const { calls, user, form } = await openChannelsEdit();
+    tree(form).getByRole("button", { name: "운영진 순서 옮기기 (위·아래 화살표)" }).focus();
+    await user.keyboard("{ArrowDown}");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    const content = await saved(calls);
+    expect(content.categories?.map((k) => k.key)).toEqual(["team-cat", "staff-cat"]);
+  });
+
+  it("채널이 있는 카테고리는 확인 후 빼고, 빈 카테고리는 바로 뺀다 (F134)", async () => {
+    const { calls, user, form } = await openChannelsEdit();
+    await user.click(tree(form).getByRole("button", { name: /^운영진\s*(비공개)?$/ }));
+    await user.click(within(form).getByRole("button", { name: "카테고리 빼기" }));
+    const dialog = await screen.findByRole("dialog", { name: "카테고리를 뺄까요?" });
+    expect(dialog).toHaveTextContent("안의 채널 1개도 함께 빠져요");
+    await user.click(within(dialog).getByRole("button", { name: "빼기" }));
+    await user.click(within(form).getByRole("button", { name: "카테고리 추가" }));
+    await user.click(within(form).getByRole("button", { name: "카테고리 빼기" }));
+    expect(screen.queryByRole("dialog", { name: "카테고리를 뺄까요?" })).not.toBeInTheDocument();
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    const content = await saved(calls);
+    expect(content.categories?.map((k) => k.key)).toEqual(["team-cat"]);
+  });
+
+  it("비공개로 켜면 보기 상속 역할을 허용으로, 반복 카테고리에는 같은 반복의 역할을 고를 수 있다", async () => {
+    const { calls, user, form } = await openChannelsEdit();
+    await user.click(tree(form).getByRole("button", { name: /^번호\s*팀\s*(비공개)?\s*반복$/ }));
+    const editor = within(form).getByRole("region", { name: "카테고리 편집" });
+    await user.click(within(editor).getByRole("switch", { name: "비공개로 만들기" }));
+    await user.click(within(editor).getByRole("combobox", { name: "템플릿 역할 추가" }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      "{기수} 운영진",
+      "{기수} 수강생",
+      "{번호}팀 (같은 반복의 역할)",
+    ]);
+    await user.click(screen.getByRole("option", { name: "{번호}팀 (같은 반복의 역할)" }));
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    const content = await saved(calls);
+    expect(content.categories?.[1]?.overwrites).toEqual([
+      { role: "@everyone", view_channel: "deny", send_messages: "inherit" },
+      { role: "멘토", view_channel: "allow", send_messages: "inherit" },
+      { role: "team-role", view_channel: "allow", send_messages: "inherit" },
+    ]);
+  });
+
+  it("서버 역할 이름에 변수가 있으면 추가할 수 없다", async () => {
+    const { user, form } = await openChannelsEdit();
+    const editor = within(form).getByRole("region", { name: "채널 편집" });
+    await user.type(within(editor).getByLabelText("서버 역할 이름"), "{{기수} 캠프원");
+    expect(within(editor).getByRole("button", { name: "서버 역할" })).toBeDisabled();
+    expect(editor).toHaveTextContent("서버 역할 이름에는 변수를 쓸 수 없어요");
+  });
+
+  it("반복 카테고리 안 채널을 따로 반복하면 저장 전에 알린다", async () => {
+    const { calls, user, form } = await openChannelsEdit();
+    await user.click(tree(form).getByRole("button", { name: /^운영-회의\s*(비공개)?$/ }));
+    const editor = within(form).getByRole("region", { name: "채널 편집" });
+    await user.click(within(editor).getByRole("switch", { name: "반복으로 만들기" }));
+    await user.click(tree(form).getByRole("button", { name: /^운영진\s*(비공개)?$/ }));
+    await user.click(
+      within(within(form).getByRole("region", { name: "카테고리 편집" })).getByRole("switch", {
+        name: "반복으로 만들기",
+      }),
+    );
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent(
+      "카테고리 1번째(운영진): 반복 카테고리 안 채널은 따로 반복할 수 없어요.",
+    );
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+});
