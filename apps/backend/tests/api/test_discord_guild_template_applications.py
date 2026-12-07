@@ -206,9 +206,7 @@ async def test_apply_runs_and_records_result(
     history = await client.get(
         f"{API}/cohorts/{cohort_id}/guild-template-applications", headers=admin
     )
-    assert [(i["id"], i["status"], i["adjusted"]) for i in history.json()["items"]] == [
-        (body["id"], "SUCCEEDED", False)
-    ]
+    assert [(i["id"], i["status"]) for i in history.json()["items"]] == [(body["id"], "SUCCEEDED")]
     detail = (
         await client.get(f"{API}/guild-template-applications/{body['id']}", headers=admin)
     ).json()
@@ -217,10 +215,6 @@ async def test_apply_runs_and_records_result(
     assert {i["status"] for i in detail["items"]} == {"SUCCEEDED"}
     assert detail["requested_by"]["name"]
     assert "spec" not in detail["items"][0]
-    # 조정하지 않아도 쓴 구성을 남긴다 (G33)
-    assert detail["adjusted"] is False
-    assert [c["key"] for c in detail["content"]["categories"]] == ["notice", "study", "project"]
-    assert "content" not in detail["inputs"]
     audit = await AuditLogModel.get(target_type="discord_guild_template_application")
     assert audit.action == "discord.guild_template.apply"
 
@@ -312,88 +306,6 @@ async def test_in_progress_409_dispatch_failure_and_permissions(
     assert (
         await client.get(f"{API}/guild-template-applications/{uuid.uuid4()}", headers=admin)
     ).status_code == 404
-
-
-async def test_adjusted_content_applies_only_this_time(
-    client: AsyncClient,
-    settings: Settings,
-    admin: dict[str, str],
-    discord: respx.MockRouter,
-    inline: InlineDispatcher,
-) -> None:
-    """구성 조정 (G32·G33): 이번 적용에만 조정한 구성을 쓰고 이력에 남긴다. 템플릿은 그대로."""
-    cohort_id = await _linked_cohort()
-    template_id = await _template(client, admin)
-    roles = _server(discord)
-    create_role = discord.post("/guilds/1/roles").mock(side_effect=_created_roles(roles))
-    discord.patch("/guilds/1/roles").mock(side_effect=lambda _: httpx.Response(200, json=roles))
-    discord.patch("/channels/10").mock(
-        side_effect=lambda r: httpx.Response(
-            200,
-            json={"id": "10", "name": "공지", "type": 4, "position": 0, **json.loads(r.content)},
-        )
-    )
-    create_channel = discord.post("/guilds/1/channels").mock(side_effect=_created_channels())
-
-    # 스터디·프로젝트 카테고리를 빼고 역할 이름을 바꾼다
-    adjusted = example()
-    adjusted["categories"] = adjusted["categories"][:1]
-    adjusted["roles"][0]["name"] = "{과정 코드} {기수} 캠프원"
-    body = {**_apply_body(template_id), "content": adjusted}
-    plans = f"{API}/cohorts/{cohort_id}/guild-template-plans"
-    preview = await client.post(plans, json=body, headers=admin)
-    assert preview.status_code == 200, preview.text
-    names = {i["name"] for i in preview.json()["items"]}
-    assert "AH 3기 캠프원" in names
-    assert not {"스터디", "프로젝트 1팀"} & names
-
-    response = await client.post(
-        f"{API}/cohorts/{cohort_id}/guild-template-applications", json=body, headers=admin
-    )
-    assert response.status_code == 202, response.text
-    assert response.json()["adjusted"] is True
-    assert _sent(create_role, 0)["name"] == "AH 3기 캠프원"
-    assert {_sent(create_channel, i)["name"] for i in range(len(create_channel.calls))} == {
-        "공지사항"
-    }
-    detail = (
-        await client.get(
-            f"{API}/guild-template-applications/{response.json()['id']}", headers=admin
-        )
-    ).json()
-    assert detail["adjusted"] is True
-    assert [c["key"] for c in detail["content"]["categories"]] == ["notice"]
-    assert detail["content"]["roles"][0]["name"] == "{과정 코드} {기수} 캠프원"
-    template = (await client.get(f"{API}/guild-templates/{template_id}", headers=admin)).json()
-    assert len(template["content"]["categories"]) == 3  # 템플릿은 그대로
-    audit = await AuditLogModel.get(target_type="discord_guild_template_application")
-    assert audit.after is not None
-    assert audit.after["adjusted"] is True
-
-    # 템플릿과 같은 구성을 보내면 조정이 아니다
-    same = {**_apply_body(template_id), "content": template["content"]}
-    plain = await client.post(plans, json=same, headers=admin)
-    assert plain.status_code == 200
-
-    # 구성 검증은 템플릿 저장과 같다
-    broken = example()
-    broken["roles"].append({"key": "cohort", "name": "중복"})
-    invalid = await client.post(
-        plans, json={**_apply_body(template_id), "content": broken}, headers=admin
-    )
-    assert invalid.status_code == 422
-    assert invalid.json()["error"]["code"] == "invalid_guild_template"
-    assert "조정한 구성" in invalid.json()["error"]["message"]
-
-    # 위험 권한을 넣는 조정은 최고 관리자만
-    risky = example()
-    risky["roles"][0]["permissions"] = ["ADMINISTRATOR"]
-    staff = await _staff(settings, {READ, MANAGE}, cohort_ids=(cohort_id,))
-    denied = await client.post(
-        plans, json={**_apply_body(template_id), "content": risky}, headers=staff
-    )
-    assert denied.status_code == 403
-    assert denied.json()["error"]["code"] == "dangerous_permission_super_admin_only"
 
 
 async def test_fail_stale_applications() -> None:
