@@ -1,7 +1,7 @@
 # 93. FD-6c-1 서버 템플릿 적용
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 관련 PR: #277
 - 관련 결정: `docs/decisions.md` F135(적용·이력 화면), F127(위저드 단계 표시), F119(서버 패널 탭), G18(이름 변수)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6
 - 이전 기록: [92. FD-6b-3 서버 템플릿 채널 탭 편집](92_discord_guild_template_channels_editor.md)
