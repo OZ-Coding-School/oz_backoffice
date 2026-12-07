@@ -1,7 +1,7 @@
 # 99. FD-6e-1 서버 템플릿 미리보기 볼 수 있는 역할만·변수 용어
 
-- 상태: PR 진행 중
-- 관련 PR: 
+- 상태: 완료
+- 관련 PR: #288
 - 관련 결정: `docs/decisions.md` F142 ②③(사용자 피드백), F140·F141
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6e
 - 이전 기록: [98. FD-6d-4 서버 템플릿 적용 위저드 용어·설명](98_discord_guild_template_apply_terms.md)
