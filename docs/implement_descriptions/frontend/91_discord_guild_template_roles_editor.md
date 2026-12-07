@@ -1,7 +1,7 @@
 # 91. FD-6b-2 서버 템플릿 역할 탭 편집
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 번호 기록 예정)
+- 상태: 완료
+- 관련 PR: #275
 - 관련 결정: `docs/decisions.md` F132(편집기·PR 셋), F133(역할 삭제 확인), G18(이름 변수)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6
 - 이전 기록: [90. FD-6b-1 서버 템플릿 편집 틀·정보 탭](90_discord_guild_template_editor.md)
