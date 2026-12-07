@@ -4,7 +4,13 @@ import { api, unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { components } from "@/api/schema.gen";
 
-import type { GuildTemplate } from "./guild-templates";
+import {
+  repeatSetsOf,
+  repeatVariable,
+  type GuildTemplate,
+  type ItemRepeats,
+  type TemplateRepeatSet,
+} from "./guild-templates";
 
 export type ApplyRequest = components["schemas"]["DiscordTemplateApplyRequest"];
 export type TemplatePlan = components["schemas"]["DiscordTemplatePlanResponse"];
@@ -233,4 +239,58 @@ export function groupItems<T extends PlanItem>(items: readonly T[]): { roles: T[
     roles: items.filter((i) => i.kind === "ROLE" || i.kind === "EVERYONE" || i.kind === "ROLE_ORDER"),
     channels: items.filter((i) => i.kind === "CATEGORY" || i.kind === "CHANNEL"),
   };
+}
+
+// ------------------------------------------------------------------ 여러 개 만들기 이름 예시 (F141)
+
+export interface RepeatItemExample {
+  kind: "역할" | "카테고리" | "채널";
+  names: string[];
+  total: number;
+}
+
+const EXAMPLE_NAMES = 3;
+
+/**
+ * 여러 개 만들기 값을 쓰는 항목과 지금 입력으로 만들어질 이름 앞 3개 (F141).
+ * 기수 정보는 과정명·기수만 채우고(과정 코드는 적용할 때 채움), 물어볼 값은 입력 → 기본값 → 이름.
+ * 여러 개 만드는 카테고리 안 채널도 카테고리 값으로 함께 보여 준다.
+ */
+export function repeatItemExamples(
+  content: GuildTemplate["content"],
+  key: string,
+  inputs: ApplyInputs,
+  system: { 과정명: string; 기수: string },
+): RepeatItemExample[] {
+  const base: Record<string, string> = { ...system };
+  for (const v of content.variables ?? [])
+    base[v.name] = inputs.variables[v.name]?.trim() || v.default?.trim() || v.name;
+  const valuesOf = (s: TemplateRepeatSet): string[] => {
+    const r = inputs.repeats[s.key];
+    if (s.kind === "LIST") return (r?.values ?? []).map((v) => v.trim()).filter(Boolean);
+    const out: string[] = [];
+    const start = r?.start ?? s.default_start;
+    const end = r?.end ?? s.default_end;
+    for (let n = start; n <= end && out.length < MAX_REPEAT_COUNT; n++) out.push(String(n));
+    return out;
+  };
+  const example = (kind: RepeatItemExample["kind"], name: string, item: ItemRepeats): RepeatItemExample => {
+    let combos: Record<string, string>[] = [{}];
+    for (const s of repeatSetsOf(content, item))
+      combos = combos.flatMap((c) => valuesOf(s).map((v) => ({ ...c, [repeatVariable(s)]: v })));
+    const render = (values: Record<string, string>) =>
+      name.replace(/\{([^{}]+)\}/g, (whole, n: string) => values[n.trim()] ?? base[n.trim()] ?? whole);
+    return { kind, names: combos.slice(0, EXAMPLE_NAMES).map(render), total: combos.length };
+  };
+  const uses = (item: ItemRepeats) => item.range_repeat === key || item.list_repeat === key;
+  const out: RepeatItemExample[] = [];
+  for (const role of content.roles ?? []) if (uses(role)) out.push(example("역할", role.name, role));
+  for (const category of content.categories ?? []) {
+    if (uses(category)) {
+      out.push(example("카테고리", category.name, category));
+      for (const ch of category.channels ?? []) out.push(example("채널", ch.name, category));
+    } else for (const ch of category.channels ?? []) if (uses(ch)) out.push(example("채널", ch.name, ch));
+  }
+  for (const ch of content.channels ?? []) if (uses(ch)) out.push(example("채널", ch.name, ch));
+  return out;
 }

@@ -71,6 +71,26 @@ const COURSE = template(T_COURSE, "백엔드 기수 서버", {
     { key: "team", label: "팀", kind: "RANGE", default_start: 1, default_end: 3 },
     { key: "study", label: "스터디", kind: "LIST", default_start: 1, default_end: 1, default_values: [] },
   ],
+  roles: [
+    {
+      key: "team",
+      name: "{기수} {팀 번호}팀",
+      color: null,
+      hoist: false,
+      mentionable: false,
+      permissions: [],
+      range_repeat: "team",
+    },
+  ],
+  categories: [
+    {
+      key: "study",
+      name: "{스터디} 스터디",
+      list_repeat: "study",
+      overwrites: [],
+      channels: [{ type: "TEXT", name: "{스터디}-{트랙}", sync_permissions: true, overwrites: [] }],
+    },
+  ],
 });
 const PLAIN = template(T_PLAIN, "최소 구성");
 
@@ -282,9 +302,18 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
     await user.clear(screen.getByLabelText("팀 끝 번호"));
     await user.type(screen.getByLabelText("팀 끝 번호"), "2");
     expect(screen.getByText("2개 만들어요. {팀 번호}는 1 ~ 2로 채워요.")).toBeInTheDocument();
+    // 이 값으로 만들어지는 이름 (F141)
+    expect(screen.getByRole("list", { name: "팀 값으로 만들어지는 이름" })).toHaveTextContent("역할12기 1팀, 12기 2팀");
     await user.type(screen.getByLabelText("스터디 1번째 값"), "알고리즘");
     await user.click(screen.getByRole("button", { name: "값 추가" }));
     await user.type(screen.getByLabelText("스터디 2번째 값"), "CS");
+    const study = screen.getByRole("list", { name: "스터디 값으로 만들어지는 이름" });
+    expect(
+      within(study)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["카테고리알고리즘 스터디, CS 스터디", "채널알고리즘-AI, CS-AI"]);
+    expect(screen.getByRole("button", { name: "사용자 변수 설명" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "다음 · 미리보기" }));
 
     // 미리보기: 요약, 충돌 안내, 처음엔 '그대로'를 숨긴다
