@@ -16,6 +16,7 @@ const OTHER = "0b9e8c2a-1111-4c3d-8e9f-000000000002";
 const COHORT = "0b9e8c2a-2222-4c3d-8e9f-000000000012";
 const T_COMMON = "0b9e8c2a-3333-4c3d-8e9f-000000000001";
 const T_COURSE = "0b9e8c2a-3333-4c3d-8e9f-000000000002";
+const T_NEW = "0b9e8c2a-3333-4c3d-8e9f-000000000003";
 
 const COHORTS: StaffCohort[] = [
   {
@@ -108,8 +109,14 @@ function access(scope: Scope, codes: string[]): StaffAccess {
 const READ = "discord.guild_template.read";
 const MANAGE = "discord.guild_template.manage";
 
-function mockApi({ codes = [READ, MANAGE], scope = {} as Scope, empty = false } = {}) {
-  const calls: { method: string; id?: string; query?: string }[] = [];
+function mockApi({
+  codes = [READ, MANAGE],
+  scope = {} as Scope,
+  empty = false,
+  saveError = null as string | null,
+} = {}) {
+  const calls: { method: string; id?: string; query?: string; body?: unknown }[] = [];
+  const created: GuildTemplate[] = [];
   server.use(
     http.get(apiUrl("/api/v1/me/staff-access"), () => HttpResponse.json(access(scope, codes))),
     http.get(apiUrl("/api/v1/admin/discord/guild-templates"), ({ request }) => {
@@ -125,10 +132,28 @@ function mockApi({ codes = [READ, MANAGE], scope = {} as Scope, empty = false } 
       });
     }),
     http.get(apiUrl("/api/v1/admin/discord/guild-templates/{template_id}"), ({ params }) => {
-      const t = TEMPLATES.find((x) => x.id === params.template_id);
+      const t = [...TEMPLATES, ...created].find((x) => x.id === params.template_id);
       return t
         ? HttpResponse.json(t)
         : HttpResponse.json({ error: { code: "guild_template_not_found", message: "없음" } }, { status: 404 });
+    }),
+    http.post(apiUrl("/api/v1/admin/discord/guild-templates"), async ({ request }) => {
+      // 테스트 경계: 요청 본문은 화면이 만든 추가 요청이다
+      const body = (await request.json()) as Record<string, unknown>;
+      calls.push({ method: "POST", body });
+      const t = template(T_NEW, String(body.name), { bootcamp_id: (body.bootcamp_id as string) ?? null });
+      created.push(t);
+      return HttpResponse.json(t, { status: 201 });
+    }),
+    http.put(apiUrl("/api/v1/admin/discord/guild-templates/{template_id}"), async ({ params, request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      calls.push({ method: "PUT", id: String(params.template_id), body });
+      if (saveError)
+        return HttpResponse.json(
+          { error: { code: "invalid_guild_template", message: `템플릿 구성이 올바르지 않습니다: ${saveError}` } },
+          { status: 422 },
+        );
+      return HttpResponse.json({ ...TEMPLATES[1], name: String(body.name) });
     }),
     http.delete(apiUrl("/api/v1/admin/discord/guild-templates/{template_id}"), ({ params }) => {
       calls.push({ method: "DELETE", id: String(params.template_id) });
@@ -250,7 +275,8 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     await renderRoute(`${PATH}?template=${T_COMMON}`);
     const sheet = await screen.findByRole("dialog", { name: "기본 서버" });
     const user = userEvent.setup();
-    await user.click(within(sheet).getByRole("button", { name: "삭제" }));
+    await user.click(within(sheet).getByRole("button", { name: "더보기" }));
+    await user.click(await screen.findByRole("menuitem", { name: "삭제" }));
     const dialog = await screen.findByRole("dialog", { name: "템플릿을 삭제할까요?" });
     await user.click(within(dialog).getByRole("button", { name: "삭제" }));
     await waitFor(() =>
@@ -259,18 +285,169 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "기본 서버" })).not.toBeInTheDocument());
   });
 
-  it("과정 범위 관리자는 공통 템플릿을 지울 수 없다", async () => {
+  it("과정 범위 관리자는 공통 템플릿을 고치거나 지울 수 없고 복제만 한다", async () => {
     mockApi({ scope: { is_global: false, bootcamp_ids: [BOOTCAMP] } });
     await renderRoute(`${PATH}?template=${T_COMMON}`);
     const sheet = await screen.findByRole("dialog", { name: "기본 서버" });
     // 패널이 열려 있어 표는 가려진다(hidden): 표까지 그려졌으면 권한 조회도 끝났다
     await screen.findByRole("table", { name: "서버 템플릿", hidden: true });
-    expect(within(sheet).queryByRole("button", { name: "삭제" })).not.toBeInTheDocument();
+    expect(within(sheet).queryByRole("button", { name: "수정" })).not.toBeInTheDocument();
+    await userEvent.setup().click(within(sheet).getByRole("button", { name: "더보기" }));
+    expect(await screen.findByRole("menuitem", { name: "복제" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "삭제" })).not.toBeInTheDocument();
+  });
+
+  it("조회 권한만 있으면 [템플릿 추가]·[수정]·더보기가 없다", async () => {
+    mockApi({ codes: [READ] });
+    await renderRoute(`${PATH}?template=${T_COMMON}`);
+    const sheet = await screen.findByRole("dialog", { name: "기본 서버" });
+    await screen.findByRole("table", { name: "서버 템플릿", hidden: true });
+    expect(within(sheet).queryByRole("button", { name: "수정" })).not.toBeInTheDocument();
+    expect(within(sheet).queryByRole("button", { name: "더보기" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "템플릿 추가", hidden: true })).not.toBeInTheDocument();
   });
 
   it("없는 템플릿은 찾을 수 없다는 안내", async () => {
     mockApi();
     await renderRoute(`${PATH}?template=0b9e8c2a-3333-4c3d-8e9f-000000000099`);
     expect(await screen.findByText("템플릿을 찾을 수 없어요")).toBeInTheDocument();
+  });
+});
+
+describe("서버 템플릿 편집 (FD-6b-1)", () => {
+  beforeEach(() => {
+    resetAuth();
+    mockSignedIn(ADMIN);
+  });
+
+  it("[템플릿 추가]: 이름·범위·변수·반복 기준·@everyone을 넣고 만들면 POST 후 새 템플릿 패널", async () => {
+    const calls = mockApi();
+    await renderRoute(PATH);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: "템플릿 추가" }));
+    const form = await screen.findByRole("form", { name: "템플릿 추가" });
+    await user.type(within(form).getByLabelText("이름"), "새 서버");
+    await user.click(within(form).getByRole("combobox", { name: "범위" }));
+    await user.click(await screen.findByRole("option", { name: "백엔드" }));
+    await user.click(within(form).getByRole("button", { name: "변수 추가" }));
+    const variable = within(form).getByRole("group", { name: "사용자 변수 1" });
+    await user.type(within(variable).getByLabelText("변수 이름"), "트랙");
+    await user.type(within(variable).getByLabelText("기본값"), "웹");
+    await user.click(within(form).getByRole("button", { name: "반복 기준 추가" }));
+    const repeat = within(form).getByRole("group", { name: "반복 기준 1" });
+    await user.type(within(repeat).getByLabelText("반복 기준 이름"), "스터디");
+    await user.click(within(repeat).getByRole("radio", { name: "목록 적용" }));
+    await user.type(within(repeat).getByLabelText("스터디 기준 변수 이름"), "스터디명{Enter}");
+    await user.click(within(form).getByRole("radio", { name: "정해서 적용" }));
+    await user.click(within(form).getByRole("button", { name: /^일반/ }));
+    await user.click(within(form).getByRole("checkbox", { name: "채널 보기" }));
+    await user.click(within(form).getByRole("button", { name: "만들기" }));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === "POST")).toEqual([
+        {
+          method: "POST",
+          body: {
+            name: "새 서버",
+            description: null,
+            bootcamp_id: BOOTCAMP,
+            content: {
+              variables: [{ name: "트랙", default: "웹" }],
+              repeat_sets: [
+                { key: "repeat_1", label: "스터디", input: "NAMES", default_count: 1, variables: ["스터디명"] },
+              ],
+              roles: [],
+              everyone_permissions: ["VIEW_CHANNEL"],
+              categories: [],
+              channels: [],
+            },
+          },
+        },
+      ]),
+    );
+    expect(await screen.findByRole("dialog", { name: "새 서버" })).toBeInTheDocument();
+  });
+
+  it("추가: 이름·범위를 넣지 않으면 서버에 보내지 않고 알린다", async () => {
+    const calls = mockApi();
+    await renderRoute(`${PATH}?template=new`);
+    const user = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "템플릿 추가" });
+    await user.click(within(form).getByRole("button", { name: "만들기" }));
+    const errors = within(form).getByRole("list", { name: "구성 오류" });
+    expect(errors).toHaveTextContent("템플릿 이름을 입력하세요.");
+    expect(errors).toHaveTextContent("범위(과정 또는 공통)를 고르세요.");
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("과정 범위 관리자는 범위에 공통이 없다", async () => {
+    mockApi({ scope: { is_global: false, bootcamp_ids: [BOOTCAMP] } });
+    await renderRoute(`${PATH}?template=new`);
+    const user = userEvent.setup();
+    const form = await screen.findByRole("form", { name: "템플릿 추가" });
+    await user.click(within(form).getByRole("combobox", { name: "범위" }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["백엔드"]);
+  });
+
+  it("복제: 같은 구성 · 이름 '… 사본'으로 수정 모드를 연다", async () => {
+    const calls = mockApi();
+    await renderRoute(`${PATH}?template=${T_COURSE}`);
+    const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
+    const user = userEvent.setup();
+    await user.click(within(sheet).getByRole("button", { name: "더보기" }));
+    await user.click(await screen.findByRole("menuitem", { name: "복제" }));
+    const form = await screen.findByRole("form", { name: "템플릿 추가" });
+    expect(within(form).getByLabelText("이름")).toHaveValue("백엔드 서버 사본");
+    expect(within(form).getByRole("combobox", { name: "범위" })).toHaveTextContent("백엔드");
+    await user.click(within(form).getByRole("button", { name: "만들기" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
+    const body = calls.find((c) => c.method === "POST")!.body as { content: GuildTemplateContent };
+    expect(body.content.roles?.map((r) => r.key)).toEqual(["staff", "student", "team-role"]);
+    expect(body.content.categories?.map((c) => c.key)).toEqual(["staff-cat", "team-cat"]);
+  });
+
+  it("수정: 서버의 구성 오류를 목록으로 보여 주고, 고친 뒤 저장하면 조회로 돌아간다", async () => {
+    const calls = mockApi({ saveError: "역할 1번째: 이름 오류 / 카테고리 2번째: 반복 변수 없음" });
+    await renderRoute(`${PATH}?template=${T_COURSE}`);
+    const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
+    const user = userEvent.setup();
+    await user.click(within(sheet).getByRole("button", { name: "수정" }));
+    const form = await screen.findByRole("form", { name: "템플릿 수정" });
+    expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
+    const name = within(form).getByLabelText("이름");
+    await user.clear(name);
+    await user.type(name, "백엔드 서버 v2");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    const errors = await within(form).findByRole("list", { name: "구성 오류" });
+    expect(
+      within(errors)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["역할 1번째: 이름 오류", "카테고리 2번째: 반복 변수 없음"]);
+    expect(calls.find((c) => c.method === "PUT")?.id).toBe(T_COURSE);
+  });
+
+  it("수정: 쓰는 곳이 있는 반복 기준은 뺄 수 없다", async () => {
+    mockApi();
+    await renderRoute(`${PATH}?template=${T_COURSE}`);
+    const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
+    const user = userEvent.setup();
+    await user.click(within(sheet).getByRole("button", { name: "수정" }));
+    const form = await screen.findByRole("form", { name: "템플릿 수정" });
+    expect(within(form).getByRole("button", { name: "팀 반복 기준 빼기" })).toBeDisabled();
+  });
+
+  it("수정: 바꾼 뒤 [취소]하면 버릴지 묻고, 버리면 조회로 돌아간다", async () => {
+    mockApi();
+    await renderRoute(`${PATH}?template=${T_COURSE}`);
+    const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
+    const user = userEvent.setup();
+    await user.click(within(sheet).getByRole("button", { name: "수정" }));
+    const form = await screen.findByRole("form", { name: "템플릿 수정" });
+    await user.type(within(form).getByLabelText("설명"), "메모");
+    await user.click(within(form).getByRole("button", { name: "취소" }));
+    const dialog = await screen.findByRole("dialog", { name: "저장하지 않은 변경이 있어요" });
+    await user.click(within(dialog).getByRole("button", { name: "버리고 그만두기" }));
+    expect(await screen.findByRole("dialog", { name: "백엔드 서버" })).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "템플릿 수정" })).not.toBeInTheDocument();
   });
 });
