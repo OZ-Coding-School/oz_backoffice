@@ -1,50 +1,43 @@
-import { GripVertical, Trash2 } from "lucide-react";
+import { GripVertical, Trash2, Users } from "lucide-react";
 import { useId, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
 import { move } from "@/features/admin-positions/order";
 import { cn } from "@/lib/utils";
 
 import { PERMISSION_GROUPS, type DiscordPermission } from "../api";
-import {
-  MAX_ROLES,
-  NEW_ROLE_PERMISSIONS,
-  newKey,
-  removeRole,
-  roleUsage,
-  type GuildTemplateDraft,
-} from "../guild-template-draft";
-import { repeatLabel, type GuildTemplateContent, type TemplateRole } from "../guild-templates";
-import { AddCard, NameField } from "./guild-template-fields";
+import { MAX_ROLES, NEW_ROLE_PERMISSIONS, newKey, removeRole, roleUsage } from "../guild-template-draft";
+import { EVERYONE, type GuildTemplateContent, type TemplateRole } from "../guild-templates";
+import { useTemplateEditing } from "../guild-template-wizard";
+import { AddCard, ItemRepeatField, NameField } from "./guild-template-fields";
 import { RoleDot, TemplateText } from "./guild-template-parts";
 import { PermissionGroup } from "./roles-tab";
 
 const DEFAULT_COLOR = "#99aab5";
 
+const EVERYONE_OPTIONS = [
+  { value: "keep", label: "그대로 두기" },
+  { value: "set", label: "템플릿대로 맞추기" },
+] as const;
+
 /**
- * 역할 탭 수정 칸 (F132): 왼쪽 맨 위 점선 [역할 추가] + 끌기·↑↓로 순서(위가 높은 역할),
- * 오른쪽은 고른 역할을 바로 고친다. 쓰는 곳이 있는 역할을 지우면 권한 줄도 함께 지운다는 확인(F133).
+ * 위저드 역할 단계 (F137·F138): 왼쪽 맨 위 점선 [역할 추가] + 끌기·↑↓로 순서(위가 높은 역할),
+ * 맨 아래 고정 줄 @everyone. 오른쪽은 고른 역할을 바로 고친다.
+ * 쓰는 곳이 있는 역할을 지우면 권한 줄도 함께 지운다는 확인(F133).
  */
-export function RolesEditor({
-  draft,
-  onChange,
-  superAdmin,
-}: {
-  draft: GuildTemplateDraft;
-  onChange: (next: GuildTemplateDraft) => void;
-  superAdmin: boolean;
-}) {
-  const content = draft.content;
+export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
+  const { content, setContent } = useTemplateEditing();
   const roles = content.roles ?? [];
-  const [selected, setSelected] = useState<string | undefined>(roles[0]?.key);
+  const [selected, setSelected] = useState<string | undefined>(roles[0]?.key ?? EVERYONE);
   const [dragging, setDragging] = useState<number | null>(null);
   const [removing, setRemoving] = useState<TemplateRole | null>(null);
-  const role = roles.find((r) => r.key === selected) ?? roles[0];
-  const setContent = (next: GuildTemplateContent) => onChange({ ...draft, content: next });
+  const everyone = selected === EVERYONE;
+  const role = everyone ? undefined : (roles.find((r) => r.key === selected) ?? roles[0]);
   const setRoles = (next: TemplateRole[]) => setContent({ ...content, roles: next });
   const update = (key: string, patch: Partial<TemplateRole>) =>
     setRoles(roles.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -72,7 +65,7 @@ export function RolesEditor({
   const remove = (r: TemplateRole) => {
     const next = removeRole(content, r.key);
     const index = roles.findIndex((x) => x.key === r.key);
-    setSelected((next.roles ?? [])[Math.min(index, (next.roles ?? []).length - 1)]?.key);
+    setSelected((next.roles ?? [])[Math.min(index, (next.roles ?? []).length - 1)]?.key ?? EVERYONE);
     setContent(next);
     setRemoving(null);
   };
@@ -96,6 +89,10 @@ export function RolesEditor({
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-4">
+        <p className="px-2 text-caption text-muted-foreground">
+          운영진·멘토·수강생처럼 서버에 하나씩 두는 역할을 만들어요. 팀마다 필요한 역할은 다음 단계에서 카테고리·채널과
+          함께 만들어요.
+        </p>
         {roles.length < MAX_ROLES ? <AddCard label="역할 추가" onClick={add} /> : null}
         <p className="px-2 text-caption text-muted-foreground">
           위에 있을수록 높은 역할이에요 · {roles.length}/{MAX_ROLES}
@@ -128,11 +125,13 @@ export function RolesEditor({
               </button>
               <button
                 type="button"
-                aria-current={r.key === role?.key ? "true" : undefined}
+                aria-current={!everyone && r.key === role?.key ? "true" : undefined}
                 onClick={() => setSelected(r.key)}
                 className={cn(
                   "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-body text-foreground outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring",
-                  r.key === role?.key && "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent",
+                  !everyone &&
+                    r.key === role?.key &&
+                    "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent",
                 )}
               >
                 <RoleDot color={r.color ?? null} />
@@ -146,15 +145,38 @@ export function RolesEditor({
             </li>
           ))}
         </ul>
+        <button
+          type="button"
+          aria-current={everyone ? "true" : undefined}
+          onClick={() => setSelected(EVERYONE)}
+          className={cn(
+            "flex h-8 items-center gap-2 rounded-md border-t border-border px-2 pl-9 text-left text-body text-foreground outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring",
+            everyone && "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent",
+          )}
+        >
+          <Users aria-hidden className="size-4 text-muted-foreground" />
+          <span className="flex-1">@everyone</span>
+          <span className="text-caption text-muted-foreground">
+            {content.everyone_permissions ? "맞추기" : "그대로"}
+          </span>
+        </button>
       </div>
       <div className="min-w-0 flex-1 overflow-y-auto p-6">
-        {role ? (
+        {everyone ? (
+          <EveryoneFields
+            permissions={content.everyone_permissions ?? null}
+            superAdmin={superAdmin}
+            onChange={(everyone_permissions) => setContent({ ...content, everyone_permissions })}
+          />
+        ) : role ? (
           <RoleFields
             key={role.key}
-            content={content}
             role={role}
             superAdmin={superAdmin}
             onUpdate={(patch) => update(role.key, patch)}
+            onReplace={(next, base) =>
+              setContent({ ...base, roles: (base.roles ?? []).map((r) => (r.key === next.key ? next : r)) })
+            }
             onRemove={() => (roleUsage(content, role.key) > 0 ? setRemoving(role) : remove(role))}
           />
         ) : (
@@ -166,7 +188,7 @@ export function RolesEditor({
           <DialogContent className="flex max-w-110 flex-col gap-4 p-6">
             <DialogTitle className="text-h2 text-foreground">역할을 뺄까요?</DialogTitle>
             <DialogDescription className="text-body text-muted-foreground">
-              {`${removing.name.trim() || "이름 없는 역할"}을 쓰는 카테고리·채널 권한 ${roleUsage(content, removing.key)}곳도 함께 빠져요. [저장]하기 전에는 서버에 반영되지 않아요.`}
+              {`${removing.name.trim() || "이름 없는 역할"}을 쓰는 카테고리·채널 권한 ${roleUsage(content, removing.key)}곳도 함께 빠져요. 템플릿을 저장하기 전에는 반영되지 않아요.`}
             </DialogDescription>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setRemoving(null)}>
@@ -184,16 +206,17 @@ export function RolesEditor({
 }
 
 function RoleFields({
-  content,
   role: r,
   superAdmin,
   onUpdate,
+  onReplace,
   onRemove,
 }: {
-  content: GuildTemplateContent;
   role: TemplateRole;
   superAdmin: boolean;
   onUpdate: (patch: Partial<TemplateRole>) => void;
+  /** 여러 개 만들기를 바꾸면 항목과 구성(새로 만든 여러 개 만들기)을 함께 바꾼다 */
+  onReplace: (next: TemplateRole, base: GuildTemplateContent) => void;
   onRemove: () => void;
 }) {
   const id = useId();
@@ -224,7 +247,6 @@ function RoleFields({
             label="역할 이름"
             value={r.name}
             onChange={(name) => onUpdate({ name })}
-            content={content}
             repeats={r}
             placeholder="예: {과정 코드} {기수}"
           />
@@ -256,7 +278,13 @@ function RoleFields({
             onCheckedChange={(mentionable) => onUpdate({ mentionable })}
           />
         </PanelRow>
-        <PanelRow label="여러 개 만들기">{repeatLabel(content, r) ?? "한 번만 만들어요"}</PanelRow>
+      </PanelSection>
+      <PanelSection title="여러 개 만들기">
+        <p className="text-caption text-muted-foreground">
+          역할만 여러 개 만들어요. 여러 개 만드는 역할은 카테고리·채널 권한에 고를 수 없어요 — 팀 채널에 쓸 역할은 다음
+          단계에서 카테고리·채널의 전용 역할로 만들어요.
+        </p>
+        <ItemRepeatField label="이 역할" item={r} onChange={onReplace} />
       </PanelSection>
       <PanelSection title={`권한 ${perms.size}개`}>
         {superAdmin ? null : (
@@ -273,6 +301,57 @@ function RoleFields({
           />
         ))}
       </PanelSection>
+    </section>
+  );
+}
+
+/** @everyone (F138): 그대로 두기 · 템플릿대로 맞추기 + 켠 권한만 남긴다 */
+function EveryoneFields({
+  permissions,
+  superAdmin,
+  onChange,
+}: {
+  permissions: DiscordPermission[] | null;
+  superAdmin: boolean;
+  onChange: (next: DiscordPermission[] | null) => void;
+}) {
+  const perms = new Set(permissions ?? []);
+  const toggle = (p: DiscordPermission, on: boolean) => {
+    const next = new Set(perms);
+    if (on) next.add(p);
+    else next.delete(p);
+    onChange(PERMISSION_GROUPS.flatMap((g) => g.items).filter((x) => next.has(x)));
+  };
+  return (
+    <section aria-label="@everyone 편집" className="flex flex-col gap-4">
+      <h3 className="text-h3 text-foreground">@everyone</h3>
+      <p className="text-body text-muted-foreground">서버의 모든 멤버가 기본으로 가지는 권한이에요.</p>
+      <Segmented
+        label="@everyone 권한"
+        value={permissions ? "set" : "keep"}
+        onChange={(v) => onChange(v === "set" ? [] : null)}
+        options={EVERYONE_OPTIONS}
+        className="w-80"
+      />
+      {permissions ? (
+        <PanelSection title={`권한 ${perms.size}개`}>
+          <p className="text-caption text-muted-foreground">
+            {`켠 권한만 남기고 나머지는 꺼요.${superAdmin ? "" : " '위험' 표시가 붙은 권한은 최고 관리자만 바꿀 수 있어요."}`}
+          </p>
+          {PERMISSION_GROUPS.map((g) => (
+            <PermissionGroup
+              key={g.title}
+              title={g.title}
+              items={g.items}
+              perms={perms}
+              superAdmin={superAdmin}
+              onToggle={toggle}
+            />
+          ))}
+        </PanelSection>
+      ) : (
+        <p className="text-body text-muted-foreground">적용할 때 서버의 @everyone 권한을 건드리지 않아요.</p>
+      )}
     </section>
   );
 }
