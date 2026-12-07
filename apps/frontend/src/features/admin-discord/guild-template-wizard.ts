@@ -4,6 +4,8 @@ import type { StaffAccess } from "@/features/staff/api";
 
 import {
   draftProblems,
+  NEW_ROLE_PERMISSIONS,
+  newKey,
   RESERVED_NAMES,
   REPEAT_LABEL_LIMIT,
   VARIABLE_NAME_LIMIT,
@@ -13,6 +15,8 @@ import {
   type GuildTemplateDraft,
 } from "./guild-template-draft";
 import {
+  EVERYONE,
+  ownRoles,
   repeatSetsOf,
   repeatUsage,
   repeatVariable,
@@ -20,6 +24,8 @@ import {
   type ItemRepeats,
   type TemplateCategory,
   type TemplateChannel,
+  type TemplateOverwrite,
+  type TemplateOwnRole,
   type TemplateRepeatSet,
 } from "./guild-templates";
 
@@ -127,6 +133,70 @@ export function setItemRepeat<T extends ItemRepeats & { name: string }>(
   if (after && !usedVariables(name).includes(repeatVariable(after)))
     name = name.trim() ? `${name.trim()} {${repeatVariable(after)}}` : `{${repeatVariable(after)}}`;
   return { ...item, [field]: key, name };
+}
+
+// ------------------------------------------------------------------ 전용 역할 (F139)
+
+/** 전용 역할을 둘 수 있는 항목: 카테고리 · 채널 (카테고리면 안쪽 채널 권한도 함께 다룬다) */
+type OwnItem = ItemRepeats & {
+  name: string;
+  overwrites?: TemplateOverwrite[];
+  own_role?: TemplateOwnRole | null;
+  sync_permissions?: boolean;
+  channels?: TemplateChannel[];
+};
+
+const withoutRole = (rows: TemplateOverwrite[] | undefined, role: string) =>
+  (rows ?? []).filter((o) => o.role !== role);
+
+/**
+ * '항목마다 전용 역할도 만들기' 켜기·끄기 (F139). 켜면 이름을 항목 이름으로 미리 채우고
+ * 항목 권한에 @everyone 보기 거부 + 전용 역할 보기·보내기 허용을 넣는다(카테고리를 따르던 채널은 따르기를 끈다).
+ * 끄면 전용 역할과 그 권한 줄(카테고리면 안쪽 채널 것까지)을 뺀다.
+ */
+export function setOwnRole<T extends OwnItem>(content: GuildTemplateContent, item: T, on: boolean): T {
+  if (!on) {
+    const key = item.own_role?.key;
+    if (!key) return item;
+    const next: T = { ...item, own_role: null, overwrites: withoutRole(item.overwrites, key) };
+    if (item.channels)
+      next.channels = item.channels.map((ch) => ({ ...ch, overwrites: withoutRole(ch.overwrites, key) }));
+    return next;
+  }
+  if (item.own_role) return item;
+  const key = newKey("own", [...(content.roles ?? []).map((r) => r.key), ...ownRoles(content).map((r) => r.key)]);
+  const name =
+    item.name.trim() ||
+    repeatSetsOf(content, item)
+      .map((s) => `{${repeatVariable(s)}}`)
+      .join(" ");
+  const rows = item.sync_permissions ? [] : (item.overwrites ?? []);
+  const everyone = rows.find((o) => o.role === EVERYONE);
+  return {
+    ...item,
+    ...(item.sync_permissions ? { sync_permissions: false } : {}),
+    own_role: { key, name, color: null, hoist: false, mentionable: false, permissions: [...NEW_ROLE_PERMISSIONS] },
+    overwrites: [
+      { role: EVERYONE, view_channel: "deny", send_messages: everyone?.send_messages ?? "inherit" },
+      ...rows.filter((o) => o.role !== EVERYONE),
+      { role: key, view_channel: "allow", send_messages: "allow" },
+    ],
+  };
+}
+
+/**
+ * 항목의 여러 개 만들기가 바뀌면 전용 역할 이름의 반복 값도 같이 넣고 뺀다 (F139).
+ * 여러 개 만들기가 모두 풀리면 전용 역할을 뺀다(확인은 화면에서).
+ */
+export function followRepeats<T extends OwnItem>(content: GuildTemplateContent, before: T, after: T): T {
+  if (!after.own_role) return after;
+  if (!after.range_repeat && !after.list_repeat) return setOwnRole(content, after, false);
+  let role = { name: after.own_role.name, range_repeat: before.range_repeat, list_repeat: before.list_repeat };
+  if ((before.range_repeat ?? null) !== (after.range_repeat ?? null))
+    role = setItemRepeat(content, role, "RANGE", after.range_repeat ?? null);
+  if ((before.list_repeat ?? null) !== (after.list_repeat ?? null))
+    role = setItemRepeat(content, role, "LIST", after.list_repeat ?? null);
+  return { ...after, own_role: { ...after.own_role, name: role.name } };
 }
 
 // ------------------------------------------------------------------ 사용자 변수·여러 개 만들기 확인

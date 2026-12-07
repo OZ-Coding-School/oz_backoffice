@@ -134,6 +134,9 @@ export function repeatUsage(content: GuildTemplateContent, key: string): number 
 export function ownRoles(content: GuildTemplateContent): TemplateOwnRole[] {
   return [
     ...(content.categories ?? []).flatMap((c) => (c.own_role ? [c.own_role] : [])),
+    ...(content.categories ?? [])
+      .filter((c) => !c.range_repeat && !c.list_repeat)
+      .flatMap((c) => (c.channels ?? []).flatMap((ch) => (ch.own_role ? [ch.own_role] : []))),
     ...(content.channels ?? []).flatMap((c) => (c.own_role ? [c.own_role] : [])),
   ];
 }

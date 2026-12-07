@@ -222,7 +222,7 @@ export function TemplateWizard({
           ) : current === "roles" ? (
             <RolesEditor superAdmin={!!access.data?.is_super_admin} />
           ) : current === "channels" ? (
-            <ChannelsEditor />
+            <ChannelsEditor superAdmin={!!access.data?.is_super_admin} />
           ) : preview ? (
             <>
               <div className="border-b border-border px-6 py-3">
