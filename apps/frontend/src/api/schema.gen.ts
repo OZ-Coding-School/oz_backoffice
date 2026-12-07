@@ -8631,6 +8631,11 @@ export interface components {
              * @description 실패한 항목 수
              */
             failed: number;
+            /**
+             * Adjusted
+             * @description 템플릿 구성을 조정해 적용했는지 (G33)
+             */
+            adjusted: boolean;
             /** Error Message */
             error_message: string | null;
             /** Created At */
@@ -8639,7 +8644,9 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
-            inputs: components["schemas"]["DiscordTemplateApplyRequest"];
+            inputs: components["schemas"]["DiscordTemplateApplyInputs"];
+            /** @description 이번 적용에 쓴 구성 (G33). 구성 저장 이전 이력은 null */
+            content: components["schemas"]["DiscordGuildTemplateContent"] | null;
             /** Items */
             items: components["schemas"]["DiscordAppliedItem"][];
         };
@@ -8676,6 +8683,11 @@ export interface components {
              * @description 실패한 항목 수
              */
             failed: number;
+            /**
+             * Adjusted
+             * @description 템플릿 구성을 조정해 적용했는지 (G33)
+             */
+            adjusted: boolean;
             /** Error Message */
             error_message: string | null;
             /** Created At */
@@ -8684,6 +8696,28 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+        };
+        /** DiscordTemplateApplyInputs */
+        DiscordTemplateApplyInputs: {
+            /**
+             * Template Id
+             * Format: uuid
+             */
+            template_id: string;
+            /**
+             * Variables
+             * @description 사용자 변수 이름 → 값
+             */
+            variables?: {
+                [key: string]: string;
+            };
+            /**
+             * Repeats
+             * @description 여러 개 만들기 키 → 입력
+             */
+            repeats?: {
+                [key: string]: components["schemas"]["DiscordTemplateRepeatInput"];
+            };
         };
         /** DiscordTemplateApplyRequest */
         DiscordTemplateApplyRequest: {
@@ -8706,6 +8740,8 @@ export interface components {
             repeats?: {
                 [key: string]: components["schemas"]["DiscordTemplateRepeatInput"];
             };
+            /** @description 이번 적용에만 쓸 구성 전체 (구성 조정 G32·G33). 없으면 템플릿 구성 */
+            content?: components["schemas"]["DiscordGuildTemplateContent"] | null;
         };
         /** DiscordTemplateCategory */
         DiscordTemplateCategory: {

@@ -162,3 +162,4 @@
 | 158 | [역할부여 작업 실행 허용 누락 수정](158_discord_role_runnable.md) | 완료 (#270) |
 | 159 | [서버 템플릿 목록 보완 (DB-9d)](159_discord_guild_template_list.md) | 완료 (#272) |
 | 160 | [서버 템플릿 구성 형식 개편 (DB-9e)](160_discord_guild_template_repeat_format.md) | 완료 (#279) |
+| 161 | [서버 템플릿 적용 구성 조정 (DB-9f)](161_discord_guild_template_apply_content.md) | 완료 (#280) |

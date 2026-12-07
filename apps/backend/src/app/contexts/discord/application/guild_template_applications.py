@@ -23,6 +23,7 @@ from app.contexts.discord.domain.guild_template_applications import (
     TemplateApplicationRepository,
 )
 from app.contexts.discord.domain.guild_template_plan import ApplyInput
+from app.contexts.discord.domain.guild_templates import TemplateContent, content_to_json
 from app.core.uow import UnitOfWork
 from app.shared.errors import (
     ConflictError,
@@ -75,10 +76,15 @@ class TemplateApplicationService:
         self._now = now
 
     async def start(
-        self, actor: Actor, cohort_id: uuid.UUID, template_id: uuid.UUID, given: ApplyInput
+        self,
+        actor: Actor,
+        cohort_id: uuid.UUID,
+        template_id: uuid.UUID,
+        given: ApplyInput,
+        content: TemplateContent | None = None,
     ) -> TemplateApplication:
-        """적용 요청 (202). 권한·입력 검사는 미리보기와 같다."""
-        preview = await self._planner.preview(actor, cohort_id, template_id, given)
+        """적용 요청 (202). 권한·입력·구성 검사는 미리보기와 같다. 쓴 구성을 이력에 남긴다(G33)."""
+        preview = await self._planner.preview(actor, cohort_id, template_id, given, content)
         if await self._applications.has_active_for_guild(preview.guild_id):
             raise ConflictError(
                 "이 서버에 진행 중인 템플릿 적용이 있습니다. 끝난 뒤 다시 적용하세요.",
@@ -92,6 +98,8 @@ class TemplateApplicationService:
             requested_by=actor.user_id,
             given=given,
             plan=preview.plan,
+            content=content_to_json(preview.content),
+            adjusted=preview.adjusted,
         )
         async with self._uow:
             await self._applications.add(application)
@@ -106,6 +114,7 @@ class TemplateApplicationService:
                     "cohort_id": str(cohort_id),
                     "guild_id": preview.guild_id,
                     "summary": application.plan["summary"],
+                    "adjusted": preview.adjusted,
                 },
             )
         try:
