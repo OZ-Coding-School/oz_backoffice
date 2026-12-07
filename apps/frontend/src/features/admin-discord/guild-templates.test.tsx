@@ -321,29 +321,63 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
   });
 });
 
-describe("서버 템플릿 편집 (FD-6b-1)", () => {
+const STEP_BAR = (form: HTMLElement) => within(form.parentElement!).getByRole("list", { name: "단계" });
+
+/** 수정 위저드: 단계 표시의 미리보기로 가서 [저장] */
+async function saveFromPreview(user: ReturnType<typeof userEvent.setup>, form: HTMLElement) {
+  await user.click(within(STEP_BAR(form)).getByRole("button", { name: "미리보기 단계로" }));
+  await user.click(await within(form).findByRole("button", { name: "저장" }));
+}
+
+/** [+ 값 넣기] 창에서 값 하나를 넣는다 */
+async function insertValue(user: ReturnType<typeof userEvent.setup>, button: HTMLElement, name: string) {
+  await user.click(button);
+  const picker = await screen.findByRole("dialog", { name: "값 넣기" });
+  await user.click(within(picker).getByRole("button", { name }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "값 넣기" })).not.toBeInTheDocument());
+}
+
+describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
   beforeEach(() => {
     resetAuth();
     mockSignedIn(ADMIN);
   });
 
-  it("[템플릿 추가]: 이름·범위·변수·@everyone을 넣고 만들면 POST 후 새 템플릿 패널", async () => {
+  it("[템플릿 추가]: 기본 정보 → 역할(값 넣기·물어볼 값 만들기·@everyone) → 미리보기에서 생성", async () => {
     const calls = mockApi();
     await renderRoute(PATH);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("link", { name: "템플릿 추가" }));
     const form = await screen.findByRole("form", { name: "템플릿 추가" });
+    // 추가는 단계 표시를 눌러 건너뛸 수 없다
+    expect(within(STEP_BAR(form)).queryByRole("button")).not.toBeInTheDocument();
     await user.type(within(form).getByLabelText("이름"), "새 서버");
-    await user.click(within(form).getByRole("combobox", { name: "범위" }));
+    await user.click(within(form).getByRole("combobox", { name: "과정" }));
     await user.click(await screen.findByRole("option", { name: "백엔드" }));
-    await user.click(within(form).getByRole("button", { name: "변수 추가" }));
-    const variable = within(form).getByRole("group", { name: "사용자 변수 1" });
-    await user.type(within(variable).getByLabelText("변수 이름"), "트랙");
-    await user.type(within(variable).getByLabelText("기본값"), "웹");
-    await user.click(within(form).getByRole("radio", { name: "정해서 적용" }));
+    await user.click(within(form).getByRole("button", { name: "다음 · 역할" }));
+
+    await user.click(within(form).getByRole("button", { name: "역할 추가" }));
+    const editor = within(form).getByRole("region", { name: "역할 편집" });
+    await insertValue(user, within(editor).getByRole("button", { name: "역할 이름에 값 넣기" }), "{기수} 넣기");
+    await user.type(within(editor).getByLabelText("이름"), " 멘토 ");
+    await user.click(within(editor).getByRole("button", { name: "역할 이름에 값 넣기" }));
+    const picker = await screen.findByRole("dialog", { name: "값 넣기" });
+    await user.click(within(picker).getByRole("button", { name: "새로 만들기" }));
+    await user.type(within(picker).getByLabelText("이름"), "트랙");
+    await user.type(within(picker).getByLabelText("기본값"), "웹");
+    await user.click(within(picker).getByRole("button", { name: "만들고 넣기" }));
+    expect(within(editor).getByLabelText("이름")).toHaveValue("{기수} 멘토 {트랙}");
+    // 예시는 고른 과정의 최근 기수와 기본값으로
+    expect(within(editor).getByLabelText("역할 이름 예시")).toHaveTextContent("예: 12기 멘토 웹");
+
+    await user.click(within(form).getByRole("button", { name: /^@everyone/ }));
+    await user.click(within(form).getByRole("radio", { name: "템플릿대로 맞추기" }));
     await user.click(within(form).getByRole("button", { name: /^일반/ }));
     await user.click(within(form).getByRole("checkbox", { name: "채널 보기" }));
-    await user.click(within(form).getByRole("button", { name: "만들기" }));
+    await user.click(within(form).getByRole("button", { name: "다음 · 카테고리·채널" }));
+    await user.click(within(form).getByRole("button", { name: "다음 · 미리보기" }));
+    expect(within(form).getByRole("navigation", { name: "역할 목록" })).toHaveTextContent("기수 멘토 트랙");
+    await user.click(within(form).getByRole("button", { name: "생성" }));
     await waitFor(() =>
       expect(calls.filter((c) => c.method === "POST")).toEqual([
         {
@@ -355,7 +389,18 @@ describe("서버 템플릿 편집 (FD-6b-1)", () => {
             content: {
               variables: [{ name: "트랙", default: "웹" }],
               repeat_sets: [],
-              roles: [],
+              roles: [
+                {
+                  key: "role_1",
+                  name: "{기수} 멘토 {트랙}",
+                  color: null,
+                  hoist: false,
+                  mentionable: false,
+                  permissions: ["VIEW_CHANNEL", "SEND_MESSAGES"],
+                  range_repeat: null,
+                  list_repeat: null,
+                },
+              ],
               everyone_permissions: ["VIEW_CHANNEL"],
               categories: [],
               channels: [],
@@ -367,28 +412,30 @@ describe("서버 템플릿 편집 (FD-6b-1)", () => {
     expect(await screen.findByRole("dialog", { name: "새 서버" })).toBeInTheDocument();
   });
 
-  it("추가: 이름·범위를 넣지 않으면 서버에 보내지 않고 알린다", async () => {
+  it("추가: 이름·과정을 넣지 않으면 다음 단계로 가지 않고, 주소로 건너뛰어도 기본 정보부터", async () => {
     const calls = mockApi();
-    await renderRoute(`${PATH}?template=new`);
+    await renderRoute(`${PATH}?template=new&step=preview`);
     const user = userEvent.setup();
     const form = await screen.findByRole("form", { name: "템플릿 추가" });
-    await user.click(within(form).getByRole("button", { name: "만들기" }));
+    expect(within(STEP_BAR(form)).getByText("기본 정보").closest("li")).toHaveAttribute("aria-current", "step");
+    await user.click(within(form).getByRole("button", { name: "다음 · 역할" }));
     const errors = within(form).getByRole("list", { name: "구성 오류" });
     expect(errors).toHaveTextContent("템플릿 이름을 입력하세요.");
     expect(errors).toHaveTextContent("범위(과정 또는 공통)를 고르세요.");
+    expect(within(form).getByLabelText("이름")).toBeInTheDocument();
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 
-  it("과정 범위 관리자는 범위에 공통이 없다", async () => {
+  it("과정 범위 관리자는 과정에 공통이 없다", async () => {
     mockApi({ scope: { is_global: false, bootcamp_ids: [BOOTCAMP] } });
-    await renderRoute(`${PATH}?template=new`);
+    await renderRoute(`${PATH}?template=new&step=info`);
     const user = userEvent.setup();
     const form = await screen.findByRole("form", { name: "템플릿 추가" });
-    await user.click(within(form).getByRole("combobox", { name: "범위" }));
+    await user.click(within(form).getByRole("combobox", { name: "과정" }));
     expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["백엔드"]);
   });
 
-  it("복제: 같은 구성 · 이름 '… 사본'으로 수정 모드를 연다", async () => {
+  it("복제: 같은 구성 · 이름 '… 사본', 쓰지 않는 물어볼 값은 생성할 때 뺀다", async () => {
     const calls = mockApi();
     await renderRoute(`${PATH}?template=${T_COURSE}`);
     const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
@@ -397,26 +444,34 @@ describe("서버 템플릿 편집 (FD-6b-1)", () => {
     await user.click(await screen.findByRole("menuitem", { name: "복제" }));
     const form = await screen.findByRole("form", { name: "템플릿 추가" });
     expect(within(form).getByLabelText("이름")).toHaveValue("백엔드 서버 사본");
-    expect(within(form).getByRole("combobox", { name: "범위" })).toHaveTextContent("백엔드");
-    await user.click(within(form).getByRole("button", { name: "만들기" }));
+    expect(within(form).getByRole("combobox", { name: "과정" })).toHaveTextContent("백엔드");
+    await user.click(within(form).getByRole("button", { name: "다음 · 역할" }));
+    await user.click(within(form).getByRole("button", { name: "다음 · 카테고리·채널" }));
+    await user.click(within(form).getByRole("button", { name: "다음 · 미리보기" }));
+    await user.click(within(form).getByRole("button", { name: "생성" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
     const body = calls.find((c) => c.method === "POST")!.body as { content: GuildTemplateContent };
     expect(body.content.roles?.map((r) => r.key)).toEqual(["staff", "student", "team-role"]);
     expect(body.content.categories?.map((c) => c.key)).toEqual(["staff-cat", "team-cat"]);
+    expect(body.content.variables).toEqual([]);
+    expect(body.content.repeat_sets?.map((s) => s.key)).toEqual(["team"]);
   });
 
-  it("수정: 서버의 구성 오류를 목록으로 보여 주고, 고친 뒤 저장하면 조회로 돌아간다", async () => {
+  it("수정: 단계 표시로 바로 가고, 저장은 미리보기에서 — 서버의 구성 오류를 목록으로 보여 준다", async () => {
     const calls = mockApi({ saveError: "역할 1번째: 이름 오류 / 카테고리 2번째: 반복 변수 없음" });
     await renderRoute(`${PATH}?template=${T_COURSE}`);
     const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
     const user = userEvent.setup();
     await user.click(within(sheet).getByRole("button", { name: "수정" }));
     const form = await screen.findByRole("form", { name: "템플릿 수정" });
-    expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
-    const name = within(form).getByLabelText("이름");
+    expect(within(form).queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+    await user.click(within(STEP_BAR(form)).getByRole("button", { name: "미리보기 단계로" }));
+    expect(await within(form).findByRole("button", { name: "저장" })).toBeDisabled();
+    await user.click(within(STEP_BAR(form)).getByRole("button", { name: "기본 정보 단계로" }));
+    const name = await within(form).findByLabelText("이름");
     await user.clear(name);
     await user.type(name, "백엔드 서버 v2");
-    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await saveFromPreview(user, form);
     const errors = await within(form).findByRole("list", { name: "구성 오류" });
     expect(
       within(errors)
@@ -428,54 +483,49 @@ describe("서버 템플릿 편집 (FD-6b-1)", () => {
 
   it("수정: 바꾼 뒤 [취소]하면 버릴지 묻고, 버리면 조회로 돌아간다", async () => {
     mockApi();
-    await renderRoute(`${PATH}?template=${T_COURSE}`);
-    const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
+    await renderRoute(`${PATH}?template=${T_COURSE}&step=info`);
     const user = userEvent.setup();
-    await user.click(within(sheet).getByRole("button", { name: "수정" }));
     const form = await screen.findByRole("form", { name: "템플릿 수정" });
     await user.type(within(form).getByLabelText("설명"), "메모");
     await user.click(within(form).getByRole("button", { name: "취소" }));
     const dialog = await screen.findByRole("dialog", { name: "저장하지 않은 변경이 있어요" });
-    await user.click(within(dialog).getByRole("button", { name: "버리고 그만두기" }));
+    await user.click(within(dialog).getByRole("button", { name: "버리고 닫기" }));
     expect(await screen.findByRole("dialog", { name: "백엔드 서버" })).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "템플릿 수정" })).not.toBeInTheDocument();
   });
 });
 
-describe("서버 템플릿 역할 탭 편집 (FD-6b-2)", () => {
+describe("서버 템플릿 위저드 역할 단계 (FD-6d-1)", () => {
   beforeEach(() => {
     resetAuth();
     mockSignedIn(ADMIN);
   });
 
-  async function openRolesEdit() {
+  async function openRoles() {
     const calls = mockApi();
-    await renderRoute(`${PATH}?template=${T_COURSE}&tab=roles`);
-    const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
-    const user = userEvent.setup();
-    await user.click(within(sheet).getByRole("button", { name: "수정" }));
+    await renderRoute(`${PATH}?template=${T_COURSE}&step=roles`);
     const form = await screen.findByRole("form", { name: "템플릿 수정" });
-    return { calls, user, form };
+    return { calls, user: userEvent.setup(), form };
   }
-  const putBody = (calls: { method: string; body?: unknown }[]) => {
+  const putBody = async (calls: { method: string; body?: unknown }[]) => {
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     const put = calls.find((c) => c.method === "PUT");
     if (!put) throw new Error("PUT 요청이 없어요");
     // 테스트 경계: 요청 본문은 화면이 만든 수정 요청이다
     return (put.body as { content: GuildTemplateContent }).content;
   };
 
-  it("역할 추가: 변수 칩으로 이름을 넣고 권한을 바꿔 저장하면 맨 아래에 새 역할", async () => {
-    const { calls, user, form } = await openRolesEdit();
+  it("역할 추가: 값 넣기로 이름을 넣고 권한을 바꿔 저장하면 맨 아래에 새 역할", async () => {
+    const { calls, user, form } = await openRoles();
     await user.click(within(form).getByRole("button", { name: "역할 추가" }));
     const editor = within(form).getByRole("region", { name: "역할 편집" });
     expect(within(editor).getByRole("heading", { name: "새 역할" })).toBeInTheDocument();
-    await user.click(within(editor).getByRole("button", { name: "+ {기수}" }));
+    await insertValue(user, within(editor).getByRole("button", { name: "역할 이름에 값 넣기" }), "{기수} 넣기");
     await user.type(within(editor).getByLabelText("이름"), " 멘토");
     await user.click(within(editor).getByRole("button", { name: /^텍스트/ }));
     await user.click(within(editor).getByRole("checkbox", { name: "메시지 보내기" }));
-    await user.click(within(form).getByRole("button", { name: "저장" }));
-    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-    expect(putBody(calls).roles?.at(-1)).toEqual({
+    await saveFromPreview(user, form);
+    expect((await putBody(calls)).roles?.at(-1)).toEqual({
       key: "role_1",
       name: "{기수} 멘토",
       color: null,
@@ -487,13 +537,46 @@ describe("서버 템플릿 역할 탭 편집 (FD-6b-2)", () => {
     });
   });
 
-  it("여러 개 만드는 역할 이름에 반복 값이 없으면 보내지 않고 알린다", async () => {
-    const { calls, user, form } = await openRolesEdit();
+  it("여러 개 만들기: 끄면 이름에서 반복 값을 빼고, 값 목록을 새로 만들어 걸면 이름 끝에 넣는다", async () => {
+    const { calls, user, form } = await openRoles();
+    await user.click(within(form).getByRole("button", { name: /^팀 번호\s*팀\s*여러 개$/ }));
+    const editor = within(form).getByRole("region", { name: "역할 편집" });
+    expect(within(editor).getByRole("combobox", { name: "숫자 범위" })).toHaveTextContent("팀 · 숫자 범위 1 ~ 5");
+    expect(within(editor).getByLabelText("역할 이름 예시")).toHaveTextContent("예: 1팀, 2팀, 3팀 … 총 5개");
+    await user.click(within(editor).getByRole("switch", { name: "이 역할 여러 개 만들기" }));
+    expect(within(editor).getByLabelText("이름")).toHaveValue("팀");
+    await user.click(within(editor).getByRole("switch", { name: "이 역할 여러 개 만들기" }));
+    await user.click(within(editor).getByRole("combobox", { name: "값 목록" }));
+    await user.click(await screen.findByRole("option", { name: "+ 새로 만들기" }));
+    const dialog = await screen.findByRole("dialog", { name: "값 목록로 여러 개 만들기" });
+    // 물어볼 값과 같은 이름은 쓸 수 없다
+    await user.type(within(dialog).getByLabelText("이름"), "트랙");
+    await user.click(within(dialog).getByRole("button", { name: "만들기" }));
+    expect(dialog).toHaveTextContent("{트랙}은(는) 이미 있는 이름이에요.");
+    await user.clear(within(dialog).getByLabelText("이름"));
+    await user.type(within(dialog).getByLabelText("이름"), "분야");
+    await user.type(within(dialog).getByLabelText("1번째 값"), "웹");
+    await user.click(within(dialog).getByRole("button", { name: "값 추가" }));
+    await user.type(within(dialog).getByLabelText("2번째 값"), "AI");
+    await user.click(within(dialog).getByRole("button", { name: "만들기" }));
+    expect(within(editor).getByLabelText("이름")).toHaveValue("팀 {분야}");
+    expect(within(editor).getByLabelText("역할 이름 예시")).toHaveTextContent("예: 팀 웹, 팀 AI");
+    await saveFromPreview(user, form);
+    const content = await putBody(calls);
+    expect(content.roles?.[2]).toMatchObject({ name: "팀 {분야}", range_repeat: null, list_repeat: "repeat_1" });
+    expect(content.repeat_sets).toEqual([
+      { key: "team", label: "팀", kind: "RANGE", default_start: 1, default_end: 5, default_values: [] },
+      { key: "repeat_1", label: "분야", kind: "LIST", default_start: 1, default_end: 1, default_values: ["웹", "AI"] },
+    ]);
+  });
+
+  it("여러 개 만드는 역할 이름에 반복 값이 없으면 다음 단계로 가지 않고 알린다", async () => {
+    const { calls, user, form } = await openRoles();
     await user.click(within(form).getByRole("button", { name: /^팀 번호\s*팀\s*여러 개$/ }));
     const name = within(form).getByLabelText("이름");
     await user.clear(name);
     await user.type(name, "팀원");
-    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await user.click(within(form).getByRole("button", { name: "다음 · 카테고리·채널" }));
     expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent(
       "역할 3번째(팀원): 여러 개 만드는 항목은 이름에 {팀 번호}이(가) 있어야 해요.",
     );
@@ -501,41 +584,59 @@ describe("서버 템플릿 역할 탭 편집 (FD-6b-2)", () => {
   });
 
   it("쓸 수 없는 변수가 있으면 알린다 (여러 개 만들지 않는 역할의 {팀 번호})", async () => {
-    const { user, form } = await openRolesEdit();
-    const name = within(form).getByLabelText("이름");
-    await user.type(name, " {{팀 번호}");
-    await user.click(within(form).getByRole("button", { name: "저장" }));
+    const { user, form } = await openRoles();
+    await user.type(within(form).getByLabelText("이름"), " {{팀 번호}");
+    await user.click(within(form).getByRole("button", { name: "다음 · 카테고리·채널" }));
     expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent(
       "쓸 수 없는 변수가 있어요: {팀 번호}",
     );
   });
 
+  it("물어볼 값의 이름을 고치면 쓰는 이름도 함께 바뀐다", async () => {
+    const { calls, user, form } = await openRoles();
+    const editor = within(form).getByRole("region", { name: "역할 편집" });
+    await insertValue(user, within(editor).getByRole("button", { name: "역할 이름에 값 넣기" }), "{트랙} 넣기");
+    expect(within(editor).getByLabelText("이름")).toHaveValue("{기수} 운영진{트랙}");
+    await user.click(within(editor).getByRole("button", { name: "역할 이름에 값 넣기" }));
+    const picker = await screen.findByRole("dialog", { name: "값 넣기" });
+    await user.click(within(picker).getByRole("button", { name: "트랙 고치기" }));
+    const nameInput = within(picker).getByLabelText("이름");
+    await user.clear(nameInput);
+    await user.type(nameInput, "분야");
+    await user.click(within(picker).getByRole("button", { name: "저장" }));
+    expect(within(picker).getByRole("button", { name: "{분야} 넣기" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(within(editor).getByLabelText("이름")).toHaveValue("{기수} 운영진{분야}");
+    await saveFromPreview(user, form);
+    const content = await putBody(calls);
+    expect(content.variables).toEqual([{ name: "분야", default: null }]);
+    expect(content.roles?.[0]?.name).toBe("{기수} 운영진{분야}");
+  });
+
   it("손잡이에서 ↑로 순서를 바꿔 저장한다", async () => {
-    const { calls, user, form } = await openRolesEdit();
+    const { calls, user, form } = await openRoles();
     within(form)
       .getByRole("button", { name: /^\{기수\} 수강생 순서 옮기기/ })
       .focus();
     await user.keyboard("{ArrowUp}");
-    await user.click(within(form).getByRole("button", { name: "저장" }));
-    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-    expect(putBody(calls).roles?.map((r) => r.key)).toEqual(["student", "staff", "team-role"]);
+    await saveFromPreview(user, form);
+    expect((await putBody(calls)).roles?.map((r) => r.key)).toEqual(["student", "staff", "team-role"]);
   });
 
   it("쓰는 곳이 있는 역할은 확인 후 빼고 그 권한 줄도 함께 뺀다 (F133)", async () => {
-    const { calls, user, form } = await openRolesEdit();
+    const { calls, user, form } = await openRoles();
     await user.click(within(form).getByRole("button", { name: "역할 빼기" }));
     const dialog = await screen.findByRole("dialog", { name: "역할을 뺄까요?" });
     expect(dialog).toHaveTextContent("카테고리·채널 권한 1곳도 함께 빠져요");
     await user.click(within(dialog).getByRole("button", { name: "빼기" }));
-    await user.click(within(form).getByRole("button", { name: "저장" }));
-    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-    const content = putBody(calls);
+    await saveFromPreview(user, form);
+    const content = await putBody(calls);
     expect(content.roles?.map((r) => r.key)).toEqual(["student", "team-role"]);
     expect(content.categories?.[0]?.overwrites?.map((o) => o.role)).toEqual(["@everyone"]);
   });
 
   it("쓰는 곳이 없는 역할은 확인 없이 바로 뺀다", async () => {
-    const { user, form } = await openRolesEdit();
+    const { user, form } = await openRoles();
     await user.click(within(form).getByRole("button", { name: /^기수\s*수강생$/ }));
     await user.click(within(form).getByRole("button", { name: "역할 빼기" }));
     expect(screen.queryByRole("dialog", { name: "역할을 뺄까요?" })).not.toBeInTheDocument();
@@ -543,7 +644,7 @@ describe("서버 템플릿 역할 탭 편집 (FD-6b-2)", () => {
   });
 });
 
-describe("서버 템플릿 채널 탭 편집 (FD-6b-3)", () => {
+describe("서버 템플릿 위저드 카테고리·채널 단계 (FD-6b-3 편집기)", () => {
   beforeEach(() => {
     resetAuth();
     mockSignedIn(ADMIN);
@@ -551,12 +652,9 @@ describe("서버 템플릿 채널 탭 편집 (FD-6b-3)", () => {
 
   async function openChannelsEdit() {
     const calls = mockApi();
-    await renderRoute(`${PATH}?template=${T_COURSE}&tab=channels`);
-    const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
-    const user = userEvent.setup();
-    await user.click(within(sheet).getByRole("button", { name: "수정" }));
+    await renderRoute(`${PATH}?template=${T_COURSE}&step=channels`);
     const form = await screen.findByRole("form", { name: "템플릿 수정" });
-    return { calls, user, form };
+    return { calls, user: userEvent.setup(), form };
   }
   const saved = async (calls: { method: string; body?: unknown }[]) => {
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
@@ -574,9 +672,8 @@ describe("서버 템플릿 채널 탭 편집 (FD-6b-3)", () => {
     const editor = within(form).getByRole("region", { name: "채널 편집" });
     expect(within(editor).getByRole("combobox", { name: "카테고리" })).toHaveTextContent("운영진");
     await user.type(within(editor).getByLabelText("이름"), "자료실");
-    const topic = within(editor).getByRole("group", { name: "채널 주제에 변수 넣기" });
-    await user.click(within(topic).getByRole("button", { name: "+ {기수}" }));
-    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await insertValue(user, within(editor).getByRole("button", { name: "채널 주제에 값 넣기" }), "{기수} 넣기");
+    await saveFromPreview(user, form);
     const content = await saved(calls);
     expect(content.categories?.[0]?.channels?.at(-1)).toEqual({
       type: "TEXT",
@@ -597,7 +694,7 @@ describe("서버 템플릿 채널 탭 편집 (FD-6b-3)", () => {
     expect(within(editor).getByRole("combobox", { name: "카테고리" })).toHaveTextContent("카테고리 없음");
     await user.click(within(editor).getByRole("radio", { name: "음성" }));
     await user.type(within(editor).getByLabelText("이름"), "라운지");
-    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await saveFromPreview(user, form);
     const content = await saved(calls);
     expect(content.channels?.map((c) => [c.type, c.name, c.topic])).toEqual([
       ["TEXT", "공지", "{기수} 공지"],
@@ -610,7 +707,7 @@ describe("서버 템플릿 채널 탭 편집 (FD-6b-3)", () => {
     const editor = within(form).getByRole("region", { name: "채널 편집" });
     await user.click(within(editor).getByRole("combobox", { name: "카테고리" }));
     await user.click(await screen.findByRole("option", { name: "운영진" }));
-    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await saveFromPreview(user, form);
     const content = await saved(calls);
     expect(content.channels).toEqual([]);
     expect(content.categories?.[0]?.channels?.map((c) => c.name)).toEqual(["운영-회의", "공지"]);
@@ -620,7 +717,7 @@ describe("서버 템플릿 채널 탭 편집 (FD-6b-3)", () => {
     const { calls, user, form } = await openChannelsEdit();
     tree(form).getByRole("button", { name: "운영진 순서 옮기기 (위·아래 화살표)" }).focus();
     await user.keyboard("{ArrowDown}");
-    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await saveFromPreview(user, form);
     const content = await saved(calls);
     expect(content.categories?.map((k) => k.key)).toEqual(["team-cat", "staff-cat"]);
   });
@@ -635,7 +732,7 @@ describe("서버 템플릿 채널 탭 편집 (FD-6b-3)", () => {
     await user.click(within(form).getByRole("button", { name: "카테고리 추가" }));
     await user.click(within(form).getByRole("button", { name: "카테고리 빼기" }));
     expect(screen.queryByRole("dialog", { name: "카테고리를 뺄까요?" })).not.toBeInTheDocument();
-    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await saveFromPreview(user, form);
     const content = await saved(calls);
     expect(content.categories?.map((k) => k.key)).toEqual(["team-cat"]);
   });
@@ -653,7 +750,7 @@ describe("서버 템플릿 채널 탭 편집 (FD-6b-3)", () => {
       "{기수} 수강생",
     ]);
     await user.click(screen.getByRole("option", { name: "{팀 번호}팀원 (전용 역할)" }));
-    await user.click(within(form).getByRole("button", { name: "저장" }));
+    await saveFromPreview(user, form);
     const content = await saved(calls);
     expect(content.categories?.[1]?.overwrites).toEqual([
       { role: "@everyone", view_channel: "deny", send_messages: "inherit" },

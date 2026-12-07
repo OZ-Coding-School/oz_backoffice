@@ -30,6 +30,7 @@ import {
 } from "../guild-templates";
 import { GuildTemplateScopeBadge } from "./guild-template-parts";
 import { GuildTemplateSheet } from "./guild-template-sheet";
+import type { TemplateStep } from "../guild-template-wizard";
 
 export type GuildTemplateTab = "roles" | "channels";
 
@@ -40,6 +41,8 @@ export interface GuildTemplatesSearch extends GuildTemplateFilter {
   copy?: string;
   /** 패널 탭 (없으면 정보) */
   tab?: GuildTemplateTab;
+  /** 등록·수정 위저드 단계 (F138, 있으면 위저드) */
+  step?: TemplateStep;
 }
 
 const ALL = "all";
@@ -91,7 +94,7 @@ export function GuildTemplatesPage({ search }: { search: GuildTemplatesSearch })
             <Button asChild>
               <Link
                 to="/admin/discord/guild-templates"
-                search={{ ...search, template: "new", copy: undefined, tab: undefined }}
+                search={{ ...search, template: "new", copy: undefined, tab: undefined, step: "info" }}
               >
                 <Plus aria-hidden className="size-4" />
                 템플릿 추가
@@ -179,7 +182,7 @@ export function GuildTemplatesPage({ search }: { search: GuildTemplatesSearch })
         <GuildTemplateSheet
           id={search.template}
           search={search}
-          onClose={() => go({ template: undefined, copy: undefined, tab: undefined })}
+          onClose={() => go({ template: undefined, copy: undefined, tab: undefined, step: undefined })}
         />
       ) : null}
     </div>

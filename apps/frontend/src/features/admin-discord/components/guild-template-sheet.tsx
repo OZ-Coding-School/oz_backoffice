@@ -33,7 +33,8 @@ import {
   useDeleteGuildTemplate,
   type GuildTemplate,
 } from "../guild-templates";
-import { TemplateEditor } from "./guild-template-editor";
+import type { TemplateStep } from "../guild-template-wizard";
+import { TemplateWizard } from "./guild-template-wizard";
 import { GuildTemplateScopeBadge, TemplateTabs } from "./guild-template-parts";
 import { TemplateChannelsTab, TemplateRolesTab } from "./guild-template-tabs";
 import type { GuildTemplatesSearch } from "./guild-templates-page";
@@ -42,8 +43,8 @@ const EVERYONE_HELP = "서버의 모든 멤버가 기본으로 가지는 권한�
 const REPEAT_HELP = "숫자 범위는 {이름 번호}, 값 목록은 {이름}으로 이름을 바꿔요. 항목에 둘 다 걸면 조합만큼 만들어요.";
 
 /**
- * 서버 템플릿 패널 (F131·F132): 넓은 오른쪽 패널, 탭 정보 · 역할 · 채널. 머리에 [수정]·⋯(복제·삭제).
- * `id`가 `new`이면 추가(`search.copy`가 있으면 그 템플릿 복제)로 수정 모드를 연다.
+ * 서버 템플릿 패널 (F131·F137·F138): 넓은 오른쪽 패널, 탭 정보 · 역할 · 채널. 머리에 [수정]·⋯(복제·삭제).
+ * `id`가 `new`이면 추가(`search.copy`가 있으면 그 템플릿 복제) 위저드, `search.step`이 있으면 수정 위저드.
  */
 export function GuildTemplateSheet({
   id,
@@ -69,11 +70,14 @@ export function GuildTemplateSheet({
 
 function useOpenTemplate(search: GuildTemplatesSearch) {
   const navigate = useNavigate();
-  return (template: string, copy?: string) =>
-    void navigate({ to: "/admin/discord/guild-templates", search: { ...search, template, copy, tab: undefined } });
+  return (template: string, copy?: string, step?: TemplateStep) =>
+    void navigate({
+      to: "/admin/discord/guild-templates",
+      search: { ...search, template, copy, tab: undefined, step },
+    });
 }
 
-/** 추가: 빈 구성 또는 복제할 템플릿을 불러와 수정 모드로 (F132) */
+/** 추가: 빈 구성 또는 복제할 템플릿을 불러와 위저드로 (F137) */
 function NewTemplate({ search, onClose }: { search: GuildTemplatesSearch; onClose: () => void }) {
   const copy = useQuery({ ...guildTemplateQuery(search.copy ?? ""), enabled: !!search.copy });
   const access = useQuery(staffAccessQuery);
@@ -112,9 +116,11 @@ function NewTemplate({ search, onClose }: { search: GuildTemplatesSearch; onClos
     );
   }
   return (
-    <TemplateEditor
+    <TemplateWizard
       {...(copy.data ? { copy: copy.data } : {})}
-      search={search}
+      bootcamp={search.bootcamp}
+      step={search.step}
+      onStep={(step) => open("new", search.copy, step)}
       onCancel={onClose}
       onSaved={(created) => open(created.id)}
     />
@@ -125,7 +131,6 @@ function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemp
   const template = useQuery(guildTemplateQuery(id));
   const access = useQuery(staffAccessQuery);
   const open = useOpenTemplate(search);
-  const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   if (template.isPending) {
@@ -157,13 +162,14 @@ function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemp
   const canManage = !!access.data && canManageGuildTemplate(access.data, t.bootcamp_id);
   const canCopy = !!access.data && canCreateGuildTemplate(access.data);
 
-  if (editing) {
+  if (search.step && canManage) {
     return (
-      <TemplateEditor
+      <TemplateWizard
         template={t}
-        search={search}
-        onCancel={() => setEditing(false)}
-        onSaved={() => setEditing(false)}
+        step={search.step}
+        onStep={(step) => open(t.id, undefined, step)}
+        onCancel={() => open(t.id)}
+        onSaved={() => open(t.id)}
       />
     );
   }
@@ -177,7 +183,7 @@ function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemp
           canManage || canCopy ? (
             <>
               {canManage ? (
-                <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                <Button variant="outline" size="sm" onClick={() => open(t.id, undefined, "info")}>
                   수정
                 </Button>
               ) : null}

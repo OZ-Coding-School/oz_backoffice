@@ -23,7 +23,6 @@ import {
   overwriteRoleOptions,
   ownKeys,
   TOPIC_LIMIT,
-  type GuildTemplateDraft,
 } from "../guild-template-draft";
 import {
   EVERYONE,
@@ -37,6 +36,7 @@ import {
   type TemplateChannel,
   type TemplateOverwrite,
 } from "../guild-templates";
+import { useTemplateEditing } from "../guild-template-wizard";
 import { AddCard, NameField } from "./guild-template-fields";
 import { OverwriteRoleName, TemplateText } from "./guild-template-parts";
 
@@ -74,21 +74,14 @@ function firstSel(c: GuildTemplateContent): Sel | null {
  * 채널 탭 수정 칸 (F132·F134): 왼쪽 트리 맨 위 점선 [카테고리 추가]·[채널 추가](고른 카테고리 끝),
  * 카테고리끼리·같은 목록 채널끼리 끌기·↑↓, 오른쪽은 고른 카테고리·채널을 바로 고친다.
  */
-export function ChannelsEditor({
-  draft,
-  onChange,
-}: {
-  draft: GuildTemplateDraft;
-  onChange: (next: GuildTemplateDraft) => void;
-}) {
-  const content = draft.content;
+export function ChannelsEditor() {
+  const { content, setContent } = useTemplateEditing();
   const loose = content.channels ?? [];
   const categories = content.categories ?? [];
   const [sel, setSel] = useState<Sel | null>(() => firstSel(content));
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [drag, setDrag] = useState<Drag | null>(null);
   const [removing, setRemoving] = useState<TemplateCategory | null>(null);
-  const setContent = (next: GuildTemplateContent) => onChange({ ...draft, content: next });
 
   const selCategory = sel?.kind === "category" ? categories.find((k) => k.key === sel.key) : undefined;
   const selChannel = sel?.kind === "channel" ? channelsOf(content, sel.cat)[sel.index] : undefined;
@@ -447,7 +440,6 @@ function CategoryFields({
             label="카테고리 이름"
             value={k.name}
             onChange={(name) => onUpdate({ name })}
-            content={content}
             repeats={k}
             placeholder="예: {기수} 공지"
           />
@@ -514,7 +506,6 @@ function ChannelFields({
             label="채널 이름"
             value={ch.name}
             onChange={(name) => onUpdate({ name })}
-            content={content}
             repeats={context}
             placeholder="예: 공지"
           />
@@ -545,7 +536,6 @@ function ChannelFields({
               label="채널 주제"
               value={ch.topic ?? ""}
               onChange={(topic) => onUpdate({ topic: topic || null })}
-              content={content}
               repeats={context}
               placeholder="채널 위에 보이는 설명 (선택)"
               multiline
