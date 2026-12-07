@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
-import { Check } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -9,7 +8,6 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DiscardDialog } from "@/features/admin-org/components/shared";
 import { errorText } from "@/features/admin-org/text";
-import { cn } from "@/lib/utils";
 
 import { KIND_LABELS, taskKind, useCreateTask, useUpdateTask, type BotTaskDetail } from "../bot-tasks";
 import {
@@ -24,6 +22,7 @@ import {
   type WizardStep,
 } from "../task-draft";
 import { guildsQuery } from "../api";
+import { StepBar } from "./step-bar";
 import { ContentStep, KindStep, ReviewStep, ScheduleStep, TargetsStep } from "./bot-task-wizard-steps";
 
 const taskOf = (search: object) => ("task" in search ? search.task : undefined);
@@ -127,53 +126,7 @@ export function BotTaskWizard({
         }
         onClose={() => onDone(task?.id)}
       />
-      <ol
-        aria-label="단계"
-        className="grid border-b border-border bg-card px-4 pt-4 pb-3.5"
-        style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}
-      >
-        {steps.map((s, i) => {
-          const done = i < index;
-          const here = i === index;
-          return (
-            <li
-              key={s}
-              aria-current={here ? "step" : undefined}
-              className="relative flex flex-col items-center gap-1.5 text-center"
-            >
-              {i > 0 ? (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "absolute top-3.5 right-1/2 h-0.5 w-full -translate-y-1/2 rounded-full",
-                    i <= index ? "bg-primary" : "bg-border",
-                  )}
-                />
-              ) : null}
-              <span
-                className={cn(
-                  "relative z-10 flex size-7 items-center justify-center rounded-full border-2 text-caption-strong transition-colors",
-                  done
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : here
-                      ? "border-primary bg-card text-primary-text ring-4 ring-primary/15"
-                      : "border-border bg-card text-muted-foreground",
-                )}
-              >
-                {done ? <Check aria-hidden className="size-3.5" /> : i + 1}
-              </span>
-              <span
-                className={cn(
-                  "text-caption whitespace-nowrap",
-                  here ? "text-caption-strong text-primary-text" : done ? "text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {STEP_LABELS[s]}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
+      <StepBar labels={steps.map((s) => STEP_LABELS[s])} index={index} />
       <form
         aria-label={title}
         noValidate
