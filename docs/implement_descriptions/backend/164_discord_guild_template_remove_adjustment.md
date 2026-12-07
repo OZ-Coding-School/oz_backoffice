@@ -1,7 +1,7 @@
 # 164. 서버 템플릿 구성 조정 없앰 (DB-9h)
 
-- 상태: PR 진행 중
-- 관련 PR: 
+- 상태: 완료
+- 관련 PR: #286
 - 관련 결정: `docs/decisions.md` G35(구성 조정 없앰, G32의 구성 조정·G33 폐기), F141
 - 관련 계획: `docs/implement_plans/discord_backend.md` DB-9h
 - 이전 기록: [161. 서버 템플릿 적용 구성 조정 (DB-9f)](161_discord_guild_template_apply_content.md)
