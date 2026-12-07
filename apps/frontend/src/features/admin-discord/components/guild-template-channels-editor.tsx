@@ -3,6 +3,7 @@ import { useId, useState, type DragEvent, type KeyboardEvent, type ReactNode } f
 
 import { PanelRow, PanelSection } from "@/components/panel";
 import { Alert } from "@/components/ui/alert";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -35,10 +36,12 @@ import {
   type TemplateCategory,
   type TemplateChannel,
   type TemplateOverwrite,
+  type TemplateOwnRole,
 } from "../guild-templates";
-import { useTemplateEditing } from "../guild-template-wizard";
-import { AddCard, NameField } from "./guild-template-fields";
+import { followRepeats, setOwnRole, useTemplateEditing } from "../guild-template-wizard";
+import { AddCard, ItemRepeatField, NameField } from "./guild-template-fields";
 import { OverwriteRoleName, TemplateText } from "./guild-template-parts";
+import { RoleLookRows, RolePermissions } from "./guild-template-roles-editor";
 
 const OVERWRITE_OPTIONS = OVERWRITE_ORDER.map((v) => ({ value: v, label: OVERWRITE_LABELS[v] }));
 const TYPE_OPTIONS = [
@@ -71,10 +74,11 @@ function firstSel(c: GuildTemplateContent): Sel | null {
 }
 
 /**
- * 채널 탭 수정 칸 (F132·F134): 왼쪽 트리 맨 위 점선 [카테고리 추가]·[채널 추가](고른 카테고리 끝),
+ * 위저드 카테고리·채널 단계 (F134·F139): 왼쪽 트리 맨 위 점선 [카테고리 추가]·[채널 추가](고른 카테고리 끝),
  * 카테고리끼리·같은 목록 채널끼리 끌기·↑↓, 오른쪽은 고른 카테고리·채널을 바로 고친다.
+ * 여러 개 만드는 카테고리·채널은 그 자리에서 전용 역할을 만든다.
  */
-export function ChannelsEditor() {
+export function ChannelsEditor({ superAdmin }: { superAdmin: boolean }) {
   const { content, setContent } = useTemplateEditing();
   const loose = content.channels ?? [];
   const categories = content.categories ?? [];
@@ -246,6 +250,10 @@ export function ChannelsEditor() {
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-4">
+        <p className="px-2 text-caption text-muted-foreground">
+          카테고리·채널을 만들고 앞 단계 역할로 볼 수 있는 사람을 정해요. 팀마다 만드는 카테고리·채널은 '여러 개
+          만들기'를 켜고 전용 역할을 함께 만들어요.
+        </p>
         <div className="grid grid-cols-2 gap-2">
           {categories.length < MAX_CATEGORIES ? <AddCard label="카테고리 추가" onClick={addCategory} /> : null}
           {total < MAX_CHANNELS ? <AddCard label="채널 추가" onClick={addChannel} /> : null}
@@ -315,7 +323,14 @@ export function ChannelsEditor() {
             key={`cat:${selCategory.key}`}
             content={content}
             category={selCategory}
+            superAdmin={superAdmin}
             onUpdate={(patch) => updateCategory(selCategory.key, patch)}
+            onReplace={(next, base) =>
+              setContent({
+                ...base,
+                categories: (base.categories ?? []).map((k) => (k.key === selCategory.key ? next : k)),
+              })
+            }
             onRemove={() =>
               (selCategory.channels ?? []).length ? setRemoving(selCategory) : removeCategory(selCategory.key)
             }
@@ -326,7 +341,17 @@ export function ChannelsEditor() {
             content={content}
             channel={selChannel}
             category={categories.find((k) => k.key === sel.cat) ?? null}
+            superAdmin={superAdmin}
             onUpdate={(patch) => updateChannel(sel.cat, sel.index, patch)}
+            onReplace={(next, base) =>
+              setContent(
+                withChannels(
+                  base,
+                  sel.cat,
+                  channelsOf(base, sel.cat).map((ch, i) => (i === sel.index ? next : ch)),
+                ),
+              )
+            }
             onMove={(to) => moveChannel(sel.cat, sel.index, to)}
             onRemove={() => removeChannel(sel.cat, sel.index)}
           />
@@ -412,12 +437,17 @@ function FieldsHead({ icon, title, action }: { icon: ReactNode; title: ReactNode
 function CategoryFields({
   content,
   category: k,
+  superAdmin,
   onUpdate,
+  onReplace,
   onRemove,
 }: {
   content: GuildTemplateContent;
   category: TemplateCategory;
+  superAdmin: boolean;
   onUpdate: (patch: Partial<TemplateCategory>) => void;
+  /** 여러 개 만들기·전용 역할을 바꾸면 항목과 구성(새 여러 개 만들기)을 함께 바꾼다 */
+  onReplace: (next: TemplateCategory, base: GuildTemplateContent) => void;
   onRemove: () => void;
 }) {
   const id = useId();
@@ -445,8 +475,14 @@ function CategoryFields({
           />
         </PanelRow>
         <PanelRow label="채널">{`${(k.channels ?? []).length}개`}</PanelRow>
-        <RepeatRows content={content} item={k} />
       </PanelSection>
+      <RepeatSection
+        label="카테고리"
+        hint="팀·트랙마다 카테고리를 만들 때 켜요. 안쪽 채널도 카테고리를 따라 함께 만들어져요."
+        item={k}
+        superAdmin={superAdmin}
+        onReplace={onReplace}
+      />
       <OverwritesField
         content={content}
         own={ownKeys(k)}
@@ -461,14 +497,18 @@ function ChannelFields({
   content,
   channel: ch,
   category,
+  superAdmin,
   onUpdate,
+  onReplace,
   onMove,
   onRemove,
 }: {
   content: GuildTemplateContent;
   channel: TemplateChannel;
   category: TemplateCategory | null;
+  superAdmin: boolean;
   onUpdate: (patch: Partial<TemplateChannel>) => void;
+  onReplace: (next: TemplateChannel, base: GuildTemplateContent) => void;
   onMove: (to: string | null) => void;
   onRemove: () => void;
 }) {
@@ -545,10 +585,27 @@ function ChannelFields({
         ) : null}
         {inherited ? (
           <PanelRow label="여러 개 만들기">{`카테고리를 따라 · ${repeatLabel(content, inherited)}`}</PanelRow>
-        ) : (
-          <RepeatRows content={content} item={ch} />
-        )}
+        ) : null}
+        {inherited?.own_role ? (
+          <PanelRow label="전용 역할">
+            <span className="flex flex-col gap-0.5">
+              <TemplateText text={inherited.own_role.name} />
+              <span className="text-caption font-normal text-muted-foreground">
+                카테고리의 전용 역할이에요. 아래 권한에 고를 수 있어요.
+              </span>
+            </span>
+          </PanelRow>
+        ) : null}
       </PanelSection>
+      {inherited ? null : (
+        <RepeatSection
+          label="채널"
+          hint="팀·트랙마다 채널을 만들 때 켜요."
+          item={ch}
+          superAdmin={superAdmin}
+          onReplace={onReplace}
+        />
+      )}
       {category ? (
         <PanelSection title="역할별 권한">
           <div className="flex items-center gap-2.5">
@@ -757,21 +814,82 @@ function OverwritesField({
 
 const repeated = (x: ItemRepeats | null | undefined) => !!(x?.range_repeat || x?.list_repeat);
 
-/** 여러 개 만들기·전용 역할 (조회만 — 고치는 것은 등록·수정 위저드 FD-6d에서) */
-function RepeatRows({
-  content,
+/**
+ * 여러 개 만들기 + 항목마다 전용 역할 (F139): 스위치 + 숫자 범위·값 목록 두 줄,
+ * 여러 개 만드는 항목이면 전용 역할 스위치(켜면 이름 미리 채움 + 비공개·허용 권한 자동).
+ */
+function RepeatSection<T extends TemplateCategory | TemplateChannel>({
+  label,
+  hint,
   item,
+  superAdmin,
+  onReplace,
 }: {
-  content: GuildTemplateContent;
-  item: ItemRepeats & { own_role?: { name: string } | null };
+  label: "카테고리" | "채널";
+  hint: string;
+  item: T;
+  superAdmin: boolean;
+  onReplace: (next: T, base: GuildTemplateContent) => void;
 }) {
+  const id = useId();
+  const { content } = useTemplateEditing();
+  const own = item.own_role ?? null;
+  const setOwn = (patch: Partial<TemplateOwnRole>) =>
+    own ? onReplace({ ...item, own_role: { ...own, ...patch } }, content) : undefined;
   return (
     <>
-      <PanelRow label="여러 개 만들기">{repeatLabel(content, item) ?? "한 번만 만들어요"}</PanelRow>
-      {item.own_role ? (
-        <PanelRow label="전용 역할">
-          <TemplateText text={item.own_role.name} />
-        </PanelRow>
+      <PanelSection title="여러 개 만들기">
+        <p className="text-caption text-muted-foreground">{hint}</p>
+        <ItemRepeatField
+          label={`이 ${label}`}
+          item={item}
+          clearWarning={
+            own
+              ? `전용 역할 ${own.name.trim() || "이름 없는 역할"}과 그 권한도 함께 빠져요. 템플릿을 저장하기 전에는 반영되지 않아요.`
+              : undefined
+          }
+          onChange={(next, base) => onReplace(followRepeats(base, item, next), base)}
+        />
+      </PanelSection>
+      {repeated(item) ? (
+        <PanelSection title="전용 역할">
+          <div className="flex items-center gap-2.5">
+            <Switch
+              id={`${id}-own`}
+              checked={!!own}
+              onCheckedChange={(on) => onReplace(setOwnRole(content, item, on), content)}
+            />
+            <label htmlFor={`${id}-own`} className="text-body text-foreground">
+              {`${label}마다 전용 역할도 만들기`}
+            </label>
+            <HelpTip label="전용 역할">
+              {`만든 ${label}마다 그 ${label}만 볼 수 있는 역할을 하나씩 만들어요. 켜면 비공개로 바꾸고 전용 역할에 채널 보기·메시지 보내기를 허용해요.`}
+            </HelpTip>
+          </div>
+          {own ? (
+            <>
+              <PanelRow label="역할 이름" htmlFor={`${id}-own-name`} top="text">
+                <NameField
+                  id={`${id}-own-name`}
+                  label="전용 역할 이름"
+                  value={own.name}
+                  onChange={(name) => setOwn({ name })}
+                  repeats={item}
+                  placeholder="예: {팀 번호}팀"
+                />
+              </PanelRow>
+              <RoleLookRows role={own} onUpdate={setOwn} />
+            </>
+          ) : null}
+        </PanelSection>
+      ) : null}
+      {own ? (
+        <RolePermissions
+          title="전용 역할 권한"
+          permissions={own.permissions ?? []}
+          superAdmin={superAdmin}
+          onChange={(permissions) => setOwn({ permissions })}
+        />
       ) : null}
     </>
   );

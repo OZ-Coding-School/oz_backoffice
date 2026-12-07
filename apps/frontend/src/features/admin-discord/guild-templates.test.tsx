@@ -644,7 +644,7 @@ describe("서버 템플릿 위저드 역할 단계 (FD-6d-1)", () => {
   });
 });
 
-describe("서버 템플릿 위저드 카테고리·채널 단계 (FD-6b-3 편집기)", () => {
+describe("서버 템플릿 위저드 카테고리·채널 단계 (FD-6d-2)", () => {
   beforeEach(() => {
     resetAuth();
     mockSignedIn(ADMIN);
@@ -757,6 +757,85 @@ describe("서버 템플릿 위저드 카테고리·채널 단계 (FD-6b-3 편집
       { role: "멘토", view_channel: "allow", send_messages: "inherit" },
       { role: "member", view_channel: "allow", send_messages: "inherit" },
     ]);
+  });
+
+  it("전용 역할: 끄면 그 권한 줄과 함께 빼고, 켜면 이름을 미리 채워 비공개·보기·보내기 허용을 넣는다 (F139)", async () => {
+    const { calls, user, form } = await openChannelsEdit();
+    await user.click(tree(form).getByRole("button", { name: /^팀 번호\s*팀 공간\s*(비공개)?\s*여러 개$/ }));
+    const editor = within(form).getByRole("region", { name: "카테고리 편집" });
+    const own = within(editor).getByRole("switch", { name: "카테고리마다 전용 역할도 만들기" });
+    expect(own).toBeChecked();
+    expect(within(editor).getByLabelText("전용 역할 이름 예시")).toHaveTextContent("예: 1팀원, 2팀원, 3팀원 … 총 5개");
+    await user.click(own);
+    expect(within(editor).queryByLabelText("전용 역할 이름 예시")).not.toBeInTheDocument();
+    await user.click(own);
+    expect(within(editor).getByRole("textbox", { name: "역할 이름" })).toHaveValue("{팀 번호}팀 공간");
+    await saveFromPreview(user, form);
+    const content = await saved(calls);
+    expect(content.categories?.[1]?.own_role).toEqual({
+      key: "own_1",
+      name: "{팀 번호}팀 공간",
+      color: null,
+      hoist: false,
+      mentionable: false,
+      permissions: ["VIEW_CHANNEL", "SEND_MESSAGES"],
+    });
+    expect(content.categories?.[1]?.overwrites).toEqual([
+      { role: "@everyone", view_channel: "deny", send_messages: "inherit" },
+      { role: "멘토", view_channel: "allow", send_messages: "inherit" },
+      { role: "own_1", view_channel: "allow", send_messages: "allow" },
+    ]);
+  });
+
+  it("채널 여러 개 만들기 + 전용 역할, 끌 때는 확인 후 전용 역할과 권한도 뺀다 (F139)", async () => {
+    const { calls, user, form } = await openChannelsEdit();
+    const editor = within(form).getByRole("region", { name: "채널 편집" });
+    await user.click(within(editor).getByRole("switch", { name: "이 채널 여러 개 만들기" }));
+    await user.click(within(editor).getByRole("combobox", { name: "숫자 범위" }));
+    await user.click(await screen.findByRole("option", { name: "팀 · 숫자 범위 1 ~ 5" }));
+    expect(within(editor).getByRole("textbox", { name: "이름" })).toHaveValue("공지 {팀 번호}");
+    await user.click(within(editor).getByRole("switch", { name: "채널마다 전용 역할도 만들기" }));
+    expect(within(editor).getByRole("textbox", { name: "역할 이름" })).toHaveValue("공지 {팀 번호}");
+    expect(within(editor).getByRole("switch", { name: "비공개로 만들기" })).toBeChecked();
+    // 끄면 확인 창, 취소하면 그대로
+    await user.click(within(editor).getByRole("switch", { name: "이 채널 여러 개 만들기" }));
+    let dialog = await screen.findByRole("dialog", { name: "여러 개 만들기를 끌까요?" });
+    expect(dialog).toHaveTextContent("전용 역할 공지 {팀 번호}과 그 권한도 함께 빠져요");
+    await user.click(within(dialog).getByRole("button", { name: "취소" }));
+    expect(within(editor).getByRole("switch", { name: "이 채널 여러 개 만들기" })).toBeChecked();
+    await user.click(within(editor).getByRole("switch", { name: "이 채널 여러 개 만들기" }));
+    dialog = await screen.findByRole("dialog", { name: "여러 개 만들기를 끌까요?" });
+    await user.click(within(dialog).getByRole("button", { name: "끄기" }));
+    expect(within(editor).queryByRole("switch", { name: "채널마다 전용 역할도 만들기" })).not.toBeInTheDocument();
+    await saveFromPreview(user, form);
+    const content = await saved(calls);
+    expect(content.channels?.[0]).toMatchObject({
+      name: "공지",
+      range_repeat: null,
+      own_role: null,
+      overwrites: [{ role: "@everyone", view_channel: "deny", send_messages: "inherit" }],
+    });
+  });
+
+  it("여러 개 만드는 카테고리 안 채널은 카테고리를 따르고 카테고리 전용 역할을 보여 준다", async () => {
+    const { user, form } = await openChannelsEdit();
+    await user.click(tree(form).getByRole("button", { name: /^팀 번호\s*팀-음성/ }));
+    const editor = within(form).getByRole("region", { name: "채널 편집" });
+    expect(editor).toHaveTextContent("카테고리를 따라 · 팀");
+    expect(editor).toHaveTextContent("카테고리의 전용 역할이에요");
+    expect(within(editor).queryByRole("switch", { name: "이 채널 여러 개 만들기" })).not.toBeInTheDocument();
+  });
+
+  it("전용 역할 이름에 항목의 반복 값이 없으면 다음 단계로 가지 않는다", async () => {
+    const { user, form } = await openChannelsEdit();
+    await user.click(tree(form).getByRole("button", { name: /^팀 번호\s*팀 공간\s*(비공개)?\s*여러 개$/ }));
+    const editor = within(form).getByRole("region", { name: "카테고리 편집" });
+    await user.clear(within(editor).getByRole("textbox", { name: "역할 이름" }));
+    await user.type(within(editor).getByRole("textbox", { name: "역할 이름" }), "팀원");
+    await user.click(within(form).getByRole("button", { name: "다음 · 미리보기" }));
+    expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent(
+      "카테고리 2번째({팀 번호}팀 공간) 전용 역할: 여러 개 만드는 항목은 이름에 {팀 번호}이(가) 있어야 해요.",
+    );
   });
 
   it("서버 역할 이름에 변수가 있으면 추가할 수 없다", async () => {

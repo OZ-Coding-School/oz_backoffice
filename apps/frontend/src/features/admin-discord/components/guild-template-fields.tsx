@@ -545,26 +545,36 @@ export function ItemRepeatField<T extends ItemRepeats & { name: string }>({
   label,
   item,
   onChange,
+  clearWarning,
 }: {
   /** 접근성 이름 앞부분 (예: '역할') */
   label: string;
   item: T;
   /** 바뀐 항목과 그 항목을 넣을 구성 (새 여러 개 만들기를 만들었으면 그것이 들어 있다) */
   onChange: (next: T, base: GuildTemplateContent) => void;
+  /** 여러 개 만들기를 모두 풀 때 먼저 물어볼 말 (전용 역할이 있을 때, F139) */
+  clearWarning?: string | undefined;
 }) {
   const id = useId();
   const { content } = useTemplateEditing();
   const repeated = !!(item.range_repeat || item.list_repeat);
   const [open, setOpen] = useState(repeated);
   const [creating, setCreating] = useState<TemplateRepeatSet | null>(null);
-  const pick = (kind: "RANGE" | "LIST", key: string | null, base = content) =>
-    onChange(setItemRepeat(base, item, kind, key), base);
-  const toggle = (on: boolean) => {
-    setOpen(on);
-    if (!on && repeated) {
-      const cleared = setItemRepeat(content, setItemRepeat(content, item, "RANGE", null), "LIST", null);
-      onChange(cleared, content);
+  const [clearing, setClearing] = useState<T | null>(null);
+  const change = (next: T, base: GuildTemplateContent) => {
+    const cleared = repeated && !next.range_repeat && !next.list_repeat;
+    if (cleared && clearWarning) setClearing(next);
+    else {
+      if (cleared) setOpen(false);
+      onChange(next, base);
     }
+  };
+  const pick = (kind: "RANGE" | "LIST", key: string | null, base = content) =>
+    change(setItemRepeat(base, item, kind, key), base);
+  const toggle = (on: boolean) => {
+    if (!on && repeated)
+      change(setItemRepeat(content, setItemRepeat(content, item, "RANGE", null), "LIST", null), content);
+    else setOpen(on);
   };
   return (
     <div className="flex flex-col gap-3">
@@ -633,6 +643,30 @@ export function ItemRepeatField<T extends ItemRepeats & { name: string }>({
                 setCreating(null);
               }}
             />
+          </DialogContent>
+        </Dialog>
+      ) : null}
+      {clearing ? (
+        <Dialog open onOpenChange={(o) => (o ? undefined : setClearing(null))}>
+          <DialogContent className="flex max-w-110 flex-col gap-4 p-6">
+            <DialogTitle className="text-h2 text-foreground">여러 개 만들기를 끌까요?</DialogTitle>
+            <DialogDescription className="text-body text-muted-foreground">{clearWarning}</DialogDescription>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setClearing(null)}>
+                취소
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => {
+                  setOpen(false);
+                  onChange(clearing, content);
+                  setClearing(null);
+                }}
+              >
+                끄기
+              </Button>
+            </div>
           </DialogContent>
         </Dialog>
       ) : null}

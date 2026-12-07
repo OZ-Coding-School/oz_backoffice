@@ -34,7 +34,10 @@ function RepeatBadge({ content, item }: { content: GuildTemplateContent; item: I
 type RoleEntry = { key: string; role: TemplateRole | TemplateOwnRole; owner: (ItemRepeats & { name: string }) | null };
 
 function roleEntries(content: GuildTemplateContent): RoleEntry[] {
-  const owners = [...(content.categories ?? []), ...(content.channels ?? [])];
+  const categories = content.categories ?? [];
+  // 하나만 만드는 카테고리 안의 여러 개 만드는 채널도 전용 역할을 둔다
+  const inner = categories.filter((k) => !repeated(k)).flatMap((k) => k.channels ?? []);
+  const owners = [...categories, ...inner, ...(content.channels ?? [])];
   return [
     ...(content.roles ?? []).map((r) => ({ key: r.key, role: r, owner: null })),
     ...owners.flatMap((o) => (o.own_role ? [{ key: o.own_role.key, role: o.own_role, owner: o }] : [])),

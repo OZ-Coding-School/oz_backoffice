@@ -5,14 +5,22 @@ import {
   exampleNames,
   exampleSystem,
   FALLBACK_EXAMPLE,
+  followRepeats,
   pruneUnused,
   renameVariable,
   repeatSetProblems,
   setItemRepeat,
+  setOwnRole,
   updateRepeatSet,
   variableNameProblem,
 } from "./guild-template-wizard";
-import type { GuildTemplateContent, TemplateRepeatSet } from "./guild-templates";
+import {
+  ownRoles,
+  type GuildTemplateContent,
+  type TemplateCategory,
+  type TemplateChannel,
+  type TemplateRepeatSet,
+} from "./guild-templates";
 
 const TEAM: TemplateRepeatSet = { key: "team", label: "팀", kind: "RANGE", default_start: 1, default_end: 5 };
 const TRACK: TemplateRepeatSet = {
@@ -120,5 +128,70 @@ describe("서버 템플릿 위저드 도우미 (F138)", () => {
       "빈 값이 있어요.",
       "겹치는 값이 있어요.",
     ]);
+  });
+
+  it("전용 역할 켜기: 이름은 항목 이름, 따르기를 끄고 비공개 + 허용 권한 / 끄기: 안쪽 채널 권한까지 뺀다 (F139)", () => {
+    const content = normalizeContent({
+      repeat_sets: [TEAM],
+      roles: [{ key: "own_1", name: "x", hoist: false, mentionable: false }],
+    });
+    const channel: TemplateChannel = {
+      type: "TEXT",
+      name: "회의 {팀 번호}",
+      sync_permissions: true,
+      range_repeat: "team",
+    };
+    const on = setOwnRole(content, channel, true);
+    expect(on.own_role).toMatchObject({ key: "own_2", name: "회의 {팀 번호}" });
+    expect(on.sync_permissions).toBe(false);
+    expect(on.overwrites).toEqual([
+      { role: "@everyone", view_channel: "deny", send_messages: "inherit" },
+      { role: "own_2", view_channel: "allow", send_messages: "allow" },
+    ]);
+    const category: TemplateCategory = {
+      key: "c",
+      name: "",
+      range_repeat: "team",
+      own_role: { key: "own", name: "{팀 번호}", hoist: false, mentionable: false },
+      overwrites: [{ role: "own", view_channel: "allow", send_messages: "allow" }],
+      channels: [
+        {
+          ...channel,
+          overwrites: [{ role: "own", view_channel: "allow", send_messages: "inherit" }],
+        },
+      ],
+    };
+    const off = setOwnRole(content, category, false);
+    expect(off.own_role).toBeNull();
+    expect(off.overwrites).toEqual([]);
+    expect(off.channels?.[0]?.overwrites).toEqual([]);
+    // 이름이 비었으면 반복 값으로 채운다
+    expect(setOwnRole<TemplateCategory>(content, { ...category, own_role: null }, true).own_role?.name).toBe(
+      "{팀 번호}",
+    );
+  });
+
+  it("여러 개 만들기를 바꾸면 전용 역할 이름의 반복 값도 따라가고, 모두 풀면 전용 역할을 뺀다", () => {
+    const channel: TemplateChannel = { type: "TEXT", name: "{팀 번호}", sync_permissions: false, range_repeat: "team" };
+    const before = setOwnRole(CONTENT, channel, true);
+    const listed = setItemRepeat(CONTENT, before, "LIST", "track");
+    expect(followRepeats(CONTENT, before, listed).own_role?.name).toBe("{팀 번호} {트랙}");
+    const cleared = setItemRepeat(CONTENT, before, "RANGE", null);
+    expect(followRepeats(CONTENT, before, cleared).own_role).toBeNull();
+  });
+
+  it("하나만 만드는 카테고리 안 채널의 전용 역할도 전용 역할 목록에 든다", () => {
+    const own = { key: "q", name: "{트랙} 질문", hoist: false, mentionable: false };
+    const content = normalizeContent({
+      ...CONTENT,
+      categories: [
+        {
+          key: "s",
+          name: "스터디",
+          channels: [{ type: "TEXT", name: "{트랙}", sync_permissions: false, list_repeat: "track", own_role: own }],
+        },
+      ],
+    });
+    expect(ownRoles(content).map((r) => r.key)).toEqual(["q"]);
   });
 });

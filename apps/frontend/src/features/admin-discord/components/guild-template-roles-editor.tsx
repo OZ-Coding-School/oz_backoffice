@@ -220,14 +220,6 @@ function RoleFields({
   onRemove: () => void;
 }) {
   const id = useId();
-  const perms = new Set(r.permissions ?? []);
-  const toggle = (p: DiscordPermission, on: boolean) => {
-    const next = new Set(perms);
-    if (on) next.add(p);
-    else next.delete(p);
-    // 권한 목록 순서를 지켜 둔다
-    onUpdate({ permissions: PERMISSION_GROUPS.flatMap((g) => g.items).filter((x) => next.has(x)) });
-  };
   return (
     <section aria-label="역할 편집" className="flex flex-col gap-4">
       <div className="flex min-w-0 items-center gap-2">
@@ -251,33 +243,7 @@ function RoleFields({
             placeholder="예: {과정 코드} {기수}"
           />
         </PanelRow>
-        <PanelRow label="색" htmlFor={`${id}-color`}>
-          <span className="flex items-center gap-3 font-normal">
-            <input
-              id={`${id}-color`}
-              type="color"
-              value={r.color ?? DEFAULT_COLOR}
-              onChange={(e) => onUpdate({ color: e.target.value })}
-              className="h-9 w-12 cursor-pointer rounded-md border border-border bg-background p-1"
-            />
-            <span className="text-body text-foreground tabular-nums">{r.color ?? "기본 색"}</span>
-            {r.color ? (
-              <Button type="button" variant="ghost" size="sm" onClick={() => onUpdate({ color: null })}>
-                색 없애기
-              </Button>
-            ) : null}
-          </span>
-        </PanelRow>
-        <PanelRow label="따로 표시" htmlFor={`${id}-hoist`} help="멤버 목록에서 이 역할의 멤버를 따로 묶어 보여 줘요.">
-          <Switch id={`${id}-hoist`} checked={r.hoist} onCheckedChange={(hoist) => onUpdate({ hoist })} />
-        </PanelRow>
-        <PanelRow label="멘션 허용" htmlFor={`${id}-mention`} help="누구나 @역할 이름으로 이 역할을 멘션할 수 있어요.">
-          <Switch
-            id={`${id}-mention`}
-            checked={r.mentionable}
-            onCheckedChange={(mentionable) => onUpdate({ mentionable })}
-          />
-        </PanelRow>
+        <RoleLookRows role={r} onUpdate={onUpdate} />
       </PanelSection>
       <PanelSection title="여러 개 만들기">
         <p className="text-caption text-muted-foreground">
@@ -286,21 +252,11 @@ function RoleFields({
         </p>
         <ItemRepeatField label="이 역할" item={r} onChange={onReplace} />
       </PanelSection>
-      <PanelSection title={`권한 ${perms.size}개`}>
-        {superAdmin ? null : (
-          <p className="text-caption text-muted-foreground">'위험' 표시가 붙은 권한은 최고 관리자만 바꿀 수 있어요.</p>
-        )}
-        {PERMISSION_GROUPS.map((g) => (
-          <PermissionGroup
-            key={g.title}
-            title={g.title}
-            items={g.items}
-            perms={perms}
-            superAdmin={superAdmin}
-            onToggle={toggle}
-          />
-        ))}
-      </PanelSection>
+      <RolePermissions
+        permissions={r.permissions ?? []}
+        superAdmin={superAdmin}
+        onChange={(permissions) => onUpdate({ permissions })}
+      />
     </section>
   );
 }
@@ -353,5 +309,82 @@ function EveryoneFields({
         <p className="text-body text-muted-foreground">적용할 때 서버의 @everyone 권한을 건드리지 않아요.</p>
       )}
     </section>
+  );
+}
+
+type RoleLook = Pick<TemplateRole, "color" | "hoist" | "mentionable">;
+
+/** 역할의 색·따로 표시·멘션 허용 줄 (역할 단계·전용 역할 공용) */
+export function RoleLookRows({ role: r, onUpdate }: { role: RoleLook; onUpdate: (patch: Partial<RoleLook>) => void }) {
+  const id = useId();
+  return (
+    <>
+      <PanelRow label="색" htmlFor={`${id}-color`}>
+        <span className="flex items-center gap-3 font-normal">
+          <input
+            id={`${id}-color`}
+            type="color"
+            value={r.color ?? DEFAULT_COLOR}
+            onChange={(e) => onUpdate({ color: e.target.value })}
+            className="h-9 w-12 cursor-pointer rounded-md border border-border bg-background p-1"
+          />
+          <span className="text-body text-foreground tabular-nums">{r.color ?? "기본 색"}</span>
+          {r.color ? (
+            <Button type="button" variant="ghost" size="sm" onClick={() => onUpdate({ color: null })}>
+              색 없애기
+            </Button>
+          ) : null}
+        </span>
+      </PanelRow>
+      <PanelRow label="따로 표시" htmlFor={`${id}-hoist`} help="멤버 목록에서 이 역할의 멤버를 따로 묶어 보여 줘요.">
+        <Switch id={`${id}-hoist`} checked={r.hoist} onCheckedChange={(hoist) => onUpdate({ hoist })} />
+      </PanelRow>
+      <PanelRow label="멘션 허용" htmlFor={`${id}-mention`} help="누구나 @역할 이름으로 이 역할을 멘션할 수 있어요.">
+        <Switch
+          id={`${id}-mention`}
+          checked={r.mentionable}
+          onCheckedChange={(mentionable) => onUpdate({ mentionable })}
+        />
+      </PanelRow>
+    </>
+  );
+}
+
+/** 역할 자체 권한 (역할 단계·전용 역할 공용): 위험 권한은 최고 관리자만 */
+export function RolePermissions({
+  title = "권한",
+  permissions,
+  superAdmin,
+  onChange,
+}: {
+  title?: string;
+  permissions: readonly DiscordPermission[];
+  superAdmin: boolean;
+  onChange: (next: DiscordPermission[]) => void;
+}) {
+  const perms = new Set(permissions);
+  const toggle = (p: DiscordPermission, on: boolean) => {
+    const next = new Set(perms);
+    if (on) next.add(p);
+    else next.delete(p);
+    // 권한 목록 순서를 지켜 둔다
+    onChange(PERMISSION_GROUPS.flatMap((g) => g.items).filter((x) => next.has(x)));
+  };
+  return (
+    <PanelSection title={`${title} ${perms.size}개`}>
+      {superAdmin ? null : (
+        <p className="text-caption text-muted-foreground">'위험' 표시가 붙은 권한은 최고 관리자만 바꿀 수 있어요.</p>
+      )}
+      {PERMISSION_GROUPS.map((g) => (
+        <PermissionGroup
+          key={g.title}
+          title={g.title}
+          items={g.items}
+          perms={perms}
+          superAdmin={superAdmin}
+          onToggle={toggle}
+        />
+      ))}
+    </PanelSection>
   );
 }

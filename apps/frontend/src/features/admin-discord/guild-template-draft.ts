@@ -278,6 +278,15 @@ export function draftProblems(d: GuildTemplateDraft, creating: boolean): string[
     if (!(category && ch.sync_permissions))
       for (const p of overwriteProblems(c, ch.overwrites, inherited ? ownKeys(category) : ownKeys(ch)))
         problems.push(`${label}: ${p}`);
+    if (inherited && ch.own_role)
+      problems.push(`${label}: 여러 개 만드는 카테고리 안 채널은 카테고리의 전용 역할을 써요.`);
+    else ownRoleProblems(ch, label);
+  };
+  // 전용 역할 (F139): 여러 개 만드는 항목에만, 이름에는 항목의 반복 값
+  const ownRoleProblems = (item: ItemRepeats & { own_role?: TemplateOwnRole | null }, label: string) => {
+    if (!item.own_role) return;
+    if (!repeated(item)) problems.push(`${label}: 전용 역할은 여러 개 만드는 항목에만 둘 수 있어요.`);
+    else for (const p of nameProblems(c, item.own_role.name, item)) problems.push(`${label} 전용 역할: ${p}`);
   };
   (c.channels ?? []).forEach((ch, i) => channelProblems(ch, `카테고리 밖 채널 ${i + 1}번째`, null));
   (c.categories ?? []).forEach((k, i) => {
@@ -286,6 +295,7 @@ export function draftProblems(d: GuildTemplateDraft, creating: boolean): string[
     if (repeated(k) && (k.channels ?? []).some(repeated))
       problems.push(`${label}: 여러 개 만드는 카테고리 안 채널은 카테고리를 따라 만들어져요.`);
     for (const p of overwriteProblems(c, k.overwrites, ownKeys(k))) problems.push(`${label}: ${p}`);
+    ownRoleProblems(k, label);
     (k.channels ?? []).forEach((ch, j) => channelProblems(ch, `${label} 채널 ${j + 1}번째`, k));
   });
   return [...new Set(problems)];
