@@ -1,7 +1,7 @@
 # 160. 서버 템플릿 구성 형식 개편 (DB-9e)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호는 만든 뒤 적는다)
+- 관련 PR: #279
 - 관련 결정: `docs/decisions.md` G31(구성 형식 개편), G32(적용 입력 개편 — 시작 ~ 끝·값 목록 입력은 이 PR에서), F137(등록·수정 위저드)
 - 계획: `docs/implement_plans/discord_backend.md` DB-9e, `docs/implement_plans/discord_frontend.md` FD-6d
 - 이전 기록: [143. 서버 템플릿 CRUD·구성 검증 (DB-9a)](143_discord_guild_templates.md), [144. 서버 템플릿 적용 미리보기 (DB-9b)](144_discord_guild_template_plans.md), [145. 서버 템플릿 적용·이력 (DB-9c)](145_discord_guild_template_applications.md)
