@@ -28,6 +28,7 @@ import {
   type DiscordGuild,
   type DiscordGuildType,
 } from "../api";
+import type { ApplyStep } from "../guild-template-apply";
 import { GuildSheet } from "./guild-sheet";
 import { GuildAvatar, GuildTypeBadge, LinkBadge } from "./parts";
 
@@ -45,9 +46,13 @@ export interface GuildsSearch {
   channel?: string;
   /** 역할 탭에서 고른 역할 (F121) */
   role?: string;
+  /** 템플릿 탭의 적용 위저드 단계 (F135) */
+  apply?: ApplyStep;
+  /** 템플릿 탭에서 연 적용 (F135) */
+  application?: string;
 }
 
-export type GuildSheetTab = "channels" | "roles";
+export type GuildSheetTab = "channels" | "roles" | "templates";
 
 const TABS: { value: GuildTab | "all"; label: string }[] = [
   { value: "all", label: "전체" },
@@ -243,7 +248,18 @@ export function GuildsPage({ search }: { search: GuildsSearch }) {
           search={search}
           onSelectChannel={(channel) => go({ channel }, true)}
           onSelectRole={(role) => go({ role }, true)}
-          onClose={() => go({ guild: undefined, tab: undefined, channel: undefined, role: undefined })}
+          onApply={(apply) => go({ apply, application: undefined })}
+          onApplication={(application) => go({ application, apply: undefined })}
+          onClose={() =>
+            go({
+              guild: undefined,
+              tab: undefined,
+              channel: undefined,
+              role: undefined,
+              apply: undefined,
+              application: undefined,
+            })
+          }
         />
       ) : null}
     </div>

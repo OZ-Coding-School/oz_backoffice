@@ -30,7 +30,9 @@ import {
   type DiscordGuildType,
 } from "../api";
 import { BotHealthSection } from "./bot-health";
+import type { ApplyStep } from "../guild-template-apply";
 import { ChannelsTab } from "./channels-tab";
+import { GuildTemplatesTab } from "./guild-template-apply-tab";
 import { RolesTab } from "./roles-tab";
 import type { GuildSheetTab, GuildsSearch } from "./guilds-page";
 import { GuildAvatar, GuildTypeBadge, LinkBadge } from "./parts";
@@ -48,6 +50,8 @@ export function GuildSheet({
   search,
   onSelectChannel,
   onSelectRole,
+  onApply,
+  onApplication,
   onClose,
 }: {
   guild: DiscordGuild;
@@ -56,8 +60,19 @@ export function GuildSheet({
   search: GuildsSearch;
   onSelectChannel: (id: string | undefined) => void;
   onSelectRole: (id: string | undefined) => void;
+  onApply: (step: ApplyStep | undefined) => void;
+  onApplication: (id: string | undefined) => void;
   onClose: () => void;
 }) {
+  const access = useQuery(staffAccessQuery);
+  // 템플릿 탭은 기수 서버에만 (F135)
+  const templateCohort =
+    g.guild_type === "COHORT" &&
+    g.cohort &&
+    access.data &&
+    hasPermissionIn(access.data, "discord.guild_template.read", g.cohort)
+      ? g.cohort
+      : null;
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const linked = !!g.guild_type;
@@ -97,8 +112,17 @@ export function GuildSheet({
           <ConnectForm guild={g} guilds={guilds} onDone={() => setConnecting(false)} />
         ) : (
           <>
-            <SheetTabs search={search} />
-            {search.tab === "channels" ? (
+            <SheetTabs search={search} templates={!!templateCohort} />
+            {search.tab === "templates" && templateCohort ? (
+              <GuildTemplatesTab
+                guild={g}
+                cohort={templateCohort}
+                apply={search.apply}
+                application={search.application}
+                onApply={onApply}
+                onApplication={onApplication}
+              />
+            ) : search.tab === "channels" ? (
               <ChannelsTab guildId={g.id} selected={search.channel} canManage={canManage} onSelect={onSelectChannel} />
             ) : search.tab === "roles" ? (
               <RolesTab guildId={g.id} selected={search.role} canManage={canManage} onSelect={onSelectRole} />
@@ -130,22 +154,30 @@ export function GuildSheet({
   );
 }
 
-/** 탭: 정보 · 채널 · 역할 (F119) */
+/** 탭: 정보 · 채널 · 역할 (F119) · 템플릿(기수 서버, F135) */
 const TABS: { value: GuildSheetTab | undefined; label: string }[] = [
   { value: undefined, label: "정보" },
   { value: "channels", label: "채널" },
   { value: "roles", label: "역할" },
+  { value: "templates", label: "템플릿" },
 ];
 
-function SheetTabs({ search }: { search: GuildsSearch }) {
+function SheetTabs({ search, templates }: { search: GuildsSearch; templates: boolean }) {
   return (
     <nav aria-label="서버 패널" className="border-b border-border px-6">
       <ul className="flex gap-1">
-        {TABS.map((t) => (
+        {TABS.filter((t) => templates || t.value !== "templates").map((t) => (
           <li key={t.label}>
             <Link
               to="/admin/discord/guilds"
-              search={{ ...search, tab: t.value, channel: undefined, role: undefined }}
+              search={{
+                ...search,
+                tab: t.value,
+                channel: undefined,
+                role: undefined,
+                apply: undefined,
+                application: undefined,
+              }}
               aria-current={search.tab === t.value ? "page" : undefined}
               className={cn(
                 "-mb-px inline-flex h-10 items-center border-b-2 px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",
