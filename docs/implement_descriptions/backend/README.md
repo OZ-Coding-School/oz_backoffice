@@ -161,3 +161,4 @@
 | 157 | [담당자 변수가 비면 이름 글자 그대로 (DB-5e)](157_discord_staff_variable_fallback.md) | 완료 (#267) |
 | 158 | [역할부여 작업 실행 허용 누락 수정](158_discord_role_runnable.md) | 완료 (#270) |
 | 159 | [서버 템플릿 목록 보완 (DB-9d)](159_discord_guild_template_list.md) | 완료 (#272) |
+| 160 | [서버 템플릿 구성 형식 개편 (DB-9e)](160_discord_guild_template_repeat_format.md) | 완료 (#279) |

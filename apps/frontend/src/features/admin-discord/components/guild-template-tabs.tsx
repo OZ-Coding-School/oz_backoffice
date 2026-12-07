@@ -8,10 +8,13 @@ import { cn } from "@/lib/utils";
 import { DANGEROUS_PERMISSIONS, PERMISSION_GROUPS, PERMISSION_LABELS } from "../api";
 import {
   isPrivate,
+  repeatLabel,
   type GuildTemplateContent,
+  type ItemRepeats,
   type TemplateCategory,
   type TemplateChannel,
   type TemplateOverwrite,
+  type TemplateOwnRole,
   type TemplateRole,
 } from "../guild-templates";
 import { OverwriteBadge, OverwriteRoleName, RoleDot, TemplateText } from "./guild-template-parts";
@@ -20,19 +23,27 @@ const ICONS: Record<"TEXT" | "VOICE" | "CATEGORY", LucideIcon> = { TEXT: Hash, V
 const TYPE_LABELS = { TEXT: "텍스트 채널", VOICE: "음성 채널", CATEGORY: "카테고리" } as const;
 const OVERWRITE_HELP = "상속은 카테고리·서버 기본 권한을 따라요. @everyone은 서버의 모든 멤버예요.";
 
-function repeatLabel(content: GuildTemplateContent, key: string | null | undefined): string | null {
-  if (!key) return null;
-  return (content.repeat_sets ?? []).find((s) => s.key === key)?.label ?? key;
+const repeated = (x: ItemRepeats | null | undefined) => !!(x?.range_repeat || x?.list_repeat);
+
+function RepeatBadge({ content, item }: { content: GuildTemplateContent; item: ItemRepeats | null | undefined }) {
+  const label = repeatLabel(content, item);
+  return label ? <Badge variant="info">{`여러 개 · ${label}`}</Badge> : null;
 }
 
-function RepeatBadge({ content, repeat }: { content: GuildTemplateContent; repeat: string | null | undefined }) {
-  const label = repeatLabel(content, repeat);
-  return label ? <Badge variant="info">{`반복 · ${label}`}</Badge> : null;
+/** 역할 목록의 한 줄: 템플릿 역할 또는 카테고리·채널의 전용 역할 (G31, 펼치는 순서와 같음) */
+type RoleEntry = { key: string; role: TemplateRole | TemplateOwnRole; owner: (ItemRepeats & { name: string }) | null };
+
+function roleEntries(content: GuildTemplateContent): RoleEntry[] {
+  const owners = [...(content.categories ?? []), ...(content.channels ?? [])];
+  return [
+    ...(content.roles ?? []).map((r) => ({ key: r.key, role: r, owner: null })),
+    ...owners.flatMap((o) => (o.own_role ? [{ key: o.own_role.key, role: o.own_role, owner: o }] : [])),
+  ];
 }
 
 /** 역할 탭: 왼쪽 위치 높은 순 목록 + 오른쪽 고른 역할 (F131) */
 export function TemplateRolesTab({ content }: { content: GuildTemplateContent }) {
-  const roles = content.roles ?? [];
+  const roles = roleEntries(content);
   const [selected, setSelected] = useState<string | undefined>(roles[0]?.key);
   const role = roles.find((r) => r.key === selected);
   if (roles.length === 0) {
@@ -55,9 +66,10 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
                     r.key === selected && "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent",
                   )}
                 >
-                  <RoleDot color={r.color ?? null} />
-                  <TemplateText text={r.name} className="min-w-0 flex-1 truncate" />
-                  {r.repeat ? <Badge variant="info">반복</Badge> : null}
+                  <RoleDot color={r.role.color ?? null} />
+                  <TemplateText text={r.role.name} className="min-w-0 flex-1 truncate" />
+                  {r.owner ? <Badge variant="secondary">전용</Badge> : null}
+                  {repeated(r.owner ?? (r.role as ItemRepeats)) ? <Badge variant="info">여러 개</Badge> : null}
                 </button>
               </li>
             ))}
@@ -65,13 +77,16 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
         </nav>
       </div>
       <div className="min-w-0 flex-1 overflow-y-auto p-6">
-        {role ? <RoleView content={content} role={role} /> : null}
+        {role ? <RoleView content={content} entry={role} /> : null}
       </div>
     </div>
   );
 }
 
-function RoleView({ content, role: r }: { content: GuildTemplateContent; role: TemplateRole }) {
+function RoleView({ content, entry }: { content: GuildTemplateContent; entry: RoleEntry }) {
+  const r = entry.role;
+  // 전용 역할은 그 카테고리·채널과 같은 값으로 여러 개 만들어진다
+  const repeats: ItemRepeats = entry.owner ?? (r as ItemRepeats);
   const granted = new Set(r.permissions ?? []);
   return (
     <div className="flex flex-col gap-4">
@@ -80,9 +95,14 @@ function RoleView({ content, role: r }: { content: GuildTemplateContent; role: T
         <h3 className="truncate text-h3 text-foreground">
           <TemplateText text={r.name} />
         </h3>
-        <RepeatBadge content={content} repeat={r.repeat} />
+        <RepeatBadge content={content} item={repeats} />
       </div>
       <PanelSection title="기본 정보">
+        {entry.owner ? (
+          <PanelRow label="전용 역할" help="여러 개 만드는 카테고리·채널마다 하나씩 만들고 그 항목 권한에 연결해요.">
+            <TemplateText text={entry.owner.name} />
+          </PanelRow>
+        ) : null}
         <PanelRow label="색">
           {r.color ? (
             <span className="flex items-center gap-2 font-normal">
@@ -99,7 +119,7 @@ function RoleView({ content, role: r }: { content: GuildTemplateContent; role: T
         <PanelRow label="멘션 허용" help="모든 멤버가 @역할로 이 역할을 멘션할 수 있어요.">
           {r.mentionable ? "예" : "아니요"}
         </PanelRow>
-        <PanelRow label="반복">{repeatLabel(content, r.repeat) ?? "한 번만 만들어요"}</PanelRow>
+        <PanelRow label="여러 개 만들기">{repeatLabel(content, repeats) ?? "한 번만 만들어요"}</PanelRow>
       </PanelSection>
       <PanelSection title={`권한 ${granted.size}개`}>
         {granted.size === 0 ? (
@@ -186,7 +206,7 @@ export function TemplateChannelsTab({ content }: { content: GuildTemplateContent
                 <TreeItem
                   type={ch.type}
                   name={ch.name}
-                  repeat={!!ch.repeat}
+                  repeat={repeated(ch)}
                   locked={isPrivate(ch.overwrites ?? [])}
                   active={selected === pickId(null, i)}
                   onSelect={() => setSelected(pickId(null, i))}
@@ -210,7 +230,7 @@ export function TemplateChannelsTab({ content }: { content: GuildTemplateContent
                     <TreeItem
                       type="CATEGORY"
                       name={cat.name}
-                      repeat={!!cat.repeat}
+                      repeat={repeated(cat)}
                       locked={isPrivate(cat.overwrites ?? [])}
                       active={selected === pickId(cat.key)}
                       onSelect={() => setSelected(pickId(cat.key))}
@@ -223,7 +243,7 @@ export function TemplateChannelsTab({ content }: { content: GuildTemplateContent
                           <TreeItem
                             type={ch.type}
                             name={ch.name}
-                            repeat={!!ch.repeat}
+                            repeat={repeated(ch)}
                             locked={isPrivate(ch.sync_permissions ? (cat.overwrites ?? []) : (ch.overwrites ?? []))}
                             active={selected === pickId(cat.key, i)}
                             onSelect={() => setSelected(pickId(cat.key, i))}
@@ -275,7 +295,7 @@ function TreeItem({
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <TemplateText text={name} className="min-w-0 flex-1 truncate" />
       {locked ? <Badge variant="secondary">비공개</Badge> : null}
-      {repeat ? <Badge variant="info">반복</Badge> : null}
+      {repeat ? <Badge variant="info">여러 개</Badge> : null}
     </button>
   );
 }
@@ -289,8 +309,8 @@ function PickedView({ content, picked }: { content: GuildTemplateContent; picked
   const overwrites: TemplateOverwrite[] = synced
     ? (picked.category?.overwrites ?? [])
     : ((isCategory ? picked.category.overwrites : picked.channel.overwrites) ?? []);
-  // 카테고리가 반복되면 그 안 채널도 함께 반복된다
-  const parentRepeat = !isCategory ? picked.category?.repeat : null;
+  // 여러 개 만드는 카테고리 안 채널은 카테고리를 따라 만들어진다
+  const parent = !isCategory && repeated(picked.category) ? picked.category : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -300,7 +320,7 @@ function PickedView({ content, picked }: { content: GuildTemplateContent; picked
           <TemplateText text={node.name} />
         </h3>
         {isPrivate(overwrites) ? <Badge variant="secondary">비공개</Badge> : null}
-        <RepeatBadge content={content} repeat={node.repeat} />
+        <RepeatBadge content={content} item={parent ?? node} />
       </div>
       <PanelSection title="기본 정보">
         <PanelRow label="종류">{TYPE_LABELS[type]}</PanelRow>
@@ -320,10 +340,15 @@ function PickedView({ content, picked }: { content: GuildTemplateContent; picked
             )}
           </PanelRow>
         ) : null}
-        <PanelRow label="반복">
-          {repeatLabel(content, node.repeat) ??
-            (parentRepeat ? `카테고리와 함께 반복 · ${repeatLabel(content, parentRepeat)}` : "한 번만 만들어요")}
+        <PanelRow label="여러 개 만들기">
+          {repeatLabel(content, node) ??
+            (parent ? `카테고리를 따라 · ${repeatLabel(content, parent)}` : "한 번만 만들어요")}
         </PanelRow>
+        {node.own_role ? (
+          <PanelRow label="전용 역할" help="항목마다 같은 값으로 하나씩 만들고 이 항목 권한에 연결해요.">
+            <TemplateText text={node.own_role.name} />
+          </PanelRow>
+        ) : null}
       </PanelSection>
       <PanelSection title="역할별 권한">
         {synced ? <p className="text-body text-muted-foreground">카테고리 권한을 그대로 따라요.</p> : null}

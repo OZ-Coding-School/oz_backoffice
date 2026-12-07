@@ -13,6 +13,9 @@ export type TemplateCategory = components["schemas"]["DiscordTemplateCategory"];
 export type TemplateChannel = components["schemas"]["DiscordTemplateChannel"];
 export type TemplateOverwrite = components["schemas"]["DiscordTemplateOverwrite"];
 export type TemplateRepeatSet = components["schemas"]["DiscordTemplateRepeatSet"];
+export type TemplateOwnRole = components["schemas"]["DiscordTemplateOwnRole"];
+/** 항목에 건 여러 개 만들기 (G31): 숫자 범위 1개 + 값 목록 1개까지 */
+export type ItemRepeats = { range_repeat?: string | null; list_repeat?: string | null };
 export type GuildTemplateScopeCounts = components["schemas"]["DiscordGuildTemplateScopeCounts"];
 
 /** 범위 탭 (G30): 전체(없음) · 과정 · 공통 */
@@ -98,21 +101,55 @@ export function isPrivate(overwrites: readonly TemplateOverwrite[]): boolean {
   return overwrites.some((o) => o.role === EVERYONE && o.view_channel === "deny");
 }
 
-/** 반복 기준을 쓰는 곳 수 (역할·카테고리·채널) */
+/** 이름에 넣는 반복 값 이름 (G31): 숫자 범위 '팀' → '팀 번호', 값 목록 '트랙' → '트랙' */
+export function repeatVariable(s: Pick<TemplateRepeatSet, "label" | "kind">): string {
+  return s.kind === "RANGE" ? `${s.label} 번호` : s.label;
+}
+
+/** 항목에 건 여러 개 만들기 (값 목록 먼저 — 펼치는 순서와 같다) */
+export function repeatSetsOf(content: GuildTemplateContent, item: ItemRepeats | null | undefined): TemplateRepeatSet[] {
+  const sets = content.repeat_sets ?? [];
+  return [item?.list_repeat, item?.range_repeat].flatMap((key) => sets.filter((s) => key && s.key === key));
+}
+
+/** 항목의 여러 개 만들기 이름 ('트랙 × 팀'), 없으면 null */
+export function repeatLabel(content: GuildTemplateContent, item: ItemRepeats | null | undefined): string | null {
+  return (
+    repeatSetsOf(content, item)
+      .map((s) => s.label)
+      .join(" × ") || null
+  );
+}
+
+/** 여러 개 만들기를 쓰는 곳 수 (역할·카테고리·채널) */
 export function repeatUsage(content: GuildTemplateContent, key: string): number {
   const categories = content.categories ?? [];
   const channels = [...(content.channels ?? []), ...categories.flatMap((c) => c.channels ?? [])];
-  return [...(content.roles ?? []), ...categories, ...channels].filter((x) => x.repeat === key).length;
+  return [...(content.roles ?? []), ...categories, ...channels].filter(
+    (x) => x.range_repeat === key || x.list_repeat === key,
+  ).length;
 }
 
-/** 채널 권한의 역할: 템플릿 역할(키) · @everyone · 서버에 있는 역할 이름 */
+/** 카테고리·채널의 전용 역할들 (구성 순서) */
+export function ownRoles(content: GuildTemplateContent): TemplateOwnRole[] {
+  return [
+    ...(content.categories ?? []).flatMap((c) => (c.own_role ? [c.own_role] : [])),
+    ...(content.channels ?? []).flatMap((c) => (c.own_role ? [c.own_role] : [])),
+  ];
+}
+
+/** 채널 권한의 역할: 템플릿 역할(키, 전용 역할 포함) · @everyone · 서버에 있는 역할 이름 */
 export type OverwriteRole =
-  { kind: "template"; role: TemplateRole } | { kind: "everyone" } | { kind: "server"; name: string };
+  | { kind: "template"; role: TemplateRole | TemplateOwnRole; own: boolean }
+  | { kind: "everyone" }
+  | { kind: "server"; name: string };
 
 export function overwriteRole(content: GuildTemplateContent, role: string): OverwriteRole {
   if (role === EVERYONE) return { kind: "everyone" };
   const found = (content.roles ?? []).find((r) => r.key === role);
-  return found ? { kind: "template", role: found } : { kind: "server", name: role };
+  if (found) return { kind: "template", role: found, own: false };
+  const own = ownRoles(content).find((r) => r.key === role);
+  return own ? { kind: "template", role: own, own: true } : { kind: "server", name: role };
 }
 
 export type GuildTemplateCreate = components["schemas"]["DiscordGuildTemplateCreateRequest"];

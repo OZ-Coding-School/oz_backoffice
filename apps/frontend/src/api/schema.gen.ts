@@ -7067,7 +7067,7 @@ export interface components {
             channel_type: ("TEXT" | "VOICE") | null;
             /**
              * Repeat Label
-             * @description 반복 기준 이름
+             * @description 여러 개 만들기 이름 (조합이면 '트랙 × 팀')
              */
             repeat_label: string | null;
             /**
@@ -8320,7 +8320,7 @@ export interface components {
             channel_type: ("TEXT" | "VOICE") | null;
             /**
              * Repeat Label
-             * @description 반복 기준 이름
+             * @description 여러 개 만들기 이름 (조합이면 '트랙 × 팀')
              */
             repeat_label: string | null;
             /**
@@ -8701,7 +8701,7 @@ export interface components {
             };
             /**
              * Repeats
-             * @description 반복 기준 키 → 입력
+             * @description 여러 개 만들기 키 → 입력
              */
             repeats?: {
                 [key: string]: components["schemas"]["DiscordTemplateRepeatInput"];
@@ -8717,8 +8717,11 @@ export interface components {
             overwrites?: components["schemas"]["DiscordTemplateOverwrite"][];
             /** Channels */
             channels?: components["schemas"]["DiscordTemplateChannel"][];
-            /** Repeat */
-            repeat?: string | null;
+            /** Range Repeat */
+            range_repeat?: string | null;
+            /** List Repeat */
+            list_repeat?: string | null;
+            own_role?: components["schemas"]["DiscordTemplateOwnRole"] | null;
         };
         /** DiscordTemplateChannel */
         DiscordTemplateChannel: {
@@ -8739,8 +8742,11 @@ export interface components {
             sync_permissions: boolean;
             /** Overwrites */
             overwrites?: components["schemas"]["DiscordTemplateOverwrite"][];
-            /** Repeat */
-            repeat?: string | null;
+            /** Range Repeat */
+            range_repeat?: string | null;
+            /** List Repeat */
+            list_repeat?: string | null;
+            own_role?: components["schemas"]["DiscordTemplateOwnRole"] | null;
         };
         /** DiscordTemplateOverwrite */
         DiscordTemplateOverwrite: {
@@ -8762,6 +8768,30 @@ export interface components {
              */
             send_messages: "allow" | "deny" | "inherit";
         };
+        /**
+         * DiscordTemplateOwnRole
+         * @description 여러 개 만드는 카테고리·채널의 전용 역할 — 항목과 같은 값으로 만들어진다 (G31).
+         */
+        DiscordTemplateOwnRole: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Color */
+            color?: string | null;
+            /**
+             * Hoist
+             * @default false
+             */
+            hoist: boolean;
+            /**
+             * Mentionable
+             * @default false
+             */
+            mentionable: boolean;
+            /** Permissions */
+            permissions?: components["schemas"]["DiscordPermission"][];
+        };
         /** DiscordTemplatePlanResponse */
         DiscordTemplatePlanResponse: {
             /**
@@ -8775,30 +8805,30 @@ export interface components {
             /** Items */
             items: components["schemas"]["DiscordPlanItem"][];
         };
-        /** DiscordTemplateRepeatInput */
+        /**
+         * DiscordTemplateRepeatInput
+         * @description 숫자 범위는 start ~ end, 값 목록은 values. 없으면 템플릿 기본값 (G32).
+         */
         DiscordTemplateRepeatInput: {
             /**
-             * Count
-             * @description 개수 반복 (없으면 기본 개수)
-             */
-            count?: number | null;
-            /**
              * Start
-             * @description 개수 반복 시작 번호
-             * @default 1
+             * @description 숫자 범위 시작 번호
              */
-            start: number;
+            start?: number | null;
             /**
-             * Rows
-             * @description 목록 적용: 행마다 {기준 변수 이름: 값}
+             * End
+             * @description 숫자 범위 끝 번호
              */
-            rows?: {
-                [key: string]: string;
-            }[] | null;
+            end?: number | null;
+            /**
+             * Values
+             * @description 값 목록
+             */
+            values?: string[] | null;
         };
         /**
          * DiscordTemplateRepeatSet
-         * @description 반복 기준. COUNT = 개수 반복({번호}), NAMES = 목록 적용(행마다 기준 변수 값).
+         * @description 여러 개 만들기 (G31). RANGE = 숫자 범위(이름에 `{이름 번호}`), LIST = 값 목록(`{이름}`).
          */
         DiscordTemplateRepeatSet: {
             /** Key */
@@ -8806,18 +8836,28 @@ export interface components {
             /** Label */
             label: string;
             /**
-             * Input
-             * @default COUNT
+             * Kind
+             * @default RANGE
              * @enum {string}
              */
-            input: "COUNT" | "NAMES";
+            kind: "RANGE" | "LIST";
             /**
-             * Default Count
+             * Default Start
+             * @description 숫자 범위 기본 시작 번호
              * @default 1
              */
-            default_count: number;
-            /** Variables */
-            variables?: string[];
+            default_start: number;
+            /**
+             * Default End
+             * @description 숫자 범위 기본 끝 번호
+             * @default 1
+             */
+            default_end: number;
+            /**
+             * Default Values
+             * @description 값 목록 기본 값들
+             */
+            default_values?: string[];
         };
         /** DiscordTemplateRole */
         DiscordTemplateRole: {
@@ -8840,10 +8880,15 @@ export interface components {
             /** Permissions */
             permissions?: components["schemas"]["DiscordPermission"][];
             /**
-             * Repeat
-             * @description 반복 기준 키
+             * Range Repeat
+             * @description 숫자 범위 여러 개 만들기 키
              */
-            repeat?: string | null;
+            range_repeat?: string | null;
+            /**
+             * List Repeat
+             * @description 값 목록 여러 개 만들기 키
+             */
+            list_repeat?: string | null;
         };
         /**
          * DiscordTemplateVariable

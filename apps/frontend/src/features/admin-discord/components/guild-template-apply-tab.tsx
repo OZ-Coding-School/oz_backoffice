@@ -246,11 +246,11 @@ function ApplicationBody({ detail: d }: { detail: TemplateApplicationDetail }) {
   );
 }
 
-/** 입력값: 사용자 변수 값, 반복 기준마다 개수·시작 번호 또는 줄 수 */
+/** 입력값: 사용자 변수 값, 여러 개 만들기마다 시작 ~ 끝 번호 또는 값 목록 */
 function InputRows({ detail: d }: { detail: TemplateApplicationDetail }) {
   const variables = Object.entries(d.inputs.variables ?? {});
   const repeats = Object.entries(d.inputs.repeats ?? {});
-  // 반복 기준 이름은 템플릿에서 찾는다 (템플릿을 지웠으면 '반복 기준')
+  // 여러 개 만들기 이름은 템플릿에서 찾는다 (템플릿을 지웠으면 '여러 개 만들기')
   const template = useQuery({
     ...guildTemplateQuery(d.template_id ?? ""),
     enabled: !!d.template_id && repeats.length > 0,
@@ -265,8 +265,12 @@ function InputRows({ detail: d }: { detail: TemplateApplicationDetail }) {
       ))}
       {repeats.map(([key, r]) => {
         return (
-          <PanelRow key={key} label={`반복 · ${labels.get(key) ?? "반복 기준"}`}>
-            {r.rows ? `${r.rows.length}줄` : `${r.count ?? "기본"}개 · ${r.start ?? 1}번부터`}
+          <PanelRow key={key} label={`여러 개 만들기 · ${labels.get(key) ?? "이름 없음"}`}>
+            {r.values
+              ? r.values.join(", ") || "값 없음"
+              : r.start != null && r.end != null
+                ? `${r.start} ~ ${r.end}`
+                : "기본값"}
           </PanelRow>
         );
       })}

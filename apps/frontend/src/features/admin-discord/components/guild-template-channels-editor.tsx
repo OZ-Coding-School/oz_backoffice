@@ -21,6 +21,7 @@ import {
   MAX_OVERWRITES,
   newKey,
   overwriteRoleOptions,
+  ownKeys,
   TOPIC_LIMIT,
   type GuildTemplateDraft,
 } from "../guild-template-draft";
@@ -28,13 +29,15 @@ import {
   EVERYONE,
   isPrivate,
   overwriteRole,
+  ownRoles,
+  repeatLabel,
   type GuildTemplateContent,
+  type ItemRepeats,
   type TemplateCategory,
   type TemplateChannel,
   type TemplateOverwrite,
-  type TemplateRepeatSet,
 } from "../guild-templates";
-import { AddCard, NameField, RepeatField } from "./guild-template-fields";
+import { AddCard, NameField } from "./guild-template-fields";
 import { OverwriteRoleName, TemplateText } from "./guild-template-parts";
 
 const OVERWRITE_OPTIONS = OVERWRITE_ORDER.map((v) => ({ value: v, label: OVERWRITE_LABELS[v] }));
@@ -100,7 +103,10 @@ export function ChannelsEditor({
     );
     setContent({
       ...content,
-      categories: [...categories, { key, name: "", overwrites: [], channels: [], repeat: null }],
+      categories: [
+        ...categories,
+        { key, name: "", overwrites: [], channels: [], range_repeat: null, list_repeat: null, own_role: null },
+      ],
     });
     setSel({ kind: "category", key });
   };
@@ -114,7 +120,9 @@ export function ChannelsEditor({
       topic: null,
       sync_permissions: cat !== null,
       overwrites: [],
-      repeat: null,
+      range_repeat: null,
+      list_repeat: null,
+      own_role: null,
     };
     setContent(withChannels(content, cat, [...list, channel]));
     setSel({ kind: "channel", cat, index: list.length });
@@ -162,8 +170,6 @@ export function ChannelsEditor({
   };
   const updateCategory = (key: string, patch: Partial<TemplateCategory>) =>
     setContent({ ...content, categories: categories.map((k) => (k.key === key ? { ...k, ...patch } : k)) });
-  const createRepeatSet = (set: TemplateRepeatSet, apply: (c: GuildTemplateContent) => GuildTemplateContent) =>
-    setContent(apply({ ...content, repeat_sets: [...(content.repeat_sets ?? []), set] }));
 
   // 순서 바꾸기: 카테고리 밖 채널 · 카테고리 · 같은 카테고리 채널 묶음마다
   const reorder = (group: string, from: number, to: number) => {
@@ -235,7 +241,7 @@ export function ChannelsEditor({
         <TreeButton
           type={ch.type}
           name={ch.name}
-          repeat={!!ch.repeat}
+          repeat={repeated(ch)}
           locked={isPrivate(cat && ch.sync_permissions ? (cat.overwrites ?? []) : (ch.overwrites ?? []))}
           active={active}
           onSelect={() => setSel({ kind: "channel", cat: cat?.key ?? null, index: i })}
@@ -293,7 +299,7 @@ export function ChannelsEditor({
                     <TreeButton
                       type="CATEGORY"
                       name={cat.name}
-                      repeat={!!cat.repeat}
+                      repeat={repeated(cat)}
                       locked={isPrivate(cat.overwrites ?? [])}
                       active={sel?.kind === "category" && sel.key === cat.key}
                       onSelect={() => setSel({ kind: "category", key: cat.key })}
@@ -317,14 +323,6 @@ export function ChannelsEditor({
             content={content}
             category={selCategory}
             onUpdate={(patch) => updateCategory(selCategory.key, patch)}
-            onCreateRepeatSet={(set) =>
-              createRepeatSet(set, (c) => ({
-                ...c,
-                categories: (c.categories ?? []).map((k) =>
-                  k.key === selCategory.key ? { ...k, repeat: set.key } : k,
-                ),
-              }))
-            }
             onRemove={() =>
               (selCategory.channels ?? []).length ? setRemoving(selCategory) : removeCategory(selCategory.key)
             }
@@ -337,15 +335,6 @@ export function ChannelsEditor({
             category={categories.find((k) => k.key === sel.cat) ?? null}
             onUpdate={(patch) => updateChannel(sel.cat, sel.index, patch)}
             onMove={(to) => moveChannel(sel.cat, sel.index, to)}
-            onCreateRepeatSet={(set) =>
-              createRepeatSet(set, (c) =>
-                withChannels(
-                  c,
-                  sel.cat,
-                  channelsOf(c, sel.cat).map((ch, i) => (i === sel.index ? { ...ch, repeat: set.key } : ch)),
-                ),
-              )
-            }
             onRemove={() => removeChannel(sel.cat, sel.index)}
           />
         ) : (
@@ -412,7 +401,7 @@ function TreeButton({
         <span className="min-w-0 flex-1 truncate font-normal text-muted-foreground">이름 없음</span>
       )}
       {locked ? <Badge variant="secondary">비공개</Badge> : null}
-      {repeat ? <Badge variant="info">반복</Badge> : null}
+      {repeat ? <Badge variant="info">여러 개</Badge> : null}
     </button>
   );
 }
@@ -431,13 +420,11 @@ function CategoryFields({
   content,
   category: k,
   onUpdate,
-  onCreateRepeatSet,
   onRemove,
 }: {
   content: GuildTemplateContent;
   category: TemplateCategory;
   onUpdate: (patch: Partial<TemplateCategory>) => void;
-  onCreateRepeatSet: (set: TemplateRepeatSet) => void;
   onRemove: () => void;
 }) {
   const id = useId();
@@ -461,24 +448,16 @@ function CategoryFields({
             value={k.name}
             onChange={(name) => onUpdate({ name })}
             content={content}
-            repeatKey={k.repeat}
-            placeholder="예: {번호}팀"
+            repeats={k}
+            placeholder="예: {기수} 공지"
           />
         </PanelRow>
         <PanelRow label="채널">{`${(k.channels ?? []).length}개`}</PanelRow>
-        <PanelRow label="반복" top="text">
-          <RepeatField
-            content={content}
-            value={k.repeat}
-            onChange={(repeat) => onUpdate({ repeat })}
-            onCreate={onCreateRepeatSet}
-            hint="카테고리 안의 채널은 따로 켜지 않아도 함께 반복돼요. 안의 채널 이름은 같아도 돼요."
-          />
-        </PanelRow>
+        <RepeatRows content={content} item={k} />
       </PanelSection>
       <OverwritesField
         content={content}
-        repeatKey={k.repeat}
+        own={ownKeys(k)}
         overwrites={k.overwrites ?? []}
         onChange={(overwrites) => onUpdate({ overwrites })}
       />
@@ -492,7 +471,6 @@ function ChannelFields({
   category,
   onUpdate,
   onMove,
-  onCreateRepeatSet,
   onRemove,
 }: {
   content: GuildTemplateContent;
@@ -500,16 +478,14 @@ function ChannelFields({
   category: TemplateCategory | null;
   onUpdate: (patch: Partial<TemplateChannel>) => void;
   onMove: (to: string | null) => void;
-  onCreateRepeatSet: (set: TemplateRepeatSet) => void;
   onRemove: () => void;
 }) {
   const id = useId();
   const Icon = ICONS[ch.type];
-  // 반복 카테고리 안 채널은 카테고리와 함께 반복된다
-  const inherited = category?.repeat ?? null;
-  const context = inherited ?? ch.repeat;
+  // 여러 개 만드는 카테고리 안 채널은 카테고리를 따라 만들어진다
+  const inherited = repeated(category) ? category : null;
+  const context = inherited ?? ch;
   const synced = !!category && ch.sync_permissions;
-  const inheritedLabel = (content.repeat_sets ?? []).find((s) => s.key === inherited)?.label;
   return (
     <section aria-label="채널 편집" className="flex flex-col gap-4">
       <FieldsHead
@@ -539,7 +515,7 @@ function ChannelFields({
             value={ch.name}
             onChange={(name) => onUpdate({ name })}
             content={content}
-            repeatKey={context}
+            repeats={context}
             placeholder="예: 공지"
           />
         </PanelRow>
@@ -570,28 +546,18 @@ function ChannelFields({
               value={ch.topic ?? ""}
               onChange={(topic) => onUpdate({ topic: topic || null })}
               content={content}
-              repeatKey={context}
+              repeats={context}
               placeholder="채널 위에 보이는 설명 (선택)"
               multiline
               limit={TOPIC_LIMIT}
             />
           </PanelRow>
         ) : null}
-        <PanelRow label="반복" top="text">
-          {inherited ? (
-            <p className="text-body font-normal text-muted-foreground">
-              {`반복 카테고리 안의 채널이라 카테고리와 함께 반복돼요 (반복 기준 '${inheritedLabel ?? inherited}'). 이름은 카테고리마다 같아도 돼요.`}
-            </p>
-          ) : (
-            <RepeatField
-              content={content}
-              value={ch.repeat}
-              onChange={(repeat) => onUpdate({ repeat })}
-              onCreate={onCreateRepeatSet}
-              hint="이 채널만 반복돼요."
-            />
-          )}
-        </PanelRow>
+        {inherited ? (
+          <PanelRow label="여러 개 만들기">{`카테고리를 따라 · ${repeatLabel(content, inherited)}`}</PanelRow>
+        ) : (
+          <RepeatRows content={content} item={ch} />
+        )}
       </PanelSection>
       {category ? (
         <PanelSection title="역할별 권한">
@@ -611,7 +577,7 @@ function ChannelFields({
       {synced ? null : (
         <OverwritesField
           content={content}
-          repeatKey={context}
+          own={inherited ? ownKeys(inherited) : ownKeys(ch)}
           overwrites={ch.overwrites ?? []}
           onChange={(overwrites) => onUpdate({ overwrites })}
         />
@@ -622,16 +588,18 @@ function ChannelFields({
 
 /**
  * 역할별 권한 (원본 규칙): 비공개 스위치(@everyone 보기 거부, 켜면 보기 상속 역할은 허용으로),
- * 역할마다 채널 보기 | 메시지 보내기, 템플릿 역할은 반복 없는 역할 + 같은 반복 기준 역할만, 서버 역할은 이름 직접 입력(변수 금지).
+ * 역할마다 채널 보기 | 메시지 보내기, 템플릿 역할은 하나씩 만드는 역할 + 이 항목의 전용 역할만(G31),
+ * 서버 역할은 이름 직접 입력(변수 금지).
  */
 function OverwritesField({
   content,
-  repeatKey,
+  own,
   overwrites,
   onChange,
 }: {
   content: GuildTemplateContent;
-  repeatKey: string | null | undefined;
+  /** 이 항목(또는 상위 카테고리)의 전용 역할 키 */
+  own: string[];
   overwrites: TemplateOverwrite[];
   onChange: (next: TemplateOverwrite[]) => void;
 }) {
@@ -642,9 +610,12 @@ function OverwritesField({
   const full = overwrites.length >= MAX_OVERWRITES;
   const options = [
     ...(present.has(EVERYONE) ? [] : [{ value: EVERYONE, label: "@everyone" }]),
-    ...overwriteRoleOptions(content, repeatKey)
+    ...ownRoles(content)
+      .filter((r) => own.includes(r.key) && !present.has(r.key))
+      .map((r) => ({ value: r.key, label: `${r.name || "이름 없는 역할"} (전용 역할)` })),
+    ...overwriteRoleOptions(content)
       .filter((r) => !present.has(r.key))
-      .map((r) => ({ value: r.key, label: `${r.name || "이름 없는 역할"}${r.repeat ? " (같은 반복의 역할)" : ""}` })),
+      .map((r) => ({ value: r.key, label: r.name || "이름 없는 역할" })),
   ];
   const add = (role: string) =>
     onChange([
@@ -671,8 +642,6 @@ function OverwritesField({
         .filter((o) => o.role !== EVERYONE && o.view_channel === "inherit")
         .map((o) => roleText(content, o.role))
     : [];
-  const repeatSet = (content.repeat_sets ?? []).find((s) => s.key === repeatKey);
-  const noSameRepeatRole = repeatSet && !(content.roles ?? []).some((r) => r.repeat === repeatKey);
 
   return (
     <PanelSection title={`역할별 권한 ${overwrites.length}/${MAX_OVERWRITES}`}>
@@ -786,19 +755,35 @@ function OverwritesField({
       {serverHasVariable ? (
         <Alert
           variant="error"
-          title="서버 역할 이름에는 변수를 쓸 수 없어요. 변수가 들어간 역할은 역할 탭에서 만들고(반복이면 '반복으로 만들기') 템플릿 역할에서 고르세요."
-        />
-      ) : null}
-      {noSameRepeatRole ? (
-        <Alert
-          variant="info"
-          title={`반복 기준 '${repeatSet.label}'의 역할이 없어요. 반복마다 역할을 만들어 권한을 주려면 역할 탭에서 '반복으로 만들기' → '${repeatSet.label}'을 고른 뒤 여기서 '(같은 반복의 역할)'을 고르세요.`}
+          title="서버 역할 이름에는 변수를 쓸 수 없어요. 변수가 들어간 역할은 역할 탭에서 만들고 템플릿 역할에서 고르세요."
         />
       ) : null}
       <p className="text-caption text-muted-foreground">
         서버 역할은 적용할 때 서버에서 같은 이름의 역할을 찾고, 없으면 그 권한만 건너뛰어요.
       </p>
     </PanelSection>
+  );
+}
+
+const repeated = (x: ItemRepeats | null | undefined) => !!(x?.range_repeat || x?.list_repeat);
+
+/** 여러 개 만들기·전용 역할 (조회만 — 고치는 것은 등록·수정 위저드 FD-6d에서) */
+function RepeatRows({
+  content,
+  item,
+}: {
+  content: GuildTemplateContent;
+  item: ItemRepeats & { own_role?: { name: string } | null };
+}) {
+  return (
+    <>
+      <PanelRow label="여러 개 만들기">{repeatLabel(content, item) ?? "한 번만 만들어요"}</PanelRow>
+      {item.own_role ? (
+        <PanelRow label="전용 역할">
+          <TemplateText text={item.own_role.name} />
+        </PanelRow>
+      ) : null}
+    </>
   );
 }
 
