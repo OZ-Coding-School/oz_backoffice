@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 
 import {
   INPUT_OPTIONS,
@@ -53,6 +54,8 @@ export function NameField({
   content,
   repeatKey,
   placeholder,
+  multiline = false,
+  limit = ITEM_NAME_LIMIT,
 }: {
   id: string;
   label: string;
@@ -61,14 +64,18 @@ export function NameField({
   content: GuildTemplateContent;
   repeatKey: string | null | undefined;
   placeholder?: string;
+  /** 여러 줄 칸 (채널 주제) */
+  multiline?: boolean;
+  limit?: number;
 }) {
-  const ref = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
   /** 커서 자리에 `{변수}`를 넣는다 (본문 편집기와 같은 방식) */
   const insert = (text: string) => {
-    const el = ref.current;
+    const el = multiline ? areaRef.current : inputRef.current;
     const start = el?.selectionStart ?? value.length;
     const end = el?.selectionEnd ?? value.length;
-    const next = (value.slice(0, start) + text + value.slice(end)).slice(0, ITEM_NAME_LIMIT);
+    const next = (value.slice(0, start) + text + value.slice(end)).slice(0, limit);
     const at = Math.min(start + text.length, next.length);
     onChange(next);
     requestAnimationFrame(() => {
@@ -79,14 +86,27 @@ export function NameField({
   };
   return (
     <div className="flex flex-col gap-2">
-      <Input
-        ref={ref}
-        id={id}
-        value={value}
-        maxLength={ITEM_NAME_LIMIT}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-      />
+      {multiline ? (
+        <Textarea
+          ref={areaRef}
+          id={id}
+          value={value}
+          maxLength={limit}
+          rows={2}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          className="font-normal"
+        />
+      ) : (
+        <Input
+          ref={inputRef}
+          id={id}
+          value={value}
+          maxLength={limit}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
       <div role="group" aria-label={`${label}에 변수 넣기`} className="flex flex-wrap items-center gap-1.5">
         <span className="text-caption text-muted-foreground">변수 넣기</span>
         {variableNames(content, repeatKey).map((v) => (

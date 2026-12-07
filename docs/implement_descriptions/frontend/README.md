@@ -93,3 +93,4 @@
 | 89 | [FD-6a 서버 템플릿 목록·조회 패널](89_discord_guild_templates.md) | 완료 (#273) |
 | 90 | [FD-6b-1 서버 템플릿 편집 틀·정보 탭](90_discord_guild_template_editor.md) | 완료 (#274) |
 | 91 | [FD-6b-2 서버 템플릿 역할 탭 편집](91_discord_guild_template_roles_editor.md) | 완료 (#275) |
+| 92 | [FD-6b-3 서버 템플릿 채널 탭 편집](92_discord_guild_template_channels_editor.md) | 완료 (#276) |
