@@ -1,7 +1,7 @@
 # 95. FD-6d-1 서버 템플릿 등록·수정 위저드 틀·기본 정보·역할
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #281
 - 관련 결정: `docs/decisions.md` F138(위저드 틀·역할 단계), F137(위저드 개편), G31·G32(여러 개 만들기·전용 역할)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6d
 - 이전 기록: [92. FD-6b-3 채널 탭 편집](92_discord_guild_template_channels_editor.md), [94. FD-6c-2 적용 이력](94_discord_guild_template_history.md)
