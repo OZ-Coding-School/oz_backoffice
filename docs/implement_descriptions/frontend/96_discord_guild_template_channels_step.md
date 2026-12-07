@@ -1,7 +1,7 @@
 # 96. FD-6d-2 서버 템플릿 위저드 카테고리·채널 단계
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #283
 - 관련 결정: `docs/decisions.md` F139(카테고리·채널 단계), F137·F138(위저드), G31(여러 개 만들기·전용 역할)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6d
 - 이전 기록: [95. FD-6d-1 서버 템플릿 등록·수정 위저드](95_discord_guild_template_wizard.md), 백엔드 [162. 카테고리 안 채널의 전용 역할 수정](../backend/162_discord_guild_template_inner_channel_own_role.md)

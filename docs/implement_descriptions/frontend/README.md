@@ -97,4 +97,4 @@
 | 93 | [FD-6c-1 서버 템플릿 적용](93_discord_guild_template_apply.md) | 완료 (#277) |
 | 94 | [FD-6c-2 서버 템플릿 적용 이력](94_discord_guild_template_history.md) | 완료 (#278) |
 | 95 | [FD-6d-1 서버 템플릿 등록·수정 위저드](95_discord_guild_template_wizard.md) | 완료 (#281) |
-| 96 | [FD-6d-2 서버 템플릿 위저드 카테고리·채널 단계](96_discord_guild_template_channels_step.md) | PR 진행 중 |
+| 96 | [FD-6d-2 서버 템플릿 위저드 카테고리·채널 단계](96_discord_guild_template_channels_step.md) | 완료 (#283) |
