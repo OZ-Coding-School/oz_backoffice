@@ -1,7 +1,7 @@
 # 90. FD-6b-1 서버 템플릿 편집 틀·정보 탭
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 번호 기록 예정)
+- 상태: 완료
+- 관련 PR: #274
 - 관련 결정: `docs/decisions.md` F132(편집기·PR 셋), F131(목록·넓은 패널), F130(FD-6 PR 분할), G9(템플릿 관리 범위), G18(이름 변수), F116(선 구현 → 피드백 → 최종 Figma)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6
 - 이전 기록: [89. FD-6a 서버 템플릿 목록·조회 패널](89_discord_guild_templates.md)
