@@ -1,7 +1,7 @@
 # 97. FD-6d-3 서버 템플릿 위저드 미리보기 단계
 
-- 상태: PR 진행 중
-- 관련 PR: 
+- 상태: 완료
+- 관련 PR: #285
 - 관련 결정: `docs/decisions.md` F140(미리보기 단계·용어), F137·F138(위저드), G34(펼쳐 보기 API)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6d
 - 이전 기록: [96. FD-6d-2 서버 템플릿 위저드 카테고리·채널 단계](96_discord_guild_template_channels_step.md), 백엔드 [163. 서버 템플릿 펼쳐 보기](../backend/163_discord_guild_template_expansion.md)
