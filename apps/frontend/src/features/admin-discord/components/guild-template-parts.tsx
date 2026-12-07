@@ -1,8 +1,12 @@
+import { Link } from "@tanstack/react-router";
+
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 import { OVERWRITE_LABELS, type OverwriteValue } from "../api";
 import { overwriteRole, type GuildTemplateContent } from "../guild-templates";
 import { splitBody } from "../message-templates";
+import type { GuildTemplatesSearch, GuildTemplateTab } from "./guild-templates-page";
 
 /** 범위 배지: 공통 회색 · 과정 보라 (메시지 템플릿과 같은 색) */
 export function GuildTemplateScopeBadge({ bootcampId }: { bootcampId: string | null }) {
@@ -63,4 +67,43 @@ export function OverwriteRoleName({ content, role }: { content: GuildTemplateCon
 export function OverwriteBadge({ value }: { value: OverwriteValue }) {
   const variant = value === "allow" ? "success" : value === "deny" ? "destructive" : "secondary";
   return <Badge variant={variant}>{OVERWRITE_LABELS[value]}</Badge>;
+}
+
+/** 패널 탭: 정보 · 역할 N · 채널 N (주소 `tab`, 조회·수정 같은 자리) */
+export function TemplateTabs({
+  search,
+  counts,
+}: {
+  search: GuildTemplatesSearch;
+  counts: { roles: number; channels: number };
+}) {
+  const tabs: { value: GuildTemplateTab | undefined; label: string; n?: number }[] = [
+    { value: undefined, label: "정보" },
+    { value: "roles", label: "역할", n: counts.roles },
+    { value: "channels", label: "채널", n: counts.channels },
+  ];
+  return (
+    <nav aria-label="템플릿 패널" className="border-b border-border px-6">
+      <ul className="flex gap-1">
+        {tabs.map((tab) => (
+          <li key={tab.label}>
+            <Link
+              to="/admin/discord/guild-templates"
+              search={{ ...search, tab: tab.value }}
+              aria-current={search.tab === tab.value ? "page" : undefined}
+              className={cn(
+                "-mb-px inline-flex h-10 items-center gap-1.5 border-b-2 px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                search.tab === tab.value
+                  ? "border-primary text-primary-text"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {tab.label}
+              {tab.n !== undefined ? <span>{tab.n}</span> : null}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
 }

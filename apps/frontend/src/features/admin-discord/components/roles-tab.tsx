@@ -547,7 +547,7 @@ function RoleForm({
   );
 }
 
-function PermissionGroup({
+export function PermissionGroup({
   title,
   items,
   perms,

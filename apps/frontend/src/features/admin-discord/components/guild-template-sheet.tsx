@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
+import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -10,30 +11,40 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { errorText } from "@/features/admin-org/text";
 import { staffAccessQuery } from "@/features/staff/api";
 import { formatKstDayTime } from "@/lib/datetime";
-import { cn } from "@/lib/utils";
 
 import { DANGEROUS_PERMISSIONS, PERMISSION_LABELS } from "../api";
 import {
+  canCreateGuildTemplate,
   canManageGuildTemplate,
   guildTemplateQuery,
   repeatUsage,
   useDeleteGuildTemplate,
   type GuildTemplate,
 } from "../guild-templates";
-import { GuildTemplateScopeBadge } from "./guild-template-parts";
+import { TemplateEditor } from "./guild-template-editor";
+import { GuildTemplateScopeBadge, TemplateTabs } from "./guild-template-parts";
 import { TemplateChannelsTab, TemplateRolesTab } from "./guild-template-tabs";
-import type { GuildTemplatesSearch, GuildTemplateTab } from "./guild-templates-page";
+import type { GuildTemplatesSearch } from "./guild-templates-page";
 
 const EVERYONE_HELP = "서버의 모든 멤버가 기본으로 가지는 권한이에요. 비워 두면 서버 설정을 건드리지 않아요.";
 const REPEAT_HELP =
   "같은 기준을 고른 역할·카테고리·채널이 함께 반복돼요. 개수 반복은 {번호}, 목록 적용은 기준 변수로 이름을 바꿔요.";
 
-/** 서버 템플릿 패널 (F131): 넓은 오른쪽 패널, 탭 정보 · 역할 · 채널. 머리에 [삭제] (수정은 FD-6b) */
+/**
+ * 서버 템플릿 패널 (F131·F132): 넓은 오른쪽 패널, 탭 정보 · 역할 · 채널. 머리에 [수정]·⋯(복제·삭제).
+ * `id`가 `new`이면 추가(`search.copy`가 있으면 그 템플릿 복제)로 수정 모드를 연다.
+ */
 export function GuildTemplateSheet({
   id,
   search,
@@ -46,15 +57,75 @@ export function GuildTemplateSheet({
   return (
     <Sheet open onOpenChange={(open) => (open ? undefined : onClose())}>
       <SheetContent aria-describedby={undefined} className="w-220">
-        <TemplateDetail key={id} id={id} search={search} onClose={onClose} />
+        {id === "new" ? (
+          <NewTemplate key={search.copy ?? "new"} search={search} onClose={onClose} />
+        ) : (
+          <TemplateDetail key={id} id={id} search={search} onClose={onClose} />
+        )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+function useOpenTemplate(search: GuildTemplatesSearch) {
+  const navigate = useNavigate();
+  return (template: string, copy?: string) =>
+    void navigate({ to: "/admin/discord/guild-templates", search: { ...search, template, copy, tab: undefined } });
+}
+
+/** 추가: 빈 구성 또는 복제할 템플릿을 불러와 수정 모드로 (F132) */
+function NewTemplate({ search, onClose }: { search: GuildTemplatesSearch; onClose: () => void }) {
+  const copy = useQuery({ ...guildTemplateQuery(search.copy ?? ""), enabled: !!search.copy });
+  const access = useQuery(staffAccessQuery);
+  const open = useOpenTemplate(search);
+  if (!access.data || (search.copy && copy.isPending)) {
+    return (
+      <>
+        <PanelHead title="서버 템플릿 추가" description="불러오는 중" onClose={onClose} />
+        <div className="flex justify-center py-10">
+          <Spinner />
+        </div>
+      </>
+    );
+  }
+  if (!canCreateGuildTemplate(access.data)) {
+    return (
+      <>
+        <PanelHead title="서버 템플릿 추가" description="서버 템플릿" onClose={onClose} />
+        <div className="p-6">
+          <ErrorState
+            title="템플릿을 만들 권한이 없어요"
+            description="서버 템플릿 관리 권한이 있는 범위에서만 만들 수 있어요."
+          />
+        </div>
+      </>
+    );
+  }
+  if (search.copy && copy.isError) {
+    return (
+      <>
+        <PanelHead title="서버 템플릿 추가" description="복제" onClose={onClose} />
+        <div className="p-6">
+          <ErrorState title="복제할 템플릿을 불러오지 못했어요" description={errorText(copy.error)} />
+        </div>
+      </>
+    );
+  }
+  return (
+    <TemplateEditor
+      {...(copy.data ? { copy: copy.data } : {})}
+      search={search}
+      onCancel={onClose}
+      onSaved={(created) => open(created.id)}
+    />
   );
 }
 
 function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemplatesSearch; onClose: () => void }) {
   const template = useQuery(guildTemplateQuery(id));
   const access = useQuery(staffAccessQuery);
+  const open = useOpenTemplate(search);
+  const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   if (template.isPending) {
@@ -84,7 +155,18 @@ function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemp
   }
   const t = template.data;
   const canManage = !!access.data && canManageGuildTemplate(access.data, t.bootcamp_id);
+  const canCopy = !!access.data && canCreateGuildTemplate(access.data);
 
+  if (editing) {
+    return (
+      <TemplateEditor
+        template={t}
+        search={search}
+        onCancel={() => setEditing(false)}
+        onSaved={() => setEditing(false)}
+      />
+    );
+  }
   return (
     <>
       <PanelHead
@@ -92,20 +174,34 @@ function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemp
         description={`서버 템플릿 · ${t.bootcamp_name ?? "모든 과정"}`}
         badges={<GuildTemplateScopeBadge bootcampId={t.bootcamp_id} />}
         actions={
-          canManage ? (
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-destructive-text text-destructive-text hover:bg-destructive-subtle hover:text-destructive-text"
-              onClick={() => setDeleting(true)}
-            >
-              삭제
-            </Button>
+          canManage || canCopy ? (
+            <>
+              {canManage ? (
+                <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                  수정
+                </Button>
+              ) : null}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" aria-label="더보기" className="px-2">
+                    <Ellipsis />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-36">
+                  {canCopy ? <DropdownMenuItem onSelect={() => open("new", t.id)}>복제</DropdownMenuItem> : null}
+                  {canManage ? (
+                    <DropdownMenuItem className="text-destructive-text" onSelect={() => setDeleting(true)}>
+                      삭제
+                    </DropdownMenuItem>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
           ) : null
         }
         onClose={onClose}
       />
-      <SheetTabs search={search} template={t} />
+      <TemplateTabs search={search} counts={t.counts} />
       {search.tab === "roles" ? (
         <TemplateRolesTab content={t.content} />
       ) : search.tab === "channels" ? (
@@ -115,38 +211,6 @@ function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemp
       )}
       {deleting ? <DeleteDialog template={t} onClose={() => setDeleting(false)} onDeleted={onClose} /> : null}
     </>
-  );
-}
-
-function SheetTabs({ search, template: t }: { search: GuildTemplatesSearch; template: GuildTemplate }) {
-  const tabs: { value: GuildTemplateTab | undefined; label: string; n?: number }[] = [
-    { value: undefined, label: "정보" },
-    { value: "roles", label: "역할", n: t.counts.roles },
-    { value: "channels", label: "채널", n: t.counts.channels },
-  ];
-  return (
-    <nav aria-label="템플릿 패널" className="border-b border-border px-6">
-      <ul className="flex gap-1">
-        {tabs.map((tab) => (
-          <li key={tab.label}>
-            <Link
-              to="/admin/discord/guild-templates"
-              search={{ ...search, tab: tab.value }}
-              aria-current={search.tab === tab.value ? "page" : undefined}
-              className={cn(
-                "-mb-px inline-flex h-10 items-center gap-1.5 border-b-2 px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                search.tab === tab.value
-                  ? "border-primary text-primary-text"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {tab.label}
-              {tab.n !== undefined ? <span>{tab.n}</span> : null}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
   );
 }
 

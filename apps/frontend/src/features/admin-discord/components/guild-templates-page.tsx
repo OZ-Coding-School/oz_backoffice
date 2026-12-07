@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { LayoutTemplate, Search } from "lucide-react";
+import { LayoutTemplate, Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { ApiError } from "@/api/errors";
@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
 import { LoadMore } from "@/components/load-more";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
@@ -20,6 +21,7 @@ import { cn } from "@/lib/utils";
 import {
   GUILD_TEMPLATE_SCOPE_LABELS,
   GUILD_TEMPLATE_SCOPES,
+  canCreateGuildTemplate,
   guildTemplatesQuery,
   type GuildTemplateFilter,
   type GuildTemplateScope,
@@ -32,8 +34,10 @@ import { GuildTemplateSheet } from "./guild-template-sheet";
 export type GuildTemplateTab = "roles" | "channels";
 
 export interface GuildTemplatesSearch extends GuildTemplateFilter {
-  /** 템플릿 패널 */
+  /** 템플릿 패널 (`new`는 추가) */
   template?: string;
+  /** 추가할 때 복제할 템플릿 (F132) */
+  copy?: string;
   /** 패널 탭 (없으면 정보) */
   tab?: GuildTemplateTab;
 }
@@ -82,6 +86,19 @@ export function GuildTemplatesPage({ search }: { search: GuildTemplatesSearch })
         icon={LayoutTemplate}
         title="서버 템플릿"
         description="새 기수 서버에 만들 역할·카테고리·채널 구성이에요. {기수}처럼 변수를 넣으면 기수마다 이름을 바꿔 만들어요."
+        actions={
+          access.data && canCreateGuildTemplate(access.data) ? (
+            <Button asChild>
+              <Link
+                to="/admin/discord/guild-templates"
+                search={{ ...search, template: "new", copy: undefined, tab: undefined }}
+              >
+                <Plus aria-hidden className="size-4" />
+                템플릿 추가
+              </Link>
+            </Button>
+          ) : null
+        }
       />
       <div className="flex items-center gap-3">
         <Select
@@ -162,7 +179,7 @@ export function GuildTemplatesPage({ search }: { search: GuildTemplatesSearch })
         <GuildTemplateSheet
           id={search.template}
           search={search}
-          onClose={() => go({ template: undefined, tab: undefined })}
+          onClose={() => go({ template: undefined, copy: undefined, tab: undefined })}
         />
       ) : null}
     </div>

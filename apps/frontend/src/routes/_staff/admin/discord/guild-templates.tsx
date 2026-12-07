@@ -11,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuid = (v: unknown) => (typeof v === "string" && UUID.test(v) ? v : undefined);
 const TABS: GuildTemplateTab[] = ["roles", "channels"];
 
-/** 디스코드 › 서버 템플릿 (FD-6a·F131). 범위 `scope`, 과정 `bootcamp`, 검색 `q`, 패널 `template`·탭 `tab` */
+/** 디스코드 › 서버 템플릿 (FD-6a·F131). 범위 `scope`, 과정 `bootcamp`, 검색 `q`, 패널 `template`(`new`는 추가, `copy`는 복제할 템플릿)·탭 `tab` */
 export const Route = createFileRoute("/_staff/admin/discord/guild-templates")({
   validateSearch: (search: Record<string, unknown>): GuildTemplatesSearch => {
     const out: GuildTemplatesSearch = {};
@@ -20,10 +20,12 @@ export const Route = createFileRoute("/_staff/admin/discord/guild-templates")({
     const bootcamp = uuid(search.bootcamp);
     if (bootcamp) out.bootcamp = bootcamp;
     if (typeof search.q === "string" && search.q.trim()) out.q = search.q.trim().slice(0, 50);
-    const template = uuid(search.template);
+    const template = search.template === "new" ? "new" : uuid(search.template);
     if (template) {
       out.template = template;
       if (TABS.includes(search.tab as GuildTemplateTab)) out.tab = search.tab as GuildTemplateTab;
+      const copy = uuid(search.copy);
+      if (template === "new" && copy) out.copy = copy;
     }
     return out;
   },

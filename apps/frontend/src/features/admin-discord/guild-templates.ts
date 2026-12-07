@@ -1,6 +1,7 @@
 import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrap } from "@/api/client";
+import { ApiError } from "@/api/errors";
 import type { components } from "@/api/schema.gen";
 import type { StaffAccess } from "@/features/staff/api";
 
@@ -112,4 +113,60 @@ export function overwriteRole(content: GuildTemplateContent, role: string): Over
   if (role === EVERYONE) return { kind: "everyone" };
   const found = (content.roles ?? []).find((r) => r.key === role);
   return found ? { kind: "template", role: found } : { kind: "server", name: role };
+}
+
+export type GuildTemplateCreate = components["schemas"]["DiscordGuildTemplateCreateRequest"];
+export type GuildTemplateUpdate = components["schemas"]["DiscordGuildTemplateRequest"];
+
+export function useCreateGuildTemplate() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: GuildTemplateCreate) => unwrap(api.POST("/api/v1/admin/discord/guild-templates", { body })),
+    onSuccess: (created) => {
+      client.setQueryData(guildTemplateKeys.detail(created.id), created);
+      return client.invalidateQueries({ queryKey: [...guildTemplateKeys.all, "list"] });
+    },
+  });
+}
+
+export function useUpdateGuildTemplate(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: GuildTemplateUpdate) =>
+      unwrap(
+        api.PUT("/api/v1/admin/discord/guild-templates/{template_id}", {
+          params: { path: { template_id: id } },
+          body,
+        }),
+      ),
+    onSuccess: (saved) => {
+      client.setQueryData(guildTemplateKeys.detail(id), saved);
+      return client.invalidateQueries({ queryKey: [...guildTemplateKeys.all, "list"] });
+    },
+  });
+}
+
+/** 템플릿을 만들 수 있는 범위: 공통(데이터 범위 전체) · 과정 목록 (F132, 판정은 서버) */
+export function writableScopes(access: StaffAccess): { common: boolean; bootcamps: [string, string][] } {
+  const bootcamps = new Map<string, string>();
+  for (const c of access.cohorts)
+    if (canManageGuildTemplate(access, c.bootcamp_id)) bootcamps.set(c.bootcamp_id, c.bootcamp_name);
+  return {
+    common: canManageGuildTemplate(access, null),
+    bootcamps: [...bootcamps].sort((a, b) => a[1].localeCompare(b[1], "ko")),
+  };
+}
+
+export function canCreateGuildTemplate(access: StaffAccess): boolean {
+  const w = writableScopes(access);
+  return w.common || w.bootcamps.length > 0;
+}
+
+/** 구성 검사 오류(`invalid_guild_template`)는 항목별 문장으로 나눈다 (F132: 패널 위 알림에 그대로) */
+export function templateErrors(error: unknown, fallback: (e: unknown) => string): string[] {
+  if (error instanceof ApiError && error.code === "invalid_guild_template") {
+    const body = error.message.replace(/^[^:]*:\s*/, "");
+    return body.split(" / ").filter(Boolean);
+  }
+  return [fallback(error)];
 }
