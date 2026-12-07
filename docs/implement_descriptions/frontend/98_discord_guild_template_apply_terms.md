@@ -1,7 +1,7 @@
 # 98. FD-6d-4 서버 템플릿 적용 위저드 용어·설명
 
-- 상태: PR 진행 중
-- 관련 PR: 
+- 상태: 완료
+- 관련 PR: #287
 - 관련 결정: `docs/decisions.md` F141(미리보기는 보기만·적용 위저드 용어·설명), G35(구성 조정 없앰), F137·F140
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6d
 - 이전 기록: [97. FD-6d-3 서버 템플릿 위저드 미리보기 단계](97_discord_guild_template_preview.md), 백엔드 [164. 서버 템플릿 구성 조정 없앰](../backend/164_discord_guild_template_remove_adjustment.md)
