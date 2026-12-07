@@ -92,3 +92,4 @@
 | 88 | [FD-4c 봇 작업 대상 기수 관리·수동 실행·실행 이력 탭](88_discord_bot_task_targets_run.md) | 완료 (#271) |
 | 89 | [FD-6a 서버 템플릿 목록·조회 패널](89_discord_guild_templates.md) | 완료 (#273) |
 | 90 | [FD-6b-1 서버 템플릿 편집 틀·정보 탭](90_discord_guild_template_editor.md) | 완료 (#274) |
+| 91 | [FD-6b-2 서버 템플릿 역할 탭 편집](91_discord_guild_template_roles_editor.md) | PR 진행 중 |
