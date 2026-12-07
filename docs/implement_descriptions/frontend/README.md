@@ -95,4 +95,4 @@
 | 91 | [FD-6b-2 서버 템플릿 역할 탭 편집](91_discord_guild_template_roles_editor.md) | 완료 (#275) |
 | 92 | [FD-6b-3 서버 템플릿 채널 탭 편집](92_discord_guild_template_channels_editor.md) | 완료 (#276) |
 | 93 | [FD-6c-1 서버 템플릿 적용](93_discord_guild_template_apply.md) | 완료 (#277) |
-| 94 | [FD-6c-2 서버 템플릿 적용 이력](94_discord_guild_template_history.md) | PR 진행 중 |
+| 94 | [FD-6c-2 서버 템플릿 적용 이력](94_discord_guild_template_history.md) | 완료 (#278) |
