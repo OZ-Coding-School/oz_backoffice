@@ -1,7 +1,7 @@
 # 163. 서버 템플릿 펼쳐 보기 API (DB-9g)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #284
 - 관련 결정: `docs/decisions.md` G34, F137(미리보기 단계)
 - 관련 계획: `docs/implement_plans/discord_backend.md` DB-9g
 - 이전 기록: [161. 서버 템플릿 적용 구성 조정 (DB-9f)](161_discord_guild_template_apply_content.md)
