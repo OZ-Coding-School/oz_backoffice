@@ -194,9 +194,12 @@ function mockApi({
       calls.push({ method: "APPLY", body: (await request.json()) as ApplyRequest });
       return HttpResponse.json(application({ status: "PENDING" }), { status: 202 });
     }),
-    http.get(apiUrl("/api/v1/admin/discord/cohorts/{cohort_id}/guild-template-applications"), () =>
-      HttpResponse.json({ items: history, total: history.length, limit: 1, offset: 0 }),
-    ),
+    http.get(apiUrl("/api/v1/admin/discord/cohorts/{cohort_id}/guild-template-applications"), ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      const limit = Number(q.get("limit"));
+      const offset = Number(q.get("offset"));
+      return HttpResponse.json({ items: history.slice(offset, offset + limit), total: history.length, limit, offset });
+    }),
     http.get(apiUrl("/api/v1/admin/discord/guild-template-applications/{application_id}"), () =>
       HttpResponse.json(applied),
     ),
@@ -371,5 +374,37 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
     expect(screen.getByRole("listitem", { name: "충돌 공지" })).toHaveTextContent("건너뜀");
     await user.click(screen.getByRole("button", { name: "템플릿 탭으로" }));
     expect(await screen.findByRole("button", { name: "템플릿 적용" })).toBeInTheDocument();
+  });
+
+  it("적용 이력은 20건씩, 목록 끝이 보이면 다음 묶음을 이어 붙인다 (FD-6c-2)", async () => {
+    const observers: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
+          observers.push(cb);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const history = Array.from({ length: 25 }, (_, i) =>
+      application({
+        id: `0b9e8c2a-5555-4c3d-8e9f-${String(i).padStart(12, "0")}`,
+        template_name: `템플릿 ${i + 1}`,
+        status: i === 1 ? "FAILED" : "SUCCEEDED",
+        failed: i === 1 ? 2 : 0,
+      }),
+    );
+    mockApi({ history });
+    await renderRoute(TAB);
+    expect(await screen.findByText("적용 이력 25건")).toBeInTheDocument();
+    const list = screen.getByRole("list", { name: "적용 이력" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(20);
+    expect(within(list).getByRole("button", { name: "템플릿 2 적용 실패" })).toHaveTextContent("실패 2");
+    observers.at(-1)?.([{ isIntersecting: true }]);
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(25));
+    expect(await screen.findByText("25건을 모두 봤어요")).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 });

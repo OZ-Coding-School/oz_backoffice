@@ -1,8 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, LayoutTemplate } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { ErrorState } from "@/components/error-state";
+import { LoadMore } from "@/components/load-more";
 import { PanelRow, PanelSection } from "@/components/panel";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
@@ -35,8 +36,6 @@ const STATUS_VARIANTS: Record<ApplicationStatus, BadgeProps["variant"]> = {
   FAILED: "destructive",
 };
 const at = (v: string) => formatKst(v, "yyyy. M. d. (EEE) HH:mm");
-/** 6c-1은 최근 적용 하나만 (F135, 전체 이력은 FD-6c-2) */
-const RECENT = 1;
 
 export function ApplicationStatusBadge({ status }: { status: ApplicationStatus }) {
   return <Badge variant={STATUS_VARIANTS[status]}>{STATUS_LABELS[status]}</Badge>;
@@ -91,8 +90,10 @@ function TabHome({
   onApply: () => void;
   onOpen: (id: string) => void;
 }) {
-  const list = useQuery(applicationsQuery(cohort.id, RECENT));
-  const runningOne = list.data?.items.find((a) => isRunning(a.status));
+  const list = useInfiniteQuery(applicationsQuery(cohort.id));
+  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const total = list.data?.pages[0]?.total ?? 0;
+  const runningOne = items.find((a) => isRunning(a.status));
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
       <PanelSection title="템플릿 적용" icon={LayoutTemplate}>
@@ -119,19 +120,30 @@ function TabHome({
           <p className="text-caption text-muted-foreground">이 기수에 템플릿을 적용할 권한이 없어요.</p>
         )}
       </PanelSection>
-      <PanelSection title="최근 적용">
+      <PanelSection title={list.data ? `적용 이력 ${total}건` : "적용 이력"}>
         {list.isPending ? (
           <Spinner />
         ) : list.isError ? (
           <ErrorState onRetry={() => void list.refetch()} />
-        ) : list.data.items.length === 0 ? (
+        ) : items.length === 0 ? (
           <p className="text-body text-muted-foreground">아직 적용한 템플릿이 없어요.</p>
         ) : (
-          <ul className="flex flex-col gap-2">
-            {list.data.items.map((a) => (
-              <ApplicationRow key={a.id} application={a} onOpen={() => onOpen(a.id)} />
-            ))}
-          </ul>
+          <>
+            <ul aria-label="적용 이력" className="flex flex-col gap-2">
+              {items.map((a) => (
+                <ApplicationRow key={a.id} application={a} onOpen={() => onOpen(a.id)} />
+              ))}
+            </ul>
+            {list.hasNextPage ? (
+              <LoadMore
+                loading={list.isFetchingNextPage}
+                label="적용 이력을 더 불러오는 중…"
+                onVisible={() => void list.fetchNextPage()}
+              />
+            ) : total > 1 ? (
+              <p className="text-center text-caption text-muted-foreground">{`${total}건을 모두 봤어요`}</p>
+            ) : null}
+          </>
         )}
       </PanelSection>
     </div>
