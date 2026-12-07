@@ -8,7 +8,14 @@ import { apiUrl } from "@/mocks/api";
 import { server } from "@/mocks/node";
 import { renderRoute } from "@/test/render";
 
-import { canManageGuildTemplate, repeatUsage, type GuildTemplate, type GuildTemplateContent } from "./guild-templates";
+import type { Expansion } from "./guild-template-preview";
+import {
+  canManageGuildTemplate,
+  repeatUsage,
+  type GuildTemplate,
+  type GuildTemplateContent,
+  type TemplateOverwrite,
+} from "./guild-templates";
 
 const ADMIN = makeMe({ name: "김관리", account_type: "STAFF", is_super_admin: false });
 const BOOTCAMP = "0b9e8c2a-1111-4c3d-8e9f-000000000001";
@@ -115,6 +122,7 @@ function mockApi({
   scope = {} as Scope,
   empty = false,
   saveError = null as string | null,
+  expandError = null as string | null,
 } = {}) {
   const calls: { method: string; id?: string; query?: string; body?: unknown }[] = [];
   const created: GuildTemplate[] = [];
@@ -156,6 +164,17 @@ function mockApi({
         );
       return HttpResponse.json({ ...TEMPLATES[1], name: String(body.name) });
     }),
+    http.post(apiUrl("/api/v1/admin/discord/guild-template-expansions"), async ({ request }) => {
+      // 테스트 경계: 요청 본문은 화면이 만든 펼쳐 보기 요청이다
+      const body = (await request.json()) as ExpansionBody;
+      calls.push({ method: "EXPAND", body });
+      if (expandError)
+        return HttpResponse.json(
+          { error: { code: "invalid_template_input", message: `펼친 결과가 올바르지 않습니다: ${expandError}` } },
+          { status: 422 },
+        );
+      return HttpResponse.json(fakeExpansion(body));
+    }),
     http.delete(apiUrl("/api/v1/admin/discord/guild-templates/{template_id}"), ({ params }) => {
       calls.push({ method: "DELETE", id: String(params.template_id) });
       return new HttpResponse(null, { status: 204 });
@@ -165,6 +184,71 @@ function mockApi({
 }
 
 const PATH = "/admin/discord/guild-templates";
+
+type ExpansionBody = {
+  content: GuildTemplateContent;
+  cohort_id: string | null;
+  variables: Record<string, string>;
+  repeats: Record<string, { start?: number; end?: number; values?: string[] }>;
+};
+
+/** 테스트용 펼치기: 값을 채우고 숫자 범위는 첫 번호만 (실제 펼치기는 백엔드 테스트가 본다) */
+function fakeExpansion(body: ExpansionBody): Expansion {
+  const cohort = COHORTS.find((c) => c.id === body.cohort_id);
+  const values: Record<string, string> = {
+    "과정 코드": cohort ? "BE" : "OZ",
+    과정명: cohort?.bootcamp_name ?? "오즈 과정",
+    기수: cohort ? `${cohort.cohort_number}기` : "1기",
+    ...body.variables,
+  };
+  for (const set of body.content.repeat_sets ?? []) {
+    const r = body.repeats[set.key];
+    values[set.kind === "RANGE" ? `${set.label} 번호` : set.label] = String(r?.values?.[0] ?? r?.start ?? 1);
+  }
+  const fill = (text: string) => text.replace(/\{([^{}]+)\}/g, (whole, name: string) => values[name] ?? whole);
+  const overwrites = (rows: TemplateOverwrite[] | undefined) =>
+    (rows ?? []).map((o) => ({
+      kind: o.role === "@everyone" ? ("EVERYONE" as const) : ("TEMPLATE" as const),
+      ref: o.role === "@everyone" ? "@everyone" : `role:${o.role}`,
+      view_channel: o.view_channel ?? "inherit",
+      send_messages: o.send_messages ?? "inherit",
+    }));
+  const c = body.content;
+  return {
+    system: { "과정 코드": values["과정 코드"]!, 과정명: values.과정명!, 기수: values.기수! },
+    roles: (c.roles ?? []).map((r) => ({
+      id: `role:${r.key}`,
+      name: fill(r.name),
+      color: r.color ?? null,
+      hoist: r.hoist,
+      mentionable: r.mentionable,
+      permissions: r.permissions ?? [],
+      repeat_label: r.range_repeat || r.list_repeat ? "여러 개" : null,
+    })),
+    everyone_permissions: c.everyone_permissions ?? null,
+    categories: (c.categories ?? []).map((k) => ({
+      id: `category:${k.key}`,
+      name: fill(k.name),
+      overwrites: overwrites(k.overwrites),
+      repeat_label: null,
+    })),
+    channels: [
+      ...(c.channels ?? []).map((ch, i) => ({ ch, id: `channel:-:${i}`, category: null })),
+      ...(c.categories ?? []).flatMap((k) =>
+        (k.channels ?? []).map((ch, i) => ({ ch, id: `channel:${k.key}:${i}`, category: `category:${k.key}` })),
+      ),
+    ].map(({ ch, id, category }) => ({
+      id,
+      category_id: category,
+      type: ch.type,
+      name: fill(ch.name),
+      topic: ch.topic ? fill(ch.topic) : null,
+      sync_permissions: !!category && ch.sync_permissions,
+      overwrites: overwrites(ch.overwrites),
+      repeat_label: null,
+    })),
+  };
+}
 
 describe("서버 템플릿 도우미", () => {
   it("여러 개 만들기를 쓰는 곳은 역할·카테고리·채널을 모두 센다", () => {
@@ -326,7 +410,14 @@ const STEP_BAR = (form: HTMLElement) => within(form.parentElement!).getByRole("l
 /** 수정 위저드: 단계 표시의 미리보기로 가서 [저장] */
 async function saveFromPreview(user: ReturnType<typeof userEvent.setup>, form: HTMLElement) {
   await user.click(within(STEP_BAR(form)).getByRole("button", { name: "미리보기 단계로" }));
-  await user.click(await within(form).findByRole("button", { name: "저장" }));
+  await clickWhenReady(user, form, "저장");
+}
+
+/** 미리보기 단계의 [생성]·[저장]: 예시 값으로 펼친 뒤에 눌린다 (F140) */
+async function clickWhenReady(user: ReturnType<typeof userEvent.setup>, form: HTMLElement, name: string) {
+  const button = await within(form).findByRole("button", { name });
+  await waitFor(() => expect(button).toBeEnabled());
+  await user.click(button);
 }
 
 /** [+ 값 넣기] 창에서 값 하나를 넣는다 */
@@ -376,8 +467,9 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
     await user.click(within(form).getByRole("checkbox", { name: "채널 보기" }));
     await user.click(within(form).getByRole("button", { name: "다음 · 카테고리·채널" }));
     await user.click(within(form).getByRole("button", { name: "다음 · 미리보기" }));
-    expect(within(form).getByRole("navigation", { name: "역할 목록" })).toHaveTextContent("기수 멘토 트랙");
-    await user.click(within(form).getByRole("button", { name: "생성" }));
+    const roles = await within(form).findByRole("complementary", { name: "미리보기 역할" });
+    expect(roles).toHaveTextContent("12기 멘토 웹");
+    await clickWhenReady(user, form, "생성");
     await waitFor(() =>
       expect(calls.filter((c) => c.method === "POST")).toEqual([
         {
@@ -448,7 +540,7 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
     await user.click(within(form).getByRole("button", { name: "다음 · 역할" }));
     await user.click(within(form).getByRole("button", { name: "다음 · 카테고리·채널" }));
     await user.click(within(form).getByRole("button", { name: "다음 · 미리보기" }));
-    await user.click(within(form).getByRole("button", { name: "생성" }));
+    await clickWhenReady(user, form, "생성");
     await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
     const body = calls.find((c) => c.method === "POST")!.body as { content: GuildTemplateContent };
     expect(body.content.roles?.map((r) => r.key)).toEqual(["staff", "student", "team-role"]);
@@ -844,5 +936,86 @@ describe("서버 템플릿 위저드 카테고리·채널 단계 (FD-6d-2)", () 
     await user.type(within(editor).getByLabelText("서버 역할 이름"), "{{기수} 캠프원");
     expect(within(editor).getByRole("button", { name: "서버 역할" })).toBeDisabled();
     expect(editor).toHaveTextContent("서버 역할 이름에는 변수를 쓸 수 없어요");
+  });
+});
+
+describe("서버 템플릿 위저드 미리보기 단계 (FD-6d-3)", () => {
+  beforeEach(() => {
+    resetAuth();
+    mockSignedIn(ADMIN);
+  });
+
+  const expandCalls = (calls: { method: string; body?: unknown }[]) =>
+    // 테스트 경계: 요청 본문은 화면이 만든 펼쳐 보기 요청이다
+    calls.filter((c) => c.method === "EXPAND").map((c) => c.body as ExpansionBody);
+
+  it("과정의 최근 기수·기본값으로 펼쳐 채널 트리·고른 채널의 권한·볼 수 있는 역할을 보여 준다", async () => {
+    const calls = mockApi();
+    await renderRoute(`${PATH}?template=${T_COURSE}&step=preview`);
+    const form = await screen.findByRole("form", { name: "템플릿 수정" });
+    const user = userEvent.setup();
+    const roles = await within(form).findByRole("complementary", { name: "미리보기 역할" });
+    expect(within(form).getByLabelText("예시 값")).toHaveTextContent("백엔드 12기 · 트랙 트랙 · 팀 1~5");
+    expect(expandCalls(calls)[0]).toMatchObject({
+      cohort_id: COHORT,
+      variables: { 트랙: "트랙" },
+      repeats: { team: { start: 1, end: 5 } },
+    });
+    const channels = within(form).getByRole("navigation", { name: "미리보기 채널" });
+    await user.click(within(channels).getByRole("button", { name: /운영-회의/ }));
+    const detail = within(form).getByRole("region", { name: "고른 채널" });
+    expect(detail).toHaveTextContent("비공개");
+    expect(detail).toHaveTextContent("카테고리 권한을 따라요");
+    expect(within(detail).getByRole("listitem", { name: "12기 운영진" })).toHaveTextContent("보기 허용 · 보내기 허용");
+    expect(within(roles).getByRole("listitem", { name: "12기 운영진" })).toHaveAttribute("data-sees", "true");
+    expect(within(roles).getByRole("listitem", { name: "12기 수강생" })).toHaveAttribute("data-sees", "false");
+    // 공개 채널은 모든 역할이 본다
+    await user.click(within(channels).getByRole("button", { name: /공지/ }));
+    expect(within(form).getByRole("region", { name: "고른 채널" })).toHaveTextContent("모든 멤버 공개");
+    expect(within(roles).getByRole("listitem", { name: "12기 수강생" })).toHaveAttribute("data-sees", "true");
+  });
+
+  it("[예시 값 바꾸기]: 기수 없이·범위를 바꿔 다시 펼친다 (템플릿에는 저장하지 않음)", async () => {
+    const calls = mockApi();
+    await renderRoute(`${PATH}?template=${T_COURSE}&step=preview`);
+    const form = await screen.findByRole("form", { name: "템플릿 수정" });
+    const user = userEvent.setup();
+    await within(form).findByRole("complementary", { name: "미리보기 역할" });
+    await user.click(within(form).getByRole("button", { name: "예시 값 바꾸기" }));
+    const dialog = await screen.findByRole("dialog", { name: "예시 값 바꾸기" });
+    await user.click(within(dialog).getByRole("combobox", { name: "예시 기수" }));
+    await user.click(await screen.findByRole("option", { name: "기수 없이 (OZ · 오즈 과정 · 1기)" }));
+    await user.clear(within(dialog).getByLabelText("트랙"));
+    await user.type(within(dialog).getByLabelText("트랙"), "웹");
+    await user.clear(within(dialog).getByRole("textbox", { name: "팀 시작 번호" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "팀 시작 번호" }), "2");
+    await user.clear(within(dialog).getByRole("textbox", { name: "팀 끝 번호" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "팀 끝 번호" }), "3");
+    await user.click(within(dialog).getByRole("button", { name: "펼쳐 보기" }));
+    await waitFor(() =>
+      expect(expandCalls(calls).at(-1)).toMatchObject({
+        cohort_id: null,
+        variables: { 트랙: "웹" },
+        repeats: { team: { start: 2, end: 3 } },
+      }),
+    );
+    expect(within(form).getByLabelText("예시 값")).toHaveTextContent(
+      "기수 없이 (OZ · 오즈 과정 · 1기) · 트랙 웹 · 팀 2~3",
+    );
+    expect(await within(form).findByRole("complementary", { name: "미리보기 역할" })).toHaveTextContent("1기 운영진");
+    // 바꾼 예시 값은 변경이 아니다
+    expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
+  });
+
+  it("펼친 결과에 문제가 있으면 문제 목록을 보여 주고 [저장]을 막는다", async () => {
+    mockApi({ expandError: "펼친 역할 이름 '12기 1팀'이 겹칩니다. 반복 값을 다르게 입력하세요." });
+    await renderRoute(`${PATH}?template=${T_COURSE}&step=info`);
+    const form = await screen.findByRole("form", { name: "템플릿 수정" });
+    const user = userEvent.setup();
+    await user.type(within(form).getByLabelText("설명"), " 고침");
+    await user.click(within(STEP_BAR(form)).getByRole("button", { name: "미리보기 단계로" }));
+    const problems = await within(form).findByRole("list", { name: "펼친 결과 문제" });
+    expect(problems).toHaveTextContent("펼친 역할 이름 '12기 1팀'이 겹칩니다.");
+    expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
   });
 });
