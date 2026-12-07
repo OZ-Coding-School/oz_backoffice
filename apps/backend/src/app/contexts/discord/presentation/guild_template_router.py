@@ -45,7 +45,6 @@ from app.contexts.discord.domain.guild_template_applications import (
 )
 from app.contexts.discord.domain.guild_template_plan import ApplyInput, PlanItem, RepeatValue
 from app.contexts.discord.domain.guild_templates import (
-    GuildTemplate,
     TemplateContent,
     content_from_json,
     content_to_json,
@@ -226,6 +225,7 @@ class DiscordGuildTemplateCounts(BaseModel):
 class DiscordGuildTemplateSummary(BaseModel):
     id: uuid.UUID
     bootcamp_id: uuid.UUID | None = Field(description="null이면 공통 템플릿")
+    bootcamp_name: str | None = Field(description="과정 이름, 공통이면 null (G30)")
     name: str
     description: str | None
     counts: DiscordGuildTemplateCounts = Field(description="펼치기 전 개수")
@@ -238,6 +238,18 @@ class DiscordGuildTemplateResponse(DiscordGuildTemplateSummary):
     content: DiscordGuildTemplateContent
 
 
+class DiscordGuildTemplateScopeCounts(BaseModel):
+    ALL: int
+    BOOTCAMP: int
+    COMMON: int
+
+
+class DiscordGuildTemplatePage(Page[DiscordGuildTemplateSummary]):
+    counts: DiscordGuildTemplateScopeCounts = Field(
+        description="과정·공통 필터만 빼고 같은 조건의 범위별 건수 (G30)"
+    )
+
+
 class DiscordCohortTemplateOptions(BaseModel):
     items: list[DiscordGuildTemplateResponse]
 
@@ -246,14 +258,16 @@ def _content(content: TemplateContent) -> DiscordGuildTemplateContent:
     return DiscordGuildTemplateContent.model_validate(content_to_json(content))
 
 
-def _fields(template: GuildTemplate, applied: int) -> dict[str, Any]:
+def _fields(view: TemplateView) -> dict[str, Any]:
+    template = view.template
     return {
         "id": template.id,
         "bootcamp_id": template.bootcamp_id,
+        "bootcamp_name": view.bootcamp_name,
         "name": template.name,
         "description": template.description,
         "counts": DiscordGuildTemplateCounts(**template.content.counts),
-        "applied_cohort_count": applied,
+        "applied_cohort_count": view.applied_cohort_count,
         "created_at": template.created_at,
         "updated_at": template.updated_at,
     }
@@ -261,7 +275,7 @@ def _fields(template: GuildTemplate, applied: int) -> dict[str, Any]:
 
 def _response(view: TemplateView) -> DiscordGuildTemplateResponse:
     return DiscordGuildTemplateResponse(
-        **_fields(view.template, view.applied_cohort_count),
+        **_fields(view),
         content=_content(view.template.content),
     )
 
@@ -270,26 +284,25 @@ def _actor(user: User) -> Actor:
     return Actor(user_id=user.id, is_super_admin=user.is_super_admin, name=user.name)
 
 
-@router.get("/guild-templates", response_model=Page[DiscordGuildTemplateSummary])
+@router.get("/guild-templates", response_model=DiscordGuildTemplatePage)
 async def list_templates(
     user: Reader,
     service: ServiceDep,
     bootcamp_id: Annotated[uuid.UUID | None, Query(description="이 과정의 템플릿만")] = None,
     common: Annotated[bool | None, Query(description="true 공통만, false 과정만")] = None,
+    q: Annotated[str | None, Query(max_length=100, description="이름 검색 (G30)")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> Page[DiscordGuildTemplateSummary]:
-    views, total = await service.list_templates(
-        user.id, bootcamp_id=bootcamp_id, common=common, limit=limit, offset=offset
+) -> DiscordGuildTemplatePage:
+    result = await service.list_templates(
+        user.id, bootcamp_id=bootcamp_id, common=common, query=q, limit=limit, offset=offset
     )
-    return Page(
-        items=[
-            DiscordGuildTemplateSummary(**_fields(v.template, v.applied_cohort_count))
-            for v in views
-        ],
-        total=total,
+    return DiscordGuildTemplatePage(
+        items=[DiscordGuildTemplateSummary(**_fields(v)) for v in result.items],
+        total=result.total,
         limit=limit,
         offset=offset,
+        counts=DiscordGuildTemplateScopeCounts(**result.counts),
     )
 
 
@@ -343,13 +356,8 @@ async def cohort_options(
     user: Reader, service: ServiceDep, cohort_id: uuid.UUID
 ) -> DiscordCohortTemplateOptions:
     """그 과정의 템플릿 → 공통 템플릿 (적용할 때 고르는 목록)."""
-    templates = await service.cohort_options(user.id, cohort_id)
-    return DiscordCohortTemplateOptions(
-        items=[
-            DiscordGuildTemplateResponse(**_fields(t, 0), content=_content(t.content))
-            for t in templates
-        ]
-    )
+    views = await service.cohort_options(user.id, cohort_id)
+    return DiscordCohortTemplateOptions(items=[_response(v) for v in views])
 
 
 # ------------------------------------------------------------------ 미리보기

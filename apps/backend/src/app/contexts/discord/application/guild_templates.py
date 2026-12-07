@@ -52,6 +52,14 @@ MANAGE = "discord.guild_template.manage"
 class TemplateView:
     template: GuildTemplate
     applied_cohort_count: int
+    bootcamp_name: str | None = None  # 공통이면 None (G30)
+
+
+@dataclass(frozen=True, slots=True)
+class TemplateList:
+    items: list[TemplateView]
+    total: int
+    counts: dict[str, int]  # 범위 탭 건수 {ALL, BOOTCAMP, COMMON} (G30)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,17 +110,22 @@ class GuildTemplateService:
         *,
         bootcamp_id: uuid.UUID | None,
         common: bool | None,
+        query: str | None = None,
         limit: int,
         offset: int,
-    ) -> tuple[list[TemplateView], int]:
+    ) -> TemplateList:
+        visible = await self._visible(user_id)
+        text = query.strip() if query and query.strip() else None
         templates, total = await self._templates.search(
-            visible_bootcamp_ids=await self._visible(user_id),
+            visible_bootcamp_ids=visible,
             bootcamp_id=bootcamp_id,
             common=common,
+            query=text,
             limit=limit,
             offset=offset,
         )
-        return await self._views(templates), total
+        counts = await self._templates.count_by_scope(visible_bootcamp_ids=visible, query=text)
+        return TemplateList(items=await self._views(templates), total=total, counts=counts)
 
     async def get_template(self, user_id: uuid.UUID, template_id: uuid.UUID) -> TemplateView:
         template = await self._readable(user_id, template_id)
@@ -138,7 +151,7 @@ class GuildTemplateService:
             await self._ensure_name_free(template)
             await self._templates.add(template)
             await self._record(actor, "discord.guild_template.create", template, deleted=False)
-        return TemplateView(template, 0)
+        return (await self._views([template]))[0]
 
     async def update_template(
         self,
@@ -167,14 +180,14 @@ class GuildTemplateService:
             await self._templates.delete(template)
             await self._record(actor, "discord.guild_template.delete", template, deleted=True)
 
-    async def cohort_options(self, user_id: uuid.UUID, cohort_id: uuid.UUID) -> list[GuildTemplate]:
+    async def cohort_options(self, user_id: uuid.UUID, cohort_id: uuid.UUID) -> list[TemplateView]:
         """기수에 쓸 수 있는 템플릿: 그 과정의 템플릿 → 공통."""
         bootcamps = await self._contexts.bootcamp_ids_of([cohort_id])
         if cohort_id not in bootcamps:
             raise NotFoundError("기수를 찾을 수 없습니다.", code="cohort_not_found")
         if not await self._permissions.has(user_id, READ, PermissionTarget.cohort(cohort_id)):
             raise _denied()
-        return await self._templates.list_for_bootcamp(bootcamps[cohort_id])
+        return await self._views(await self._templates.list_for_bootcamp(bootcamps[cohort_id]))
 
     # ------------------------------------------------------------------ 미리보기
     async def preview(
@@ -285,7 +298,17 @@ class GuildTemplateService:
 
     async def _views(self, templates: list[GuildTemplate]) -> list[TemplateView]:
         counts = await self._templates.applied_cohort_counts([t.id for t in templates])
-        return [TemplateView(t, counts.get(t.id, 0)) for t in templates]
+        labels = await self._contexts.labels(
+            {t.bootcamp_id for t in templates if t.bootcamp_id}, ()
+        )
+        return [
+            TemplateView(
+                t,
+                counts.get(t.id, 0),
+                labels.bootcamp_names.get(t.bootcamp_id) if t.bootcamp_id else None,
+            )
+            for t in templates
+        ]
 
     async def _record(
         self, actor: Actor, action: str, template: GuildTemplate, *, deleted: bool

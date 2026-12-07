@@ -7918,6 +7918,19 @@ export interface components {
              */
             bootcamp_id: string | null;
         };
+        /** DiscordGuildTemplatePage */
+        DiscordGuildTemplatePage: {
+            /** Items */
+            items: components["schemas"]["DiscordGuildTemplateSummary"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** @description 과정·공통 필터만 빼고 같은 조건의 범위별 건수 (G30) */
+            counts: components["schemas"]["DiscordGuildTemplateScopeCounts"];
+        };
         /** DiscordGuildTemplateRequest */
         DiscordGuildTemplateRequest: {
             /** Name */
@@ -7938,6 +7951,11 @@ export interface components {
              * @description null이면 공통 템플릿
              */
             bootcamp_id: string | null;
+            /**
+             * Bootcamp Name
+             * @description 과정 이름, 공통이면 null (G30)
+             */
+            bootcamp_name: string | null;
             /** Name */
             name: string;
             /** Description */
@@ -7952,6 +7970,15 @@ export interface components {
             updated_at: string | null;
             content: components["schemas"]["DiscordGuildTemplateContent"];
         };
+        /** DiscordGuildTemplateScopeCounts */
+        DiscordGuildTemplateScopeCounts: {
+            /** All */
+            ALL: number;
+            /** Bootcamp */
+            BOOTCAMP: number;
+            /** Common */
+            COMMON: number;
+        };
         /** DiscordGuildTemplateSummary */
         DiscordGuildTemplateSummary: {
             /**
@@ -7964,6 +7991,11 @@ export interface components {
              * @description null이면 공통 템플릿
              */
             bootcamp_id: string | null;
+            /**
+             * Bootcamp Name
+             * @description 과정 이름, 공통이면 null (G30)
+             */
+            bootcamp_name: string | null;
             /** Name */
             name: string;
             /** Description */
@@ -10578,17 +10610,6 @@ export interface components {
         Page_DiscordExecutionResponse_: {
             /** Items */
             items: components["schemas"]["DiscordExecutionResponse"][];
-            /** Total */
-            total: number;
-            /** Limit */
-            limit: number;
-            /** Offset */
-            offset: number;
-        };
-        /** Page[DiscordGuildTemplateSummary] */
-        Page_DiscordGuildTemplateSummary_: {
-            /** Items */
-            items: components["schemas"]["DiscordGuildTemplateSummary"][];
             /** Total */
             total: number;
             /** Limit */
@@ -22437,6 +22458,8 @@ export interface operations {
                 bootcamp_id?: string | null;
                 /** @description true 공통만, false 과정만 */
                 common?: boolean | null;
+                /** @description 이름 검색 (G30) */
+                q?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -22452,7 +22475,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_DiscordGuildTemplateSummary_"];
+                    "application/json": components["schemas"]["DiscordGuildTemplatePage"];
                 };
             };
             /** @description Validation Error */
