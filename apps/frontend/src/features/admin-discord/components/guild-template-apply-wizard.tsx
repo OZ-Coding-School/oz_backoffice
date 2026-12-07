@@ -38,7 +38,7 @@ import {
   type ApplyStep,
   type TemplatePlan,
 } from "../guild-template-apply";
-import { repeatVariable, type GuildTemplate } from "../guild-templates";
+import { REPEAT_SET_HELP, SYSTEM_VARIABLE_HELP, repeatVariable, type GuildTemplate } from "../guild-templates";
 import { GuildTemplateScopeBadge } from "./guild-template-parts";
 import { PlanItemList, PlanSummaryTiles } from "./guild-template-plan";
 import { StepBar } from "./step-bar";
@@ -303,7 +303,7 @@ function TemplateStep({
             {t.description ? <span className="pl-6 text-caption text-muted-foreground">{t.description}</span> : null}
             <span className="pl-6 text-caption text-muted-foreground tabular-nums">
               역할 {t.counts.roles} · 카테고리 {t.counts.categories} · 채널 {t.counts.channels}
-              {t.counts.repeat_sets ? ` · 여러 개 만들기 ${t.counts.repeat_sets}` : ""}
+              {t.counts.repeat_sets ? ` · 반복 생성 변수 ${t.counts.repeat_sets}` : ""}
             </span>
           </button>
         );
@@ -333,7 +333,7 @@ function InputsStep({
   };
   return (
     <>
-      <PanelSection title="자동으로 채우는 값">
+      <PanelSection title="시스템 변수" actions={<HelpTip label="시스템 변수">{SYSTEM_VARIABLE_HELP}</HelpTip>}>
         <PanelRow label="과정명">{cohort.bootcamp_name}</PanelRow>
         <PanelRow label="기수">{cohort.cohort_number}기</PanelRow>
         <p className="text-caption text-muted-foreground">{"{과정 코드}는 학사 과정 코드로 채워요."}</p>
@@ -369,7 +369,11 @@ function InputsStep({
         if (s.kind === "RANGE") {
           const count = r.end - r.start + 1;
           return (
-            <PanelSection key={s.key} title={`여러 개 만들기 · ${s.label}`}>
+            <PanelSection
+              key={s.key}
+              title={`반복 생성 변수 · ${s.label}`}
+              actions={<HelpTip label={`반복 생성 변수 ${s.label}`}>{REPEAT_SET_HELP}</HelpTip>}
+            >
               <PanelRow label="번호" htmlFor={`${id}-${s.key}-start`}>
                 <span className="flex items-center gap-2 font-normal">
                   <Input
@@ -406,7 +410,11 @@ function InputsStep({
           );
         }
         return (
-          <PanelSection key={s.key} title={`여러 개 만들기 · ${s.label}`}>
+          <PanelSection
+            key={s.key}
+            title={`반복 생성 변수 · ${s.label}`}
+            actions={<HelpTip label={`반복 생성 변수 ${s.label}`}>{REPEAT_SET_HELP}</HelpTip>}
+          >
             <p className="text-caption text-muted-foreground">
               줄마다 값 하나. 값 수만큼 만들고 {variable}를 그 값으로 채워요. 최대 {MAX_ROWS}개.
             </p>

@@ -101,6 +101,14 @@ export function isPrivate(overwrites: readonly TemplateOverwrite[]): boolean {
   return overwrites.some((o) => o.role === EVERYONE && o.view_channel === "deny");
 }
 
+/** 시스템 변수 설명 (F142) */
+export const SYSTEM_VARIABLE_HELP =
+  "적용하는 기수의 정보로 자동으로 채우는 변수예요. {과정 코드}·{과정명}·{기수}를 이름에 넣으면 그 기수의 값으로 바뀌어요.";
+
+/** 반복 생성 변수 설명 (F142) */
+export const REPEAT_SET_HELP =
+  "역할·카테고리·채널을 반복해서 만들 때 쓰는 변수예요. 숫자 범위(1~5팀)는 번호마다, 값 목록(웹·AI)은 값마다 하나씩 만들고, 적용할 때 범위·값을 바꿀 수 있어요.";
+
 /** 이름에 넣는 반복 값 이름 (G31): 숫자 범위 '팀' → '팀 번호', 값 목록 '트랙' → '트랙' */
 export function repeatVariable(s: Pick<TemplateRepeatSet, "label" | "kind">): string {
   return s.kind === "RANGE" ? `${s.label} 번호` : s.label;

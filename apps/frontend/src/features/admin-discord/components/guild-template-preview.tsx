@@ -111,6 +111,7 @@ function ServerView({ expansion }: { expansion: Expansion }) {
   const selected = expansion.channels.find((c) => c.id === selectedId) ?? first;
   const rows = selected ? channelOverwrites(expansion, selected) : [];
   const see = selected ? rolesWhoSee(expansion, rows) : null;
+  const shownRoles = see ? expansion.roles.filter((r) => see.has(r.id)) : expansion.roles;
 
   const channelButton = (ch: ExpandedChannel) => {
     const Icon = ch.type === "VOICE" ? Volume2 : Hash;
@@ -237,19 +238,17 @@ function ServerView({ expansion }: { expansion: Expansion }) {
         className="flex w-56 shrink-0 flex-col gap-2 overflow-y-auto bg-discord-code-bg p-3"
       >
         <h4 className="text-caption font-semibold tracking-wide text-discord-muted uppercase">
-          {`역할 — ${expansion.roles.length}`}
+          {see ? `볼 수 있는 역할 — ${shownRoles.length}` : `역할 — ${shownRoles.length}`}
         </h4>
-        {see ? <p className="text-caption text-discord-muted">진한 역할이 고른 채널을 볼 수 있어요.</p> : null}
+        {see && !shownRoles.length ? (
+          <p className="text-caption text-discord-muted">이 채널을 볼 수 있는 템플릿 역할이 없어요.</p>
+        ) : null}
         <ul aria-label="역할 목록" className="flex flex-col gap-0.5">
-          {expansion.roles.map((r) => (
+          {shownRoles.map((r) => (
             <li
               key={r.id}
               aria-label={r.name}
-              data-sees={see ? see.has(r.id) : undefined}
-              className={cn(
-                "flex h-8 items-center gap-2 rounded-md px-2 text-body text-discord-text",
-                see && !see.has(r.id) && "opacity-40",
-              )}
+              className="flex h-8 items-center gap-2 rounded-md px-2 text-body text-discord-text"
             >
               <RoleDot color={r.color ?? null} />
               <span className="min-w-0 flex-1 truncate">{r.name}</span>
@@ -356,7 +355,7 @@ function ExampleDialog({
         ) : null}
         {sets.length ? (
           <div className="flex flex-col gap-2">
-            <span className="text-body-strong text-foreground">여러 개 만들기</span>
+            <span className="text-body-strong text-foreground">반복 생성 변수</span>
             {sets.map((s) => {
               const r = repeats[s.key];
               if (!r) return null;

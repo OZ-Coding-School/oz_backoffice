@@ -58,7 +58,7 @@ export function AddCard({ label, onClick }: { label: string; onClick: () => void
 
 const SYSTEM_HELP = "적용하는 기수의 값으로 바뀌어요 (시스템 변수).";
 const VARIABLE_HELP = "템플릿을 적용할 때 운영진이 값을 입력해요 (사용자 변수). 기본값이 있으면 그대로 써도 돼요.";
-const REPEAT_HELP = "이 항목을 여러 개 만들 때 하나씩 바뀌는 값이에요.";
+const REPEAT_HELP = "역할·카테고리·채널을 반복해서 만들 때 하나씩 바뀌는 값이에요 (반복 생성 변수).";
 
 /**
  * 이름 칸 (F137·F138): 글자 칸 + [+ 값 넣기] + 칸 바로 아래 예시 결과 줄.
@@ -228,7 +228,7 @@ function ValuePicker({
           />
         ) : (
           <>
-            <PickerGroup title="기수 정보" help={SYSTEM_HELP}>
+            <PickerGroup title="시스템 변수" help={SYSTEM_HELP}>
               {SYSTEM_VARIABLES.map((name) => (
                 <PickerRow
                   key={name}
@@ -264,7 +264,7 @@ function ValuePicker({
               ) : null}
             </PickerGroup>
             {sets.length ? (
-              <PickerGroup title="여러 개 만들기 값" help={REPEAT_HELP}>
+              <PickerGroup title="반복 생성 변수" help={REPEAT_HELP}>
                 {sets.map((s) => (
                   <PickerRow
                     key={s.key}
@@ -399,7 +399,7 @@ function VariableForm({
   );
 }
 
-/** 여러 개 만들기 새로 만들기·고치기 (G31): 이름 + 숫자 범위 기본 시작 ~ 끝 또는 값 줄 목록 */
+/** 반복 생성 변수 새로 만들기·고치기 (G31·F142): 이름 + 숫자 범위 기본 시작 ~ 끝 또는 값 줄 목록 */
 export function RepeatSetForm({
   initial,
   submitLabel,
@@ -432,7 +432,7 @@ export function RepeatSetForm({
   };
   const number = (v: string) => (v === "" ? Number.NaN : Number(v));
   return (
-    <section aria-label={`${range ? "숫자 범위" : "값 목록"}로 여러 개 만들기`} className="flex flex-col gap-3">
+    <section aria-label={`${range ? "숫자 범위" : "값 목록"} 반복 생성 변수`} className="flex flex-col gap-3">
       <p className="text-caption text-muted-foreground">
         {range
           ? "번호마다 하나씩 만들어요. 이름에는 {이름 번호}로 넣어요. 적용할 때 범위를 바꿀 수 있어요."
@@ -631,8 +631,8 @@ export function ItemRepeatField<T extends ItemRepeats & { name: string }>({
       {creating ? (
         <Dialog open onOpenChange={(o) => (o ? undefined : setCreating(null))}>
           <DialogContent className="flex max-w-120 flex-col gap-4 p-6">
-            <DialogTitle className="text-h2 text-foreground">{`${KIND_LABELS[creating.kind]}로 여러 개 만들기`}</DialogTitle>
-            <DialogDescription className="sr-only">새 여러 개 만들기</DialogDescription>
+            <DialogTitle className="text-h2 text-foreground">{`반복 생성 변수 만들기 · ${KIND_LABELS[creating.kind]}`}</DialogTitle>
+            <DialogDescription className="sr-only">새 반복 생성 변수</DialogDescription>
             <RepeatSetForm
               initial={creating}
               submitLabel="만들기"

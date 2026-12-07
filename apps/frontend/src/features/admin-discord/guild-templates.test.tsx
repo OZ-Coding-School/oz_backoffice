@@ -303,7 +303,7 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     expect(await screen.findByText("서버 템플릿이 없어요")).toBeInTheDocument();
   });
 
-  it("정보 탭: 기본 정보·사용자 변수·여러 개 만들기·@everyone", async () => {
+  it("정보 탭: 기본 정보·사용자 변수·반복 생성 변수·@everyone", async () => {
     mockApi();
     await renderRoute(`${PATH}?template=${T_COURSE}`);
     const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
@@ -314,6 +314,9 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     expect(within(sheet).getByRole("listitem", { name: "팀" })).toHaveTextContent(
       "팀숫자 범위2곳에서 씀{팀 번호} · 기본 1 ~ 5",
     );
+    expect(within(sheet).getByText("반복 생성 변수 1개")).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "반복 생성 변수 설명" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "사용자 변수 설명" })).toBeInTheDocument();
     expect(within(sheet).getByText("서버의 @everyone 권한을 건드리지 않아요.")).toBeInTheDocument();
   });
 
@@ -330,11 +333,11 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     expect(within(sheet).getByText("관리자")).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(within(list).getByRole("button", { name: "팀 번호팀여러 개" }));
-    expect(within(sheet).getByText("여러 개 · 팀")).toBeInTheDocument();
+    expect(within(sheet).getAllByText("여러 개 · 팀")).toHaveLength(2);
     expect(within(sheet).getByText("켠 권한이 없어요.")).toBeInTheDocument();
     // 전용 역할: 그 카테고리와 같은 값으로 여러 개
     await user.click(within(list).getByRole("button", { name: "팀 번호팀원전용여러 개" }));
-    expect(within(sheet).getByText("여러 개 · 팀")).toBeInTheDocument();
+    expect(within(sheet).getAllByText("여러 개 · 팀")).toHaveLength(2);
     expect(within(sheet).getByText("팀 공간")).toBeInTheDocument();
   });
 
@@ -355,7 +358,7 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     await user.click(within(tree).getByRole("button", { name: "운영-회의비공개" }));
     expect(within(sheet).getByText("카테고리 권한을 그대로 따라요.")).toBeInTheDocument();
     await user.click(within(tree).getByRole("button", { name: "팀 번호팀-음성" }));
-    expect(within(sheet).getByText("카테고리를 따라 · 팀")).toBeInTheDocument();
+    expect(within(sheet).getByText("카테고리를 따라 여러 개 · 팀")).toBeInTheDocument();
     await user.click(within(tree).getByRole("button", { name: "팀 번호팀 공간여러 개" }));
     expect(within(sheet).getByRole("table", { name: "역할별 권한" })).toHaveTextContent("멘토서버 역할허용상속");
     expect(within(sheet).getByText("팀원")).toBeInTheDocument();
@@ -640,7 +643,7 @@ describe("서버 템플릿 위저드 역할 단계 (FD-6d-1)", () => {
     await user.click(within(editor).getByRole("switch", { name: "이 역할 여러 개 만들기" }));
     await user.click(within(editor).getByRole("combobox", { name: "값 목록" }));
     await user.click(await screen.findByRole("option", { name: "+ 새로 만들기" }));
-    const dialog = await screen.findByRole("dialog", { name: "값 목록로 여러 개 만들기" });
+    const dialog = await screen.findByRole("dialog", { name: "반복 생성 변수 만들기 · 값 목록" });
     // 물어볼 값과 같은 이름은 쓸 수 없다
     await user.type(within(dialog).getByLabelText("이름"), "트랙");
     await user.click(within(dialog).getByRole("button", { name: "만들기" }));
@@ -967,12 +970,13 @@ describe("서버 템플릿 위저드 미리보기 단계 (FD-6d-3)", () => {
     expect(detail).toHaveTextContent("비공개");
     expect(detail).toHaveTextContent("카테고리 권한을 따라요");
     expect(within(detail).getByRole("listitem", { name: "12기 운영진" })).toHaveTextContent("보기 허용 · 보내기 허용");
-    expect(within(roles).getByRole("listitem", { name: "12기 운영진" })).toHaveAttribute("data-sees", "true");
-    expect(within(roles).getByRole("listitem", { name: "12기 수강생" })).toHaveAttribute("data-sees", "false");
+    expect(within(roles).getByRole("listitem", { name: "12기 운영진" })).toBeInTheDocument();
+    expect(within(roles).queryByRole("listitem", { name: "12기 수강생" })).not.toBeInTheDocument();
+    expect(roles).toHaveTextContent("볼 수 있는 역할 — 1");
     // 공개 채널은 모든 역할이 본다
     await user.click(within(channels).getByRole("button", { name: /공지/ }));
     expect(within(form).getByRole("region", { name: "고른 채널" })).toHaveTextContent("모든 멤버 공개");
-    expect(within(roles).getByRole("listitem", { name: "12기 수강생" })).toHaveAttribute("data-sees", "true");
+    expect(within(roles).getByRole("listitem", { name: "12기 수강생" })).toBeInTheDocument();
   });
 
   it("[예시 값 바꾸기]: 기수 없이·범위를 바꿔 다시 펼친다 (템플릿에는 저장하지 않음)", async () => {

@@ -122,7 +122,9 @@ function RoleView({ content, entry }: { content: GuildTemplateContent; entry: Ro
         <PanelRow label="멘션 허용" help="모든 멤버가 @역할로 이 역할을 멘션할 수 있어요.">
           {r.mentionable ? "예" : "아니요"}
         </PanelRow>
-        <PanelRow label="여러 개 만들기">{repeatLabel(content, repeats) ?? "한 번만 만들어요"}</PanelRow>
+        <PanelRow label="만드는 개수">
+          {repeatLabel(content, repeats) ? `여러 개 · ${repeatLabel(content, repeats)}` : "하나만"}
+        </PanelRow>
       </PanelSection>
       <PanelSection title={`권한 ${granted.size}개`}>
         {granted.size === 0 ? (
@@ -343,9 +345,12 @@ function PickedView({ content, picked }: { content: GuildTemplateContent; picked
             )}
           </PanelRow>
         ) : null}
-        <PanelRow label="여러 개 만들기">
-          {repeatLabel(content, node) ??
-            (parent ? `카테고리를 따라 · ${repeatLabel(content, parent)}` : "한 번만 만들어요")}
+        <PanelRow label="만드는 개수">
+          {repeatLabel(content, node)
+            ? `여러 개 · ${repeatLabel(content, node)}`
+            : parent
+              ? `카테고리를 따라 여러 개 · ${repeatLabel(content, parent)}`
+              : "하나만"}
         </PanelRow>
         {node.own_role ? (
           <PanelRow label="전용 역할" help="항목마다 같은 값으로 하나씩 만들고 이 항목 권한에 연결해요.">
