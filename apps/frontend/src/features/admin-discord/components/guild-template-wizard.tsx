@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { PanelHead } from "@/components/panel";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Segmented } from "@/components/ui/segmented";
 import { DiscardDialog } from "@/features/admin-org/components/shared";
 import { errorText } from "@/features/admin-org/text";
 import { staffAccessQuery } from "@/features/staff/api";
@@ -20,6 +19,13 @@ import {
   sameDraft,
   type GuildTemplateDraft,
 } from "../guild-template-draft";
+import {
+  exampleCohorts,
+  exampleFor,
+  expansionQuery,
+  initialExample,
+  type PreviewExample,
+} from "../guild-template-preview";
 import {
   exampleSystem,
   pruneUnused,
@@ -40,15 +46,11 @@ import {
 import { ChannelsEditor } from "./guild-template-channels-editor";
 import { InfoStep } from "./guild-template-info-editor";
 import { RolesEditor } from "./guild-template-roles-editor";
-import { TemplateChannelsTab, TemplateRolesTab } from "./guild-template-tabs";
+import { TemplatePreview } from "./guild-template-preview";
 import { StepBar } from "./step-bar";
 
 const templateOf = (search: object) => ("template" in search ? search.template : undefined);
 const stepOf = (search: object) => ("step" in search ? search.step : undefined);
-const PREVIEW_VIEWS = [
-  { value: "roles", label: "역할" },
-  { value: "channels", label: "카테고리·채널" },
-] as const;
 
 /**
  * 서버 템플릿 등록·수정 위저드 (F137·F138): 넓은 패널 안 `?step=` 기본 정보 → 역할 → 카테고리·채널 → 미리보기.
@@ -90,7 +92,8 @@ export function TemplateWizard({
   const [draft, setDraft] = useState(initial);
   const [touched, setTouched] = useState<TemplateStep | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
-  const [view, setView] = useState<"roles" | "channels">("roles");
+  // 미리보기 예시 값 (F140): 고르기 전에는 과정의 최근 기수·기본값
+  const [example, setExample] = useState<PreviewExample | null>(null);
   const create = useCreateGuildTemplate();
   const update = useUpdateGuildTemplate(template?.id ?? "");
   const pending = create.isPending || update.isPending;
@@ -166,6 +169,14 @@ export function TemplateWizard({
     null;
   const title = template ? `${template.name} 수정` : "서버 템플릿 추가";
   const preview = current === "preview" ? contentForSave(pruneUnused(draft.content)) : null;
+  const cohorts = exampleCohorts(access.data, draft.bootcampId);
+  const shown = exampleFor(example ?? initialExample(access.data, draft.bootcampId), draft.content);
+  const expansion = useQuery({
+    ...expansionQuery(preview ?? draft.content, shown),
+    enabled: preview !== null && access.isSuccess,
+  });
+  // 펼친 결과에 문제가 있거나 펼치는 중이면 저장하지 않는다 (F140)
+  const expanded = expansion.isSuccess;
   return (
     <TemplateEditingContext.Provider
       value={{ content: draft.content, setContent, system: exampleSystem(access.data, draft.bootcampId) }}
@@ -186,8 +197,9 @@ export function TemplateWizard({
         className="flex min-h-0 flex-1 flex-col"
         onSubmit={(e) => {
           e.preventDefault();
-          if (current === "preview") void save();
-          else next();
+          if (current === "preview") {
+            if (expanded) void save();
+          } else next();
         }}
       >
         {problems.length || errors.length ? (
@@ -224,12 +236,13 @@ export function TemplateWizard({
           ) : current === "channels" ? (
             <ChannelsEditor superAdmin={!!access.data?.is_super_admin} />
           ) : preview ? (
-            <>
-              <div className="border-b border-border px-6 py-3">
-                <Segmented label="미리보기" value={view} onChange={setView} options={PREVIEW_VIEWS} className="w-72" />
-              </div>
-              {view === "roles" ? <TemplateRolesTab content={preview} /> : <TemplateChannelsTab content={preview} />}
-            </>
+            <TemplatePreview
+              content={preview}
+              example={shown}
+              cohorts={cohorts}
+              onExample={setExample}
+              query={expansion}
+            />
           ) : null}
         </div>
         <div className="flex items-center gap-2 border-t border-border bg-card px-6 py-3">
@@ -243,7 +256,7 @@ export function TemplateWizard({
             </Button>
           ) : null}
           {current === "preview" ? (
-            <Button type="submit" disabled={pending || (!creating && !dirty)}>
+            <Button type="submit" disabled={pending || !expanded || (!creating && !dirty)}>
               {creating ? "생성" : "저장"}
             </Button>
           ) : (

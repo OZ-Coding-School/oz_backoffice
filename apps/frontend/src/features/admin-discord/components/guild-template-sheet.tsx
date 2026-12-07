@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/error-state";
 import { PanelHead, PanelRow, PanelSection } from "@/components/panel";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -220,7 +221,7 @@ function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemp
   );
 }
 
-/** 정보 탭: 기본 정보 · 사용자 변수 · 반복 기준 · @everyone 권한 */
+/** 정보 탭: 기본 정보 · 사용자 변수(적용할 때 물어보는 값) · 여러 개 만들기 · @everyone 권한 */
 function InfoTab({ template: t }: { template: GuildTemplate }) {
   const c = t.content;
   const variables = c.variables ?? [];
@@ -252,7 +253,14 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
         <PanelRow label="수정일">{t.updated_at ? formatKstDayTime(t.updated_at) : "—"}</PanelRow>
       </PanelSection>
 
-      <PanelSection title={`사용자 변수 ${variables.length}개`}>
+      <PanelSection
+        title={`사용자 변수 ${variables.length}개`}
+        actions={
+          <HelpTip label="사용자 변수">
+            {"적용할 때 물어보는 값이에요. 이름에 {이름}으로 넣으면 적용할 때 입력한 값으로 바뀌어요."}
+          </HelpTip>
+        }
+      >
         {variables.length ? (
           <ul aria-label="사용자 변수" className="flex flex-col gap-2">
             {variables.map((v) => (
