@@ -99,3 +99,4 @@
 | 95 | [FD-6d-1 서버 템플릿 등록·수정 위저드](95_discord_guild_template_wizard.md) | 완료 (#281) |
 | 96 | [FD-6d-2 서버 템플릿 위저드 카테고리·채널 단계](96_discord_guild_template_channels_step.md) | 완료 (#283) |
 | 97 | [FD-6d-3 서버 템플릿 위저드 미리보기 단계](97_discord_guild_template_preview.md) | 완료 (#285) |
+| 98 | [FD-6d-4 서버 템플릿 적용 위저드 용어·설명](98_discord_guild_template_apply_terms.md) | 완료 (#287) |

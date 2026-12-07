@@ -10,6 +10,7 @@ import { PanelRow, PanelSection } from "@/components/panel";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { DiscardDialog } from "@/features/admin-org/components/shared";
@@ -28,6 +29,8 @@ import {
   inputProblems,
   MAX_REPEAT_COUNT,
   MAX_ROWS,
+  repeatItemExamples,
+  type RepeatItemExample,
   usePreviewPlan,
   useStartApplication,
   VALUE_LIMIT,
@@ -323,6 +326,7 @@ function InputsStep({
   const id = useId();
   const variables = template.content.variables ?? [];
   const sets = template.content.repeat_sets ?? [];
+  const system = { 과정명: cohort.bootcamp_name, 기수: `${cohort.cohort_number}기` };
   const setRepeat = (key: string, patch: Partial<ApplyInputs["repeats"][string]>) => {
     const prev = inputs.repeats[key] ?? { start: 1, end: 1, values: [] };
     onChange({ ...inputs, repeats: { ...inputs.repeats, [key]: { ...prev, ...patch } } });
@@ -338,7 +342,14 @@ function InputsStep({
         <Alert variant="info" title="이 템플릿은 입력할 값이 없어요." description="[다음]으로 미리보기를 받아요." />
       ) : null}
       {variables.length ? (
-        <PanelSection title="사용자 변수">
+        <PanelSection
+          title="사용자 변수"
+          actions={
+            <HelpTip label="사용자 변수">
+              {"적용할 때 물어보는 값이에요. 이름에 {이름}으로 넣은 자리를 입력한 값으로 채워요."}
+            </HelpTip>
+          }
+        >
           {variables.map((v) => (
             <PanelRow key={v.name} label={v.name} htmlFor={`${id}-var-${v.name}`}>
               <Input
@@ -390,6 +401,7 @@ function InputsStep({
                   ? `${count}개 만들어요. ${variable}는 ${r.start}${count > 1 ? ` ~ ${r.end}` : ""}로 채워요.`
                   : `1~999 안에서 최대 ${MAX_REPEAT_COUNT}개까지 만들 수 있어요.`}
               </p>
+              <RepeatExamples label={s.label} examples={repeatItemExamples(template.content, s.key, inputs, system)} />
             </PanelSection>
           );
         }
@@ -436,9 +448,31 @@ function InputsStep({
                 <Plus />값 추가
               </Button>
             ) : null}
+            <RepeatExamples label={s.label} examples={repeatItemExamples(template.content, s.key, inputs, system)} />
           </PanelSection>
         );
       })}
     </>
+  );
+}
+
+/** 이 값으로 만들어지는 이름 (F141): 항목마다 앞 3개 + 총 개수 */
+function RepeatExamples({ label, examples }: { label: string; examples: RepeatItemExample[] }) {
+  if (!examples.length) return null;
+  return (
+    <div className="flex flex-col gap-1 rounded-lg bg-muted/50 px-3 py-2">
+      <p className="text-caption font-medium text-muted-foreground">이 값으로 만들어지는 이름</p>
+      <ul aria-label={`${label} 값으로 만들어지는 이름`} className="flex flex-col gap-1">
+        {examples.map((e, i) => (
+          <li key={i} className="flex gap-2 text-caption">
+            <span className="w-12 shrink-0 text-muted-foreground">{e.kind}</span>
+            <span className="min-w-0 break-words">
+              {e.names.join(", ") || "만들 항목이 없어요"}
+              {e.total > e.names.length ? ` … 총 ${e.total}개` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
