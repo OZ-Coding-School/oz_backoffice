@@ -26,6 +26,8 @@ def _entity(row: DiscordGuildTemplateApplicationModel) -> TemplateApplication:
         status=Status(row.status),
         inputs=row.inputs,
         plan=row.plan,
+        content=row.content,
+        adjusted=row.adjusted,
         result=row.result,
         error_message=row.error_message,
         created_at=row.created_at,
@@ -46,6 +48,8 @@ class TortoiseTemplateApplicationRepository:
             status=application.status,
             inputs=application.inputs,
             plan=application.plan,
+            content=application.content,
+            adjusted=application.adjusted,
             result=application.result,
         )
         application.created_at = row.created_at

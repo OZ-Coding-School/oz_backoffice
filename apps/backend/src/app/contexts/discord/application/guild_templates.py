@@ -67,6 +67,8 @@ class PreviewResult:
     template: GuildTemplate
     guild_id: str
     plan: Plan
+    content: TemplateContent  # 계획에 쓴 구성 (조정했으면 조정한 구성, G33)
+    adjusted: bool  # 템플릿 구성과 달랐는지
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,10 +193,17 @@ class GuildTemplateService:
 
     # ------------------------------------------------------------------ 미리보기
     async def preview(
-        self, actor: Actor, cohort_id: uuid.UUID, template_id: uuid.UUID, given: ApplyInput
+        self,
+        actor: Actor,
+        cohort_id: uuid.UUID,
+        template_id: uuid.UUID,
+        given: ApplyInput,
+        content: TemplateContent | None = None,
     ) -> PreviewResult:
         """적용 미리보기: 입력으로 펼치고 서버의 지금 상태(캐시 없이)와 맞춘 계획.
-        적용(DB-9c)도 같은 계획을 만든다. 권한은 그 기수의 `discord.guild_template.manage`."""
+        적용(DB-9c)도 같은 계획을 만든다. 권한은 그 기수의 `discord.guild_template.manage`.
+        `content`를 주면 이번 적용에만 그 구성을 쓴다(구성 조정 G32·G33: 템플릿 저장과
+        같은 검증, 위험 권한이 템플릿과 다르면 최고 관리자만)."""
         if self._cohorts is None:
             raise RuntimeError("미리보기에는 기수 조회가 필요합니다.")
         cohort = (await self._cohorts.get_many([cohort_id])).get(cohort_id)
@@ -216,13 +225,18 @@ class GuildTemplateService:
                 "기수 과정의 템플릿이나 공통 템플릿만 적용할 수 있습니다.",
                 code="guild_template_bootcamp_mismatch",
             )
+        used, adjusted = template.content, False
+        if content is not None:
+            _check(content, dangerous_grants(template.content), actor, what="조정한 구성")
+            used = content
+            adjusted = content_to_json(content) != content_to_json(template.content)
         system = {
             "과정 코드": cohort.bootcamp_code,
             "과정명": cohort.bootcamp_name,
             "기수": f"{cohort.cohort_number}기",
         }
         try:
-            expanded = expand(template.content, system, given)
+            expanded = expand(used, system, given)
             state = await self._guild_state(cohort.discord_guild_id)
             plan = build_plan(expanded, state, super_admin=actor.is_super_admin)
         except TemplateInputError as e:
@@ -236,7 +250,7 @@ class GuildTemplateService:
                 "있습니다.",
                 code="dangerous_permission_super_admin_only",
             ) from e
-        return PreviewResult(template, cohort.discord_guild_id, plan)
+        return PreviewResult(template, cohort.discord_guild_id, plan, used, adjusted)
 
     async def _guild_state(self, guild_id: str) -> GuildState:
         """미리보기·적용은 캐시 없이 최신 서버 상태로 계획한다."""
@@ -328,11 +342,17 @@ class GuildTemplateService:
         )
 
 
-def _check(content: TemplateContent, before: set[tuple[str, str]], actor: Actor) -> None:
+def _check(
+    content: TemplateContent,
+    before: set[tuple[str, str]],
+    actor: Actor,
+    *,
+    what: str = "템플릿 구성",
+) -> None:
     errors = validate_content(content)
     if errors:
         raise BusinessRuleViolation(
-            "템플릿 구성이 올바르지 않습니다: " + " / ".join(errors), code="invalid_guild_template"
+            f"{what}이 올바르지 않습니다: " + " / ".join(errors), code="invalid_guild_template"
         )
     if dangerous_grants(content) != before and not actor.is_super_admin:
         raise PermissionDeniedError(

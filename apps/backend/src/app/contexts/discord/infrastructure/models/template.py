@@ -79,6 +79,9 @@ class DiscordGuildTemplateApplicationModel(models.Model):
     )
     inputs = fields.JSONField[dict[str, Any]]()
     plan = fields.JSONField[dict[str, Any]]()
+    # 이번 적용에 쓴 구성 (G33, DB-9f 이전 이력은 null)과 템플릿 구성과 달랐는지
+    content = fields.JSONField[dict[str, Any] | None](null=True)
+    adjusted = fields.BooleanField(default=False)
     result = fields.JSONField[dict[str, Any] | None](null=True)
     error_message = fields.CharField(max_length=500, null=True)
     created_at = fields.DatetimeField(auto_now_add=True)

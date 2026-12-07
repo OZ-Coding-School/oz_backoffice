@@ -121,6 +121,7 @@ function application(extra: Partial<TemplateApplication> = {}): TemplateApplicat
     summary: PLAN.summary,
     progress: { done: 4, total: 4 },
     failed: 0,
+    adjusted: false,
     error_message: null,
     created_at: "2026-12-07T01:00:00Z",
     started_at: "2026-12-07T01:00:01Z",
@@ -133,6 +134,7 @@ function detail(extra: Partial<TemplateApplication> = {}): TemplateApplicationDe
   return {
     ...application(extra),
     inputs: { template_id: T_COURSE, variables: { 트랙: "AI" }, repeats: { team: { start: 1, end: 2 } } },
+    content: null,
     items: ITEMS.map((i) => ({
       ...i,
       status: i.action === "CONFLICT" ? "SKIPPED" : i.id === "channel:notice:1" ? "FAILED" : "SUCCEEDED",
