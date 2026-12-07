@@ -314,6 +314,8 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
         .map((li) => li.textContent),
     ).toEqual(["카테고리알고리즘 스터디, CS 스터디", "채널알고리즘-AI, CS-AI"]);
     expect(screen.getByRole("button", { name: "사용자 변수 설명" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "시스템 변수 설명" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "반복 생성 변수 팀 설명" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "다음 · 미리보기" }));
 
     // 미리보기: 요약, 충돌 안내, 처음엔 '그대로'를 숨긴다
@@ -400,7 +402,7 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
     expect(await screen.findByText("적용을 마쳤어요")).toBeInTheDocument();
     expect(screen.getByText("AI")).toBeInTheDocument();
     expect(screen.getByText("1 ~ 2")).toBeInTheDocument();
-    expect(screen.getByText("여러 개 만들기 · 팀")).toBeInTheDocument();
+    expect(screen.getByText("반복 생성 변수 · 팀")).toBeInTheDocument();
     expect(screen.getByRole("listitem", { name: "충돌 공지" })).toHaveTextContent("건너뜀");
     await user.click(screen.getByRole("button", { name: "템플릿 탭으로" }));
     expect(await screen.findByRole("button", { name: "템플릿 적용" })).toBeInTheDocument();

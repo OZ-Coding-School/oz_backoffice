@@ -246,11 +246,11 @@ function ApplicationBody({ detail: d }: { detail: TemplateApplicationDetail }) {
   );
 }
 
-/** 입력값: 사용자 변수 값, 여러 개 만들기마다 시작 ~ 끝 번호 또는 값 목록 */
+/** 입력값: 사용자 변수 값, 반복 생성 변수마다 시작 ~ 끝 번호 또는 값 목록 */
 function InputRows({ detail: d }: { detail: TemplateApplicationDetail }) {
   const variables = Object.entries(d.inputs.variables ?? {});
   const repeats = Object.entries(d.inputs.repeats ?? {});
-  // 여러 개 만들기 이름은 템플릿에서 찾는다 (템플릿을 지웠으면 '여러 개 만들기')
+  // 반복 생성 변수 이름은 템플릿에서 찾는다 (템플릿을 지웠으면 '이름 없음')
   const template = useQuery({
     ...guildTemplateQuery(d.template_id ?? ""),
     enabled: !!d.template_id && repeats.length > 0,
@@ -265,7 +265,7 @@ function InputRows({ detail: d }: { detail: TemplateApplicationDetail }) {
       ))}
       {repeats.map(([key, r]) => {
         return (
-          <PanelRow key={key} label={`여러 개 만들기 · ${labels.get(key) ?? "이름 없음"}`}>
+          <PanelRow key={key} label={`반복 생성 변수 · ${labels.get(key) ?? "이름 없음"}`}>
             {r.values
               ? r.values.join(", ") || "값 없음"
               : r.start != null && r.end != null

@@ -29,6 +29,7 @@ import {
   canCreateGuildTemplate,
   canManageGuildTemplate,
   guildTemplateQuery,
+  REPEAT_SET_HELP,
   repeatUsage,
   repeatVariable,
   useDeleteGuildTemplate,
@@ -221,7 +222,7 @@ function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemp
   );
 }
 
-/** 정보 탭: 기본 정보 · 사용자 변수(적용할 때 물어보는 값) · 여러 개 만들기 · @everyone 권한 */
+/** 정보 탭: 기본 정보 · 사용자 변수(적용할 때 물어보는 값) · 반복 생성 변수 · @everyone 권한 */
 function InfoTab({ template: t }: { template: GuildTemplate }) {
   const c = t.content;
   const variables = c.variables ?? [];
@@ -283,9 +284,12 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
         )}
       </PanelSection>
 
-      <PanelSection title={`여러 개 만들기 ${repeatSets.length}개`}>
+      <PanelSection
+        title={`반복 생성 변수 ${repeatSets.length}개`}
+        actions={<HelpTip label="반복 생성 변수">{REPEAT_SET_HELP}</HelpTip>}
+      >
         {repeatSets.length ? (
-          <ul aria-label="여러 개 만들기" className="flex flex-col gap-2">
+          <ul aria-label="반복 생성 변수" className="flex flex-col gap-2">
             {repeatSets.map((s) => {
               const used = repeatUsage(c, s.key);
               return (
@@ -313,7 +317,7 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
             })}
           </ul>
         ) : (
-          <p className="text-body text-muted-foreground">여러 개 만들기가 없어요. 모든 항목을 한 번씩만 만들어요.</p>
+          <p className="text-body text-muted-foreground">반복 생성 변수가 없어요. 모든 항목을 한 번씩만 만들어요.</p>
         )}
         <p className="text-caption text-muted-foreground">{REPEAT_HELP}</p>
       </PanelSection>
