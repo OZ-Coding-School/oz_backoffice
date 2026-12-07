@@ -1,7 +1,7 @@
 # 161. 서버 템플릿 적용 구성 조정 (DB-9f)
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 상태: 완료
+- 관련 PR: #280
 - 관련 결정: `docs/decisions.md` G32(적용 입력 개편·구성 조정), G33(구성 조정 요청·이력)
 - 계획: `docs/implement_plans/discord_backend.md` DB-9f, `docs/implement_plans/discord_frontend.md` FD-6d-4
 - 이전 기록: [145. 서버 템플릿 적용·이력 (DB-9c)](145_discord_guild_template_applications.md), [160. 서버 템플릿 구성 형식 개편 (DB-9e)](160_discord_guild_template_repeat_format.md)
