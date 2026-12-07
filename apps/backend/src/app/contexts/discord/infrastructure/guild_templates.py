@@ -4,6 +4,7 @@ import uuid
 
 from tortoise.expressions import Q, RawSQL
 from tortoise.functions import Count
+from tortoise.queryset import QuerySet
 
 from app.contexts.discord.domain.guild_templates import (
     GuildTemplate,
@@ -29,6 +30,19 @@ def _entity(row: DiscordGuildTemplateModel) -> GuildTemplate:
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
+
+
+def _visible(
+    visible_bootcamp_ids: frozenset[uuid.UUID] | None, query: str | None
+) -> QuerySet[DiscordGuildTemplateModel]:
+    rows = DiscordGuildTemplateModel.all()
+    if visible_bootcamp_ids is not None:
+        rows = rows.filter(
+            Q(bootcamp_id__isnull=True) | Q(bootcamp_id__in=list(visible_bootcamp_ids))
+        )
+    if query:
+        rows = rows.filter(name__icontains=query)
+    return rows
 
 
 class TortoiseGuildTemplateRepository:
@@ -63,26 +77,31 @@ class TortoiseGuildTemplateRepository:
         visible_bootcamp_ids: frozenset[uuid.UUID] | None,
         bootcamp_id: uuid.UUID | None,
         common: bool | None,
+        query: str | None = None,
         limit: int,
         offset: int,
     ) -> tuple[list[GuildTemplate], int]:
-        query = DiscordGuildTemplateModel.all()
-        if visible_bootcamp_ids is not None:
-            query = query.filter(
-                Q(bootcamp_id__isnull=True) | Q(bootcamp_id__in=list(visible_bootcamp_ids))
-            )
+        filtered = _visible(visible_bootcamp_ids, query)
         if bootcamp_id is not None:
-            query = query.filter(bootcamp_id=bootcamp_id)
+            filtered = filtered.filter(bootcamp_id=bootcamp_id)
         if common is not None:
-            query = query.filter(bootcamp_id__isnull=common)
-        total = await query.count()
+            filtered = filtered.filter(bootcamp_id__isnull=common)
+        total = await filtered.count()
         rows = (
-            await query.annotate(scope_order=RawSQL(_SCOPE_ORDER))
+            await filtered.annotate(scope_order=RawSQL(_SCOPE_ORDER))
             .order_by("scope_order", "name", "id")
             .offset(offset)
             .limit(limit)
         )
         return [_entity(row) for row in rows], total
+
+    async def count_by_scope(
+        self, *, visible_bootcamp_ids: frozenset[uuid.UUID] | None, query: str | None
+    ) -> dict[str, int]:
+        base = _visible(visible_bootcamp_ids, query)
+        common = await base.filter(bootcamp_id__isnull=True).count()
+        bootcamp = await base.filter(bootcamp_id__isnull=False).count()
+        return {"ALL": common + bootcamp, "BOOTCAMP": bootcamp, "COMMON": common}
 
     async def list_for_bootcamp(self, bootcamp_id: uuid.UUID) -> list[GuildTemplate]:
         rows = (

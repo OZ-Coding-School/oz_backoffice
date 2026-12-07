@@ -93,6 +93,38 @@ async def test_crud_counts_and_rules(client: AsyncClient, admin: dict[str, str])
     ]
 
 
+async def test_list_names_search_and_counts(
+    client: AsyncClient, settings: Settings, admin: dict[str, str]
+) -> None:
+    """목록 보완 (DB-9d, G30): 과정 이름, 이름 검색, 범위 탭 건수."""
+    mine, other = await create_cohort(), await create_cohort()
+    common = await _create(client, admin, name="공통 기본", bootcamp_id=None)
+    await _create(client, admin, name="공통 실습", bootcamp_id=None)
+    course = await _create(client, admin, name="과정 기본", bootcamp_id=str(mine.bootcamp_id))
+    await _create(client, admin, name="다른 과정 기본", bootcamp_id=str(other.bootcamp_id))
+    assert common["bootcamp_name"] is None
+    assert course["bootcamp_name"].startswith("운영과정 ")
+
+    listed = (await client.get(f"{API}/guild-templates", headers=admin)).json()
+    assert listed["counts"] == {"ALL": 4, "BOOTCAMP": 2, "COMMON": 2}
+    names = {t["name"]: t["bootcamp_name"] for t in listed["items"]}
+    assert names["과정 기본"] == course["bootcamp_name"]
+
+    # 범위·과정 필터는 건수에 영향이 없고, 검색은 목록과 건수 모두에 반영
+    found = (
+        await client.get(
+            f"{API}/guild-templates", params={"q": " 기본 ", "common": "false"}, headers=admin
+        )
+    ).json()
+    assert [t["name"] for t in found["items"]] == ["과정 기본", "다른 과정 기본"]
+    assert (found["total"], found["counts"]) == (2, {"ALL": 3, "BOOTCAMP": 2, "COMMON": 1})
+
+    # 담당 범위 밖 과정은 건수에서도 빠진다
+    staff = await _staff(settings, {READ}, cohort_ids=(mine.id,))
+    scoped = (await client.get(f"{API}/guild-templates", headers=staff)).json()
+    assert scoped["counts"] == {"ALL": 3, "BOOTCAMP": 1, "COMMON": 2}
+
+
 async def test_scope_permissions(
     client: AsyncClient, settings: Settings, admin: dict[str, str]
 ) -> None:

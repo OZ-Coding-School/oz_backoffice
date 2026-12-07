@@ -510,10 +510,17 @@ class GuildTemplateRepository(Protocol):
         visible_bootcamp_ids: frozenset[uuid.UUID] | None,
         bootcamp_id: uuid.UUID | None,
         common: bool | None,
+        query: str | None = None,
         limit: int,
         offset: int,
     ) -> tuple[list[GuildTemplate], int]:
         """공통 → 과정 템플릿, 이름순. visible_bootcamp_ids가 None이면 제한 없음."""
+        ...
+
+    async def count_by_scope(
+        self, *, visible_bootcamp_ids: frozenset[uuid.UUID] | None, query: str | None
+    ) -> dict[str, int]:
+        """범위 탭 건수 {ALL, BOOTCAMP, COMMON}: 과정·공통 필터 없이 검색·볼 범위만 (G30)."""
         ...
 
     async def list_for_bootcamp(self, bootcamp_id: uuid.UUID) -> list[GuildTemplate]:

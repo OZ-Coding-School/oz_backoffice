@@ -16716,6 +16716,25 @@
             "description": "true 공통만, false 과정만"
           },
           {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이름 검색 (G30)",
+              "title": "Q"
+            },
+            "description": "이름 검색 (G30)"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -16745,7 +16764,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page_DiscordGuildTemplateSummary_"
+                  "$ref": "#/components/schemas/DiscordGuildTemplatePage"
                 }
               }
             }
@@ -26595,6 +26614,42 @@
         ],
         "title": "DiscordGuildTemplateCreateRequest"
       },
+      "DiscordGuildTemplatePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordGuildTemplateSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/DiscordGuildTemplateScopeCounts",
+            "description": "과정·공통 필터만 빼고 같은 조건의 범위별 건수 (G30)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "counts"
+        ],
+        "title": "DiscordGuildTemplatePage"
+      },
       "DiscordGuildTemplateRequest": {
         "properties": {
           "name": {
@@ -26646,6 +26701,18 @@
             "title": "Bootcamp Id",
             "description": "null이면 공통 템플릿"
           },
+          "bootcamp_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bootcamp Name",
+            "description": "과정 이름, 공통이면 null (G30)"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -26701,6 +26768,7 @@
         "required": [
           "id",
           "bootcamp_id",
+          "bootcamp_name",
           "name",
           "description",
           "counts",
@@ -26710,6 +26778,29 @@
           "content"
         ],
         "title": "DiscordGuildTemplateResponse"
+      },
+      "DiscordGuildTemplateScopeCounts": {
+        "properties": {
+          "ALL": {
+            "type": "integer",
+            "title": "All"
+          },
+          "BOOTCAMP": {
+            "type": "integer",
+            "title": "Bootcamp"
+          },
+          "COMMON": {
+            "type": "integer",
+            "title": "Common"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ALL",
+          "BOOTCAMP",
+          "COMMON"
+        ],
+        "title": "DiscordGuildTemplateScopeCounts"
       },
       "DiscordGuildTemplateSummary": {
         "properties": {
@@ -26730,6 +26821,18 @@
             ],
             "title": "Bootcamp Id",
             "description": "null이면 공통 템플릿"
+          },
+          "bootcamp_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bootcamp Name",
+            "description": "과정 이름, 공통이면 null (G30)"
           },
           "name": {
             "type": "string",
@@ -26783,6 +26886,7 @@
         "required": [
           "id",
           "bootcamp_id",
+          "bootcamp_name",
           "name",
           "description",
           "counts",
@@ -33259,37 +33363,6 @@
           "offset"
         ],
         "title": "Page[DiscordExecutionResponse]"
-      },
-      "Page_DiscordGuildTemplateSummary_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/DiscordGuildTemplateSummary"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "total": {
-            "type": "integer",
-            "title": "Total"
-          },
-          "limit": {
-            "type": "integer",
-            "title": "Limit"
-          },
-          "offset": {
-            "type": "integer",
-            "title": "Offset"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "Page[DiscordGuildTemplateSummary]"
       },
       "Page_DiscordTemplateApplicationResponse_": {
         "properties": {
