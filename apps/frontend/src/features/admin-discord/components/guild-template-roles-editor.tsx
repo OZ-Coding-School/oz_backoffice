@@ -232,31 +232,31 @@ function RoleFields({
           역할 빼기
         </Button>
       </div>
-      <PanelSection title="기본 정보">
-        <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
-          <NameField
-            id={`${id}-name`}
-            label="역할 이름"
-            value={r.name}
-            onChange={(name) => onUpdate({ name })}
-            repeats={r}
-            placeholder="예: {과정 코드} {기수}"
-          />
-        </PanelRow>
-        <RoleLookRows role={r} onUpdate={onUpdate} />
-      </PanelSection>
-      <PanelSection title="여러 개 만들기">
-        <p className="text-caption text-muted-foreground">
-          역할만 여러 개 만들어요. 여러 개 만드는 역할은 카테고리·채널 권한에 고를 수 없어요 — 팀 채널에 쓸 역할은 다음
-          단계에서 카테고리·채널의 전용 역할로 만들어요.
-        </p>
-        <ItemRepeatField label="이 역할" item={r} onChange={onReplace} />
-      </PanelSection>
-      <RolePermissions
-        permissions={r.permissions ?? []}
-        superAdmin={superAdmin}
-        onChange={(permissions) => onUpdate({ permissions })}
-      />
+      <ItemRepeatField
+        label="이 역할"
+        item={r}
+        onChange={onReplace}
+        hint="역할만 여러 개 만들어요. 여러 개 만드는 역할은 카테고리·채널 권한에 고를 수 없어요 — 팀 채널에 쓸 역할은 다음 단계에서 카테고리·채널의 전용 역할로 만들어요."
+      >
+        <PanelSection title="기본 정보">
+          <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
+            <NameField
+              id={`${id}-name`}
+              label="역할 이름"
+              value={r.name}
+              onChange={(name) => onUpdate({ name })}
+              repeats={r}
+              placeholder="예: {과정 코드} {기수}"
+            />
+          </PanelRow>
+          <RoleLookRows role={r} onUpdate={onUpdate} />
+        </PanelSection>
+        <RolePermissions
+          permissions={r.permissions ?? []}
+          superAdmin={superAdmin}
+          onChange={(permissions) => onUpdate({ permissions })}
+        />
+      </ItemRepeatField>
     </section>
   );
 }

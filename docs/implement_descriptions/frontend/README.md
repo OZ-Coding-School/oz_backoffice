@@ -101,3 +101,4 @@
 | 97 | [FD-6d-3 서버 템플릿 위저드 미리보기 단계](97_discord_guild_template_preview.md) | 완료 (#285) |
 | 98 | [FD-6d-4 서버 템플릿 적용 위저드 용어·설명](98_discord_guild_template_apply_terms.md) | 완료 (#287) |
 | 99 | [FD-6e-1 서버 템플릿 미리보기 볼 수 있는 역할만·변수 용어](99_discord_guild_template_feedback_terms.md) | 완료 (#288) |
+| 100 | [FD-6e-2 서버 템플릿 항목 만드는 개수 먼저 고르기](100_discord_guild_template_count_first.md) | 완료 (#289) |

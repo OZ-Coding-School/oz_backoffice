@@ -463,32 +463,35 @@ function CategoryFields({
           </Button>
         }
       />
-      <PanelSection title="기본 정보">
-        <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
-          <NameField
-            id={`${id}-name`}
-            label="카테고리 이름"
-            value={k.name}
-            onChange={(name) => onUpdate({ name })}
-            repeats={k}
-            placeholder="예: {기수} 공지"
-          />
-        </PanelRow>
-        <PanelRow label="채널">{`${(k.channels ?? []).length}개`}</PanelRow>
-      </PanelSection>
       <RepeatSection
         label="카테고리"
-        hint="팀·트랙마다 카테고리를 만들 때 켜요. 안쪽 채널도 카테고리를 따라 함께 만들어져요."
+        hint="팀·트랙마다 카테고리를 만들 때 여러 개를 골라요. 안쪽 채널도 카테고리를 따라 함께 만들어져요."
         item={k}
         superAdmin={superAdmin}
         onReplace={onReplace}
-      />
-      <OverwritesField
-        content={content}
-        own={ownKeys(k)}
-        overwrites={k.overwrites ?? []}
-        onChange={(overwrites) => onUpdate({ overwrites })}
-      />
+        basic={
+          <PanelSection title="기본 정보">
+            <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
+              <NameField
+                id={`${id}-name`}
+                label="카테고리 이름"
+                value={k.name}
+                onChange={(name) => onUpdate({ name })}
+                repeats={k}
+                placeholder="예: {기수} 공지"
+              />
+            </PanelRow>
+            <PanelRow label="채널">{`${(k.channels ?? []).length}개`}</PanelRow>
+          </PanelSection>
+        }
+      >
+        <OverwritesField
+          content={content}
+          own={ownKeys(k)}
+          overwrites={k.overwrites ?? []}
+          onChange={(overwrites) => onUpdate({ overwrites })}
+        />
+      </RepeatSection>
     </section>
   );
 }
@@ -518,94 +521,77 @@ function ChannelFields({
   const inherited = repeated(category) ? category : null;
   const context = inherited ?? ch;
   const synced = !!category && ch.sync_permissions;
-  return (
-    <section aria-label="채널 편집" className="flex flex-col gap-4">
-      <FieldsHead
-        icon={<Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
-        title={ch.name.trim() ? <TemplateText text={ch.name} /> : "새 채널"}
-        action={
-          <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
-            <Trash2 />
-            채널 빼기
-          </Button>
-        }
-      />
-      <PanelSection title="기본 정보">
-        <PanelRow label="종류">
-          <Segmented
-            label="채널 종류"
-            value={ch.type}
-            onChange={(type) => onUpdate({ type })}
-            options={TYPE_OPTIONS}
-            className="w-48"
-          />
-        </PanelRow>
-        <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
-          <NameField
-            id={`${id}-name`}
-            label="채널 이름"
-            value={ch.name}
-            onChange={(name) => onUpdate({ name })}
-            repeats={context}
-            placeholder="예: 공지"
-          />
-        </PanelRow>
-        <PanelRow label="카테고리" htmlFor={`${id}-cat`}>
-          <Select value={category?.key ?? NONE} onValueChange={(v) => onMove(v === NONE ? null : v)}>
-            <SelectTrigger id={`${id}-cat`} className="w-72 font-normal">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE}>카테고리 없음</SelectItem>
-              {(content.categories ?? []).map((k) => (
-                <SelectItem
-                  key={k.key}
-                  value={k.key}
-                  disabled={k.key !== category?.key && (k.channels ?? []).length >= MAX_CHANNELS_PER_CATEGORY}
-                >
-                  {k.name.trim() || "이름 없는 카테고리"}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </PanelRow>
-        {ch.type === "TEXT" ? (
-          <PanelRow label="주제" htmlFor={`${id}-topic`} top="text">
-            <NameField
-              id={`${id}-topic`}
-              label="채널 주제"
-              value={ch.topic ?? ""}
-              onChange={(topic) => onUpdate({ topic: topic || null })}
-              repeats={context}
-              placeholder="채널 위에 보이는 설명 (선택)"
-              multiline
-              limit={TOPIC_LIMIT}
-            />
-          </PanelRow>
-        ) : null}
-        {inherited ? (
-          <PanelRow label="여러 개 만들기">{`카테고리를 따라 · ${repeatLabel(content, inherited)}`}</PanelRow>
-        ) : null}
-        {inherited?.own_role ? (
-          <PanelRow label="전용 역할">
-            <span className="flex flex-col gap-0.5">
-              <TemplateText text={inherited.own_role.name} />
-              <span className="text-caption font-normal text-muted-foreground">
-                카테고리의 전용 역할이에요. 아래 권한에 고를 수 있어요.
-              </span>
-            </span>
-          </PanelRow>
-        ) : null}
-      </PanelSection>
-      {inherited ? null : (
-        <RepeatSection
-          label="채널"
-          hint="팀·트랙마다 채널을 만들 때 켜요."
-          item={ch}
-          superAdmin={superAdmin}
-          onReplace={onReplace}
+  const basic = (
+    <PanelSection title="기본 정보">
+      <PanelRow label="종류">
+        <Segmented
+          label="채널 종류"
+          value={ch.type}
+          onChange={(type) => onUpdate({ type })}
+          options={TYPE_OPTIONS}
+          className="w-48"
         />
-      )}
+      </PanelRow>
+      <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
+        <NameField
+          id={`${id}-name`}
+          label="채널 이름"
+          value={ch.name}
+          onChange={(name) => onUpdate({ name })}
+          repeats={context}
+          placeholder="예: 공지"
+        />
+      </PanelRow>
+      <PanelRow label="카테고리" htmlFor={`${id}-cat`}>
+        <Select value={category?.key ?? NONE} onValueChange={(v) => onMove(v === NONE ? null : v)}>
+          <SelectTrigger id={`${id}-cat`} className="w-72 font-normal">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NONE}>카테고리 없음</SelectItem>
+            {(content.categories ?? []).map((k) => (
+              <SelectItem
+                key={k.key}
+                value={k.key}
+                disabled={k.key !== category?.key && (k.channels ?? []).length >= MAX_CHANNELS_PER_CATEGORY}
+              >
+                {k.name.trim() || "이름 없는 카테고리"}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </PanelRow>
+      {ch.type === "TEXT" ? (
+        <PanelRow label="주제" htmlFor={`${id}-topic`} top="text">
+          <NameField
+            id={`${id}-topic`}
+            label="채널 주제"
+            value={ch.topic ?? ""}
+            onChange={(topic) => onUpdate({ topic: topic || null })}
+            repeats={context}
+            placeholder="채널 위에 보이는 설명 (선택)"
+            multiline
+            limit={TOPIC_LIMIT}
+          />
+        </PanelRow>
+      ) : null}
+      {inherited ? (
+        <PanelRow label="만드는 개수">{`카테고리를 따라 여러 개 · ${repeatLabel(content, inherited)}`}</PanelRow>
+      ) : null}
+      {inherited?.own_role ? (
+        <PanelRow label="전용 역할">
+          <span className="flex flex-col gap-0.5">
+            <TemplateText text={inherited.own_role.name} />
+            <span className="text-caption font-normal text-muted-foreground">
+              카테고리의 전용 역할이에요. 아래 권한에 고를 수 있어요.
+            </span>
+          </span>
+        </PanelRow>
+      ) : null}
+    </PanelSection>
+  );
+  const rest = (
+    <>
       {category ? (
         <PanelSection title="역할별 권한">
           <div className="flex items-center gap-2.5">
@@ -628,6 +614,37 @@ function ChannelFields({
           overwrites={ch.overwrites ?? []}
           onChange={(overwrites) => onUpdate({ overwrites })}
         />
+      )}
+    </>
+  );
+  return (
+    <section aria-label="채널 편집" className="flex flex-col gap-4">
+      <FieldsHead
+        icon={<Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
+        title={ch.name.trim() ? <TemplateText text={ch.name} /> : "새 채널"}
+        action={
+          <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+            <Trash2 />
+            채널 빼기
+          </Button>
+        }
+      />
+      {inherited ? (
+        <>
+          {basic}
+          {rest}
+        </>
+      ) : (
+        <RepeatSection
+          label="채널"
+          hint="팀·트랙마다 채널을 만들 때 여러 개를 골라요."
+          item={ch}
+          superAdmin={superAdmin}
+          onReplace={onReplace}
+          basic={basic}
+        >
+          {rest}
+        </RepeatSection>
       )}
     </section>
   );
@@ -824,12 +841,18 @@ function RepeatSection<T extends TemplateCategory | TemplateChannel>({
   item,
   superAdmin,
   onReplace,
+  basic,
+  children,
 }: {
   label: "카테고리" | "채널";
   hint: string;
   item: T;
   superAdmin: boolean;
   onReplace: (next: T, base: GuildTemplateContent) => void;
+  /** 개수를 정한 뒤 맨 먼저 나오는 기본 정보 */
+  basic: ReactNode;
+  /** 전용 역할 다음에 나오는 칸 (권한) */
+  children: ReactNode;
 }) {
   const id = useId();
   const { content } = useTemplateEditing();
@@ -838,59 +861,60 @@ function RepeatSection<T extends TemplateCategory | TemplateChannel>({
     own ? onReplace({ ...item, own_role: { ...own, ...patch } }, content) : undefined;
   return (
     <>
-      <PanelSection title="여러 개 만들기">
-        <p className="text-caption text-muted-foreground">{hint}</p>
-        <ItemRepeatField
-          label={`이 ${label}`}
-          item={item}
-          clearWarning={
-            own
-              ? `전용 역할 ${own.name.trim() || "이름 없는 역할"}과 그 권한도 함께 빠져요. 템플릿을 저장하기 전에는 반영되지 않아요.`
-              : undefined
-          }
-          onChange={(next, base) => onReplace(followRepeats(base, item, next), base)}
-        />
-      </PanelSection>
-      {repeated(item) ? (
-        <PanelSection title="전용 역할">
-          <div className="flex items-center gap-2.5">
-            <Switch
-              id={`${id}-own`}
-              checked={!!own}
-              onCheckedChange={(on) => onReplace(setOwnRole(content, item, on), content)}
-            />
-            <label htmlFor={`${id}-own`} className="text-body text-foreground">
-              {`${label}마다 전용 역할도 만들기`}
-            </label>
-            <HelpTip label="전용 역할">
-              {`만든 ${label}마다 그 ${label}만 볼 수 있는 역할을 하나씩 만들어요. 켜면 비공개로 바꾸고 전용 역할에 채널 보기·메시지 보내기를 허용해요.`}
-            </HelpTip>
-          </div>
-          {own ? (
-            <>
-              <PanelRow label="역할 이름" htmlFor={`${id}-own-name`} top="text">
-                <NameField
-                  id={`${id}-own-name`}
-                  label="전용 역할 이름"
-                  value={own.name}
-                  onChange={(name) => setOwn({ name })}
-                  repeats={item}
-                  placeholder="예: {팀 번호}팀"
-                />
-              </PanelRow>
-              <RoleLookRows role={own} onUpdate={setOwn} />
-            </>
-          ) : null}
-        </PanelSection>
-      ) : null}
-      {own ? (
-        <RolePermissions
-          title="전용 역할 권한"
-          permissions={own.permissions ?? []}
-          superAdmin={superAdmin}
-          onChange={(permissions) => setOwn({ permissions })}
-        />
-      ) : null}
+      <ItemRepeatField
+        label={`이 ${label}`}
+        item={item}
+        hint={hint}
+        clearWarning={
+          own
+            ? `전용 역할 ${own.name.trim() || "이름 없는 역할"}과 그 권한도 함께 빠져요. 템플릿을 저장하기 전에는 반영되지 않아요.`
+            : undefined
+        }
+        onChange={(next, base) => onReplace(followRepeats(base, item, next), base)}
+      >
+        {basic}
+        {repeated(item) ? (
+          <PanelSection title="전용 역할">
+            <div className="flex items-center gap-2.5">
+              <Switch
+                id={`${id}-own`}
+                checked={!!own}
+                onCheckedChange={(on) => onReplace(setOwnRole(content, item, on), content)}
+              />
+              <label htmlFor={`${id}-own`} className="text-body text-foreground">
+                {`${label}마다 전용 역할도 만들기`}
+              </label>
+              <HelpTip label="전용 역할">
+                {`만든 ${label}마다 그 ${label}만 볼 수 있는 역할을 하나씩 만들어요. 켜면 비공개로 바꾸고 전용 역할에 채널 보기·메시지 보내기를 허용해요.`}
+              </HelpTip>
+            </div>
+            {own ? (
+              <>
+                <PanelRow label="역할 이름" htmlFor={`${id}-own-name`} top="text">
+                  <NameField
+                    id={`${id}-own-name`}
+                    label="전용 역할 이름"
+                    value={own.name}
+                    onChange={(name) => setOwn({ name })}
+                    repeats={item}
+                    placeholder="예: {팀 번호}팀"
+                  />
+                </PanelRow>
+                <RoleLookRows role={own} onUpdate={setOwn} />
+              </>
+            ) : null}
+          </PanelSection>
+        ) : null}
+        {own ? (
+          <RolePermissions
+            title="전용 역할 권한"
+            permissions={own.permissions ?? []}
+            superAdmin={superAdmin}
+            onChange={(permissions) => setOwn({ permissions })}
+          />
+        ) : null}
+        {children}
+      </ItemRepeatField>
     </>
   );
 }
