@@ -26,8 +26,20 @@ export const MAX_REPEAT = 20;
 export const VARIABLE_NAME_LIMIT = 20;
 export const VALUE_LIMIT = 100;
 export const REPEAT_LABEL_LIMIT = 30;
+export const ITEM_NAME_LIMIT = 100;
+export const MAX_ROLES = 50;
+/** 적용할 때 기수 값으로 바뀌는 시스템 변수 */
+export const SYSTEM_VARIABLES = ["과정 코드", "과정명", "기수"];
+/** 반복 항목의 번호 변수 */
+export const REPEAT_NUMBER = "번호";
 /** 시스템 변수와 반복 번호 (사용자 변수·기준 변수 이름으로 쓸 수 없다) */
-export const RESERVED_NAMES = ["과정 코드", "과정명", "기수", "번호"];
+export const RESERVED_NAMES = [...SYSTEM_VARIABLES, REPEAT_NUMBER];
+export const INPUT_OPTIONS = [
+  { value: "COUNT", label: "개수 반복" },
+  { value: "NAMES", label: "목록 적용" },
+] as const;
+/** 새 역할의 기본 권한 (원본 편집기와 같음) */
+export const NEW_ROLE_PERMISSIONS = ["VIEW_CHANNEL", "SEND_MESSAGES"] as const;
 
 const overwrites = (rows: readonly TemplateOverwrite[] | undefined): TemplateOverwrite[] =>
   (rows ?? []).map((o) => ({ role: o.role, view_channel: o.view_channel, send_messages: o.send_messages }));
@@ -106,6 +118,68 @@ export function newKey(prefix: string, taken: Iterable<string>): string {
   }
 }
 
+/** 이름에 쓴 변수 이름들 (`{기수}` → 기수) */
+export function usedVariables(text: string): string[] {
+  return [...text.matchAll(/\{([^{}]+)\}/g)].map((m) => (m[1] ?? "").trim());
+}
+
+/** 그 항목 이름에 쓸 수 있는 변수: 시스템·사용자 변수, 반복 항목이면 {번호}와 그 기준 변수 */
+export function variableNames(content: GuildTemplateContent, repeatKey: string | null | undefined): string[] {
+  const names = [...SYSTEM_VARIABLES, ...(content.variables ?? []).map((v) => v.name.trim()).filter(Boolean)];
+  const set = (content.repeat_sets ?? []).find((s) => s.key === repeatKey);
+  if (set) names.push(REPEAT_NUMBER, ...(set.input === "NAMES" ? (set.variables ?? []) : []));
+  return [...new Set(names)];
+}
+
+/** 이름 칸 확인: 빈 이름, 쓸 수 없는 변수, 반복 항목인데 반복 변수가 없음 */
+export function nameProblems(
+  content: GuildTemplateContent,
+  name: string,
+  repeatKey: string | null | undefined,
+): string[] {
+  const problems: string[] = [];
+  if (!name.trim()) problems.push("이름을 입력하세요.");
+  const allowed = new Set(variableNames(content, repeatKey));
+  const unknown = [...new Set(usedVariables(name).filter((v) => !allowed.has(v)))];
+  if (unknown.length) problems.push(`쓸 수 없는 변수가 있어요: ${unknown.map((v) => `{${v}}`).join(" ")}`);
+  const set = (content.repeat_sets ?? []).find((s) => s.key === repeatKey);
+  if (set) {
+    const repeatNames = new Set([REPEAT_NUMBER, ...(set.input === "NAMES" ? (set.variables ?? []) : [])]);
+    if (name.trim() && !usedVariables(name).some((v) => repeatNames.has(v)))
+      problems.push("반복 항목은 이름에 반복 변수({번호} 또는 기준 변수)가 있어야 해요.");
+  }
+  return problems;
+}
+
+/** 그 역할을 쓰는 카테고리·채널 권한 줄 수 */
+export function roleUsage(content: GuildTemplateContent, roleKey: string): number {
+  const count = (rows: readonly TemplateOverwrite[] | undefined) =>
+    (rows ?? []).filter((o) => o.role === roleKey).length;
+  return (
+    (content.channels ?? []).reduce((n, ch) => n + count(ch.overwrites), 0) +
+    (content.categories ?? []).reduce(
+      (n, k) => n + count(k.overwrites) + (k.channels ?? []).reduce((m, ch) => m + count(ch.overwrites), 0),
+      0,
+    )
+  );
+}
+
+/** 역할을 지우고 그 역할의 카테고리·채널 권한 줄도 지운다 (원본 편집기와 같음) */
+export function removeRole(content: GuildTemplateContent, roleKey: string): GuildTemplateContent {
+  const strip = (rows: readonly TemplateOverwrite[] | undefined) => (rows ?? []).filter((o) => o.role !== roleKey);
+  const stripChannel = (ch: TemplateChannel): TemplateChannel => ({ ...ch, overwrites: strip(ch.overwrites) });
+  return {
+    ...content,
+    roles: (content.roles ?? []).filter((r) => r.key !== roleKey),
+    channels: (content.channels ?? []).map(stripChannel),
+    categories: (content.categories ?? []).map((k) => ({
+      ...k,
+      overwrites: strip(k.overwrites),
+      channels: (k.channels ?? []).map(stripChannel),
+    })),
+  };
+}
+
 /**
  * 저장 전 화면 확인 (F132: 나머지는 서버가 검사하고 그 오류를 그대로 보여 준다).
  * 빈 이름·같은 이름처럼 칸에서 바로 고칠 수 있는 것만 본다.
@@ -124,6 +198,10 @@ export function draftProblems(d: GuildTemplateDraft, creating: boolean): string[
     if (s.input === "NAMES" && !(s.variables ?? []).length)
       problems.push(`반복 기준 '${s.label || "이름 없음"}': 목록 적용에는 기준 변수가 하나 이상 필요해요.`);
   }
+  (d.content.roles ?? []).forEach((r, i) => {
+    for (const p of nameProblems(d.content, r.name, r.repeat))
+      problems.push(`역할 ${i + 1}번째(${r.name.trim() || "이름 없음"}): ${p}`);
+  });
   return [...new Set(problems)];
 }
 
@@ -138,5 +216,6 @@ export function contentForSave(c: GuildTemplateContent): GuildTemplateContent {
       label: s.label.trim(),
       variables: s.input === "NAMES" ? (s.variables ?? []).map((v) => v.trim()) : [],
     })),
+    roles: (n.roles ?? []).map((r) => ({ ...r, name: r.name.trim() })),
   };
 }

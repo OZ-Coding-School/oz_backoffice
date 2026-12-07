@@ -1,8 +1,7 @@
-import { Plus, Trash2, X } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { Trash2 } from "lucide-react";
+import { useId, type ReactNode } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
@@ -12,9 +11,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { PERMISSION_GROUPS, type DiscordPermission } from "../api";
 import {
   DESCRIPTION_LIMIT,
+  INPUT_OPTIONS,
   MAX_REPEAT,
   MAX_REPEAT_SETS,
-  MAX_REPEAT_VARIABLES,
   MAX_VARIABLES,
   NAME_LIMIT,
   newKey,
@@ -24,16 +23,11 @@ import {
   type GuildTemplateDraft,
 } from "../guild-template-draft";
 import { repeatUsage, type GuildTemplateContent, type TemplateRepeatSet } from "../guild-templates";
+import { AddCard, RepeatVariables } from "./guild-template-fields";
 import { GuildTemplateScopeBadge } from "./guild-template-parts";
 import { PermissionGroup } from "./roles-tab";
 
 const COMMON = "common";
-const ADD_CLASS =
-  "flex h-11 items-center justify-center gap-1.5 rounded-xl border border-dashed border-primary/40 bg-sidebar-accent/40 text-body text-primary-text outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring";
-const INPUT_OPTIONS = [
-  { value: "COUNT", label: "개수 반복" },
-  { value: "NAMES", label: "목록 적용" },
-] as const;
 const EVERYONE_OPTIONS = [
   { value: "keep", label: "그대로 두기" },
   { value: "set", label: "정해서 적용" },
@@ -140,15 +134,6 @@ export function InfoEditor({
         )}
       </PanelSection>
     </div>
-  );
-}
-
-function AddCard({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className={ADD_CLASS}>
-      <Plus aria-hidden className="size-4" />
-      {label}
-    </button>
   );
 }
 
@@ -337,70 +322,6 @@ function RepeatSetsEditor({
         })}
       </ul>
     </PanelSection>
-  );
-}
-
-/** 목록 적용의 기준 변수: 칩 + 입력 (Enter로 추가) */
-function RepeatVariables({
-  label,
-  variables,
-  onChange,
-}: {
-  label: string;
-  variables: string[];
-  onChange: (variables: string[]) => void;
-}) {
-  const [text, setText] = useState("");
-  const name = text.trim();
-  const canAdd = !!name && !variables.includes(name) && variables.length < MAX_REPEAT_VARIABLES;
-  const add = () => {
-    if (!canAdd) return;
-    onChange([...variables, name]);
-    setText("");
-  };
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-body text-muted-foreground">기준 변수</span>
-        {variables.map((v) => (
-          <Badge key={v} variant="info" className="gap-1 pr-1">
-            {`{${v}}`}
-            <button
-              type="button"
-              aria-label={`${v} 기준 변수 빼기`}
-              onClick={() => onChange(variables.filter((x) => x !== v))}
-              className="rounded-sm outline-none hover:bg-info/20 focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <X aria-hidden className="size-3" />
-            </button>
-          </Badge>
-        ))}
-        {variables.length < MAX_REPEAT_VARIABLES ? (
-          <span className="flex items-center gap-1.5">
-            <Input
-              aria-label={`${label || "반복 기준"} 기준 변수 이름`}
-              value={text}
-              maxLength={VARIABLE_NAME_LIMIT}
-              placeholder="예: 스터디명"
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  add();
-                }
-              }}
-              className="h-8 w-36"
-            />
-            <Button type="button" variant="outline" size="sm" disabled={!canAdd} onClick={add}>
-              추가
-            </Button>
-          </span>
-        ) : null}
-      </div>
-      <span className="text-caption text-muted-foreground">
-        적용할 때 줄마다 기준 변수 값을 넣고, 줄 수만큼 만들어요. 최대 {MAX_REPEAT_VARIABLES}개.
-      </span>
-    </div>
   );
 }
 
