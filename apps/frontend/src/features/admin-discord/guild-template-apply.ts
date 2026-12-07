@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
@@ -30,12 +30,12 @@ export const MAX_ROWS = 20;
 export const VALUE_LIMIT = 100;
 /** 진행 중 적용은 2초마다 다시 읽는다 (계획 §진행 폴링) */
 const POLL_MS = 2000;
+const HISTORY_PAGE = 20;
 
 export const applyKeys = {
   all: ["admin-discord", "guild-template-applications"] as const,
   options: (cohortId: string) => ["admin-discord", "guild-template-applications", "options", cohortId] as const,
-  list: (cohortId: string, limit: number) =>
-    ["admin-discord", "guild-template-applications", "list", cohortId, limit] as const,
+  list: (cohortId: string) => ["admin-discord", "guild-template-applications", "list", cohortId] as const,
   detail: (id: string) => ["admin-discord", "guild-template-applications", "detail", id] as const,
 };
 
@@ -53,17 +53,19 @@ export const cohortTemplatesQuery = (cohortId: string) =>
 
 const running = (status: ApplicationStatus | undefined) => status === "PENDING" || status === "IN_PROGRESS";
 
-/** 기수의 적용 이력 (최근 요청 먼저). 진행 중인 적용이 있으면 2초마다 다시 읽는다 */
-export const applicationsQuery = (cohortId: string, limit: number) =>
-  queryOptions({
-    queryKey: applyKeys.list(cohortId, limit),
-    queryFn: () =>
+/** 기수의 적용 이력 (최근 요청 먼저, 20건씩, F135·F136). 진행 중인 적용이 있으면 2초마다 다시 읽는다 */
+export const applicationsQuery = (cohortId: string) =>
+  infiniteQueryOptions({
+    queryKey: applyKeys.list(cohortId),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
       unwrap(
         api.GET("/api/v1/admin/discord/cohorts/{cohort_id}/guild-template-applications", {
-          params: { path: { cohort_id: cohortId }, query: { limit, offset: 0 } },
+          params: { path: { cohort_id: cohortId }, query: { limit: HISTORY_PAGE, offset: pageParam } },
         }),
       ),
-    refetchInterval: (q) => (q.state.data?.items.some((a) => running(a.status)) ? POLL_MS : false),
+    getNextPageParam: (last) => (last.offset + last.items.length < last.total ? last.offset + last.limit : undefined),
+    refetchInterval: (q) => (q.state.data?.pages.some((p) => p.items.some((a) => running(a.status))) ? POLL_MS : false),
   });
 
 /** 적용 상세: 입력값·항목별 결과. 끝날 때까지 2초마다 */
