@@ -1,7 +1,7 @@
 # 162. 서버 템플릿 카테고리 안 채널의 전용 역할 수정
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #282
 - 관련 결정: `docs/decisions.md` G31(전용 역할)
 - 이전 기록: [160. 서버 템플릿 구성 형식 개편 (DB-9e)](160_discord_guild_template_repeat_format.md)
 

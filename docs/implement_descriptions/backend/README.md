@@ -163,4 +163,4 @@
 | 159 | [서버 템플릿 목록 보완 (DB-9d)](159_discord_guild_template_list.md) | 완료 (#272) |
 | 160 | [서버 템플릿 구성 형식 개편 (DB-9e)](160_discord_guild_template_repeat_format.md) | 완료 (#279) |
 | 161 | [서버 템플릿 적용 구성 조정 (DB-9f)](161_discord_guild_template_apply_content.md) | 완료 (#280) |
-| 162 | [서버 템플릿 카테고리 안 채널의 전용 역할 수정](162_discord_guild_template_inner_channel_own_role.md) | PR 진행 중 |
+| 162 | [서버 템플릿 카테고리 안 채널의 전용 역할 수정](162_discord_guild_template_inner_channel_own_role.md) | 완료 (#282) |
