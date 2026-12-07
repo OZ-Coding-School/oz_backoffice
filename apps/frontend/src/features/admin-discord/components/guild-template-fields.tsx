@@ -1,13 +1,14 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 
+import { PanelSection } from "@/components/panel";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { HelpTip } from "@/components/ui/help-tip";
 import { Input } from "@/components/ui/input";
+import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
 import {
@@ -537,97 +538,131 @@ function newRepeatSet(content: GuildTemplateContent, kind: "RANGE" | "LIST"): Te
   };
 }
 
+type CountMode = "one" | "many";
+const COUNT_OPTIONS: { value: CountMode; label: string }[] = [
+  { value: "one", label: "하나만" },
+  { value: "many", label: "여러 개" },
+];
+
 /**
- * 항목의 '여러 개 만들기' (F138): 스위치를 켜면 숫자 범위 · 값 목록 두 줄. 줄마다 없음 · 만든 것 · [+ 새로 만들기].
- * 둘 다 고르면 조합만큼 만든다. 고르면 이름 끝에 반복 값을 넣고, 풀면 이름에서 뺀다.
+ * 항목의 '만드는 개수' (F142 ①, F138): 맨 위에서 [하나만 | 여러 개]를 먼저 고른다.
+ * 여러 개면 반복 기준(숫자 범위 · 값 목록, 줄마다 없음 · 만든 것 · [+ 새로 만들기])이 먼저 나오고,
+ * 기준을 하나 이상 고르면 `children`(이름·나머지 칸)이 나타난다. 하나만이면 바로 `children`.
+ * 이름이 비어 있고 여러 개로 만들지 않은 항목(새 항목)은 아직 고르지 않은 상태로 시작한다.
  */
 export function ItemRepeatField<T extends ItemRepeats & { name: string }>({
   label,
   item,
   onChange,
   clearWarning,
+  hint,
+  children,
 }: {
   /** 접근성 이름 앞부분 (예: '역할') */
   label: string;
   item: T;
-  /** 바뀐 항목과 그 항목을 넣을 구성 (새 여러 개 만들기를 만들었으면 그것이 들어 있다) */
+  /** 바뀐 항목과 그 항목을 넣을 구성 (새 반복 생성 변수를 만들었으면 그것이 들어 있다) */
   onChange: (next: T, base: GuildTemplateContent) => void;
-  /** 여러 개 만들기를 모두 풀 때 먼저 물어볼 말 (전용 역할이 있을 때, F139) */
+  /** 여러 개를 하나만으로 바꿀 때 먼저 물어볼 말 (전용 역할이 있을 때, F139) */
   clearWarning?: string | undefined;
+  /** 고르기 아래 안내 */
+  hint?: ReactNode;
+  /** 개수를 정한 뒤 나오는 칸들 */
+  children: ReactNode;
 }) {
-  const id = useId();
   const { content } = useTemplateEditing();
   const repeated = !!(item.range_repeat || item.list_repeat);
-  const [open, setOpen] = useState(repeated);
+  const [mode, setMode] = useState<CountMode | null>(repeated ? "many" : item.name.trim() ? "one" : null);
   const [creating, setCreating] = useState<TemplateRepeatSet | null>(null);
   const [clearing, setClearing] = useState<T | null>(null);
   const change = (next: T, base: GuildTemplateContent) => {
     const cleared = repeated && !next.range_repeat && !next.list_repeat;
     if (cleared && clearWarning) setClearing(next);
-    else {
-      if (cleared) setOpen(false);
-      onChange(next, base);
-    }
+    else onChange(next, base);
   };
   const pick = (kind: "RANGE" | "LIST", key: string | null, base = content) =>
     change(setItemRepeat(base, item, kind, key), base);
-  const toggle = (on: boolean) => {
-    if (!on && repeated)
-      change(setItemRepeat(content, setItemRepeat(content, item, "RANGE", null), "LIST", null), content);
-    else setOpen(on);
+  const choose = (next: CountMode) => {
+    if (next === "one" && repeated) {
+      const cleared = setItemRepeat(content, setItemRepeat(content, item, "RANGE", null), "LIST", null);
+      if (clearWarning) {
+        setClearing(cleared);
+        return;
+      }
+      onChange(cleared, content);
+    }
+    setMode(next);
   };
+  const ready = mode === "one" || (mode === "many" && repeated);
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2.5">
-        <Switch id={`${id}-on`} checked={open} onCheckedChange={toggle} />
-        <label htmlFor={`${id}-on`} className="text-body text-foreground">
-          {`${label} 여러 개 만들기`}
-        </label>
-        <HelpTip label="여러 개 만들기">
-          {
-            "숫자 범위(1~5팀)나 값 목록(웹·AI)마다 하나씩 만들어요. 둘 다 고르면 조합만큼 만들어요. 적용할 때 범위·값을 바꿀 수 있어요."
-          }
-        </HelpTip>
-      </div>
-      {open ? (
-        <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3">
-          {(["RANGE", "LIST"] as const).map((kind) => {
-            const field = kind === "RANGE" ? "range_repeat" : "list_repeat";
-            const options = (content.repeat_sets ?? []).filter((s) => s.kind === kind);
-            return (
-              <div key={kind} className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3">
-                <span className="text-body text-muted-foreground">{KIND_LABELS[kind]}</span>
-                <Select
-                  value={item[field] ?? NONE}
-                  onValueChange={(v) => {
-                    // 폼 안의 Select는 값이 바뀔 때 숨은 select가 빈 값을 다시 알릴 수 있어 아는 값만 받는다
-                    if (v === (item[field] ?? NONE)) return;
-                    if (v === NEW) setCreating(newRepeatSet(content, kind));
-                    else if (v === NONE) pick(kind, null);
-                    else if (options.some((s) => s.key === v)) pick(kind, v);
-                  }}
-                >
-                  <SelectTrigger aria-label={KIND_LABELS[kind]} className="w-72">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>없음</SelectItem>
-                    {options.map((s) => (
-                      <SelectItem key={s.key} value={s.key}>
-                        {`${s.label} · ${repeatSummary(s)}`}
-                      </SelectItem>
-                    ))}
-                    <SelectItem value={NEW}>+ 새로 만들기</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            );
-          })}
-          {item.range_repeat && item.list_repeat ? (
-            <p className="text-caption text-muted-foreground">값 목록 × 숫자 범위 조합만큼 만들어요.</p>
-          ) : null}
-        </div>
-      ) : null}
+    <>
+      <PanelSection
+        title="만드는 개수"
+        actions={
+          <HelpTip label="만드는 개수">
+            {
+              "하나만 만들지, 반복 생성 변수로 여러 개 만들지 골라요. 숫자 범위(1~5팀)는 번호마다, 값 목록(웹·AI)은 값마다 하나씩 만들고 둘 다 고르면 조합만큼 만들어요."
+            }
+          </HelpTip>
+        }
+      >
+        {hint ? <p className="text-caption text-muted-foreground">{hint}</p> : null}
+        <Segmented<CountMode | "">
+          label={`${label} 만드는 개수`}
+          value={mode ?? ""}
+          onChange={(v) => (v ? choose(v) : undefined)}
+          options={COUNT_OPTIONS}
+          className="w-64"
+        />
+        {mode === null ? (
+          <p className="text-body text-muted-foreground">먼저 하나만 만들지, 여러 개 만들지 골라요.</p>
+        ) : null}
+        {mode === "many" ? (
+          <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3">
+            <p className="text-caption text-muted-foreground">
+              {repeated
+                ? "반복 기준이 되는 반복 생성 변수예요."
+                : "반복 기준이 될 반복 생성 변수를 골라요. 고르면 이름과 나머지 칸이 나와요."}
+            </p>
+            {(["RANGE", "LIST"] as const).map((kind) => {
+              const field = kind === "RANGE" ? "range_repeat" : "list_repeat";
+              const options = (content.repeat_sets ?? []).filter((s) => s.kind === kind);
+              return (
+                <div key={kind} className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3">
+                  <span className="text-body text-muted-foreground">{KIND_LABELS[kind]}</span>
+                  <Select
+                    value={item[field] ?? NONE}
+                    onValueChange={(v) => {
+                      // 폼 안의 Select는 값이 바뀔 때 숨은 select가 빈 값을 다시 알릴 수 있어 아는 값만 받는다
+                      if (v === (item[field] ?? NONE)) return;
+                      if (v === NEW) setCreating(newRepeatSet(content, kind));
+                      else if (v === NONE) pick(kind, null);
+                      else if (options.some((s) => s.key === v)) pick(kind, v);
+                    }}
+                  >
+                    <SelectTrigger aria-label={KIND_LABELS[kind]} className="w-72">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>없음</SelectItem>
+                      {options.map((s) => (
+                        <SelectItem key={s.key} value={s.key}>
+                          {`${s.label} · ${repeatSummary(s)}`}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value={NEW}>+ 새로 만들기</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              );
+            })}
+            {item.range_repeat && item.list_repeat ? (
+              <p className="text-caption text-muted-foreground">값 목록 × 숫자 범위 조합만큼 만들어요.</p>
+            ) : null}
+          </div>
+        ) : null}
+      </PanelSection>
+      {ready ? children : null}
       {creating ? (
         <Dialog open onOpenChange={(o) => (o ? undefined : setCreating(null))}>
           <DialogContent className="flex max-w-120 flex-col gap-4 p-6">
@@ -649,7 +684,7 @@ export function ItemRepeatField<T extends ItemRepeats & { name: string }>({
       {clearing ? (
         <Dialog open onOpenChange={(o) => (o ? undefined : setClearing(null))}>
           <DialogContent className="flex max-w-110 flex-col gap-4 p-6">
-            <DialogTitle className="text-h2 text-foreground">여러 개 만들기를 끌까요?</DialogTitle>
+            <DialogTitle className="text-h2 text-foreground">하나만 만들까요?</DialogTitle>
             <DialogDescription className="text-body text-muted-foreground">{clearWarning}</DialogDescription>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setClearing(null)}>
@@ -659,17 +694,17 @@ export function ItemRepeatField<T extends ItemRepeats & { name: string }>({
                 type="button"
                 variant="destructive"
                 onClick={() => {
-                  setOpen(false);
+                  setMode("one");
                   onChange(clearing, content);
                   setClearing(null);
                 }}
               >
-                끄기
+                하나만으로 바꾸기
               </Button>
             </div>
           </DialogContent>
         </Dialog>
       ) : null}
-    </div>
+    </>
   );
 }
