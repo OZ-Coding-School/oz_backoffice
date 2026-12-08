@@ -107,3 +107,4 @@
 | 103 | [FD-6f-2b 서버 템플릿 그룹 역할 이름 직접 수정](103_discord_guild_template_group_role_names.md) | 완료 (#294) |
 | 104 | [FD-6f-2c 서버 템플릿 채널 트리 공통 · 그룹마다 섹션](104_discord_guild_template_group_sections.md) | 완료 (#295) |
 | 105 | [FD-6f-3 서버 템플릿 조회 패널 그룹 역할·적용 위저드 숫자로 채우기](105_discord_guild_template_group_view_apply.md) | 완료 (#296) |
+| 106 | [FD-6g-1 서버 템플릿 역할 단계 만들어질 그룹 역할·역할마다 설정](106_discord_guild_template_expanded_roles.md) | 완료 |

@@ -15,6 +15,8 @@ export type TemplateOverwrite = components["schemas"]["DiscordTemplateOverwrite"
 export type TemplateGroup = components["schemas"]["DiscordTemplateGroup"];
 export type TemplateRoleStyle = components["schemas"]["DiscordTemplateRoleStyle"];
 export type TemplateRoleKind = components["schemas"]["DiscordTemplateRoleKind"];
+/** 그룹 하나의 역할 설정 (G38): 없는 역할은 새 그룹 기본값 */
+export type GroupOverride = components["schemas"]["DiscordTemplateGroupOverride"];
 /** 템플릿 유형 (G36): 과정별 기본 · 그룹형 4가지 */
 export type TemplateKind = NonNullable<GuildTemplateContent["kind"]>;
 export type GroupKind = Exclude<TemplateKind, "BASIC">;

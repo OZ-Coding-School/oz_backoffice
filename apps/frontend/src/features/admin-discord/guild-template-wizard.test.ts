@@ -3,10 +3,14 @@ import type { StaffAccess } from "@/features/staff/api";
 import {
   draftProblems,
   groupInsertIndex,
+  groupOverrideStyle,
   normalizeContent,
   numberedValues,
   orderByGroup,
+  remapOverrideKinds,
+  remapOverrideValues,
   withGroupCategory,
+  withGroupOverride,
   withKind,
 } from "./guild-template-draft";
 import {
@@ -248,5 +252,28 @@ describe("서버 템플릿 위저드 도우미 (F138·G36)", () => {
     // 그룹 정보 문제는 다른 단계에 나오지 않는다
     expect(stepProblems("roles", draft({ example_values: [] }), true)).toEqual([]);
     expect(draftProblems(draft({ example_values: [] }), true)).toContain("그룹 정보: 예시 팀명을 하나 이상 넣으세요.");
+  });
+
+  it("그룹별 역할 설정 (G38): 따로 두기·되돌리기, 값·역할 구분 이름이 바뀌면 따라가고 빠지면 지운다", () => {
+    const red = { color: "#ff0000", hoist: false, mentionable: false, permissions: [] };
+    const project = withKind(CONTENT, "PROJECT");
+    const group = { ...project.group!, example_values: ["1팀", "2팀"], role_kinds: [] };
+    const base = { ...project, group };
+    const one = withGroupOverride(base, "1팀", null, red);
+    const both = withGroupOverride(one, "1팀", "리더", red);
+    expect(groupOverrideStyle(both, "1팀", null)).toEqual(red);
+    expect(groupOverrideStyle(both, "1팀", "리더")).toEqual(red);
+    expect(groupOverrideStyle(both, "2팀", null)).toBeNull();
+    // 모두 되돌리면 그 그룹 묶음이 빠진다
+    const back = withGroupOverride(withGroupOverride(both, "1팀", null, null), "1팀", "리더", null);
+    expect(back.group?.overrides).toEqual([]);
+
+    const overrides = both.group?.overrides ?? [];
+    // 이름 고침(길이 같음)은 같은 자리로, 빼면 남은 이름만
+    expect(remapOverrideValues(overrides, ["1팀", "2팀"], ["A팀", "2팀"]).map((o) => o.value)).toEqual(["A팀"]);
+    expect(remapOverrideValues(overrides, ["1팀", "2팀"], ["2팀"])).toEqual([]);
+    expect(remapOverrideValues(overrides, ["1팀", "2팀"], ["0팀", "1팀", "2팀"]).map((o) => o.value)).toEqual(["1팀"]);
+    expect(remapOverrideKinds(overrides, ["리더"], ["팀장"])[0]?.role_kinds?.map((k) => k.name)).toEqual(["팀장"]);
+    expect(remapOverrideKinds(overrides, ["리더"], [])[0]?.role_kinds).toEqual([]);
   });
 });

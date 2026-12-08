@@ -8,7 +8,15 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { HelpTip } from "@/components/ui/help-tip";
 import { Input } from "@/components/ui/input";
 
-import { MAX_GROUPS, MAX_ROLE_KINDS, numberedValues, ROLE_KIND_LIMIT, VALUE_LIMIT } from "../guild-template-draft";
+import {
+  MAX_GROUPS,
+  MAX_ROLE_KINDS,
+  numberedValues,
+  remapOverrideKinds,
+  remapOverrideValues,
+  ROLE_KIND_LIMIT,
+  VALUE_LIMIT,
+} from "../guild-template-draft";
 import { useTemplateEditing } from "../guild-template-wizard";
 import {
   GROUP_VALUE_SUFFIX,
@@ -36,8 +44,18 @@ export function GroupStep() {
   const values = group.example_values ?? [];
   const kinds = group.role_kinds ?? [];
   const update = (patch: Partial<TemplateGroup>) => setContent((c) => ({ ...c, group: { ...group, ...patch } }));
-  const setValues = (next: string[]) => update({ example_values: next });
-  const setKinds = (next: typeof kinds) => update({ role_kinds: next });
+  // 그룹별 역할 설정은 같은 자리의 값·역할 구분을 따라간다 (G38)
+  const setValues = (next: string[]) =>
+    update({ example_values: next, overrides: remapOverrideValues(group.overrides ?? [], values, next) });
+  const setKinds = (next: typeof kinds) =>
+    update({
+      role_kinds: next,
+      overrides: remapOverrideKinds(
+        group.overrides ?? [],
+        kinds.map((k) => k.name),
+        next.map((k) => k.name),
+      ),
+    });
 
   const shown = values.map((v) => v.trim()).filter(Boolean);
   const total = shown.length * (1 + kinds.length);

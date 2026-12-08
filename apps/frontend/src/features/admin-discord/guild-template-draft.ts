@@ -1,4 +1,5 @@
 import type {
+  GroupOverride,
   GuildTemplate,
   GuildTemplateContent,
   TemplateCategory,
@@ -80,6 +81,11 @@ const group = (g: TemplateGroup | null | undefined): TemplateGroup | null =>
         example_values: [...(g.example_values ?? [])],
         role: style(g.role),
         role_kinds: (g.role_kinds ?? []).map((k) => ({ name: k.name, role_name: k.role_name ?? "", ...style(k) })),
+        overrides: (g.overrides ?? []).map((o) => ({
+          value: o.value,
+          role: o.role ? style(o.role) : null,
+          role_kinds: (o.role_kinds ?? []).map((k) => ({ name: k.name, ...style(k) })),
+        })),
       }
     : null;
 
@@ -442,6 +448,11 @@ export function contentForSave(c: GuildTemplateContent): GuildTemplateContent {
           ...n.group,
           example_values: (n.group.example_values ?? []).map((v) => v.trim()),
           role_kinds: (n.group.role_kinds ?? []).map((k) => ({ ...k, name: k.name.trim() })),
+          overrides: (n.group.overrides ?? []).map((o) => ({
+            ...o,
+            value: o.value.trim(),
+            role_kinds: (o.role_kinds ?? []).map((k) => ({ ...k, name: k.name.trim() })),
+          })),
         }
       : null,
     roles: (n.roles ?? []).map((r) => ({ ...r, name: r.name.trim() })),
@@ -452,4 +463,88 @@ export function contentForSave(c: GuildTemplateContent): GuildTemplateContent {
       channels: (k.channels ?? []).map((ch) => channelForSave(ch, true)),
     })),
   };
+}
+
+// ------------------------------------------------------------------ 그룹별 역할 설정 (G38·F151)
+
+/** 그 그룹에 따로 둔 역할 설정 (없으면 새 그룹 기본값을 따른다). roleKind가 null이면 그룹 역할 */
+export function groupOverrideStyle(
+  content: GuildTemplateContent,
+  value: string,
+  roleKind: string | null,
+): TemplateRoleStyle | null {
+  const o = (content.group?.overrides ?? []).find((x) => x.value.trim() === value.trim());
+  if (!o) return null;
+  if (roleKind === null) return o.role ? style(o.role) : null;
+  const k = (o.role_kinds ?? []).find((x) => x.name.trim() === roleKind.trim());
+  return k ? style(k) : null;
+}
+
+/** 그 그룹 역할의 설정을 따로 두거나(style) 기본값으로 되돌린다(null). 빈 설정 묶음은 지운다 */
+export function withGroupOverride(
+  content: GuildTemplateContent,
+  value: string,
+  roleKind: string | null,
+  next: TemplateRoleStyle | null,
+): GuildTemplateContent {
+  const g = content.group;
+  if (!g) return content;
+  const key = value.trim();
+  const list = g.overrides ?? [];
+  const found = list.find((x) => x.value.trim() === key) ?? { value: key, role: null, role_kinds: [] };
+  const kinds = (found.role_kinds ?? []).filter((k) => roleKind === null || k.name.trim() !== roleKind.trim());
+  const updated: GroupOverride =
+    roleKind === null
+      ? { ...found, role: next ? style(next) : null }
+      : { ...found, role_kinds: next ? [...kinds, { name: roleKind, ...style(next) }] : kinds };
+  const empty = !updated.role && (updated.role_kinds ?? []).length === 0;
+  const rest = list.filter((x) => x.value.trim() !== key);
+  const overrides = empty
+    ? rest
+    : list.some((x) => x.value.trim() === key)
+      ? list.map((x) => (x.value.trim() === key ? updated : x))
+      : [...list, updated];
+  return { ...content, group: { ...g, overrides } };
+}
+
+/**
+ * 목록이 바뀔 때 이름 따라가기: 길이가 같으면(이름 고침) 같은 자리의 새 이름으로,
+ * 길이가 다르면(더하기·빼기·통째로 바꾸기) 남아 있는 이름만 그대로. 없어지면 undefined
+ */
+function followName(name: string, before: readonly string[], after: readonly string[]): string | undefined {
+  const key = name.trim();
+  if (before.length === after.length) {
+    const i = before.findIndex((v) => v.trim() === key);
+    return i < 0 ? undefined : after[i]?.trim() || undefined;
+  }
+  return after.some((v) => v.trim() === key) ? key : undefined;
+}
+
+/** 예시 그룹 값이 바뀌면 그 그룹의 따로 둔 설정이 따라가고, 빠진 그룹·빈 값의 설정은 지운다 (G38) */
+export function remapOverrideValues(
+  overrides: readonly GroupOverride[],
+  before: readonly string[],
+  after: readonly string[],
+): GroupOverride[] {
+  return overrides.flatMap((o) => {
+    const value = followName(o.value, before, after);
+    return value ? [{ ...o, value }] : [];
+  });
+}
+
+/** 역할 구분 이름이 바뀌면 그 설정이 따라가고, 빠진 역할 구분의 설정은 지운다 (G38) */
+export function remapOverrideKinds(
+  overrides: readonly GroupOverride[],
+  before: readonly string[],
+  after: readonly string[],
+): GroupOverride[] {
+  return overrides
+    .map((o) => ({
+      ...o,
+      role_kinds: (o.role_kinds ?? []).flatMap((k) => {
+        const name = followName(k.name, before, after);
+        return name ? [{ ...k, name }] : [];
+      }),
+    }))
+    .filter((o) => o.role || o.role_kinds.length);
 }

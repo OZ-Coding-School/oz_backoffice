@@ -10,9 +10,18 @@ import { move } from "@/features/admin-positions/order";
 import { cn } from "@/lib/utils";
 
 import { PERMISSION_GROUPS, type DiscordPermission } from "../api";
-import { MAX_ROLES, NEW_ROLE_PERMISSIONS, newKey, removeRole, roleUsage } from "../guild-template-draft";
+import {
+  groupOverrideStyle,
+  MAX_ROLES,
+  NEW_ROLE_PERMISSIONS,
+  newKey,
+  removeRole,
+  roleUsage,
+  withGroupOverride,
+} from "../guild-template-draft";
 import {
   EVERYONE,
+  fillGroupValue,
   GROUP_KIND_PREFIX,
   GROUP_ROLE,
   groupRoleEntries,
@@ -35,6 +44,17 @@ const style = (s: TemplateRoleStyle | null | undefined): TemplateRoleStyle => ({
   permissions: [...(s?.permissions ?? [])],
 });
 
+/** 만들어질 그룹 역할 하나 (G38·F151): 예시 그룹 × 그룹 역할·역할 구분 */
+interface ExpandedRole {
+  id: string;
+  value: string;
+  entry: GroupRoleEntry;
+  /** 따로 둔 설정 (없으면 새 그룹 기본값) */
+  own: TemplateRoleStyle | null;
+}
+
+const expandedId = (value: string, ref: string) => `x:${value}\n${ref}`;
+
 const EVERYONE_OPTIONS = [
   { value: "keep", label: "그대로 두기" },
   { value: "set", label: "템플릿대로 맞추기" },
@@ -50,12 +70,27 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
   const roles = content.roles ?? [];
   const group = content.group ?? null;
   const groupRoles = groupRoleEntries(content);
+  const variable = groupVariable(content);
+  // 만들어질 그룹 역할: 예시 그룹마다 그룹 역할 → 역할 구분 (서버가 만드는 순서)
+  const expanded: ExpandedRole[] = (group?.example_values ?? [])
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .flatMap((value) =>
+      groupRoles.map((entry) => ({
+        id: expandedId(value, entry.ref),
+        value,
+        entry,
+        own: groupOverrideStyle(content, value, entry.roleKind),
+      })),
+    );
   const [selected, setSelected] = useState<string | undefined>(roles[0]?.key ?? groupRoles[0]?.ref ?? EVERYONE);
   const [dragging, setDragging] = useState<number | null>(null);
   const [removing, setRemoving] = useState<TemplateRole | null>(null);
   const everyone = selected === EVERYONE;
   const selectedGroup = groupRoles.find((g) => g.ref === selected);
-  const role = everyone || selectedGroup ? undefined : (roles.find((r) => r.key === selected) ?? roles[0]);
+  const selectedExpanded = expanded.find((x) => x.id === selected);
+  const role =
+    everyone || selectedGroup || selectedExpanded ? undefined : (roles.find((r) => r.key === selected) ?? roles[0]);
   const setRoles = (next: TemplateRole[]) => setContent({ ...content, roles: next });
   const update = (key: string, patch: Partial<TemplateRole>) =>
     setRoles(roles.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -194,10 +229,12 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
         {group ? (
           <>
             <div className="flex flex-col gap-0.5 border-t border-border px-2 pt-3">
-              <h4 className="text-caption-strong text-muted-foreground">그룹 역할</h4>
-              <span className="text-caption text-muted-foreground">그룹마다 만들어요 · 순서는 고정</span>
+              <h4 className="text-caption-strong text-muted-foreground">새 그룹 기본값</h4>
+              <span className="text-caption text-muted-foreground">
+                이름 규칙과 기본 설정 · 따로 두지 않은 역할과 적용할 때 더한 그룹이 따라요
+              </span>
             </div>
-            <ul aria-label="그룹 역할 목록" className="flex flex-col gap-0.5">
+            <ul aria-label="새 그룹 기본값 목록" className="flex flex-col gap-0.5">
               {groupRoles.map((g) => (
                 <li key={g.ref} className="flex items-center gap-1 pl-7">
                   <button
@@ -216,6 +253,36 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
                 </li>
               ))}
             </ul>
+            <div className="flex flex-col gap-0.5 border-t border-border px-2 pt-3">
+              <h4 className="text-caption-strong text-muted-foreground">만들어질 그룹 역할</h4>
+              <span className="text-caption text-muted-foreground">
+                {expanded.length
+                  ? `예시 ${variable ?? "그룹"}마다 · 순서는 고정 · 고르면 그 역할만 따로 설정`
+                  : `그룹 정보 단계에서 예시 ${variable ?? "그룹"}을 넣으면 보여요.`}
+              </span>
+            </div>
+            {expanded.length ? (
+              <ul aria-label="만들어질 그룹 역할 목록" className="flex flex-col gap-0.5">
+                {expanded.map((x) => {
+                  const look = x.own ?? x.entry.style;
+                  const name = variable ? fillGroupValue(x.entry.name, variable, x.value) : x.entry.name;
+                  return (
+                    <li key={x.id} className="flex items-center gap-1 pl-7">
+                      <button
+                        type="button"
+                        aria-current={selectedExpanded?.id === x.id ? "true" : undefined}
+                        onClick={() => setSelected(x.id)}
+                        className={rowClass(selectedExpanded?.id === x.id)}
+                      >
+                        <RoleDot color={look.color ?? null} />
+                        <TemplateText text={name} className="min-w-0 flex-1 truncate" />
+                        {x.own ? <span className="shrink-0 text-caption text-primary">따로</span> : null}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
           </>
         ) : null}
         <button
@@ -237,6 +304,16 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
             permissions={content.everyone_permissions ?? null}
             superAdmin={superAdmin}
             onChange={(everyone_permissions) => setContent({ ...content, everyone_permissions })}
+          />
+        ) : selectedExpanded ? (
+          <ExpandedRoleFields
+            key={selectedExpanded.id}
+            role={selectedExpanded}
+            variable={variable}
+            superAdmin={superAdmin}
+            onChange={(next) =>
+              setContent(withGroupOverride(content, selectedExpanded.value, selectedExpanded.entry.roleKind, next))
+            }
           />
         ) : selectedGroup ? (
           <GroupRoleFields
@@ -375,6 +452,57 @@ function GroupRoleFields({
         permissions={look.permissions ?? []}
         superAdmin={superAdmin}
         onChange={(permissions) => onUpdate({ permissions })}
+      />
+    </section>
+  );
+}
+
+/**
+ * 만들어질 그룹 역할 하나 (G38·F151): 이름은 새 그룹 기본값의 규칙대로, 색·따로 표시·멘션·권한만 이 역할에.
+ * 처음엔 기본값을 따르고, 고치면 따로 설정 → [기본값으로 되돌리기]
+ */
+function ExpandedRoleFields({
+  role: x,
+  variable,
+  superAdmin,
+  onChange,
+}: {
+  role: ExpandedRole;
+  variable: string | null;
+  superAdmin: boolean;
+  onChange: (next: TemplateRoleStyle | null) => void;
+}) {
+  const look = style(x.own ?? x.entry.style);
+  const name = variable ? fillGroupValue(x.entry.name, variable, x.value) : x.entry.name;
+  const patch = (p: Partial<TemplateRoleStyle>) => onChange({ ...look, ...p });
+  return (
+    <section aria-label="만들어질 그룹 역할 편집" className="flex flex-col gap-4">
+      <div className="flex min-w-0 items-center gap-2">
+        <RoleDot color={look.color ?? null} />
+        <h3 className="min-w-0 flex-1 truncate text-h3 text-foreground">
+          <TemplateText text={name} />
+        </h3>
+      </div>
+      <p className="text-caption text-muted-foreground">
+        {`'${x.value}' ${variable ?? "그룹"}의 ${x.entry.roleKind ? `${x.entry.roleKind} 역할` : "그룹 역할"}이에요. 이름은 새 그룹 기본값의 규칙을 따라요.`}
+      </p>
+      <PanelSection title="기본 정보">
+        <PanelRow label="설정" help="처음엔 새 그룹 기본값을 따라요. 고치면 이 역할만 따로 설정돼요.">
+          <span className="flex items-center gap-3 font-normal">
+            {x.own ? "따로 설정" : "기본값 따름"}
+            {x.own ? (
+              <Button type="button" variant="ghost" size="sm" onClick={() => onChange(null)}>
+                기본값으로 되돌리기
+              </Button>
+            ) : null}
+          </span>
+        </PanelRow>
+        <RoleLookRows role={look} onUpdate={patch} />
+      </PanelSection>
+      <RolePermissions
+        permissions={look.permissions ?? []}
+        superAdmin={superAdmin}
+        onChange={(permissions) => patch({ permissions })}
       />
     </section>
   );
