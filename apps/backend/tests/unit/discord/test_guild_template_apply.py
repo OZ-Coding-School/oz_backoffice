@@ -9,7 +9,7 @@ from app.contexts.discord.domain.guild_template_applications import (
     merge_role_overwrites,
     role_bits,
 )
-from app.contexts.discord.domain.guild_template_plan import ApplyInput, RepeatValue
+from app.contexts.discord.domain.guild_template_plan import ApplyInput
 from app.contexts.discord.domain.guilds import DiscordCallError, Overwrite
 from app.contexts.discord.domain.permissions import PERMISSION_BITS, SEND_MESSAGES, VIEW_CHANNEL
 
@@ -52,12 +52,10 @@ def test_role_bits_keeps_unknown_bits() -> None:
 def test_input_json_round_trip() -> None:
     given = ApplyInput(
         variables={"프로젝트명": "헬스 앱"},
-        repeats={
-            "project": RepeatValue(start=3, end=4),
-            "study": RepeatValue(values=("CS",)),
-        },
+        groups=("1팀", "2팀"),
     )
     assert input_from_json(input_to_json(given)) == given
+    assert input_from_json(input_to_json(ApplyInput())) == ApplyInput()
 
 
 @pytest.mark.parametrize(

@@ -49,7 +49,6 @@ from app.contexts.discord.domain.guild_template_plan import (
     ApplyInput,
     OverwriteSpec,
     PlanItem,
-    RepeatValue,
 )
 from app.contexts.discord.domain.guild_templates import (
     TemplateContent,
@@ -151,47 +150,48 @@ class DiscordTemplateVariable(BaseModel):
     default: Annotated[str, Field(max_length=100)] | None = None
 
 
-class DiscordTemplateRepeatSet(BaseModel):
-    """여러 개 만들기 (G31). RANGE = 숫자 범위(이름에 `{이름 번호}`), LIST = 값 목록(`{이름}`)."""
-
-    key: Key
-    label: Annotated[str, Field(min_length=1, max_length=20)]
-    kind: Literal["RANGE", "LIST"] = "RANGE"
-    default_start: int = Field(default=1, ge=1, le=999, description="숫자 범위 기본 시작 번호")
-    default_end: int = Field(default=1, ge=1, le=999, description="숫자 범위 기본 끝 번호")
-    default_values: list[Annotated[str, Field(max_length=100)]] = Field(
-        default_factory=list, max_length=20, description="값 목록 기본 값들"
-    )
-
-
 class DiscordTemplateOverwrite(BaseModel):
     role: Annotated[str, Field(min_length=1, max_length=100)] = Field(
-        description="템플릿 역할 키, @everyone, 또는 서버에 있는 역할 이름"
+        description="템플릿 역할 키, @everyone, @group(같은 그룹의 그룹 역할), "
+        "@group:<역할 구분>, 또는 서버에 있는 역할 이름"
     )
     view_channel: OverwriteState = "inherit"
     send_messages: OverwriteState = "inherit"
 
 
-class DiscordTemplateRole(BaseModel):
-    key: Key
-    name: Text
+class DiscordTemplateRoleStyle(BaseModel):
     color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] | None = None
     hoist: bool = False
     mentionable: bool = False
     permissions: list[DiscordPermission] = Field(default_factory=list)
-    range_repeat: Key | None = Field(default=None, description="숫자 범위 여러 개 만들기 키")
-    list_repeat: Key | None = Field(default=None, description="값 목록 여러 개 만들기 키")
 
 
-class DiscordTemplateOwnRole(BaseModel):
-    """여러 개 만드는 카테고리·채널의 전용 역할 — 항목과 같은 값으로 만들어진다 (G31)."""
+class DiscordTemplateRole(DiscordTemplateRoleStyle):
+    """공통 역할 (하나씩 만든다)."""
 
     key: Key
     name: Text
-    color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] | None = None
-    hoist: bool = False
-    mentionable: bool = False
-    permissions: list[DiscordPermission] = Field(default_factory=list)
+
+
+class DiscordTemplateRoleKind(DiscordTemplateRoleStyle):
+    """역할 구분 — 그룹마다 `{앞말}{그룹}_{이름}` 역할 (G36)."""
+
+    name: Annotated[str, Field(min_length=1, max_length=20)]
+
+
+class DiscordTemplateGroup(BaseModel):
+    """그룹형 템플릿의 그룹 (G36). 그룹 역할 이름은 `{앞말}{그룹}`·`{앞말}{그룹}_{역할 구분}`."""
+
+    prefix: Annotated[str, Field(max_length=20)] = Field(
+        default="", description="역할 이름 앞말 (프로젝트_ 등)"
+    )
+    example_values: list[Annotated[str, Field(max_length=100)]] = Field(
+        default_factory=list, max_length=20, description="미리보기용 예시 그룹 목록"
+    )
+    role: DiscordTemplateRoleStyle = Field(
+        default_factory=DiscordTemplateRoleStyle, description="그룹 역할의 색·권한"
+    )
+    role_kinds: list[DiscordTemplateRoleKind] = Field(default_factory=list, max_length=10)
 
 
 class DiscordTemplateChannel(BaseModel):
@@ -200,9 +200,7 @@ class DiscordTemplateChannel(BaseModel):
     topic: Annotated[str, Field(max_length=1024)] | None = None
     sync_permissions: bool = False
     overwrites: list[DiscordTemplateOverwrite] = Field(default_factory=list, max_length=20)
-    range_repeat: Key | None = None
-    list_repeat: Key | None = None
-    own_role: DiscordTemplateOwnRole | None = None
+    per_group: bool = Field(default=False, description="그룹마다 만든다 (그룹형만)")
 
 
 class DiscordTemplateCategory(BaseModel):
@@ -210,14 +208,20 @@ class DiscordTemplateCategory(BaseModel):
     name: Text
     overwrites: list[DiscordTemplateOverwrite] = Field(default_factory=list, max_length=20)
     channels: list[DiscordTemplateChannel] = Field(default_factory=list, max_length=50)
-    range_repeat: Key | None = None
-    list_repeat: Key | None = None
-    own_role: DiscordTemplateOwnRole | None = None
+    per_group: bool = Field(default=False, description="그룹마다 만든다 (그룹형만)")
+
+
+TemplateKindField = Literal["BASIC", "LEVEL", "PROJECT", "STUDY", "GROUP"]
 
 
 class DiscordGuildTemplateContent(BaseModel):
+    kind: TemplateKindField = Field(
+        default="BASIC",
+        description="BASIC 과정별 기본 · LEVEL 수준별 학습 · PROJECT 프로젝트 · STUDY 스터디 · "
+        "GROUP 그룹 (G36)",
+    )
     variables: list[DiscordTemplateVariable] = Field(default_factory=list, max_length=10)
-    repeat_sets: list[DiscordTemplateRepeatSet] = Field(default_factory=list, max_length=10)
+    group: DiscordTemplateGroup | None = Field(default=None, description="그룹형만")
     roles: list[DiscordTemplateRole] = Field(default_factory=list, max_length=50)
     everyone_permissions: list[DiscordPermission] | None = Field(
         default=None, description="@everyone 권한 (없으면 건드리지 않음)"
@@ -245,7 +249,7 @@ class DiscordGuildTemplateCounts(BaseModel):
     roles: int
     categories: int
     channels: int
-    repeat_sets: int
+    role_kinds: int
 
 
 class DiscordGuildTemplateSummary(BaseModel):
@@ -254,6 +258,7 @@ class DiscordGuildTemplateSummary(BaseModel):
     bootcamp_name: str | None = Field(description="과정 이름, 공통이면 null (G30)")
     name: str
     description: str | None
+    kind: TemplateKindField
     counts: DiscordGuildTemplateCounts = Field(description="펼치기 전 개수")
     applied_cohort_count: int
     created_at: datetime | None
@@ -292,6 +297,7 @@ def _fields(view: TemplateView) -> dict[str, Any]:
         "bootcamp_name": view.bootcamp_name,
         "name": template.name,
         "description": template.description,
+        "kind": template.content.kind,
         "counts": DiscordGuildTemplateCounts(**template.content.counts),
         "applied_cohort_count": view.applied_cohort_count,
         "created_at": template.created_at,
@@ -390,33 +396,20 @@ async def cohort_options(
 Value = Annotated[str, Field(max_length=100)]
 
 
-class DiscordTemplateRepeatInput(BaseModel):
-    """숫자 범위는 start ~ end, 값 목록은 values. 없으면 템플릿 기본값 (G32)."""
-
-    start: int | None = Field(default=None, ge=1, le=999, description="숫자 범위 시작 번호")
-    end: int | None = Field(default=None, ge=1, le=999, description="숫자 범위 끝 번호")
-    values: list[Value] | None = Field(default=None, max_length=20, description="값 목록")
-
-
 class DiscordTemplateInputValues(BaseModel):
-    """물어볼 값·여러 개 만들기 입력 (적용·펼쳐 보기 공통)."""
+    """물어볼 값·그룹 목록 (적용·펼쳐 보기 공통)."""
 
     variables: dict[str, Value] = Field(default_factory=dict, description="사용자 변수 이름 → 값")
-    repeats: dict[str, DiscordTemplateRepeatInput] = Field(
-        default_factory=dict, description="여러 개 만들기 키 → 입력"
+    groups: list[Value] | None = Field(
+        default=None,
+        max_length=20,
+        description="그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)",
     )
 
     def domain(self) -> ApplyInput:
         return ApplyInput(
             variables=dict(self.variables),
-            repeats={
-                k: RepeatValue(
-                    start=v.start,
-                    end=v.end,
-                    values=tuple(v.values) if v.values is not None else None,
-                )
-                for k, v in self.repeats.items()
-            },
+            groups=tuple(self.groups) if self.groups is not None else None,
         )
 
 
@@ -436,7 +429,7 @@ class DiscordPlanItem(BaseModel):
     name: str
     parent: str | None = Field(description="채널이 속한 카테고리 이름")
     channel_type: Literal["TEXT", "VOICE"] | None
-    repeat_label: str | None = Field(description="여러 개 만들기 이름 (조합이면 '트랙 × 팀')")
+    repeat_label: str | None = Field(description="그룹마다 만든 항목이면 그룹 변수 이름 (팀명 등)")
     action: Literal["CREATE", "UPDATE", "UNCHANGED", "CONFLICT", "SKIP"]
     changes: list[str] = Field(description="바뀔 설정 (색·표시·권한·주제·역할별 권한 등)")
     reason: str | None = Field(description="충돌·건너뜀 사유, 참고")
@@ -526,7 +519,7 @@ class DiscordExpandedRole(BaseModel):
     hoist: bool
     mentionable: bool
     permissions: list[DiscordPermission]
-    repeat_label: str | None = Field(description="여러 개 만든 역할이면 반복 표시")
+    repeat_label: str | None = Field(description="그룹마다 만든 역할이면 그룹 변수 이름")
 
 
 class DiscordExpandedCategory(BaseModel):
@@ -549,7 +542,9 @@ class DiscordExpandedChannel(BaseModel):
 
 class DiscordGuildTemplateExpansionResponse(BaseModel):
     system: dict[str, str] = Field(description="쓴 기수 정보 값 (과정 코드·과정명·기수)")
-    roles: list[DiscordExpandedRole] = Field(description="위가 높은 역할 (템플릿 역할 → 전용 역할)")
+    roles: list[DiscordExpandedRole] = Field(
+        description="위가 높은 역할 (공통 역할 → 그룹마다 그룹 역할·역할 구분별 역할)"
+    )
     everyone_permissions: list[DiscordPermission] | None
     categories: list[DiscordExpandedCategory]
     channels: list[DiscordExpandedChannel]
@@ -697,14 +692,7 @@ def _apply_request(application: TemplateApplication) -> DiscordTemplateApplyRequ
     return DiscordTemplateApplyRequest(
         template_id=application.template_id or application.id,
         variables=dict(given.variables),
-        repeats={
-            key: DiscordTemplateRepeatInput(
-                start=value.start,
-                end=value.end,
-                values=list(value.values) if value.values is not None else None,
-            )
-            for key, value in given.repeats.items()
-        },
+        groups=list(given.groups) if given.groups is not None else None,
     )
 
 

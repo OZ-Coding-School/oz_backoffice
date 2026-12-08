@@ -118,14 +118,22 @@ def _apply_body(template_id: str) -> dict[str, Any]:
     return {
         "template_id": template_id,
         "variables": {"프로젝트명": "헬스 앱"},
-        "repeats": {"project": {"start": 1, "end": 1}, "study": {"values": []}},
+        "groups": ["1팀"],
     }
+
+
+def _content() -> dict[str, Any]:
+    """그룹 역할만(역할 구분 없음) 있는 프로젝트 템플릿."""
+    content = example()
+    content["group"]["role_kinds"] = []
+    content["categories"][2]["channels"] = content["categories"][2]["channels"][:2]
+    return content
 
 
 async def _template(client: AsyncClient, headers: dict[str, str]) -> str:
     response = await client.post(
         f"{API}/guild-templates",
-        json={"name": "기본 구성", "content": example(), "bootcamp_id": None},
+        json={"name": "기본 구성", "content": _content(), "bootcamp_id": None},
         headers=headers,
     )
     assert response.status_code == 201, response.text
@@ -177,10 +185,10 @@ async def test_apply_runs_and_records_result(
     assert application.result is not None
     assert application.result["done"] == application.result["total"]
 
-    assert [_sent(create_role, i)["name"] for i in range(2)] == ["AH 3기", "AH 3기 프로젝트 1팀"]
+    assert [_sent(create_role, i)["name"] for i in range(2)] == ["AH 3기", "프로젝트_1팀"]
     reason = create_role.calls[0].request.headers["X-Audit-Log-Reason"]
     assert "%5Badmin%5D" in reason or reason.startswith("[admin]")
-    # 템플릿 역할(기수 → 팀)을 봇 역할 바로 아래로
+    # 템플릿 역할(기수 → 그룹)을 봇 역할 바로 아래로
     assert _sent(reorder) == [
         {"id": "701", "position": 3},
         {"id": "702", "position": 2},
@@ -210,7 +218,7 @@ async def test_apply_runs_and_records_result(
     detail = (
         await client.get(f"{API}/guild-template-applications/{body['id']}", headers=admin)
     ).json()
-    assert detail["inputs"]["repeats"]["project"] == {"start": 1, "end": 1, "values": None}
+    assert detail["inputs"]["groups"] == ["1팀"]
     assert detail["inputs"]["variables"] == {"프로젝트명": "헬스 앱"}
     assert {i["status"] for i in detail["items"]} == {"SUCCEEDED"}
     assert detail["requested_by"]["name"]
@@ -246,8 +254,8 @@ async def test_item_failure_continues_and_marks_failed(
         )
     ).json()
     assert detail["status"] == "FAILED"
-    assert detail["failed"] == 2  # 기수·팀 역할
-    team = next(i for i in detail["items"] if i["id"] == "role:team:1")
+    assert detail["failed"] == 2  # 기수·그룹 역할
+    team = next(i for i in detail["items"] if i["id"] == "group:1")
     assert (team["status"], team["error"]) == (
         "FAILED",
         "봇 권한이 없거나 대상이 봇 역할보다 위에 있습니다.",

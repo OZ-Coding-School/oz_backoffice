@@ -46,13 +46,15 @@ function template(id: string, name: string, content: Partial<GuildTemplate["cont
     bootcamp_name: "백엔드",
     name,
     description: null,
-    counts: { roles: 2, categories: 1, channels: 3, repeat_sets: (content.repeat_sets ?? []).length },
+    kind: content.kind ?? "BASIC",
+    counts: { roles: 2, categories: 1, channels: 3, role_kinds: (content.group?.role_kinds ?? []).length },
     applied_cohort_count: 0,
     created_at: "2026-12-01T00:00:00Z",
     updated_at: "2026-12-01T00:00:00Z",
     content: {
+      kind: "BASIC",
       variables: [],
-      repeat_sets: [],
+      group: null,
       roles: [],
       everyone_permissions: null,
       categories: [],
@@ -67,28 +69,21 @@ const COURSE = template(T_COURSE, "백엔드 기수 서버", {
     { name: "트랙", default: null },
     { name: "담당", default: "운영팀" },
   ],
-  repeat_sets: [
-    { key: "team", label: "팀", kind: "RANGE", default_start: 1, default_end: 3 },
-    { key: "study", label: "스터디", kind: "LIST", default_start: 1, default_end: 1, default_values: [] },
-  ],
-  roles: [
-    {
-      key: "team",
-      name: "{기수} {팀 번호}팀",
-      color: null,
-      hoist: false,
-      mentionable: false,
-      permissions: [],
-      range_repeat: "team",
-    },
-  ],
+  kind: "PROJECT",
+  group: {
+    prefix: "프로젝트_",
+    example_values: [],
+    role: { color: null, hoist: false, mentionable: false, permissions: [] },
+    role_kinds: [{ name: "리더", color: null, hoist: false, mentionable: false, permissions: [] }],
+  },
+  roles: [],
   categories: [
     {
-      key: "study",
-      name: "{스터디} 스터디",
-      list_repeat: "study",
+      key: "team",
+      name: "{팀명} 공간",
+      per_group: true,
       overwrites: [],
-      channels: [{ type: "TEXT", name: "{스터디}-{트랙}", sync_permissions: true, overwrites: [] }],
+      channels: [{ type: "TEXT", name: "{팀명}-{트랙}", sync_permissions: true, overwrites: [], per_group: false }],
     },
   ],
 });
@@ -118,7 +113,7 @@ function item(id: string, extra: Partial<PlanItem>): PlanItem {
 const ITEMS: PlanItem[] = [
   item("role:staff", { name: "12기 운영진", action: "UPDATE", changes: ["색", "권한"] }),
   item("role:student", { name: "12기 수강생", action: "UNCHANGED" }),
-  item("role:team:1", { name: "1팀", repeat_label: "팀" }),
+  item("group:1", { name: "프로젝트_1팀", repeat_label: "팀명" }),
   item("category:notice", { kind: "CATEGORY", name: "공지", action: "CONFLICT", reason: "같은 이름이 여러 개" }),
   item("channel:notice:1", { kind: "CHANNEL", name: "공지사항", parent: "공지", channel_type: "TEXT" }),
 ];
@@ -152,7 +147,7 @@ function application(extra: Partial<TemplateApplication> = {}): TemplateApplicat
 function detail(extra: Partial<TemplateApplication> = {}): TemplateApplicationDetail {
   return {
     ...application(extra),
-    inputs: { template_id: T_COURSE, variables: { 트랙: "AI" }, repeats: { team: { start: 1, end: 2 } } },
+    inputs: { template_id: T_COURSE, variables: { 트랙: "AI" }, groups: ["1팀"] },
     items: ITEMS.map((i) => ({
       ...i,
       status: i.action === "CONFLICT" ? "SKIPPED" : i.id === "channel:notice:1" ? "FAILED" : "SUCCEEDED",
@@ -230,29 +225,28 @@ function mockApi({
 const TAB = `/admin/discord/guilds?guild=%221001%22&tab=templates`;
 
 describe("서버 템플릿 적용 입력 (FD-6c-1)", () => {
-  it("처음 값은 기본값·기본 범위·빈 값 하나, 빈 값은 화면에서 먼저 알린다 (G32)", () => {
+  it("처음 값은 기본값·템플릿 예시 그룹(없으면 빈 값 하나), 빈 값은 화면에서 먼저 알린다 (G36)", () => {
     const inputs = emptyInputs(COURSE);
     expect(inputs.variables).toEqual({ 트랙: "", 담당: "운영팀" });
-    expect(inputs.repeats.team).toEqual({ start: 1, end: 3, values: [] });
-    expect(inputs.repeats.study).toEqual({ start: 1, end: 1, values: [""] });
-    expect(inputProblems(COURSE, inputs)).toEqual(["'트랙' 값을 입력하세요.", "'스터디' 1번째 값을 입력하세요."]);
-    inputs.repeats.team = { start: 5, end: 2, values: [] };
-    expect(inputProblems(COURSE, inputs)).toContain("'팀' 번호는 1~999 안에서 시작 ≤ 끝이에요.");
-    inputs.repeats.team = { start: 1, end: 21, values: [] };
-    expect(inputProblems(COURSE, inputs)).toContain("'팀'은 20개까지예요.");
-    inputs.repeats.study = { start: 1, end: 1, values: ["CS", "CS"] };
-    expect(inputProblems(COURSE, inputs)).toContain("'스터디' 값 'CS'이 겹쳐요.");
+    expect(inputs.groups).toEqual([""]);
+    expect(inputProblems(COURSE, inputs)).toEqual(["'트랙' 값을 입력하세요.", "'팀명' 1번째 값을 입력하세요."]);
+    inputs.groups = Array.from({ length: 21 }, (_, i) => `${i + 1}팀`);
+    expect(inputProblems(COURSE, inputs)).toContain("'팀명'은 20개까지예요.");
+    inputs.groups = ["A", "A"];
+    expect(inputProblems(COURSE, inputs)).toContain("'팀명' 값 'A'이 겹쳐요.");
+    expect(emptyInputs(PLAIN)).toEqual({ variables: {}, groups: [] });
   });
 
-  it("요청 본문은 값의 앞뒤 공백을 지우고 숫자 범위는 시작 ~ 끝, 값 목록은 값으로 보낸다", () => {
+  it("요청 본문은 값의 앞뒤 공백을 지우고, 그룹형이면 그룹 목록을 보낸다", () => {
     const inputs = emptyInputs(COURSE);
     inputs.variables["트랙"] = " AI ";
-    inputs.repeats.study = { start: 1, end: 1, values: [" 알고리즘 "] };
+    inputs.groups = [" 1팀 "];
     expect(applyBody(COURSE, inputs)).toEqual({
       template_id: T_COURSE,
       variables: { 트랙: "AI", 담당: "운영팀" },
-      repeats: { team: { start: 1, end: 3 }, study: { values: ["알고리즘"] } },
+      groups: ["1팀"],
     });
+    expect(applyBody(PLAIN, emptyInputs(PLAIN))).toEqual({ template_id: T_PLAIN, variables: {}, groups: null });
   });
 });
 
@@ -299,23 +293,22 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
     expect(calls).toHaveLength(0);
     await user.type(screen.getByLabelText("트랙"), "AI");
     expect(screen.getByLabelText("담당")).toHaveAttribute("placeholder", "비우면 기본값 운영팀");
-    await user.clear(screen.getByLabelText("팀 끝 번호"));
-    await user.type(screen.getByLabelText("팀 끝 번호"), "2");
-    expect(screen.getByText("2개 만들어요. {팀 번호}는 1 ~ 2로 채워요.")).toBeInTheDocument();
-    // 이 값으로 만들어지는 이름 (F141)
-    expect(screen.getByRole("list", { name: "팀 값으로 만들어지는 이름" })).toHaveTextContent("역할12기 1팀, 12기 2팀");
-    await user.type(screen.getByLabelText("스터디 1번째 값"), "알고리즘");
+    await user.type(screen.getByLabelText("팀명 1번째 값"), "1팀");
     await user.click(screen.getByRole("button", { name: "값 추가" }));
-    await user.type(screen.getByLabelText("스터디 2번째 값"), "CS");
-    const study = screen.getByRole("list", { name: "스터디 값으로 만들어지는 이름" });
+    await user.type(screen.getByLabelText("팀명 2번째 값"), "2팀");
+    // 이 값으로 만들어지는 이름 (F141)
+    const names = screen.getByRole("list", { name: "팀명 값으로 만들어지는 이름" });
     expect(
-      within(study)
+      within(names)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["카테고리알고리즘 스터디, CS 스터디", "채널알고리즘-AI, CS-AI"]);
+    ).toEqual([
+      "역할프로젝트_1팀, 프로젝트_2팀",
+      "역할프로젝트_1팀_리더, 프로젝트_2팀_리더",
+      "카테고리1팀 공간, 2팀 공간",
+      "채널1팀-AI, 2팀-AI",
+    ]);
     expect(screen.getByRole("button", { name: "사용자 변수 설명" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "시스템 변수 설명" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "반복 생성 변수 팀 설명" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "다음 · 미리보기" }));
 
     // 미리보기: 요약, 충돌 안내, 처음엔 '그대로'를 숨긴다
@@ -330,10 +323,7 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
     expect(calls[0]?.body).toEqual({
       template_id: T_COURSE,
       variables: { 트랙: "AI", 담당: "운영팀" },
-      repeats: {
-        team: { start: 1, end: 2 },
-        study: { values: ["알고리즘", "CS"] },
-      },
+      groups: ["1팀", "2팀"],
     });
 
     await user.click(screen.getByRole("button", { name: "적용" }));
@@ -364,7 +354,7 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
     await user.click(await screen.findByRole("radio", { name: /백엔드 기수 서버/ }));
     await user.click(screen.getByRole("button", { name: "다음 · 값 입력" }));
     await user.type(await screen.findByLabelText("트랙"), "AI");
-    await user.type(screen.getByLabelText("스터디 1번째 값"), "알고리즘");
+    await user.type(screen.getByLabelText("팀명 1번째 값"), "1팀");
     await user.click(screen.getByRole("button", { name: "다음 · 미리보기" }));
     await screen.findByLabelText("항목 요약");
     expect(calls.map((c) => c.body.template_id)).toEqual([T_PLAIN, T_COURSE]);
@@ -401,8 +391,8 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
     await user.click(screen.getByRole("button", { name: "진행 보기" }));
     expect(await screen.findByText("적용을 마쳤어요")).toBeInTheDocument();
     expect(screen.getByText("AI")).toBeInTheDocument();
-    expect(screen.getByText("1 ~ 2")).toBeInTheDocument();
-    expect(screen.getByText("반복 생성 변수 · 팀")).toBeInTheDocument();
+    expect(screen.getByText("그룹 목록")).toBeInTheDocument();
+    expect(screen.getByText("1팀")).toBeInTheDocument();
     expect(screen.getByRole("listitem", { name: "충돌 공지" })).toHaveTextContent("건너뜀");
     await user.click(screen.getByRole("button", { name: "템플릿 탭으로" }));
     expect(await screen.findByRole("button", { name: "템플릿 적용" })).toBeInTheDocument();

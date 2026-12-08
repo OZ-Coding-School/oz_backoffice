@@ -29,21 +29,18 @@ describe("미리보기 예시 값 (F140)", () => {
   it("없는 값은 기본값(물어볼 값은 없으면 이름)으로 채우고 없어진 값은 뺀다", () => {
     // 테스트 경계: 예시 값 계산에 쓰는 칸만 채운 구성
     const content = {
+      kind: "PROJECT",
       variables: [
         { name: "트랙", default: "" },
         { name: "프로젝트", default: "헬스 앱" },
       ],
-      repeat_sets: [
-        { key: "team", kind: "RANGE", label: "팀", default_start: 1, default_end: 5 },
-        { key: "track", kind: "LIST", label: "트랙", default_values: ["웹", "AI"] },
-      ],
+      group: { prefix: "", example_values: ["1팀"] },
     } as unknown as GuildTemplateContent;
-    const shown = exampleFor(
-      { cohortId: null, variables: { 트랙: "웹", 옛값: "x" }, repeats: { team: { start: 2, end: 3 } } },
-      content,
-    );
+    const shown = exampleFor({ cohortId: null, variables: { 트랙: "웹", 옛값: "x" }, groups: ["A팀"] }, content);
     expect(shown.variables).toEqual({ 트랙: "웹", 프로젝트: "헬스 앱" });
-    expect(shown.repeats).toEqual({ team: { start: 2, end: 3 }, track: { values: ["웹", "AI"] } });
+    expect(shown.groups).toEqual(["A팀"]);
+    // 기본 템플릿이면 그룹 목록을 보내지 않는다
+    expect(exampleFor(shown, { kind: "BASIC" }).groups).toBeNull();
   });
 
   it("펼치기 오류 메시지는 ' / '로 나눠 문제 목록으로 만든다", () => {

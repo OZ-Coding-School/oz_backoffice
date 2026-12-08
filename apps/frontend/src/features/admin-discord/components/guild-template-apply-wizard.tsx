@@ -27,10 +27,9 @@ import {
   hasInputs,
   inputErrors,
   inputProblems,
-  MAX_REPEAT_COUNT,
   MAX_ROWS,
-  repeatItemExamples,
-  type RepeatItemExample,
+  groupItemExamples,
+  type GroupItemExample,
   usePreviewPlan,
   useStartApplication,
   VALUE_LIMIT,
@@ -38,7 +37,7 @@ import {
   type ApplyStep,
   type TemplatePlan,
 } from "../guild-template-apply";
-import { REPEAT_SET_HELP, SYSTEM_VARIABLE_HELP, repeatVariable, type GuildTemplate } from "../guild-templates";
+import { SYSTEM_VARIABLE_HELP, groupVariable, type GuildTemplate } from "../guild-templates";
 import { GuildTemplateScopeBadge } from "./guild-template-parts";
 import { PlanItemList, PlanSummaryTiles } from "./guild-template-plan";
 import { StepBar } from "./step-bar";
@@ -303,7 +302,7 @@ function TemplateStep({
             {t.description ? <span className="pl-6 text-caption text-muted-foreground">{t.description}</span> : null}
             <span className="pl-6 text-caption text-muted-foreground tabular-nums">
               역할 {t.counts.roles} · 카테고리 {t.counts.categories} · 채널 {t.counts.channels}
-              {t.counts.repeat_sets ? ` · 반복 생성 변수 ${t.counts.repeat_sets}` : ""}
+              {t.content.group ? ` · 그룹마다 만들기` : ""}
             </span>
           </button>
         );
@@ -325,12 +324,9 @@ function InputsStep({
 }) {
   const id = useId();
   const variables = template.content.variables ?? [];
-  const sets = template.content.repeat_sets ?? [];
+  const label = groupVariable(template.content);
   const system = { 과정명: cohort.bootcamp_name, 기수: `${cohort.cohort_number}기` };
-  const setRepeat = (key: string, patch: Partial<ApplyInputs["repeats"][string]>) => {
-    const prev = inputs.repeats[key] ?? { start: 1, end: 1, values: [] };
-    onChange({ ...inputs, repeats: { ...inputs.repeats, [key]: { ...prev, ...patch } } });
-  };
+  const setGroups = (groups: string[]) => onChange({ ...inputs, groups });
   return (
     <>
       <PanelSection title="시스템 변수" actions={<HelpTip label="시스템 변수">{SYSTEM_VARIABLE_HELP}</HelpTip>}>
@@ -363,109 +359,55 @@ function InputsStep({
           ))}
         </PanelSection>
       ) : null}
-      {sets.map((s) => {
-        const r = inputs.repeats[s.key] ?? { start: s.default_start, end: s.default_end, values: [] };
-        const variable = `{${repeatVariable(s)}}`;
-        if (s.kind === "RANGE") {
-          const count = r.end - r.start + 1;
-          return (
-            <PanelSection
-              key={s.key}
-              title={`반복 생성 변수 · ${s.label}`}
-              actions={<HelpTip label={`반복 생성 변수 ${s.label}`}>{REPEAT_SET_HELP}</HelpTip>}
+      {label ? (
+        <PanelSection title={`그룹 목록 · ${label}`}>
+          <p className="text-caption text-muted-foreground">
+            줄마다 그룹 하나. 그룹마다 역할·카테고리·채널을 만들고 {`{${label}}`}를 그 값으로 채워요. 최대 {MAX_ROWS}
+            개.
+          </p>
+          <ol aria-label={`${label} 목록`} className="flex flex-col gap-2">
+            {inputs.groups.map((value, i) => (
+              <li key={i} className="flex items-center gap-2">
+                <span className="w-6 shrink-0 text-right text-caption text-muted-foreground tabular-nums">{i + 1}</span>
+                <Input
+                  aria-label={`${label} ${i + 1}번째 값`}
+                  value={value}
+                  maxLength={VALUE_LIMIT}
+                  placeholder={label}
+                  onChange={(e) => setGroups(inputs.groups.map((x, j) => (j === i ? e.target.value : x)))}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`${i + 1}번째 값 빼기`}
+                  onClick={() => setGroups(inputs.groups.filter((_, j) => j !== i))}
+                >
+                  <Trash2 />
+                </Button>
+              </li>
+            ))}
+          </ol>
+          {inputs.groups.length < MAX_ROWS ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="self-start"
+              onClick={() => setGroups([...inputs.groups, ""])}
             >
-              <PanelRow label="번호" htmlFor={`${id}-${s.key}-start`}>
-                <span className="flex items-center gap-2 font-normal">
-                  <Input
-                    id={`${id}-${s.key}-start`}
-                    aria-label={`${s.label} 시작 번호`}
-                    type="number"
-                    min={1}
-                    max={999}
-                    value={r.start}
-                    onChange={(e) => setRepeat(s.key, { start: Math.trunc(Number(e.target.value)) })}
-                    className="w-24"
-                  />
-                  <span aria-hidden className="text-muted-foreground">
-                    ~
-                  </span>
-                  <Input
-                    aria-label={`${s.label} 끝 번호`}
-                    type="number"
-                    min={1}
-                    max={999}
-                    value={r.end}
-                    onChange={(e) => setRepeat(s.key, { end: Math.trunc(Number(e.target.value)) })}
-                    className="w-24"
-                  />
-                </span>
-              </PanelRow>
-              <p className="text-caption text-muted-foreground">
-                {count >= 1 && count <= MAX_REPEAT_COUNT
-                  ? `${count}개 만들어요. ${variable}는 ${r.start}${count > 1 ? ` ~ ${r.end}` : ""}로 채워요.`
-                  : `1~999 안에서 최대 ${MAX_REPEAT_COUNT}개까지 만들 수 있어요.`}
-              </p>
-              <RepeatExamples label={s.label} examples={repeatItemExamples(template.content, s.key, inputs, system)} />
-            </PanelSection>
-          );
-        }
-        return (
-          <PanelSection
-            key={s.key}
-            title={`반복 생성 변수 · ${s.label}`}
-            actions={<HelpTip label={`반복 생성 변수 ${s.label}`}>{REPEAT_SET_HELP}</HelpTip>}
-          >
-            <p className="text-caption text-muted-foreground">
-              줄마다 값 하나. 값 수만큼 만들고 {variable}를 그 값으로 채워요. 최대 {MAX_ROWS}개.
-            </p>
-            <ol aria-label={`${s.label} 목록`} className="flex flex-col gap-2">
-              {r.values.map((value, i) => (
-                <li key={i} className="flex items-center gap-2">
-                  <span className="w-6 shrink-0 text-right text-caption text-muted-foreground tabular-nums">
-                    {i + 1}
-                  </span>
-                  <Input
-                    aria-label={`${s.label} ${i + 1}번째 값`}
-                    value={value}
-                    maxLength={VALUE_LIMIT}
-                    placeholder={s.label}
-                    onChange={(e) =>
-                      setRepeat(s.key, { values: r.values.map((x, j) => (j === i ? e.target.value : x)) })
-                    }
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`${i + 1}번째 값 빼기`}
-                    onClick={() => setRepeat(s.key, { values: r.values.filter((_, j) => j !== i) })}
-                  >
-                    <Trash2 />
-                  </Button>
-                </li>
-              ))}
-            </ol>
-            {r.values.length < MAX_ROWS ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="self-start"
-                onClick={() => setRepeat(s.key, { values: [...r.values, ""] })}
-              >
-                <Plus />값 추가
-              </Button>
-            ) : null}
-            <RepeatExamples label={s.label} examples={repeatItemExamples(template.content, s.key, inputs, system)} />
-          </PanelSection>
-        );
-      })}
+              <Plus />값 추가
+            </Button>
+          ) : null}
+          <GroupExamples label={label} examples={groupItemExamples(template.content, inputs, system)} />
+        </PanelSection>
+      ) : null}
     </>
   );
 }
 
 /** 이 값으로 만들어지는 이름 (F141): 항목마다 앞 3개 + 총 개수 */
-function RepeatExamples({ label, examples }: { label: string; examples: RepeatItemExample[] }) {
+function GroupExamples({ label, examples }: { label: string; examples: GroupItemExample[] }) {
   if (!examples.length) return null;
   return (
     <div className="flex flex-col gap-1 rounded-lg bg-muted/50 px-3 py-2">

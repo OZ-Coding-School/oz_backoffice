@@ -3,7 +3,6 @@ import { useId, useState, type DragEvent, type KeyboardEvent, type ReactNode } f
 
 import { PanelRow, PanelSection } from "@/components/panel";
 import { Alert } from "@/components/ui/alert";
-import { HelpTip } from "@/components/ui/help-tip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -21,27 +20,23 @@ import {
   MAX_CHANNELS_PER_CATEGORY,
   MAX_OVERWRITES,
   newKey,
-  overwriteRoleOptions,
-  ownKeys,
+  perGroupOf,
   TOPIC_LIMIT,
 } from "../guild-template-draft";
 import {
   EVERYONE,
+  GROUP_KIND_PREFIX,
+  GROUP_ROLE,
   isPrivate,
   overwriteRole,
-  ownRoles,
-  repeatLabel,
   type GuildTemplateContent,
-  type ItemRepeats,
   type TemplateCategory,
   type TemplateChannel,
   type TemplateOverwrite,
-  type TemplateOwnRole,
 } from "../guild-templates";
-import { followRepeats, setOwnRole, useTemplateEditing } from "../guild-template-wizard";
-import { AddCard, ItemRepeatField, NameField } from "./guild-template-fields";
+import { useTemplateEditing } from "../guild-template-wizard";
+import { AddCard, NameField } from "./guild-template-fields";
 import { OverwriteRoleName, TemplateText } from "./guild-template-parts";
-import { RoleLookRows, RolePermissions } from "./guild-template-roles-editor";
 
 const OVERWRITE_OPTIONS = OVERWRITE_ORDER.map((v) => ({ value: v, label: OVERWRITE_LABELS[v] }));
 const TYPE_OPTIONS = [
@@ -78,7 +73,7 @@ function firstSel(c: GuildTemplateContent): Sel | null {
  * 카테고리끼리·같은 목록 채널끼리 끌기·↑↓, 오른쪽은 고른 카테고리·채널을 바로 고친다.
  * 여러 개 만드는 카테고리·채널은 그 자리에서 전용 역할을 만든다.
  */
-export function ChannelsEditor({ superAdmin }: { superAdmin: boolean }) {
+export function ChannelsEditor() {
   const { content, setContent } = useTemplateEditing();
   const loose = content.channels ?? [];
   const categories = content.categories ?? [];
@@ -100,10 +95,7 @@ export function ChannelsEditor({ superAdmin }: { superAdmin: boolean }) {
     );
     setContent({
       ...content,
-      categories: [
-        ...categories,
-        { key, name: "", overwrites: [], channels: [], range_repeat: null, list_repeat: null, own_role: null },
-      ],
+      categories: [...categories, { key, name: "", overwrites: [], channels: [], per_group: false }],
     });
     setSel({ kind: "category", key });
   };
@@ -117,9 +109,7 @@ export function ChannelsEditor({ superAdmin }: { superAdmin: boolean }) {
       topic: null,
       sync_permissions: cat !== null,
       overwrites: [],
-      range_repeat: null,
-      list_repeat: null,
-      own_role: null,
+      per_group: false,
     };
     setContent(withChannels(content, cat, [...list, channel]));
     setSel({ kind: "channel", cat, index: list.length });
@@ -238,7 +228,7 @@ export function ChannelsEditor({ superAdmin }: { superAdmin: boolean }) {
         <TreeButton
           type={ch.type}
           name={ch.name}
-          repeat={repeated(ch)}
+          repeat={!!ch.per_group || !!cat?.per_group}
           locked={isPrivate(cat && ch.sync_permissions ? (cat.overwrites ?? []) : (ch.overwrites ?? []))}
           active={active}
           onSelect={() => setSel({ kind: "channel", cat: cat?.key ?? null, index: i })}
@@ -251,8 +241,7 @@ export function ChannelsEditor({ superAdmin }: { superAdmin: boolean }) {
     <div className="flex min-h-0 flex-1">
       <div className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-4">
         <p className="px-2 text-caption text-muted-foreground">
-          카테고리·채널을 만들고 앞 단계 역할로 볼 수 있는 사람을 정해요. 팀마다 만드는 카테고리·채널은 '여러 개
-          만들기'를 켜고 전용 역할을 함께 만들어요.
+          카테고리·채널을 만들고 앞 단계 역할로 볼 수 있는 사람을 정해요.
         </p>
         <div className="grid grid-cols-2 gap-2">
           {categories.length < MAX_CATEGORIES ? <AddCard label="카테고리 추가" onClick={addCategory} /> : null}
@@ -300,7 +289,7 @@ export function ChannelsEditor({ superAdmin }: { superAdmin: boolean }) {
                     <TreeButton
                       type="CATEGORY"
                       name={cat.name}
-                      repeat={repeated(cat)}
+                      repeat={!!cat.per_group}
                       locked={isPrivate(cat.overwrites ?? [])}
                       active={sel?.kind === "category" && sel.key === cat.key}
                       onSelect={() => setSel({ kind: "category", key: cat.key })}
@@ -323,14 +312,7 @@ export function ChannelsEditor({ superAdmin }: { superAdmin: boolean }) {
             key={`cat:${selCategory.key}`}
             content={content}
             category={selCategory}
-            superAdmin={superAdmin}
             onUpdate={(patch) => updateCategory(selCategory.key, patch)}
-            onReplace={(next, base) =>
-              setContent({
-                ...base,
-                categories: (base.categories ?? []).map((k) => (k.key === selCategory.key ? next : k)),
-              })
-            }
             onRemove={() =>
               (selCategory.channels ?? []).length ? setRemoving(selCategory) : removeCategory(selCategory.key)
             }
@@ -341,17 +323,7 @@ export function ChannelsEditor({ superAdmin }: { superAdmin: boolean }) {
             content={content}
             channel={selChannel}
             category={categories.find((k) => k.key === sel.cat) ?? null}
-            superAdmin={superAdmin}
             onUpdate={(patch) => updateChannel(sel.cat, sel.index, patch)}
-            onReplace={(next, base) =>
-              setContent(
-                withChannels(
-                  base,
-                  sel.cat,
-                  channelsOf(base, sel.cat).map((ch, i) => (i === sel.index ? next : ch)),
-                ),
-              )
-            }
             onMove={(to) => moveChannel(sel.cat, sel.index, to)}
             onRemove={() => removeChannel(sel.cat, sel.index)}
           />
@@ -419,7 +391,7 @@ function TreeButton({
         <span className="min-w-0 flex-1 truncate font-normal text-muted-foreground">이름 없음</span>
       )}
       {locked ? <Badge variant="secondary">비공개</Badge> : null}
-      {repeat ? <Badge variant="info">여러 개</Badge> : null}
+      {repeat ? <Badge variant="info">그룹마다</Badge> : null}
     </button>
   );
 }
@@ -437,20 +409,16 @@ function FieldsHead({ icon, title, action }: { icon: ReactNode; title: ReactNode
 function CategoryFields({
   content,
   category: k,
-  superAdmin,
   onUpdate,
-  onReplace,
   onRemove,
 }: {
   content: GuildTemplateContent;
   category: TemplateCategory;
-  superAdmin: boolean;
   onUpdate: (patch: Partial<TemplateCategory>) => void;
-  /** 여러 개 만들기·전용 역할을 바꾸면 항목과 구성(새 여러 개 만들기)을 함께 바꾼다 */
-  onReplace: (next: TemplateCategory, base: GuildTemplateContent) => void;
   onRemove: () => void;
 }) {
   const id = useId();
+  const perGroup = perGroupOf(content, k);
   return (
     <section aria-label="카테고리 편집" className="flex flex-col gap-4">
       <FieldsHead
@@ -463,35 +431,25 @@ function CategoryFields({
           </Button>
         }
       />
-      <RepeatSection
-        label="카테고리"
-        hint="팀·트랙마다 카테고리를 만들 때 여러 개를 골라요. 안쪽 채널도 카테고리를 따라 함께 만들어져요."
-        item={k}
-        superAdmin={superAdmin}
-        onReplace={onReplace}
-        basic={
-          <PanelSection title="기본 정보">
-            <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
-              <NameField
-                id={`${id}-name`}
-                label="카테고리 이름"
-                value={k.name}
-                onChange={(name) => onUpdate({ name })}
-                repeats={k}
-                placeholder="예: {기수} 공지"
-              />
-            </PanelRow>
-            <PanelRow label="채널">{`${(k.channels ?? []).length}개`}</PanelRow>
-          </PanelSection>
-        }
-      >
-        <OverwritesField
-          content={content}
-          own={ownKeys(k)}
-          overwrites={k.overwrites ?? []}
-          onChange={(overwrites) => onUpdate({ overwrites })}
-        />
-      </RepeatSection>
+      <PanelSection title="기본 정보">
+        <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
+          <NameField
+            id={`${id}-name`}
+            label="카테고리 이름"
+            value={k.name}
+            onChange={(name) => onUpdate({ name })}
+            perGroup={perGroup}
+            placeholder="예: {기수} 공지"
+          />
+        </PanelRow>
+        <PanelRow label="채널">{`${(k.channels ?? []).length}개`}</PanelRow>
+      </PanelSection>
+      <OverwritesField
+        content={content}
+        perGroup={perGroup}
+        overwrites={k.overwrites ?? []}
+        onChange={(overwrites) => onUpdate({ overwrites })}
+      />
     </section>
   );
 }
@@ -500,26 +458,21 @@ function ChannelFields({
   content,
   channel: ch,
   category,
-  superAdmin,
   onUpdate,
-  onReplace,
   onMove,
   onRemove,
 }: {
   content: GuildTemplateContent;
   channel: TemplateChannel;
   category: TemplateCategory | null;
-  superAdmin: boolean;
   onUpdate: (patch: Partial<TemplateChannel>) => void;
-  onReplace: (next: TemplateChannel, base: GuildTemplateContent) => void;
   onMove: (to: string | null) => void;
   onRemove: () => void;
 }) {
   const id = useId();
   const Icon = ICONS[ch.type];
-  // 여러 개 만드는 카테고리 안 채널은 카테고리를 따라 만들어진다
-  const inherited = repeated(category) ? category : null;
-  const context = inherited ?? ch;
+  // 그룹마다 만드는 카테고리 안 채널은 카테고리를 따라 만들어진다
+  const perGroup = perGroupOf(content, category) || perGroupOf(content, ch);
   const synced = !!category && ch.sync_permissions;
   const basic = (
     <PanelSection title="기본 정보">
@@ -538,7 +491,7 @@ function ChannelFields({
           label="채널 이름"
           value={ch.name}
           onChange={(name) => onUpdate({ name })}
-          repeats={context}
+          perGroup={perGroup}
           placeholder="예: 공지"
         />
       </PanelRow>
@@ -568,24 +521,11 @@ function ChannelFields({
             label="채널 주제"
             value={ch.topic ?? ""}
             onChange={(topic) => onUpdate({ topic: topic || null })}
-            repeats={context}
+            perGroup={perGroup}
             placeholder="채널 위에 보이는 설명 (선택)"
             multiline
             limit={TOPIC_LIMIT}
           />
-        </PanelRow>
-      ) : null}
-      {inherited ? (
-        <PanelRow label="만드는 개수">{`카테고리를 따라 여러 개 · ${repeatLabel(content, inherited)}`}</PanelRow>
-      ) : null}
-      {inherited?.own_role ? (
-        <PanelRow label="전용 역할">
-          <span className="flex flex-col gap-0.5">
-            <TemplateText text={inherited.own_role.name} />
-            <span className="text-caption font-normal text-muted-foreground">
-              카테고리의 전용 역할이에요. 아래 권한에 고를 수 있어요.
-            </span>
-          </span>
         </PanelRow>
       ) : null}
     </PanelSection>
@@ -610,7 +550,7 @@ function ChannelFields({
       {synced ? null : (
         <OverwritesField
           content={content}
-          own={inherited ? ownKeys(inherited) : ownKeys(ch)}
+          perGroup={perGroup}
           overwrites={ch.overwrites ?? []}
           onChange={(overwrites) => onUpdate({ overwrites })}
         />
@@ -629,41 +569,26 @@ function ChannelFields({
           </Button>
         }
       />
-      {inherited ? (
-        <>
-          {basic}
-          {rest}
-        </>
-      ) : (
-        <RepeatSection
-          label="채널"
-          hint="팀·트랙마다 채널을 만들 때 여러 개를 골라요."
-          item={ch}
-          superAdmin={superAdmin}
-          onReplace={onReplace}
-          basic={basic}
-        >
-          {rest}
-        </RepeatSection>
-      )}
+      {basic}
+      {rest}
     </section>
   );
 }
 
 /**
  * 역할별 권한 (원본 규칙): 비공개 스위치(@everyone 보기 거부, 켜면 보기 상속 역할은 허용으로),
- * 역할마다 채널 보기 | 메시지 보내기, 템플릿 역할은 하나씩 만드는 역할 + 이 항목의 전용 역할만(G31),
+ * 역할마다 채널 보기 | 메시지 보내기, 템플릿 역할은 공통 역할 + 그룹마다 만드는 항목이면 그룹 역할(G36),
  * 서버 역할은 이름 직접 입력(변수 금지).
  */
 function OverwritesField({
   content,
-  own,
+  perGroup,
   overwrites,
   onChange,
 }: {
   content: GuildTemplateContent;
-  /** 이 항목(또는 상위 카테고리)의 전용 역할 키 */
-  own: string[];
+  /** 그룹마다 만드는 항목(또는 그 카테고리 안)이면 그룹 역할을 고를 수 있다 */
+  perGroup: boolean;
   overwrites: TemplateOverwrite[];
   onChange: (next: TemplateOverwrite[]) => void;
 }) {
@@ -674,10 +599,12 @@ function OverwritesField({
   const full = overwrites.length >= MAX_OVERWRITES;
   const options = [
     ...(present.has(EVERYONE) ? [] : [{ value: EVERYONE, label: "@everyone" }]),
-    ...ownRoles(content)
-      .filter((r) => own.includes(r.key) && !present.has(r.key))
-      .map((r) => ({ value: r.key, label: `${r.name || "이름 없는 역할"} (전용 역할)` })),
-    ...overwriteRoleOptions(content)
+    ...(perGroup && content.group
+      ? [GROUP_ROLE, ...(content.group.role_kinds ?? []).map((k) => `${GROUP_KIND_PREFIX}${k.name}`)]
+          .filter((r) => !present.has(r))
+          .map((r) => ({ value: r, label: roleText(content, r) }))
+      : []),
+    ...(content.roles ?? [])
       .filter((r) => !present.has(r.key))
       .map((r) => ({ value: r.key, label: r.name || "이름 없는 역할" })),
   ];
@@ -829,99 +756,10 @@ function OverwritesField({
   );
 }
 
-const repeated = (x: ItemRepeats | null | undefined) => !!(x?.range_repeat || x?.list_repeat);
-
-/**
- * 여러 개 만들기 + 항목마다 전용 역할 (F139): 스위치 + 숫자 범위·값 목록 두 줄,
- * 여러 개 만드는 항목이면 전용 역할 스위치(켜면 이름 미리 채움 + 비공개·허용 권한 자동).
- */
-function RepeatSection<T extends TemplateCategory | TemplateChannel>({
-  label,
-  hint,
-  item,
-  superAdmin,
-  onReplace,
-  basic,
-  children,
-}: {
-  label: "카테고리" | "채널";
-  hint: string;
-  item: T;
-  superAdmin: boolean;
-  onReplace: (next: T, base: GuildTemplateContent) => void;
-  /** 개수를 정한 뒤 맨 먼저 나오는 기본 정보 */
-  basic: ReactNode;
-  /** 전용 역할 다음에 나오는 칸 (권한) */
-  children: ReactNode;
-}) {
-  const id = useId();
-  const { content } = useTemplateEditing();
-  const own = item.own_role ?? null;
-  const setOwn = (patch: Partial<TemplateOwnRole>) =>
-    own ? onReplace({ ...item, own_role: { ...own, ...patch } }, content) : undefined;
-  return (
-    <>
-      <ItemRepeatField
-        label={`이 ${label}`}
-        item={item}
-        hint={hint}
-        clearWarning={
-          own
-            ? `전용 역할 ${own.name.trim() || "이름 없는 역할"}과 그 권한도 함께 빠져요. 템플릿을 저장하기 전에는 반영되지 않아요.`
-            : undefined
-        }
-        onChange={(next, base) => onReplace(followRepeats(base, item, next), base)}
-      >
-        {basic}
-        {repeated(item) ? (
-          <PanelSection title="전용 역할">
-            <div className="flex items-center gap-2.5">
-              <Switch
-                id={`${id}-own`}
-                checked={!!own}
-                onCheckedChange={(on) => onReplace(setOwnRole(content, item, on), content)}
-              />
-              <label htmlFor={`${id}-own`} className="text-body text-foreground">
-                {`${label}마다 전용 역할도 만들기`}
-              </label>
-              <HelpTip label="전용 역할">
-                {`만든 ${label}마다 그 ${label}만 볼 수 있는 역할을 하나씩 만들어요. 켜면 비공개로 바꾸고 전용 역할에 채널 보기·메시지 보내기를 허용해요.`}
-              </HelpTip>
-            </div>
-            {own ? (
-              <>
-                <PanelRow label="역할 이름" htmlFor={`${id}-own-name`} top="text">
-                  <NameField
-                    id={`${id}-own-name`}
-                    label="전용 역할 이름"
-                    value={own.name}
-                    onChange={(name) => setOwn({ name })}
-                    repeats={item}
-                    placeholder="예: {팀 번호}팀"
-                  />
-                </PanelRow>
-                <RoleLookRows role={own} onUpdate={setOwn} />
-              </>
-            ) : null}
-          </PanelSection>
-        ) : null}
-        {own ? (
-          <RolePermissions
-            title="전용 역할 권한"
-            permissions={own.permissions ?? []}
-            superAdmin={superAdmin}
-            onChange={(permissions) => setOwn({ permissions })}
-          />
-        ) : null}
-        {children}
-      </ItemRepeatField>
-    </>
-  );
-}
-
 function roleText(content: GuildTemplateContent, role: string): string {
   const r = overwriteRole(content, role);
   if (r.kind === "everyone") return "@everyone";
   if (r.kind === "template") return r.role.name || "이름 없는 역할";
+  if (r.kind === "group") return r.roleKind ? `같은 그룹의 ${r.roleKind} 역할` : "같은 그룹의 그룹 역할";
   return r.name;
 }

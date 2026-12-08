@@ -23,7 +23,6 @@ import {
   type TemplateApplication,
   type TemplateApplicationDetail,
 } from "../guild-template-apply";
-import { guildTemplateQuery } from "../guild-templates";
 import { ApplyWizard } from "./guild-template-apply-wizard";
 import { PlanItemList, PlanSummaryTiles } from "./guild-template-plan";
 
@@ -246,16 +245,10 @@ function ApplicationBody({ detail: d }: { detail: TemplateApplicationDetail }) {
   );
 }
 
-/** 입력값: 사용자 변수 값, 반복 생성 변수마다 시작 ~ 끝 번호 또는 값 목록 */
+/** 입력값: 사용자 변수 값, 그룹형이면 그룹 목록 */
 function InputRows({ detail: d }: { detail: TemplateApplicationDetail }) {
   const variables = Object.entries(d.inputs.variables ?? {});
-  const repeats = Object.entries(d.inputs.repeats ?? {});
-  // 반복 생성 변수 이름은 템플릿에서 찾는다 (템플릿을 지웠으면 '이름 없음')
-  const template = useQuery({
-    ...guildTemplateQuery(d.template_id ?? ""),
-    enabled: !!d.template_id && repeats.length > 0,
-  });
-  const labels = new Map((template.data?.content.repeat_sets ?? []).map((s) => [s.key, s.label] as const));
+  const groups = d.inputs.groups;
   return (
     <>
       {variables.map(([name, value]) => (
@@ -263,17 +256,7 @@ function InputRows({ detail: d }: { detail: TemplateApplicationDetail }) {
           {value || "—"}
         </PanelRow>
       ))}
-      {repeats.map(([key, r]) => {
-        return (
-          <PanelRow key={key} label={`반복 생성 변수 · ${labels.get(key) ?? "이름 없음"}`}>
-            {r.values
-              ? r.values.join(", ") || "값 없음"
-              : r.start != null && r.end != null
-                ? `${r.start} ~ ${r.end}`
-                : "기본값"}
-          </PanelRow>
-        );
-      })}
+      {groups ? <PanelRow label="그룹 목록">{groups.join(", ") || "없음"}</PanelRow> : null}
     </>
   );
 }
