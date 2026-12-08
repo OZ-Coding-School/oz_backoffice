@@ -1,7 +1,7 @@
 # 107. FD-6h 그룹형 템플릿 공통 역할·@everyone 없애기
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 상태: 완료
+- 관련 PR: #300
 - 관련 결정: `docs/decisions.md` G39
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6h
 - 이전 기록: [106. FD-6g-1 서버 템플릿 역할 단계 만들어질 그룹 역할·역할마다 설정](106_discord_guild_template_expanded_roles.md), 백엔드 [168. 그룹형 템플릿 공통 역할 없음 (DB-9l)](../backend/168_discord_guild_template_group_no_common_roles.md)
