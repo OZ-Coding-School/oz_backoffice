@@ -1,7 +1,7 @@
 # 102. FD-6f-2 서버 템플릿 그룹 역할·그룹마다 카테고리·채널·기본 그룹 카테고리
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 관련 PR: #292
 - 관련 결정: `docs/decisions.md` F145(그룹 역할 묶음·추가할 때만 그룹마다 / 공통 하나), F146(기본 그룹 카테고리), F147(유형 카드 문구), F148(다음 PR: 그룹 역할 이름 직접 수정), F143, G36·G37
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6f-2
 - 이전 기록: [101. FD-6f-1 서버 템플릿 유형 선택·그룹 정보 단계](101_discord_guild_template_kind_group_info.md)
