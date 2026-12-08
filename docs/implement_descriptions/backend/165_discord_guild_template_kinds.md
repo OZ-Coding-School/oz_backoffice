@@ -1,7 +1,7 @@
 # 165. 서버 템플릿 유형·그룹형 구성 (DB-9i)
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 예정)
+- 관련 PR: #290
 - 관련 결정: `docs/decisions.md` G36(유형·그룹형 구성, G31·G32 앞부분의 반복 기준·전용 역할 폐기), F143(화면은 FD-6f)
 - 관련 계획: `docs/implement_plans/discord_backend.md` DB-9i
 - 이전 기록: [160. 서버 템플릿 구성 형식 개편 (DB-9e)](160_discord_guild_template_repeat_format.md), [164. 서버 템플릿 구성 조정 없앰 (DB-9h)](164_discord_guild_template_remove_adjustment.md)
