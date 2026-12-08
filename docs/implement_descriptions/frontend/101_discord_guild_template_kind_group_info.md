@@ -1,7 +1,7 @@
 # 101. FD-6f-1 서버 템플릿 유형 선택·그룹 정보 단계
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 예정)
+- 관련 PR: #291
 - 관련 결정: `docs/decisions.md` F144(유형 카드·유형 고정·PR 범위), F143, G36
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6f-1
 - 이전 기록: [100. FD-6e-2 서버 템플릿 항목 만드는 개수 먼저 고르기](100_discord_guild_template_count_first.md), 백엔드 [165. 서버 템플릿 유형·그룹형 구성 (DB-9i)](../backend/165_discord_guild_template_kinds.md)
