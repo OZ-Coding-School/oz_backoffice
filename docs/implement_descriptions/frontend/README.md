@@ -110,3 +110,4 @@
 | 106 | [FD-6g-1 서버 템플릿 역할 단계 만들어질 그룹 역할·역할마다 설정](106_discord_guild_template_expanded_roles.md) | 완료 |
 | 107 | [FD-6h 그룹형 템플릿 공통 역할·@everyone 없애기](107_discord_guild_template_group_no_common_roles.md) | 완료 |
 | 108 | [FD-6g-2 조회 패널 그룹별 역할 설정·적용 위저드 새 그룹 역할 설정](108_discord_guild_template_group_overrides_view_apply.md) | 완료 |
+| 109 | [FD-6i 그룹 역할 설정 하나로 (DB-9m 화면)](109_discord_guild_template_group_role_settings.md) | PR 진행 중 |
