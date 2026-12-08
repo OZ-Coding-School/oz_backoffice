@@ -4,6 +4,7 @@ import type { StaffAccess } from "@/features/staff/api";
 
 import {
   draftProblems,
+  GROUP_PROBLEM,
   RESERVED_NAMES,
   VARIABLE_NAME_LIMIT,
   usedVariables,
@@ -16,24 +17,34 @@ import {
   type TemplateChannel,
 } from "./guild-templates";
 
-/** 등록·수정 위저드 단계 (F137·F138): 기본 정보 → 역할 → 카테고리·채널 → 미리보기 */
-export type TemplateStep = "info" | "roles" | "channels" | "preview";
-export const TEMPLATE_STEPS: TemplateStep[] = ["info", "roles", "channels", "preview"];
+/**
+ * 등록·수정 위저드 단계 (F137·F143·F144): 기본은 기본 정보 → 역할 → 카테고리·채널 → 미리보기,
+ * 그룹형은 기본 정보 다음에 그룹 정보.
+ */
+export type TemplateStep = "info" | "group" | "roles" | "channels" | "preview";
+export const TEMPLATE_STEPS: TemplateStep[] = ["info", "group", "roles", "channels", "preview"];
 export const TEMPLATE_STEP_LABELS: Record<TemplateStep, string> = {
   info: "기본 정보",
+  group: "그룹 정보",
   roles: "역할",
   channels: "카테고리·채널",
   preview: "미리보기",
 };
 
+/** 이 구성의 단계: 기본 템플릿은 그룹 정보 없이 */
+export const stepsFor = (content: GuildTemplateContent): TemplateStep[] =>
+  content.group ? TEMPLATE_STEPS : TEMPLATE_STEPS.filter((s) => s !== "group");
+
 const isInfo = (p: string) => p.startsWith("템플릿 이름") || p.startsWith("범위");
+const isGroup = (p: string) => p.startsWith(GROUP_PROBLEM);
 const isChannel = (p: string) => p.startsWith("카테고리");
 
 /** 단계마다 [다음] 전에 확인하는 문제 (저장 전 확인 `draftProblems`를 단계별로 나눈 것) */
 export function stepProblems(step: TemplateStep, draft: GuildTemplateDraft, creating: boolean): string[] {
   const all = draftProblems(draft, creating);
   if (step === "info") return all.filter(isInfo);
-  if (step === "roles") return all.filter((p) => !isInfo(p) && !isChannel(p));
+  if (step === "group") return all.filter(isGroup);
+  if (step === "roles") return all.filter((p) => !isInfo(p) && !isGroup(p) && !isChannel(p));
   if (step === "channels") return all.filter(isChannel);
   return all;
 }

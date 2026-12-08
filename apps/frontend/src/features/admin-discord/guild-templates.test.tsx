@@ -479,6 +479,91 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
     expect(await screen.findByRole("dialog", { name: "새 서버" })).toBeInTheDocument();
   });
 
+  it("[템플릿 추가] 그룹형: 유형 카드 → 그룹 정보(숫자로 채우기·역할 구분·앞말·만들어질 역할) → 생성 (F144)", async () => {
+    const calls = mockApi();
+    await renderRoute(`${PATH}?template=new&step=info`);
+    const form = await screen.findByRole("form", { name: "템플릿 추가" });
+    const user = userEvent.setup();
+    const kinds = within(form).getByRole("radiogroup", { name: "템플릿 유형" });
+    expect(within(kinds).getByRole("radio", { name: /과정별 기본 템플릿/ })).toHaveAttribute("aria-checked", "true");
+    expect(within(kinds).getByRole("radio", { name: /과정별 기본 템플릿/ })).toHaveTextContent(
+      "과정-기수 운영과 베이스캠프 운영에 필요한 역할, 카테고리 및 채널이 포함된 템플릿이에요.",
+    );
+    expect(within(STEP_BAR(form)).queryByText("그룹 정보")).not.toBeInTheDocument();
+    await user.type(within(form).getByLabelText("이름"), "프로젝트 팀");
+    await user.click(within(form).getByRole("combobox", { name: "과정" }));
+    await user.click(await screen.findByRole("option", { name: "백엔드" }));
+    await user.click(within(kinds).getByRole("radio", { name: /프로젝트/ }));
+    expect(within(kinds).getByRole("radio", { name: /프로젝트/ })).toHaveTextContent(
+      "그룹 변수 {팀명}예: 프로젝트_1팀, 프로젝트_1팀_리더",
+    );
+    expect(within(STEP_BAR(form)).getByText("그룹 정보")).toBeInTheDocument();
+    await user.click(within(form).getByRole("button", { name: "다음 · 그룹 정보" }));
+
+    // 빈 예시 값은 다음 단계로 가지 않는다
+    await user.click(await within(form).findByRole("button", { name: "다음 · 역할" }));
+    expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent(
+      "그룹 정보: 예시 팀명 1번째 값을 입력하세요.",
+    );
+    await user.click(within(form).getByRole("button", { name: "숫자로 채우기" }));
+    const fill = await screen.findByRole("dialog", { name: "숫자로 채우기" });
+    await user.clear(within(fill).getByLabelText("끝 번호"));
+    await user.type(within(fill).getByLabelText("끝 번호"), "4");
+    expect(within(fill).getByLabelText("채울 값")).toHaveTextContent("1팀, 2팀, 3팀 … · 총 4개");
+    await user.click(within(fill).getByRole("button", { name: "채우기" }));
+    expect(within(form).getByLabelText("예시 팀명 4번째 값")).toHaveValue("4팀");
+    await user.click(within(form).getByRole("button", { name: "4번째 값 빼기" }));
+    await user.click(within(form).getByRole("button", { name: "역할 구분 추가" }));
+    await user.type(within(form).getByLabelText("역할 구분 1번째"), "리더");
+    expect(within(form).getByLabelText("앞말")).toHaveValue("프로젝트_");
+    expect(
+      within(within(form).getByRole("list", { name: "만들어질 역할" }))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "프로젝트_1팀, 프로젝트_1팀_리더",
+      "프로젝트_2팀, 프로젝트_2팀_리더",
+      "프로젝트_3팀, 프로젝트_3팀_리더",
+    ]);
+    expect(
+      within(form).getByText("예시 값으로 총 6개. 실제로는 적용할 때 넣은 목록으로 만들어요."),
+    ).toBeInTheDocument();
+
+    await user.click(within(form).getByRole("button", { name: "다음 · 역할" }));
+    await user.click(await within(form).findByRole("button", { name: "다음 · 카테고리·채널" }));
+    await user.click(within(form).getByRole("button", { name: "다음 · 미리보기" }));
+    await clickWhenReady(user, form, "생성");
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
+    const body = calls.find((c) => c.method === "POST")!.body as { content: GuildTemplateContent };
+    expect(body.content.kind).toBe("PROJECT");
+    expect(body.content.group).toEqual({
+      prefix: "프로젝트_",
+      example_values: ["1팀", "2팀", "3팀"],
+      role: { color: null, hoist: false, mentionable: false, permissions: [] },
+      role_kinds: [{ name: "리더", color: null, hoist: false, mentionable: false, permissions: [] }],
+    });
+  });
+
+  it("유형을 기본으로 되돌리면 그룹 정보 단계가 빠진다", async () => {
+    mockApi();
+    await renderRoute(`${PATH}?template=new&step=info`);
+    const form = await screen.findByRole("form", { name: "템플릿 추가" });
+    const user = userEvent.setup();
+    const kinds = within(form).getByRole("radiogroup", { name: "템플릿 유형" });
+    await user.click(within(kinds).getByRole("radio", { name: /수준별 학습/ }));
+    expect(within(STEP_BAR(form)).getByText("그룹 정보")).toBeInTheDocument();
+    await user.click(within(kinds).getByRole("radio", { name: /과정별 기본 템플릿/ }));
+    expect(within(STEP_BAR(form)).queryByText("그룹 정보")).not.toBeInTheDocument();
+  });
+
+  it("수정에서는 유형을 바꿀 수 없다", async () => {
+    mockApi();
+    await renderRoute(`${PATH}?template=${T_COURSE}&step=info`);
+    const form = await screen.findByRole("form", { name: "템플릿 수정" });
+    expect(within(form).queryByRole("radiogroup", { name: "템플릿 유형" })).not.toBeInTheDocument();
+    expect(within(form).getByText("과정별 기본 템플릿")).toBeInTheDocument();
+  });
+
   it("추가: 이름·과정을 넣지 않으면 다음 단계로 가지 않고, 주소로 건너뛰어도 기본 정보부터", async () => {
     const calls = mockApi();
     await renderRoute(`${PATH}?template=new&step=preview`);
