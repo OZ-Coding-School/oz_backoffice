@@ -387,7 +387,7 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     const nav = within(sheet).getByRole("navigation", { name: "역할 목록" });
     expect(nav).toHaveTextContent(/^그룹 역할 · 팀명마다 · 예시 2개/);
     expect(nav).not.toHaveTextContent("공통 역할");
-    const groups = within(nav).getByRole("list", { name: "새 그룹 기본값 목록" });
+    const groups = within(nav).getByRole("list", { name: "그룹 역할 설정 목록" });
     expect(
       within(groups)
         .getAllByRole("button")
@@ -396,35 +396,14 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     await user.click(within(groups).getByRole("button", { name: "프로젝트_팀명_리더" }));
     expect(sheet).toHaveTextContent("역할 구분");
     expect(sheet).toHaveTextContent("예시 이름프로젝트_1팀_리더, 프로젝트_2팀_리더");
-    // 만들어질 그룹 역할 (F152): 예시 그룹마다 펼친 역할, 고르면 그룹·설정
+    // 만들어질 그룹 역할 (F153): 예시 그룹마다 펼친 역할, 보기만
     const expanded = within(nav).getByRole("list", { name: "만들어질 그룹 역할 목록" });
     expect(
       within(expanded)
-        .getAllByRole("button")
-        .map((b) => b.textContent),
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
     ).toEqual(["프로젝트_1팀", "프로젝트_1팀_리더", "프로젝트_2팀", "프로젝트_2팀_리더"]);
-    await user.click(within(expanded).getByRole("button", { name: "프로젝트_2팀" }));
-    expect(sheet).toHaveTextContent("팀명2팀");
-    expect(sheet).toHaveTextContent("설정기본값 따름");
-  });
-
-  it("조회 패널 역할 탭: 따로 둔 그룹 역할은 '따로'와 그 설정을 보여 준다 (F152)", async () => {
-    const own = { color: "#ff0000", hoist: true, mentionable: false, permissions: [] };
-    mockApi({
-      group: {
-        ...GROUP_CONTENT,
-        group: { ...GROUP_CONTENT.group!, overrides: [{ value: "2팀", role: own, role_kinds: [] }] },
-      },
-    });
-    await renderRoute(`${PATH}?template=${T_GROUP}&tab=roles`);
-    const sheet = await screen.findByRole("dialog", { name: "프로젝트 팀" });
-    const expanded = within(sheet).getByRole("list", { name: "만들어질 그룹 역할 목록" });
-    const row = within(expanded).getByRole("button", { name: /^프로젝트_2팀따로$/ });
-    const user = userEvent.setup();
-    await user.click(row);
-    expect(sheet).toHaveTextContent("설정따로 설정");
-    expect(sheet).toHaveTextContent("#ff0000");
-    expect(sheet).toHaveTextContent("따로 표시예");
+    expect(within(expanded).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("채널 탭: 비공개 카테고리의 역할별 권한, 동기화 채널, 서버 역할", async () => {
@@ -661,7 +640,6 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
           permissions: [],
         },
       ],
-      overrides: [],
     });
   });
 
@@ -1090,7 +1068,7 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     expect(within(form).queryByRole("button", { name: /@everyone/ })).not.toBeInTheDocument();
     // 처음엔 그룹 역할 기본값을 고른다
     expect(within(form).getByRole("region", { name: "그룹 역할 편집" })).toBeInTheDocument();
-    const groupList = within(form).getByRole("list", { name: "새 그룹 기본값 목록" });
+    const groupList = within(form).getByRole("list", { name: "그룹 역할 설정 목록" });
     expect(
       within(groupList)
         .getAllByRole("listitem")
@@ -1125,40 +1103,9 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     expect(content.group?.role).toEqual(GROUP_CONTENT.group?.role);
   });
 
-  it("만들어질 그룹 역할을 모두 보여 주고 고른 역할만 따로 설정, 기본값으로 되돌리기 (G38·F151)", async () => {
-    const { calls, user, form } = await openGroup("roles");
-    const list = within(form).getByRole("list", { name: "만들어질 그룹 역할 목록" });
-    expect(
-      within(list)
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["프로젝트_1팀", "프로젝트_1팀_리더", "프로젝트_2팀", "프로젝트_2팀_리더"]);
-    await user.click(within(list).getByRole("button", { name: "프로젝트_2팀_리더" }));
-    const editor = within(form).getByRole("region", { name: "만들어질 그룹 역할 편집" });
-    expect(editor).toHaveTextContent("기본값 따름");
-    await user.click(within(editor).getByLabelText("따로 표시"));
-    expect(editor).toHaveTextContent("따로 설정");
-    expect(within(list).getByRole("button", { name: /프로젝트_2팀_리더/ })).toHaveTextContent("따로");
-    // 그룹 역할도 따로 두었다가 되돌린다
-    await user.click(within(list).getByRole("button", { name: "프로젝트_1팀" }));
-    const first = within(form).getByRole("region", { name: "만들어질 그룹 역할 편집" });
-    await user.click(within(first).getByLabelText("멘션 허용"));
-    await user.click(within(first).getByRole("button", { name: "기본값으로 되돌리기" }));
-    expect(first).toHaveTextContent("기본값 따름");
-    await saveFromPreview(user, form);
-    const content = await saved(calls);
-    expect(content.group?.overrides).toEqual([
-      {
-        value: "2팀",
-        role: null,
-        role_kinds: [{ name: "리더", color: null, hoist: true, mentionable: false, permissions: [] }],
-      },
-    ]);
-  });
-
   it("그룹 역할 이름에 그룹 변수가 없으면 역할 단계에서 알린다 (G37)", async () => {
     const { user, form } = await openGroup("roles");
-    const groupList = within(form).getByRole("list", { name: "새 그룹 기본값 목록" });
+    const groupList = within(form).getByRole("list", { name: "그룹 역할 설정 목록" });
     await user.click(within(groupList).getByRole("button", { name: /^프로젝트_팀명$/ }));
     const editor = within(form).getByRole("region", { name: "그룹 역할 편집" });
     await user.clear(within(editor).getByLabelText("이름"));

@@ -327,28 +327,6 @@ async def test_expand_with_example_values(client: AsyncClient, admin: dict[str, 
     assert await AuditLogModel.all().count() == logs
 
 
-async def test_expand_group_overrides(client: AsyncClient, admin: dict[str, str]) -> None:
-    """그룹 역할 설정 (G38): 템플릿 그룹의 따로 둔 설정, 새 그룹은 입력, 나머지는 기본값."""
-    content = example()
-    content["group"]["overrides"] = [{"value": "1팀", "role": {"color": "#FF0000"}}]
-    body = {
-        **_expand(content=content, groups=["1팀", "새팀", "3팀"]),
-        "group_overrides": [
-            {"value": "새팀", "role_kinds": [{"name": "리더", "color": "#0000FF"}]}
-        ],
-    }
-    response = await client.post(EXPAND, json=body, headers=admin)
-    assert response.status_code == 200, response.text
-    colors = {r["name"]: r["color"] for r in response.json()["roles"]}
-    assert colors["프로젝트_1팀"] == "#FF0000"
-    assert colors["프로젝트_새팀_리더"] == "#0000FF"
-    assert colors["프로젝트_새팀"] == colors["프로젝트_3팀"] == "#22C55E"
-    body["group_overrides"][0]["value"] = "1팀"
-    rejected = await client.post(EXPAND, json=body, headers=admin)
-    assert rejected.status_code == 422
-    assert "템플릿에 있는 그룹은 템플릿의 설정을 씁니다" in rejected.text
-
-
 async def test_expand_uses_cohort_values(client: AsyncClient, admin: dict[str, str]) -> None:
     cohort = await create_cohort(code="AH", cohort_number=3)
     body = _expand(content=basic(), variables={}, cohort_id=str(cohort.id))
