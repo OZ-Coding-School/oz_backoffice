@@ -28,8 +28,11 @@ import { DANGEROUS_PERMISSIONS, PERMISSION_LABELS } from "../api";
 import {
   canCreateGuildTemplate,
   canManageGuildTemplate,
+  fillGroupValue,
+  groupRoleEntries,
   guildTemplateQuery,
   groupVariable,
+  TEMPLATE_KIND_LABELS,
   useDeleteGuildTemplate,
   type GuildTemplate,
 } from "../guild-templates";
@@ -219,11 +222,15 @@ function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemp
   );
 }
 
+/** 만들어질 역할에 보여 줄 예시 그룹 수 */
+const SHOWN_GROUPS = 3;
+
 /** 정보 탭: 기본 정보 · 사용자 변수(적용할 때 물어보는 값) · 그룹(그룹형만) · @everyone 권한 */
 function InfoTab({ template: t }: { template: GuildTemplate }) {
   const c = t.content;
   const variables = c.variables ?? [];
   const label = groupVariable(c);
+  const exampleValues = (c.group?.example_values ?? []).map((v) => v.trim()).filter(Boolean);
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
       <PanelSection title="기본 정보">
@@ -233,6 +240,7 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
             {t.bootcamp_name ?? "모든 과정"}
           </span>
         </PanelRow>
+        <PanelRow label="유형">{TEMPLATE_KIND_LABELS[c.kind ?? "BASIC"]}</PanelRow>
         <PanelRow label="설명" top="text">
           {t.description ? (
             <span className="font-normal whitespace-pre-wrap">{t.description}</span>
@@ -282,12 +290,34 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
       </PanelSection>
 
       {label && c.group ? (
-        <PanelSection title="그룹">
-          <PanelRow label="그룹 변수">{`{${label}}`}</PanelRow>
-          <PanelRow label="예시 값" top="text">
-            <span className="font-normal">{(c.group.example_values ?? []).join(", ") || "—"}</span>
+        <PanelSection title="그룹 정보">
+          <PanelRow label="그룹 변수" help="역할·카테고리·채널 이름에 넣으면 그룹마다 그 그룹의 값으로 바뀌어요.">
+            <Badge variant="info">{`{${label}}`}</Badge>
+          </PanelRow>
+          <PanelRow label="예시 그룹" top="text">
+            <span className="font-normal">{exampleValues.join(", ") || "—"}</span>
           </PanelRow>
           <PanelRow label="역할 구분">{(c.group.role_kinds ?? []).map((k) => k.name).join(", ") || "없음"}</PanelRow>
+          <PanelRow label="만들어질 역할" top="text">
+            {exampleValues.length ? (
+              <span className="flex flex-col gap-1 font-normal">
+                <ul aria-label="만들어질 역할" className="flex flex-col gap-1">
+                  {exampleValues.slice(0, SHOWN_GROUPS).map((v) => (
+                    <li key={v}>
+                      {groupRoleEntries(c)
+                        .map((r) => fillGroupValue(r.name, label, v))
+                        .join(", ")}
+                    </li>
+                  ))}
+                </ul>
+                <span className="text-caption text-muted-foreground">
+                  {`${exampleValues.length > SHOWN_GROUPS ? "… " : ""}예시 값으로 총 ${exampleValues.length * groupRoleEntries(c).length}개. 실제로는 적용할 때 넣은 목록으로 만들어요.`}
+                </span>
+              </span>
+            ) : (
+              <span className="text-muted-foreground">—</span>
+            )}
+          </PanelRow>
         </PanelSection>
       ) : null}
 

@@ -365,6 +365,33 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     expect(within(sheet).getByText("켠 권한이 없어요.")).toBeInTheDocument();
   });
 
+  it("그룹형 정보·역할 탭: 유형·그룹 정보·만들어질 역할, 공통 역할 · 그룹 역할 목록 (F150)", async () => {
+    mockApi();
+    await renderRoute(`${PATH}?template=${T_GROUP}`);
+    const sheet = await screen.findByRole("dialog", { name: "프로젝트 팀" });
+    expect(sheet).toHaveTextContent("유형프로젝트");
+    expect(within(sheet).getByText("그룹 정보")).toBeInTheDocument();
+    expect(
+      within(within(sheet).getByRole("list", { name: "만들어질 역할" }))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["프로젝트_1팀, 프로젝트_1팀_리더", "프로젝트_2팀, 프로젝트_2팀_리더"]);
+
+    const user = userEvent.setup();
+    await user.click(within(sheet).getByRole("link", { name: /^역할/ }));
+    const nav = within(sheet).getByRole("navigation", { name: "역할 목록" });
+    expect(nav).toHaveTextContent(/^.*공통 역할.*운영진.*그룹 역할 · 팀명마다 · 예시 2개/);
+    const groups = within(nav).getByRole("list", { name: "그룹 역할 목록" });
+    expect(
+      within(groups)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["프로젝트_팀명", "프로젝트_팀명_리더"]);
+    await user.click(within(groups).getByRole("button", { name: "프로젝트_팀명_리더" }));
+    expect(sheet).toHaveTextContent("역할 구분");
+    expect(sheet).toHaveTextContent("예시 이름프로젝트_1팀_리더, 프로젝트_2팀_리더");
+  });
+
   it("채널 탭: 비공개 카테고리의 역할별 권한, 동기화 채널, 서버 역할", async () => {
     mockApi();
     await renderRoute(`${PATH}?template=${T_COURSE}&tab=channels`);

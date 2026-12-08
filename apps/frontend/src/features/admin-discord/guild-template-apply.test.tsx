@@ -348,6 +348,27 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
     expect(screen.getByRole("listitem", { name: "생성 공지 › 공지사항" })).toHaveTextContent("권한이 없습니다.");
   });
 
+  it("그룹 목록은 [숫자로 채우기]로 통째로 바꾼다 (F150)", async () => {
+    mockApi();
+    const user = userEvent.setup();
+    await renderRoute(TAB);
+    await user.click(await screen.findByRole("button", { name: "템플릿 적용" }));
+    await user.click(await screen.findByRole("radio", { name: /백엔드 기수 서버/ }));
+    await user.click(screen.getByRole("button", { name: "다음 · 값 입력" }));
+    await user.type(await screen.findByLabelText("팀명 1번째 값"), "A팀");
+    await user.click(screen.getByRole("button", { name: "숫자로 채우기" }));
+    const fill = await screen.findByRole("dialog", { name: "숫자로 채우기" });
+    expect(fill).toHaveTextContent("지금 목록을 이 값으로 바꿔요.");
+    await user.clear(within(fill).getByLabelText("끝 번호"));
+    await user.type(within(fill).getByLabelText("끝 번호"), "3");
+    await user.click(within(fill).getByRole("button", { name: "채우기" }));
+    expect(
+      within(screen.getByRole("list", { name: "팀명 목록" }))
+        .getAllByRole("textbox")
+        .map((i) => (i as HTMLInputElement).value),
+    ).toEqual(["1팀", "2팀", "3팀"]);
+  });
+
   it("입력을 바꾸면 미리보기를 다시 받는다", async () => {
     const calls = mockApi();
     const user = userEvent.setup();

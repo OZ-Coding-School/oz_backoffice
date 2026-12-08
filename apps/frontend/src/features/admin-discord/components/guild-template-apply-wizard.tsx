@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
-import { LayoutTemplate, Plus, Trash2 } from "lucide-react";
+import { LayoutTemplate, ListOrdered, Plus, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -37,7 +37,8 @@ import {
   type ApplyStep,
   type TemplatePlan,
 } from "../guild-template-apply";
-import { SYSTEM_VARIABLE_HELP, groupVariable, type GuildTemplate } from "../guild-templates";
+import { GROUP_VALUE_SUFFIX, SYSTEM_VARIABLE_HELP, groupVariable, type GuildTemplate } from "../guild-templates";
+import { NumberFillDialog } from "./guild-template-group-editor";
 import { GuildTemplateScopeBadge } from "./guild-template-parts";
 import { PlanItemList, PlanSummaryTiles } from "./guild-template-plan";
 import { StepBar } from "./step-bar";
@@ -327,6 +328,8 @@ function InputsStep({
   const label = groupVariable(template.content);
   const system = { 과정명: cohort.bootcamp_name, 기수: `${cohort.cohort_number}기` };
   const setGroups = (groups: string[]) => onChange({ ...inputs, groups });
+  const kind = template.content.kind ?? "BASIC";
+  const [filling, setFilling] = useState(false);
   return (
     <>
       <PanelSection title="시스템 변수" actions={<HelpTip label="시스템 변수">{SYSTEM_VARIABLE_HELP}</HelpTip>}>
@@ -388,19 +391,31 @@ function InputsStep({
               </li>
             ))}
           </ol>
-          {inputs.groups.length < MAX_ROWS ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="self-start"
-              onClick={() => setGroups([...inputs.groups, ""])}
-            >
-              <Plus />값 추가
+          <div className="flex flex-wrap gap-2">
+            {inputs.groups.length < MAX_ROWS ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setGroups([...inputs.groups, ""])}>
+                <Plus />값 추가
+              </Button>
+            ) : null}
+            <Button type="button" variant="outline" size="sm" onClick={() => setFilling(true)}>
+              <ListOrdered />
+              숫자로 채우기
             </Button>
-          ) : null}
+          </div>
           <GroupExamples label={label} examples={groupItemExamples(template.content, inputs, system)} />
         </PanelSection>
+      ) : null}
+      {label && filling ? (
+        <NumberFillDialog
+          label={label}
+          suffix={kind === "BASIC" ? "" : GROUP_VALUE_SUFFIX[kind]}
+          replacing={inputs.groups.some((v) => v.trim())}
+          onCancel={() => setFilling(false)}
+          onFill={(next) => {
+            setGroups(next);
+            setFilling(false);
+          }}
+        />
       ) : null}
     </>
   );
