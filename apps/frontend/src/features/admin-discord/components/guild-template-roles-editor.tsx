@@ -2,7 +2,6 @@ import { GripVertical, Trash2, Users } from "lucide-react";
 import { useId, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Segmented } from "@/components/ui/segmented";
@@ -12,9 +11,9 @@ import { cn } from "@/lib/utils";
 
 import { PERMISSION_GROUPS, type DiscordPermission } from "../api";
 import { MAX_ROLES, NEW_ROLE_PERMISSIONS, newKey, removeRole, roleUsage } from "../guild-template-draft";
-import { EVERYONE, type GuildTemplateContent, type TemplateRole } from "../guild-templates";
+import { EVERYONE, type TemplateRole } from "../guild-templates";
 import { useTemplateEditing } from "../guild-template-wizard";
-import { AddCard, ItemRepeatField, NameField } from "./guild-template-fields";
+import { AddCard, NameField } from "./guild-template-fields";
 import { RoleDot, TemplateText } from "./guild-template-parts";
 import { PermissionGroup } from "./roles-tab";
 
@@ -56,8 +55,6 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
         hoist: false,
         mentionable: false,
         permissions: [...NEW_ROLE_PERMISSIONS],
-        range_repeat: null,
-        list_repeat: null,
       },
     ]);
     setSelected(key);
@@ -140,7 +137,6 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
                 ) : (
                   <span className="min-w-0 flex-1 truncate text-muted-foreground">이름 없음</span>
                 )}
-                {r.range_repeat || r.list_repeat ? <Badge variant="info">여러 개</Badge> : null}
               </button>
             </li>
           ))}
@@ -174,9 +170,6 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
             role={role}
             superAdmin={superAdmin}
             onUpdate={(patch) => update(role.key, patch)}
-            onReplace={(next, base) =>
-              setContent({ ...base, roles: (base.roles ?? []).map((r) => (r.key === next.key ? next : r)) })
-            }
             onRemove={() => (roleUsage(content, role.key) > 0 ? setRemoving(role) : remove(role))}
           />
         ) : (
@@ -209,14 +202,11 @@ function RoleFields({
   role: r,
   superAdmin,
   onUpdate,
-  onReplace,
   onRemove,
 }: {
   role: TemplateRole;
   superAdmin: boolean;
   onUpdate: (patch: Partial<TemplateRole>) => void;
-  /** 여러 개 만들기를 바꾸면 항목과 구성(새로 만든 여러 개 만들기)을 함께 바꾼다 */
-  onReplace: (next: TemplateRole, base: GuildTemplateContent) => void;
   onRemove: () => void;
 }) {
   const id = useId();
@@ -232,31 +222,23 @@ function RoleFields({
           역할 빼기
         </Button>
       </div>
-      <ItemRepeatField
-        label="이 역할"
-        item={r}
-        onChange={onReplace}
-        hint="역할만 여러 개 만들어요. 여러 개 만드는 역할은 카테고리·채널 권한에 고를 수 없어요 — 팀 채널에 쓸 역할은 다음 단계에서 카테고리·채널의 전용 역할로 만들어요."
-      >
-        <PanelSection title="기본 정보">
-          <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
-            <NameField
-              id={`${id}-name`}
-              label="역할 이름"
-              value={r.name}
-              onChange={(name) => onUpdate({ name })}
-              repeats={r}
-              placeholder="예: {과정 코드} {기수}"
-            />
-          </PanelRow>
-          <RoleLookRows role={r} onUpdate={onUpdate} />
-        </PanelSection>
-        <RolePermissions
-          permissions={r.permissions ?? []}
-          superAdmin={superAdmin}
-          onChange={(permissions) => onUpdate({ permissions })}
-        />
-      </ItemRepeatField>
+      <PanelSection title="기본 정보">
+        <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
+          <NameField
+            id={`${id}-name`}
+            label="역할 이름"
+            value={r.name}
+            onChange={(name) => onUpdate({ name })}
+            placeholder="예: {과정 코드} {기수}"
+          />
+        </PanelRow>
+        <RoleLookRows role={r} onUpdate={onUpdate} />
+      </PanelSection>
+      <RolePermissions
+        permissions={r.permissions ?? []}
+        superAdmin={superAdmin}
+        onChange={(permissions) => onUpdate({ permissions })}
+      />
     </section>
   );
 }

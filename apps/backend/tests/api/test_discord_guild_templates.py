@@ -35,7 +35,8 @@ async def _create(client: AsyncClient, headers: dict[str, str], **body: Any) -> 
 async def test_crud_counts_and_rules(client: AsyncClient, admin: dict[str, str]) -> None:
     cohort = await create_cohort()
     common = await _create(client, admin, bootcamp_id=None)
-    assert common["counts"] == {"roles": 2, "categories": 3, "channels": 4, "repeat_sets": 2}
+    assert common["counts"] == {"roles": 1, "categories": 3, "channels": 5, "role_kinds": 2}
+    assert common["kind"] == "PROJECT"
     assert common["content"]["roles"][0]["name"] == "{과정 코드} {기수}"
     course = await _create(client, admin, bootcamp_id=str(cohort.bootcamp_id))
 
@@ -76,7 +77,7 @@ async def test_crud_counts_and_rules(client: AsyncClient, admin: dict[str, str])
         headers=admin,
     )
     assert updated.status_code == 200, updated.text
-    assert (updated.json()["name"], updated.json()["counts"]["channels"]) == ("새 이름", 5)
+    assert (updated.json()["name"], updated.json()["counts"]["channels"]) == ("새 이름", 6)
     options = (await client.get(f"{API}/cohorts/{cohort.id}/guild-templates", headers=admin)).json()
     assert [t["id"] for t in options["items"]] == [course["id"], common["id"]]  # 과정 → 공통
     assert (await client.delete(path, headers=admin)).status_code == 204
@@ -196,7 +197,7 @@ def _apply(template_id: str, **extra: Any) -> dict[str, Any]:
     return {
         "template_id": template_id,
         "variables": {"프로젝트명": "헬스 앱"},
-        "repeats": {"project": {"start": 1, "end": 1}, "study": {"values": []}},
+        "groups": ["1팀"],
         **extra,
     }
 
@@ -220,8 +221,9 @@ async def test_preview_plan(
     assert body["guild_id"] == "1"
     items = {i["id"]: i for i in body["items"]}
     assert items["category:notice"]["action"] == "UPDATE"  # 같은 이름 카테고리를 맞춘다
-    assert items["role:team:1"]["action"] == "CREATE"
-    assert "spec" not in items["role:team:1"]
+    assert items["group:1"]["action"] == "CREATE"
+    assert items["group:1"]["name"] == "프로젝트_1팀"
+    assert "spec" not in items["group:1"]
     assert body["summary"]["create"] > 0
 
     # 입력값 오류
@@ -280,11 +282,19 @@ async def test_expand_with_example_values(client: AsyncClient, admin: dict[str, 
     body = response.json()
     assert body["system"] == {"과정 코드": "OZ", "과정명": "오즈 과정", "기수": "1기"}
     names = [r["name"] for r in body["roles"]]
-    assert names == ["OZ 1기", "알고리즘 스터디원", "OZ 1기 프로젝트 1팀", "OZ 1기 프로젝트 2팀"]
-    assert body["roles"][2]["repeat_label"] is not None
+    assert names == [
+        "OZ 1기",
+        "프로젝트_1팀",
+        "프로젝트_1팀_리더",
+        "프로젝트_1팀_팀원",
+        "프로젝트_2팀",
+        "프로젝트_2팀_리더",
+        "프로젝트_2팀_팀원",
+    ]
+    assert body["roles"][1]["repeat_label"] == "팀명"
     projects = [c for c in body["categories"] if c["repeat_label"]]
     assert [c["name"] for c in projects] == ["프로젝트 1팀", "프로젝트 2팀"]
-    team_2 = next(r for r in body["roles"] if r["name"] == "OZ 1기 프로젝트 2팀")
+    team_2 = next(r for r in body["roles"] if r["name"] == "프로젝트_2팀")
     assert projects[1]["overwrites"] == [
         {
             "kind": "EVERYONE",
@@ -303,11 +313,10 @@ async def test_expand_with_example_values(client: AsyncClient, admin: dict[str, 
     assert [(c["type"], c["name"], c["topic"]) for c in meeting] == [
         ("TEXT", "회의", "헬스 앱 · 2팀"),
         ("VOICE", "음성", None),
+        ("TEXT", "공지", None),
     ]
-    # 입력으로 범위를 바꿔 본다, 저장·감사 로그 없음
-    wider = await client.post(
-        EXPAND, json=_expand(repeats={"project": {"start": 1, "end": 3}}), headers=admin
-    )
+    # 입력으로 그룹 목록을 바꿔 본다, 저장·감사 로그 없음
+    wider = await client.post(EXPAND, json=_expand(groups=["A", "B", "C"]), headers=admin)
     assert len([c for c in wider.json()["categories"] if c["repeat_label"]]) == 3
     assert await AuditLogModel.all().count() == logs
 

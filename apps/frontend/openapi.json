@@ -23989,7 +23989,7 @@
               }
             ],
             "title": "Repeat Label",
-            "description": "여러 개 만들기 이름 (조합이면 '트랙 × 팀')"
+            "description": "그룹마다 만든 항목이면 그룹 변수 이름 (팀명 등)"
           },
           "action": {
             "type": "string",
@@ -26410,7 +26410,7 @@
               }
             ],
             "title": "Repeat Label",
-            "description": "여러 개 만든 역할이면 반복 표시"
+            "description": "그룹마다 만든 역할이면 그룹 변수 이름"
           }
         },
         "type": "object",
@@ -26748,6 +26748,19 @@
       },
       "DiscordGuildTemplateContent": {
         "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "BASIC",
+              "LEVEL",
+              "PROJECT",
+              "STUDY",
+              "GROUP"
+            ],
+            "title": "Kind",
+            "description": "BASIC 과정별 기본 · LEVEL 수준별 학습 · PROJECT 프로젝트 · STUDY 스터디 · GROUP 그룹 (G36)",
+            "default": "BASIC"
+          },
           "variables": {
             "items": {
               "$ref": "#/components/schemas/DiscordTemplateVariable"
@@ -26756,13 +26769,16 @@
             "maxItems": 10,
             "title": "Variables"
           },
-          "repeat_sets": {
-            "items": {
-              "$ref": "#/components/schemas/DiscordTemplateRepeatSet"
-            },
-            "type": "array",
-            "maxItems": 10,
-            "title": "Repeat Sets"
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscordTemplateGroup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "그룹형만"
           },
           "roles": {
             "items": {
@@ -26821,9 +26837,9 @@
             "type": "integer",
             "title": "Channels"
           },
-          "repeat_sets": {
+          "role_kinds": {
             "type": "integer",
-            "title": "Repeat Sets"
+            "title": "Role Kinds"
           }
         },
         "type": "object",
@@ -26831,7 +26847,7 @@
           "roles",
           "categories",
           "channels",
-          "repeat_sets"
+          "role_kinds"
         ],
         "title": "DiscordGuildTemplateCounts"
       },
@@ -26891,13 +26907,22 @@
             "title": "Variables",
             "description": "사용자 변수 이름 → 값"
           },
-          "repeats": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/DiscordTemplateRepeatInput"
-            },
-            "type": "object",
-            "title": "Repeats",
-            "description": "여러 개 만들기 키 → 입력"
+          "groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Groups",
+            "description": "그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)"
           },
           "content": {
             "$ref": "#/components/schemas/DiscordGuildTemplateContent",
@@ -26939,7 +26964,7 @@
             },
             "type": "array",
             "title": "Roles",
-            "description": "위가 높은 역할 (템플릿 역할 → 전용 역할)"
+            "description": "위가 높은 역할 (공통 역할 → 그룹마다 그룹 역할·역할 구분별 역할)"
           },
           "everyone_permissions": {
             "anyOf": [
@@ -27094,6 +27119,17 @@
             ],
             "title": "Description"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "BASIC",
+              "LEVEL",
+              "PROJECT",
+              "STUDY",
+              "GROUP"
+            ],
+            "title": "Kind"
+          },
           "counts": {
             "$ref": "#/components/schemas/DiscordGuildTemplateCounts",
             "description": "펼치기 전 개수"
@@ -27137,6 +27173,7 @@
           "bootcamp_name",
           "name",
           "description",
+          "kind",
           "counts",
           "applied_cohort_count",
           "created_at",
@@ -27215,6 +27252,17 @@
             ],
             "title": "Description"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "BASIC",
+              "LEVEL",
+              "PROJECT",
+              "STUDY",
+              "GROUP"
+            ],
+            "title": "Kind"
+          },
           "counts": {
             "$ref": "#/components/schemas/DiscordGuildTemplateCounts",
             "description": "펼치기 전 개수"
@@ -27255,6 +27303,7 @@
           "bootcamp_name",
           "name",
           "description",
+          "kind",
           "counts",
           "applied_cohort_count",
           "created_at",
@@ -28090,7 +28139,7 @@
               }
             ],
             "title": "Repeat Label",
-            "description": "여러 개 만들기 이름 (조합이면 '트랙 × 팀')"
+            "description": "그룹마다 만든 항목이면 그룹 변수 이름 (팀명 등)"
           },
           "action": {
             "type": "string",
@@ -29100,13 +29149,22 @@
             "title": "Variables",
             "description": "사용자 변수 이름 → 값"
           },
-          "repeats": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/DiscordTemplateRepeatInput"
-            },
-            "type": "object",
-            "title": "Repeats",
-            "description": "여러 개 만들기 키 → 입력"
+          "groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Groups",
+            "description": "그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)"
           },
           "template_id": {
             "type": "string",
@@ -29149,39 +29207,11 @@
             "maxItems": 50,
             "title": "Channels"
           },
-          "range_repeat": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_]{0,29}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Range Repeat"
-          },
-          "list_repeat": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_]{0,29}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "List Repeat"
-          },
-          "own_role": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DiscordTemplateOwnRole"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "per_group": {
+            "type": "boolean",
+            "title": "Per Group",
+            "description": "그룹마다 만든다 (그룹형만)",
+            "default": false
           }
         },
         "type": "object",
@@ -29233,39 +29263,11 @@
             "maxItems": 20,
             "title": "Overwrites"
           },
-          "range_repeat": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_]{0,29}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Range Repeat"
-          },
-          "list_repeat": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_]{0,29}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "List Repeat"
-          },
-          "own_role": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DiscordTemplateOwnRole"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "per_group": {
+            "type": "boolean",
+            "title": "Per Group",
+            "description": "그룹마다 만든다 (그룹형만)",
+            "default": false
           }
         },
         "type": "object",
@@ -29274,6 +29276,42 @@
         ],
         "title": "DiscordTemplateChannel"
       },
+      "DiscordTemplateGroup": {
+        "properties": {
+          "prefix": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Prefix",
+            "description": "역할 이름 앞말 (프로젝트_ 등)",
+            "default": ""
+          },
+          "example_values": {
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Example Values",
+            "description": "미리보기용 예시 그룹 목록"
+          },
+          "role": {
+            "$ref": "#/components/schemas/DiscordTemplateRoleStyle",
+            "description": "그룹 역할의 색·권한"
+          },
+          "role_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateRoleKind"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Role Kinds"
+          }
+        },
+        "type": "object",
+        "title": "DiscordTemplateGroup",
+        "description": "그룹형 템플릿의 그룹 (G36). 그룹 역할 이름은 `{앞말}{그룹}`·`{앞말}{그룹}_{역할 구분}`."
+      },
       "DiscordTemplateOverwrite": {
         "properties": {
           "role": {
@@ -29281,7 +29319,7 @@
             "maxLength": 100,
             "minLength": 1,
             "title": "Role",
-            "description": "템플릿 역할 키, @everyone, 또는 서버에 있는 역할 이름"
+            "description": "템플릿 역할 키, @everyone, @group(같은 그룹의 그룹 역할), @group:<역할 구분>, 또는 서버에 있는 역할 이름"
           },
           "view_channel": {
             "type": "string",
@@ -29309,57 +29347,6 @@
           "role"
         ],
         "title": "DiscordTemplateOverwrite"
-      },
-      "DiscordTemplateOwnRole": {
-        "properties": {
-          "key": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{0,29}$",
-            "title": "Key"
-          },
-          "name": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Name"
-          },
-          "color": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Color"
-          },
-          "hoist": {
-            "type": "boolean",
-            "title": "Hoist",
-            "default": false
-          },
-          "mentionable": {
-            "type": "boolean",
-            "title": "Mentionable",
-            "default": false
-          },
-          "permissions": {
-            "items": {
-              "$ref": "#/components/schemas/DiscordPermission"
-            },
-            "type": "array",
-            "title": "Permissions"
-          }
-        },
-        "type": "object",
-        "required": [
-          "key",
-          "name"
-        ],
-        "title": "DiscordTemplateOwnRole",
-        "description": "여러 개 만드는 카테고리·채널의 전용 역할 — 항목과 같은 값으로 만들어진다 (G31)."
       },
       "DiscordTemplatePlanResponse": {
         "properties": {
@@ -29392,128 +29379,8 @@
         ],
         "title": "DiscordTemplatePlanResponse"
       },
-      "DiscordTemplateRepeatInput": {
-        "properties": {
-          "start": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 999.0,
-                "minimum": 1.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Start",
-            "description": "숫자 범위 시작 번호"
-          },
-          "end": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 999.0,
-                "minimum": 1.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "End",
-            "description": "숫자 범위 끝 번호"
-          },
-          "values": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "maxLength": 100
-                },
-                "type": "array",
-                "maxItems": 20
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Values",
-            "description": "값 목록"
-          }
-        },
-        "type": "object",
-        "title": "DiscordTemplateRepeatInput",
-        "description": "숫자 범위는 start ~ end, 값 목록은 values. 없으면 템플릿 기본값 (G32)."
-      },
-      "DiscordTemplateRepeatSet": {
-        "properties": {
-          "key": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{0,29}$",
-            "title": "Key"
-          },
-          "label": {
-            "type": "string",
-            "maxLength": 20,
-            "minLength": 1,
-            "title": "Label"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "RANGE",
-              "LIST"
-            ],
-            "title": "Kind",
-            "default": "RANGE"
-          },
-          "default_start": {
-            "type": "integer",
-            "maximum": 999.0,
-            "minimum": 1.0,
-            "title": "Default Start",
-            "description": "숫자 범위 기본 시작 번호",
-            "default": 1
-          },
-          "default_end": {
-            "type": "integer",
-            "maximum": 999.0,
-            "minimum": 1.0,
-            "title": "Default End",
-            "description": "숫자 범위 기본 끝 번호",
-            "default": 1
-          },
-          "default_values": {
-            "items": {
-              "type": "string",
-              "maxLength": 100
-            },
-            "type": "array",
-            "maxItems": 20,
-            "title": "Default Values",
-            "description": "값 목록 기본 값들"
-          }
-        },
-        "type": "object",
-        "required": [
-          "key",
-          "label"
-        ],
-        "title": "DiscordTemplateRepeatSet",
-        "description": "여러 개 만들기 (G31). RANGE = 숫자 범위(이름에 `{이름 번호}`), LIST = 값 목록(`{이름}`)."
-      },
       "DiscordTemplateRole": {
         "properties": {
-          "key": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{0,29}$",
-            "title": "Key"
-          },
-          "name": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Name"
-          },
           "color": {
             "anyOf": [
               {
@@ -29543,31 +29410,16 @@
             "type": "array",
             "title": "Permissions"
           },
-          "range_repeat": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_]{0,29}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Range Repeat",
-            "description": "숫자 범위 여러 개 만들기 키"
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,29}$",
+            "title": "Key"
           },
-          "list_repeat": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_]{0,29}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "List Repeat",
-            "description": "값 목록 여러 개 만들기 키"
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
           }
         },
         "type": "object",
@@ -29575,7 +29427,88 @@
           "key",
           "name"
         ],
-        "title": "DiscordTemplateRole"
+        "title": "DiscordTemplateRole",
+        "description": "공통 역할 (하나씩 만든다)."
+      },
+      "DiscordTemplateRoleKind": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "hoist": {
+            "type": "boolean",
+            "title": "Hoist",
+            "default": false
+          },
+          "mentionable": {
+            "type": "boolean",
+            "title": "Mentionable",
+            "default": false
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordPermission"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "DiscordTemplateRoleKind",
+        "description": "역할 구분 — 그룹마다 `{앞말}{그룹}_{이름}` 역할 (G36)."
+      },
+      "DiscordTemplateRoleStyle": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "hoist": {
+            "type": "boolean",
+            "title": "Hoist",
+            "default": false
+          },
+          "mentionable": {
+            "type": "boolean",
+            "title": "Mentionable",
+            "default": false
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordPermission"
+            },
+            "type": "array",
+            "title": "Permissions"
+          }
+        },
+        "type": "object",
+        "title": "DiscordTemplateRoleStyle"
       },
       "DiscordTemplateVariable": {
         "properties": {

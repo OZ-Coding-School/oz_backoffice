@@ -1,4 +1,4 @@
-"""서버 템플릿 펼치기·계획 (DB-9b·DB-9e, decisions G18·G31).
+"""서버 템플릿 펼치기·계획 (DB-9b·DB-9i, decisions G18·G36).
 원본 test_guild_template_content를 옮겨서."""
 
 from typing import Any
@@ -11,7 +11,6 @@ from app.contexts.discord.domain.guild_template_plan import (
     GuildState,
     Plan,
     PlanItem,
-    RepeatValue,
     TemplateInputError,
     build_plan,
     expand,
@@ -22,7 +21,7 @@ from app.contexts.discord.domain.guild_template_plan import (
 from app.contexts.discord.domain.guild_templates import TemplateContent, content_from_json
 from app.contexts.discord.domain.guilds import GuildChannel, GuildRole, Overwrite
 from app.contexts.discord.domain.permissions import PERMISSION_BITS, VIEW_CHANNEL
-from tests.factories.discord_templates import example
+from tests.factories.discord_templates import basic, example
 
 pytestmark = pytest.mark.unit
 
@@ -34,200 +33,126 @@ def _content(data: dict[str, Any] | None = None) -> TemplateContent:
     return content_from_json(data or example())
 
 
-def _no_project() -> TemplateContent:
-    """여러 개 만드는 프로젝트 카테고리를 뺀 구성 (역할: 기수 + 주제별 스터디원)."""
-    data = example()
-    data["categories"] = data["categories"][:2]
-    return content_from_json(data)
-
-
-def _input(variables: dict[str, str] | None = None, **repeats: RepeatValue) -> ApplyInput:
-    base = {"study": RepeatValue(values=("알고리즘", "CS"))}
+def _input(
+    variables: dict[str, str] | None = None, groups: tuple[str, ...] | None = ("A", "B")
+) -> ApplyInput:
     return ApplyInput(
-        variables={"프로젝트명": "헬스 앱"} if variables is None else variables,
-        repeats={**base, **repeats},
+        variables={"프로젝트명": "헬스 앱"} if variables is None else variables, groups=groups
     )
 
 
-NO_STUDY = RepeatValue(values=())
+def _cohort_only() -> dict[str, Any]:
+    """기수 역할·공지 카테고리만 있는 기본 템플릿."""
+    return basic(roles=basic()["roles"][:1], channels=[])
 
 
 def test_render_fills_names_and_escapes() -> None:
     assert render("{과정 코드} {{팀}} {기수}", SYSTEM) == "AH {팀} 3기"
 
 
-def test_expand_repeats_items_and_pairs_own_roles() -> None:
-    expanded = expand(_content(), SYSTEM, _input(project=RepeatValue(start=3, end=4)))
-    assert [(r.id, r.name) for r in expanded.roles] == [
-        ("role:cohort", "AH 3기"),
-        ("role:study:1", "알고리즘 스터디원"),
-        ("role:study:2", "CS 스터디원"),
-        # 전용 역할은 템플릿 역할 다음, 카테고리와 같은 값으로
-        ("role:team:1", "AH 3기 프로젝트 3팀"),
-        ("role:team:2", "AH 3기 프로젝트 4팀"),
+def test_expand_group_roles_and_items() -> None:
+    expanded = expand(_content(), SYSTEM, _input())
+    assert [(r.id, r.name, r.repeat_label) for r in expanded.roles] == [
+        ("role:cohort", "AH 3기", None),
+        # 공통 역할 아래에 그룹마다 그룹 역할 → 역할 구분별 역할
+        ("group:1", "프로젝트_A", "팀명"),
+        ("group:1:1", "프로젝트_A_리더", "팀명"),
+        ("group:1:2", "프로젝트_A_팀원", "팀명"),
+        ("group:2", "프로젝트_B", "팀명"),
+        ("group:2:1", "프로젝트_B_리더", "팀명"),
+        ("group:2:2", "프로젝트_B_팀원", "팀명"),
     ]
-    assert expanded.roles[1].repeat_label == "주제"
-    assert [c.name for c in expanded.categories] == [
-        "공지",
-        "스터디",
-        "프로젝트 3팀",
-        "프로젝트 4팀",
-    ]
+    assert expanded.roles[1].color == "#22C55E"
+    assert expanded.roles[2].hoist is True
+    assert [c.name for c in expanded.categories] == ["공지", "라운지", "프로젝트 A", "프로젝트 B"]
     project = expanded.categories[3]
-    assert (project.id, project.repeat_label) == ("category:project:2", "프로젝트 팀")
-    # 전용 역할은 같은 값의 역할을 가리킨다
+    assert (project.id, project.repeat_label) == ("category:project:2", "팀명")
+    # 같은 그룹의 그룹 역할을 가리킨다
     assert [(o.kind, o.ref) for o in project.overwrites] == [
         ("EVERYONE", "@everyone"),
-        ("TEMPLATE", "role:team:2"),
+        ("TEMPLATE", "group:2"),
     ]
-    channels = [(c.id, c.name, c.topic) for c in expanded.channels]
-    assert ("channel:study:1:1", "스터디-알고리즘", "알고리즘 · 화요일") in channels
-    assert ("channel:study:1:2", "스터디-CS", "CS · 화요일") in channels
-    # 여러 개 만드는 카테고리 안 채널은 이름이 같아도 카테고리마다 만든다
-    assert ("channel:project:2:1", "회의", "헬스 앱 · 4팀") in channels
-    assert ("channel:notice:1", "공지사항", "AI 헬스케어 3기 공지") in channels
-
-
-def test_expand_defaults_when_no_input() -> None:
-    expanded = expand(_content(), SYSTEM, ApplyInput(variables={"프로젝트명": "앱"}))
-    assert [r.name for r in expanded.roles] == [
-        "AH 3기",
-        "알고리즘 스터디원",
-        "AH 3기 프로젝트 1팀",
-        "AH 3기 프로젝트 2팀",
-    ]
-
-
-def test_expand_combination_makes_product() -> None:
-    """값 목록 × 숫자 범위 → 조합만큼 (값 목록이 바깥), 안쪽 채널은 전용 역할과 짝."""
-    data = example()
-    data["categories"].append(
-        {
-            "key": "track",
-            "name": "{주제} {프로젝트 팀 번호}팀",
-            "list_repeat": "study",
-            "range_repeat": "project",
-            "own_role": {"key": "member", "name": "{주제}-{프로젝트 팀 번호}"},
-            "channels": [
-                {"name": "잡담", "overwrites": [{"role": "member", "send_messages": "allow"}]}
-            ],
-        }
+    channels = {c.id: c for c in expanded.channels}
+    assert (channels["channel:lounge:1:2"].name, channels["channel:lounge:1:2"].topic) == (
+        "B-잡담",
+        "B · 화요일",
     )
-    expanded = expand(_content(data), SYSTEM, _input(project=RepeatValue(start=1, end=2)))
-    tracks = [c for c in expanded.categories if c.id.startswith("category:track")]
-    assert [(c.id, c.name, c.repeat_label) for c in tracks] == [
-        ("category:track:1-1", "알고리즘 1팀", "주제 × 프로젝트 팀"),
-        ("category:track:1-2", "알고리즘 2팀", "주제 × 프로젝트 팀"),
-        ("category:track:2-1", "CS 1팀", "주제 × 프로젝트 팀"),
-        ("category:track:2-2", "CS 2팀", "주제 × 프로젝트 팀"),
-    ]
-    chat = next(c for c in expanded.channels if c.id == "channel:track:2-1:1")
-    assert [(o.kind, o.ref) for o in chat.overwrites] == [("TEMPLATE", "role:member:2-1")]
-    assert "CS-1" in [r.name for r in expanded.roles]
-
-
-def test_expand_loose_channel_own_role() -> None:
-    data = example(
-        channels=[
-            {
-                "name": "{주제}-질문",
-                "list_repeat": "study",
-                "own_role": {"key": "asker", "name": "{주제} 질문자"},
-                "overwrites": [{"role": "asker", "view_channel": "allow"}],
-            }
-        ]
+    assert channels["channel:lounge:1:2"].repeat_label == "팀명"
+    assert (channels["channel:project:2:1"].name, channels["channel:project:2:1"].topic) == (
+        "회의",
+        "헬스 앱 · B",
     )
-    expanded = expand(_content(data), SYSTEM, _input())
-    asks = [c for c in expanded.channels if c.category_id is None]
-    assert [(c.id, c.name) for c in asks] == [
-        ("channel:-:1:1", "알고리즘-질문"),
-        ("channel:-:1:2", "CS-질문"),
+    notice = channels["channel:project:1:3"]
+    assert [(o.kind, o.ref, o.send_messages) for o in notice.overwrites] == [
+        ("TEMPLATE", "group:1", "deny"),
+        ("TEMPLATE", "group:1:1", "allow"),
     ]
-    assert [o.ref for o in asks[1].overwrites] == ["role:asker:2"]
-    assert expanded.roles[-1].name == "CS 질문자"
+    assert channels["channel:notice:1"].topic == "AI 헬스케어 3기 공지"
 
 
-def test_expand_own_role_of_channel_in_single_category() -> None:
-    data = example()
-    data["categories"][1]["channels"][0].update(
-        own_role={"key": "member", "name": "{주제} 참여자"},
-        overwrites=[{"role": "member", "view_channel": "allow"}],
-    )
-    expanded = expand(_content(data), SYSTEM, _input())
-    assert [r.name for r in expanded.roles if r.name.endswith("참여자")] == [
-        "알고리즘 참여자",
-        "CS 참여자",
+def test_expand_uses_example_groups_without_input() -> None:
+    expanded = expand(_content(), SYSTEM, _input(groups=None))
+    assert [c.name for c in expanded.categories][-2:] == ["프로젝트 1팀", "프로젝트 2팀"]
+
+
+def test_expand_empty_prefix_and_no_role_kinds() -> None:
+    data = example(kind="LEVEL")
+    data["group"].update(prefix="", role_kinds=[])
+    data["categories"] = [
+        {"key": "level", "name": "{반 이름}", "per_group": True, "channels": [{"name": "질문"}]}
     ]
-    studies = [c for c in expanded.channels if c.category_id == "category:study"]
-    assert [o.ref for o in studies[1].overwrites] == ["role:member:2"]
-    assert "role:member:2" in [r.id for r in expanded.roles]
+    expanded = expand(_content(data), SYSTEM, _input(groups=("초급", "중급")))
+    assert [r.name for r in expanded.roles] == ["AH 3기", "초급", "중급"]
+    assert [c.name for c in expanded.categories] == ["초급", "중급"]
+
+
+def test_expand_basic_template() -> None:
+    expanded = expand(content_from_json(basic()), SYSTEM, ApplyInput())
+    assert [r.name for r in expanded.roles] == ["AH 3기", "3기 운영진"]
+    assert [(c.name, c.topic) for c in expanded.channels] == [
+        ("공지사항", "AI 헬스케어 3기 공지"),
+        ("잡담", "화요일 멘토링"),
+    ]
+    with pytest.raises(TemplateInputError) as caught:
+        expand(content_from_json(basic()), SYSTEM, ApplyInput(groups=("A",)))
+    assert "과정별 기본 템플릿에는 그룹 목록을 넣지 않습니다." in caught.value.errors
 
 
 def test_expand_input_errors() -> None:
-    given = ApplyInput(
-        variables={},
-        repeats={
-            "study": RepeatValue(values=(" ",)),
-            "project": RepeatValue(start=5, end=2),
-            "nope": RepeatValue(start=1, end=1),
-        },
-    )
     with pytest.raises(TemplateInputError) as caught:
-        expand(_content(), SYSTEM, given)
+        expand(_content(), SYSTEM, ApplyInput(variables={"모름": "x"}, groups=(" ", "A", "A")))
     errors = caught.value.errors
     assert "사용자 변수 '프로젝트명' 값을 입력하세요." in errors
-    assert "여러 개 만들기 '주제' 1번째 값을 입력하세요." in errors
-    assert "여러 개 만들기 '프로젝트 팀': 번호는 1~999 안에서 시작 ≤ 끝이어야 합니다." in errors
-    assert "없는 여러 개 만들기입니다: nope" in errors
-
-
-def test_expand_wrong_input_kind_and_limits() -> None:
-    given = _input(study=RepeatValue(start=1, end=2), project=RepeatValue(values=("a",)))
+    assert "선언하지 않은 사용자 변수입니다: 모름" in errors
+    assert "그룹 목록(팀명) 1번째 값을 입력하세요." in errors
+    assert "그룹 목록(팀명): 값 'A'이 겹칩니다." in errors
     with pytest.raises(TemplateInputError) as caught:
-        expand(_content(), SYSTEM, given)
-    assert "여러 개 만들기 '주제': 값 목록은 값으로 입력합니다." in caught.value.errors
-    assert "여러 개 만들기 '프로젝트 팀': 숫자 범위는 시작 ~ 끝 번호로 입력합니다." in (
-        caught.value.errors
-    )
+        expand(_content(), SYSTEM, _input(groups=()))
+    assert "그룹 목록(팀명): 그룹을 하나 이상 넣으세요." in caught.value.errors
     with pytest.raises(TemplateInputError) as caught:
-        expand(_content(), SYSTEM, _input(project=RepeatValue(start=1, end=21)))
-    assert "여러 개 만들기 '프로젝트 팀': 20개까지 만들 수 있습니다." in caught.value.errors
+        expand(_content(), SYSTEM, _input(groups=tuple(str(n) for n in range(21))))
+    assert "그룹 목록(팀명): 그룹은 20개까지입니다." in caught.value.errors
 
 
-def test_expand_duplicated_values_rejected() -> None:
+def test_expand_duplicated_names_rejected() -> None:
     with pytest.raises(TemplateInputError) as caught:
-        expand(_content(), SYSTEM, _input(study=RepeatValue(values=("CS", "CS"))))
-    assert "여러 개 만들기 '주제': 값 'CS'이 겹칩니다." in caught.value.errors
+        expand(_content(), SYSTEM, _input(groups=("CS", "cs")))
+    assert any("채널 이름 'cs-잡담'이 겹칩니다" in e for e in caught.value.errors)
+    data = example()
+    data["roles"].append({"key": "dup", "name": "프로젝트_A"})
     with pytest.raises(TemplateInputError) as caught:
-        expand(_content(), SYSTEM, _input(study=RepeatValue(values=("CS", "cs"))))
-    assert any("채널 이름 '스터디-cs'이 겹칩니다" in e for e in caught.value.errors)
+        expand(_content(data), SYSTEM, _input())
+    assert any("펼친 역할 이름 '프로젝트_A'이 겹칩니다" in e for e in caught.value.errors)
 
 
-def test_expand_empty_list_creates_no_listed_items() -> None:
-    expanded = expand(_no_project(), SYSTEM, _input(study=NO_STUDY))
-    assert [r.name for r in expanded.roles] == ["AH 3기"]
-    assert [c.name for c in expanded.channels] == ["공지사항"]
-
-
-def test_expand_combination_over_item_limit() -> None:
-    data = example(
-        repeat_sets=[
-            {"key": "project", "label": "프로젝트 팀", "default_end": 2},
-            {"key": "study", "label": "주제", "kind": "LIST"},
-        ]
-    )
-    data["roles"].append(
-        {
-            "key": "pair",
-            "name": "{주제} {프로젝트 팀 번호}",
-            "list_repeat": "study",
-            "range_repeat": "project",
-        }
-    )
-    given = _input(study=RepeatValue(values=tuple("abc")), project=RepeatValue(start=1, end=20))
+def test_expand_over_discord_role_limit() -> None:
+    data = example()
+    data["group"]["role_kinds"] = [{"name": f"구분{n}"} for n in range(10)]
+    data["roles"] = [{"key": f"r{n}", "name": f"역할 {n}"} for n in range(50)]
+    groups = tuple(f"{n}팀" for n in range(20))
     with pytest.raises(TemplateInputError) as caught:
-        expand(_content(data), SYSTEM, given)
-    assert any("한 항목은 50개까지 만들 수 있습니다 (60개)" in e for e in caught.value.errors)
+        expand(_content(data), SYSTEM, _input(groups=groups))
+    assert any("만들 역할이 270개입니다" in e for e in caught.value.errors)
 
 
 # ------------------------------------------------------------------ 계획
@@ -278,7 +203,7 @@ def _items(plan: Plan) -> dict[str, PlanItem]:
 
 
 def test_build_plan_matches_existing_by_name_and_marks_actions() -> None:
-    expanded = expand(_content(), SYSTEM, _input(project=RepeatValue(start=1, end=1)))
+    expanded = expand(_content(), SYSTEM, _input(groups=("1팀",)))
     notice = (
         Overwrite(GUILD, 0, 0, VIEW_CHANNEL),
         Overwrite("701", 0, VIEW_CHANNEL, 0),
@@ -289,15 +214,15 @@ def test_build_plan_matches_existing_by_name_and_marks_actions() -> None:
         channels=[
             _channel("10", "공지", 4, overwrites=notice),
             _channel("11", "공지사항", 0, "10", topic="옛 주제", overwrites=notice),
-            _channel("20", "스터디", 4),
-            _channel("21", "스터디", 4),
+            _channel("20", "라운지", 4),
+            _channel("21", "라운지", 4),
         ],
     )
     plan = build_plan(expanded, state, super_admin=False)
     items = _items(plan)
     assert (items["role:cohort"].action, items["role:cohort"].target_id) == ("UNCHANGED", "701")
-    assert items["role:team:1"].action == "CREATE"
-    assert items["role:study:2"].action == "CREATE"
+    assert items["group:1"].action == "CREATE"
+    assert items["group:1:2"].action == "CREATE"
     assert items["role-order"].action == "UPDATE"
     assert items["category:notice"].action == "UNCHANGED"
     assert (items["channel:notice:1"].action, items["channel:notice:1"].changes) == (
@@ -305,17 +230,17 @@ def test_build_plan_matches_existing_by_name_and_marks_actions() -> None:
         ["주제"],
     )
     # 같은 이름 카테고리가 둘이면 충돌, 그 안의 채널은 건너뜀
-    assert items["category:study"].action == "CONFLICT"
-    assert items["channel:study:1:1"].action == "SKIP"
+    assert items["category:lounge"].action == "CONFLICT"
+    assert items["channel:lounge:1:1"].action == "SKIP"
     assert items["category:project:1"].action == "CREATE"
     assert items["channel:project:1:1"].spec["category_item"] == "category:project:1"
-    # 스터디원 역할 2 + 팀 역할 1 + 프로젝트 카테고리 1 + 회의·음성 2
-    assert plan.summary["create"] == 6
+    # 그룹 역할 3 + 프로젝트 카테고리 1 + 회의·음성·공지 3
+    assert plan.summary["create"] == 7
     assert plan.summary["conflict"] == 1
 
 
 def test_build_plan_role_above_bot_is_skipped() -> None:
-    expanded = expand(_no_project(), SYSTEM, _input(study=NO_STUDY))
+    expanded = expand(_content(_cohort_only()), SYSTEM, ApplyInput())
     items = _items(
         build_plan(expanded, _state([_role("701", "AH 3기", 11)], []), super_admin=False)
     )
@@ -324,7 +249,7 @@ def test_build_plan_role_above_bot_is_skipped() -> None:
 
 
 def test_build_plan_role_update_lists_changes() -> None:
-    expanded = expand(_no_project(), SYSTEM, _input(study=NO_STUDY))
+    expanded = expand(_content(_cohort_only()), SYSTEM, ApplyInput())
     state = _state([_role("701", "AH 3기", 3, PERMISSION_BITS["ATTACH_FILES"])], [])
     items = _items(build_plan(expanded, state, super_admin=False))
     assert (items["role:cohort"].action, items["role:cohort"].changes) == (
@@ -384,10 +309,9 @@ def test_private_category_keeps_bot_access(bot_is_admin: bool, expected: list[st
 
 def test_category_missing_listed_role_is_update() -> None:
     """역할이 카테고리 권한 목록에 없으면(모두 상속이어도) 변경으로 본다."""
-    data = example()
+    data = _cohort_only()
     data["categories"][0]["overwrites"][1]["view_channel"] = "inherit"
-    data["categories"] = data["categories"][:2]
-    expanded = expand(_content(data), SYSTEM, _input(study=NO_STUDY))
+    expanded = expand(_content(data), SYSTEM, ApplyInput())
     everyone_only = (Overwrite(GUILD, 0, 0, VIEW_CHANNEL), Overwrite("800", 0, VIEW_CHANNEL, 0))
     state = _state(
         [_role("701", "AH 3기", 3)], [_channel("10", "공지", 4, overwrites=everyone_only)]

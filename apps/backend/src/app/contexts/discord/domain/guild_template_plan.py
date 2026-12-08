@@ -1,8 +1,8 @@
-"""서버 템플릿 펼치기·적용 계획 (decisions G18, 계획 DB-9b, 원본 guild_template_content 순수 로직).
+"""서버 템플릿 펼치기·적용 계획 (decisions G18·G36, 계획 DB-9b, 원본 guild_template_content).
 
-- expand: 적용 입력값(사용자 변수, 여러 개 만들기마다 시작 ~ 끝 번호 또는 값 목록)으로
-  여러 개 만드는 항목을 펼치고 변수를 채운다(G31). 숫자 범위·값 목록을 함께 건 항목은 조합만큼.
-  항목의 전용 역할은 그 항목과 같은 값으로 만들어지고 그 항목 권한에 짝지어진다.
+- expand: 적용 입력값(사용자 변수, 그룹형이면 그룹 목록)으로 그룹마다 만드는 항목을 펼치고
+  변수를 채운다(G36). 그룹 역할 `{앞말}{그룹}`·`{앞말}{그룹}_{역할 구분}`은 공통 역할 아래에
+  그룹 순서대로 만들고, 그룹마다 만드는 카테고리·채널의 권한에 같은 그룹의 역할로 짝짓는다.
 - build_plan: 펼친 구성을 서버의 지금 역할·채널과 이름으로 맞춰 항목마다 조치를 정한다
   (CREATE·UPDATE·UNCHANGED·CONFLICT·SKIP). 적용(DB-9c)은 이 계획을 그대로 실행한다.
 """
@@ -14,16 +14,17 @@ from typing import Any, Literal
 
 from app.contexts.discord.domain.guild_templates import (
     EVERYONE,
-    MAX_REPEAT,
+    GROUP_KIND_PREFIX,
+    GROUP_ROLE,
     NAME_MAX,
-    NUMBER_MAX,
     TOPIC_MAX,
     VALUE_MAX,
-    Repeats,
+    RoleStyle,
     TemplateChannel,
     TemplateContent,
     TemplateOverwrite,
-    TemplateRole,
+    group_role_name,
+    group_value_errors,
     size_errors,
 )
 from app.contexts.discord.domain.guilds import GuildChannel, GuildRole, Overwrite
@@ -62,18 +63,9 @@ class DangerousChange(Exception):
 
 # ------------------------------------------------------------------ 입력·펼친 구성
 @dataclass(frozen=True, slots=True)
-class RepeatValue:
-    """여러 개 만들기 입력 (G32): 숫자 범위는 시작 ~ 끝, 값 목록은 값들. 없으면 기본값."""
-
-    start: int | None = None
-    end: int | None = None
-    values: tuple[str, ...] | None = None
-
-
-@dataclass(frozen=True, slots=True)
 class ApplyInput:
     variables: Mapping[str, str] = field(default_factory=dict)  # 사용자 변수 이름 → 값
-    repeats: Mapping[str, RepeatValue] = field(default_factory=dict)  # 여러 개 만들기 키 → 입력
+    groups: tuple[str, ...] | None = None  # 그룹 목록 (그룹형, 없으면 템플릿의 예시 값)
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,7 +86,7 @@ class RoleSpec:
     hoist: bool
     mentionable: bool
     permissions: list[str]
-    repeat_label: str | None
+    repeat_label: str | None  # 그룹마다 만든 역할이면 그룹 변수 이름
 
 
 @dataclass(slots=True)
@@ -126,9 +118,9 @@ class Expanded:
 
 
 @dataclass(frozen=True, slots=True)
-class _Iteration:
-    tag: str  # 항목 id에 쓴다: 값 목록 순번-숫자 범위 순번 (1부터)
-    values: dict[str, str]
+class _Group:
+    index: int  # 1부터 — 항목 id에 쓴다
+    value: str
 
 
 def render(text: str, values: Mapping[str, str]) -> str:
@@ -155,15 +147,15 @@ class _Expander:
         self.given = given
         self.errors: list[str] = []
         self.base = dict(system)
-        self.role_keys = {r.key: bool(r.repeats) for r in content.roles}
-        self.sets = {s.key: s for s in content.repeat_sets}
-        self.values: dict[str, list[str]] = {}  # 여러 개 만들기 키 → 펼칠 값들
+        self.role_keys = {r.key for r in content.roles}
+        self.groups: list[_Group] = []
+        self.label = content.group_variable if content.group is not None else None
 
     def run(self) -> Expanded:
         self._user_variables()
-        self._repeat_inputs()
+        self._group_inputs()
         if not self.errors:
-            self.errors.extend(size_errors(self.c, {k: len(v) for k, v in self.values.items()}))
+            self.errors.extend(size_errors(self.c, len(self.groups)))
         if self.errors:
             raise TemplateInputError(self.errors)
         expanded = Expanded(
@@ -192,63 +184,28 @@ class _Expander:
                 self.errors.append(f"사용자 변수 '{v.name}' 값은 {VALUE_MAX}자까지입니다.")
             self.base[v.name] = value
 
-    def _repeat_inputs(self) -> None:
-        for key in sorted(set(self.given.repeats) - set(self.sets)):
-            self.errors.append(f"없는 여러 개 만들기입니다: {key}")
-        for s in self.c.repeat_sets:
-            given = self.given.repeats.get(s.key) or RepeatValue()
-            loc = f"여러 개 만들기 '{s.label}'"
-            if s.kind == "RANGE":
-                if given.values is not None:
-                    self.errors.append(f"{loc}: 숫자 범위는 시작 ~ 끝 번호로 입력합니다.")
-                    continue
-                start = given.start if given.start is not None else s.default_start
-                end = given.end if given.end is not None else s.default_end
-                if not 1 <= start <= end <= NUMBER_MAX:
-                    self.errors.append(
-                        f"{loc}: 번호는 1~{NUMBER_MAX} 안에서 시작 ≤ 끝이어야 합니다."
-                    )
-                    continue
-                if end - start + 1 > MAX_REPEAT:
-                    self.errors.append(f"{loc}: {MAX_REPEAT}개까지 만들 수 있습니다.")
-                    continue
-                self.values[s.key] = [str(n) for n in range(start, end + 1)]
-                continue
-            if given.start is not None or given.end is not None:
-                self.errors.append(f"{loc}: 값 목록은 값으로 입력합니다.")
-                continue
-            raw = list(given.values) if given.values is not None else list(s.default_values)
-            values = [v.strip() for v in raw]
-            if len(values) > MAX_REPEAT:
-                self.errors.append(f"{loc}: 값은 {MAX_REPEAT}개까지입니다.")
-                continue
-            for index, value in enumerate(values):
-                if not value:
-                    self.errors.append(f"{loc} {index + 1}번째 값을 입력하세요.")
-                elif len(value) > VALUE_MAX:
-                    self.errors.append(f"{loc} {index + 1}번째 값은 {VALUE_MAX}자까지입니다.")
-            for value in _duplicated(v for v in values if v):
-                self.errors.append(f"{loc}: 값 '{value}'이 겹칩니다.")
-            self.values[s.key] = values
+    def _group_inputs(self) -> None:
+        group = self.c.group
+        if group is None:
+            if self.given.groups is not None:
+                self.errors.append("과정별 기본 템플릿에는 그룹 목록을 넣지 않습니다.")
+            return
+        values = list(self.given.groups if self.given.groups is not None else group.example_values)
+        errors = group_value_errors(values, f"그룹 목록({self.label})")
+        if errors:
+            self.errors.extend(errors)
+            return
+        self.groups = [_Group(i + 1, v.strip()) for i, v in enumerate(values)]
 
-    def _contexts(self, repeats: Repeats) -> list[_Iteration | None]:
-        """값 목록 × 숫자 범위 조합 (값 목록이 바깥)."""
-        if not repeats:
-            return [None]
-        combos: list[_Iteration] = [_Iteration("", {})]
-        for key in repeats.keys:
-            name = self.sets[key].variable
-            combos = [
-                _Iteration(
-                    f"{it.tag}-{i + 1}" if it.tag else str(i + 1), {**it.values, name: value}
-                )
-                for it in combos
-                for i, value in enumerate(self.values.get(key, []))
-            ]
-        return list(combos)
+    def _contexts(self, per_group: bool) -> list[_Group | None]:
+        if per_group and self.c.group is not None:
+            return list(self.groups)
+        return [None]
 
-    def _render(self, text: str, iteration: _Iteration | None, loc: str, *, limit: int) -> str:
-        values = {**self.base, **(iteration.values if iteration else {})}
+    def _render(self, text: str, group: _Group | None, loc: str, *, limit: int) -> str:
+        values = dict(self.base)
+        if group is not None and self.label is not None:
+            values[self.label] = group.value
         rendered = render(text, values).strip()
         if not rendered:
             self.errors.append(f"{loc}: 변수를 채운 결과가 비어 있습니다.")
@@ -258,60 +215,69 @@ class _Expander:
             )
         return rendered
 
-    def _label(self, repeats: Repeats) -> str | None:
-        return " × ".join(self.sets[k].label for k in repeats.keys) or None
-
     def _role(
-        self, expanded: Expanded, role: TemplateRole, repeats: Repeats, it: _Iteration | None
+        self, expanded: Expanded, role_id: str, name: str, style: RoleStyle, label: str | None
     ) -> None:
+        if len(name) > NAME_MAX:
+            self.errors.append(f"역할 '{name[:30]}…': 이름이 {NAME_MAX}자를 넘습니다.")
         expanded.roles.append(
             RoleSpec(
-                id=_item_id("role", role.key, it),
-                name=self._render(role.name, it, f"역할 '{role.name}'", limit=NAME_MAX),
-                color=role.color,
-                hoist=role.hoist,
-                mentionable=role.mentionable,
-                permissions=list(role.permissions),
-                repeat_label=self._label(repeats),
+                id=role_id,
+                name=name,
+                color=style.color,
+                hoist=style.hoist,
+                mentionable=style.mentionable,
+                permissions=list(style.permissions),
+                repeat_label=label,
             )
         )
 
     def _roles(self, expanded: Expanded) -> None:
         for role in self.c.roles:
-            for it in self._contexts(role.repeats):
-                self._role(expanded, role, role.repeats, it)
-        # 전용 역할: 카테고리·채널과 같은 값으로 (역할 순서는 템플릿 역할 다음)
-        for category in self.c.categories:
-            if category.own_role is not None:
-                for it in self._contexts(category.repeats):
-                    self._role(expanded, category.own_role, category.repeats, it)
-        for channel in self.c.own_role_channels():
-            if channel.own_role is not None:
-                for it in self._contexts(channel.repeats):
-                    self._role(expanded, channel.own_role, channel.repeats, it)
+            name = self._render(role.name, None, f"역할 '{role.name}'", limit=NAME_MAX)
+            self._role(expanded, f"role:{role.key}", name, role.style, None)
+        group = self.c.group
+        if group is None:
+            return
+        # 그룹 역할: 그룹마다 그룹 역할 → 역할 구분별 역할 (공통 역할 아래)
+        for g in self.groups:
+            self._role(
+                expanded,
+                _group_role_id(g),
+                group_role_name(group.prefix, g.value),
+                group.role,
+                self.label,
+            )
+            for k, kind in enumerate(group.role_kinds):
+                self._role(
+                    expanded,
+                    f"{_group_role_id(g)}:{k + 1}",
+                    group_role_name(group.prefix, g.value, kind.name),
+                    kind.style,
+                    self.label,
+                )
 
     def _categories(self, expanded: Expanded) -> None:
         for category in self.c.categories:
-            own = {category.own_role.key} if category.own_role is not None else set()
-            for it in self._contexts(category.repeats):
-                category_id = _item_id("category", category.key, it)
+            for g in self._contexts(category.per_group):
+                category_id = (
+                    f"category:{category.key}:{g.index}" if g else f"category:{category.key}"
+                )
                 expanded.categories.append(
                     CategorySpec(
                         id=category_id,
                         name=self._render(
-                            category.name, it, f"카테고리 '{category.name}'", limit=NAME_MAX
+                            category.name, g, f"카테고리 '{category.name}'", limit=NAME_MAX
                         ),
-                        overwrites=self._overwrites(category.overwrites, it, own),
-                        repeat_label=self._label(category.repeats),
+                        overwrites=self._overwrites(category.overwrites, g),
+                        repeat_label=self.label if g else None,
                     )
                 )
                 for index, channel in enumerate(category.channels):
                     channel_id = f"channel:{category_id.removeprefix('category:')}:{index + 1}"
-                    if it is not None:
-                        # 카테고리를 따라 만들어지는 채널: 카테고리의 값과 전용 역할
-                        self._channel_spec(
-                            expanded, channel, channel_id, category_id, it, own, None
-                        )
+                    if g is not None:
+                        # 카테고리를 따라 만들어지는 채널: 카테고리의 그룹
+                        self._channel_spec(expanded, channel, channel_id, category_id, g, None)
                     else:
                         self._channel(expanded, channel, channel_id, category_id)
 
@@ -322,12 +288,11 @@ class _Expander:
         base_id: str,
         category_id: str | None,
     ) -> None:
-        """하나만 만드는 카테고리 안이나 카테고리 밖 채널: 자기 여러 개 만들기로 펼친다."""
-        own = {channel.own_role.key} if channel.own_role is not None else set()
-        for it in self._contexts(channel.repeats):
-            channel_id = f"{base_id}:{it.tag}" if it is not None else base_id
-            label = self._label(channel.repeats)
-            self._channel_spec(expanded, channel, channel_id, category_id, it, own, label)
+        """공통 카테고리 안이나 카테고리 밖 채널: 그룹마다면 그룹 수만큼."""
+        for g in self._contexts(channel.per_group):
+            channel_id = f"{base_id}:{g.index}" if g is not None else base_id
+            label = self.label if g is not None else None
+            self._channel_spec(expanded, channel, channel_id, category_id, g, label)
 
     def _channel_spec(
         self,
@@ -335,8 +300,7 @@ class _Expander:
         channel: TemplateChannel,
         channel_id: str,
         category_id: str | None,
-        it: _Iteration | None,
-        own: set[str],
+        g: _Group | None,
         label: str | None,
     ) -> None:
         loc = f"채널 '{channel.name}'"
@@ -345,28 +309,32 @@ class _Expander:
                 id=channel_id,
                 category_id=category_id,
                 type=channel.type,
-                name=self._render(channel.name, it, loc, limit=NAME_MAX),
-                topic=self._render(channel.topic, it, f"{loc} 주제", limit=TOPIC_MAX)
+                name=self._render(channel.name, g, loc, limit=NAME_MAX),
+                topic=self._render(channel.topic, g, f"{loc} 주제", limit=TOPIC_MAX)
                 if channel.topic is not None and channel.type == "TEXT"
                 else None,
                 sync_permissions=channel.sync_permissions,
-                overwrites=self._overwrites(channel.overwrites, it, own),
+                overwrites=self._overwrites(channel.overwrites, g),
                 repeat_label=label,
             )
         )
 
     def _overwrites(
-        self, overwrites: Sequence[TemplateOverwrite], it: _Iteration | None, own: set[str]
+        self, overwrites: Sequence[TemplateOverwrite], g: _Group | None
     ) -> list[OverwriteSpec]:
+        kinds = [k.name for k in self.c.group.role_kinds] if self.c.group else []
         specs = []
         for o in overwrites:
             if o.role == EVERYONE:
                 kind, ref = "EVERYONE", EVERYONE
-            elif o.role in own:
-                # 전용 역할은 그 항목과 같은 값의 역할 (저장할 때 확인함)
-                kind, ref = "TEMPLATE", _item_id("role", o.role, it)
+            elif o.role == GROUP_ROLE and g is not None:
+                kind, ref = "TEMPLATE", _group_role_id(g)
+            elif o.role.startswith(GROUP_KIND_PREFIX) and g is not None:
+                # 저장할 때 확인함: 그룹마다 만드는 항목의 있는 역할 구분
+                k = kinds.index(o.role.removeprefix(GROUP_KIND_PREFIX))
+                kind, ref = "TEMPLATE", f"{_group_role_id(g)}:{k + 1}"
             elif o.role in self.role_keys:
-                kind, ref = "TEMPLATE", _item_id("role", o.role, None)
+                kind, ref = "TEMPLATE", f"role:{o.role}"
             else:
                 kind, ref = "NAME", o.role
             specs.append(OverwriteSpec(kind, ref, o.view_channel, o.send_messages))
@@ -374,10 +342,10 @@ class _Expander:
 
     def _unique_names(self, expanded: Expanded) -> None:
         for name in _duplicated(r.name for r in expanded.roles):
-            self.errors.append(f"펼친 역할 이름 '{name}'이 겹칩니다. 반복 값을 다르게 입력하세요.")
+            self.errors.append(f"펼친 역할 이름 '{name}'이 겹칩니다. 그룹 값을 다르게 입력하세요.")
         for name in _duplicated(c.name for c in expanded.categories):
             self.errors.append(
-                f"펼친 카테고리 이름 '{name}'이 겹칩니다. 반복 값을 다르게 입력하세요."
+                f"펼친 카테고리 이름 '{name}'이 겹칩니다. 그룹 값을 다르게 입력하세요."
             )
         keys = (
             (c.category_id, c.type, normalize_channel_name(c.name, c.type))
@@ -385,12 +353,12 @@ class _Expander:
         )
         for _, _, name in _duplicated(keys):
             self.errors.append(
-                f"같은 위치에 채널 이름 '{name}'이 겹칩니다. 반복 값을 다르게 입력하세요."
+                f"같은 위치에 채널 이름 '{name}'이 겹칩니다. 그룹 값을 다르게 입력하세요."
             )
 
 
-def _item_id(kind: str, key: str, it: _Iteration | None) -> str:
-    return f"{kind}:{key}:{it.tag}" if it is not None else f"{kind}:{key}"
+def _group_role_id(g: _Group) -> str:
+    return f"group:{g.index}"
 
 
 def _duplicated[T](values: Iterable[T]) -> list[T]:

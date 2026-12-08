@@ -4,13 +4,7 @@ import { api, unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { components } from "@/api/schema.gen";
 
-import {
-  repeatSetsOf,
-  repeatVariable,
-  type GuildTemplate,
-  type ItemRepeats,
-  type TemplateRepeatSet,
-} from "./guild-templates";
+import { groupRoleName, groupVariable, type GuildTemplate } from "./guild-templates";
 
 export type ApplyRequest = components["schemas"]["DiscordTemplateApplyRequest"];
 export type TemplatePlan = components["schemas"]["DiscordTemplatePlanResponse"];
@@ -31,7 +25,6 @@ export const APPLY_STEP_LABELS: Record<ApplyStep, string> = {
   preview: "미리보기",
 };
 
-export const MAX_REPEAT_COUNT = 20;
 export const MAX_ROWS = 20;
 export const VALUE_LIMIT = 100;
 /** 진행 중 적용은 2초마다 다시 읽는다 (계획 §진행 폴링) */
@@ -115,32 +108,24 @@ export function useStartApplication(cohortId: string) {
 
 // ------------------------------------------------------------------ 입력
 
-/** 화면의 입력: 사용자 변수 값, 여러 개 만들기마다 시작 ~ 끝 번호 또는 값 목록 (G32) */
+/** 화면의 입력: 사용자 변수 값, 그룹형이면 그룹 목록 (G36) */
 export interface ApplyInputs {
   variables: Record<string, string>;
-  repeats: Record<string, { start: number; end: number; values: string[] }>;
+  groups: string[];
 }
 
-/** 처음 값: 변수는 기본값, 숫자 범위는 기본 시작 ~ 끝, 값 목록은 기본 값들(없으면 빈 줄 하나) */
+/** 처음 값: 변수는 기본값, 그룹 목록은 템플릿의 예시 그룹(없으면 빈 줄 하나) */
 export function emptyInputs(template: GuildTemplate): ApplyInputs {
   const content = template.content;
+  const examples = content.group?.example_values ?? [];
   return {
     variables: Object.fromEntries((content.variables ?? []).map((v) => [v.name, v.default ?? ""])),
-    repeats: Object.fromEntries(
-      (content.repeat_sets ?? []).map((s) => [
-        s.key,
-        {
-          start: s.default_start,
-          end: s.default_end,
-          values: s.kind === "LIST" ? (s.default_values?.length ? [...s.default_values] : [""]) : [],
-        },
-      ]),
-    ),
+    groups: content.group ? (examples.length ? [...examples] : [""]) : [],
   };
 }
 
 export function hasInputs(template: GuildTemplate): boolean {
-  return (template.content.variables ?? []).length + (template.content.repeat_sets ?? []).length > 0;
+  return (template.content.variables ?? []).length > 0 || !!template.content.group;
 }
 
 /** 요청 본문: 값은 앞뒤 공백을 지운다 */
@@ -151,45 +136,28 @@ export function applyBody(template: GuildTemplate, inputs: ApplyInputs): ApplyRe
     variables: Object.fromEntries(
       (content.variables ?? []).map((v) => [v.name, (inputs.variables[v.name] ?? "").trim()]),
     ),
-    repeats: Object.fromEntries(
-      (content.repeat_sets ?? []).map((s) => {
-        const r = inputs.repeats[s.key];
-        return [
-          s.key,
-          s.kind === "LIST"
-            ? { values: (r?.values ?? []).map((v) => v.trim()) }
-            : { start: r?.start ?? s.default_start, end: r?.end ?? s.default_end },
-        ];
-      }),
-    ),
+    groups: content.group ? inputs.groups.map((v) => v.trim()) : null,
   };
 }
 
-/** 화면에서 먼저 알리는 입력 문제 (서버와 같은 규칙: 빈 값·번호 범위·개수·겹치는 값) */
+/** 화면에서 먼저 알리는 입력 문제 (서버와 같은 규칙: 빈 값·개수·겹치는 값) */
 export function inputProblems(template: GuildTemplate, inputs: ApplyInputs): string[] {
   const problems: string[] = [];
   for (const v of template.content.variables ?? []) {
     const value = (inputs.variables[v.name] ?? "").trim() || (v.default ?? "").trim();
     if (!value) problems.push(`'${v.name}' 값을 입력하세요.`);
   }
-  for (const s of template.content.repeat_sets ?? []) {
-    const r = inputs.repeats[s.key];
-    if (s.kind === "RANGE") {
-      const start = r?.start ?? s.default_start;
-      const end = r?.end ?? s.default_end;
-      if (![start, end].every(Number.isInteger) || start < 1 || end > 999 || start > end)
-        problems.push(`'${s.label}' 번호는 1~999 안에서 시작 ≤ 끝이에요.`);
-      else if (end - start + 1 > MAX_REPEAT_COUNT) problems.push(`'${s.label}'은 ${MAX_REPEAT_COUNT}개까지예요.`);
-      continue;
-    }
-    const values = (r?.values ?? []).map((v) => v.trim());
-    if (values.length > MAX_ROWS) problems.push(`'${s.label}' 값은 ${MAX_ROWS}개까지예요.`);
+  const label = groupVariable(template.content);
+  if (label) {
+    const values = inputs.groups.map((v) => v.trim());
+    if (!values.length) problems.push(`'${label}'을 하나 이상 넣으세요.`);
+    if (values.length > MAX_ROWS) problems.push(`'${label}'은 ${MAX_ROWS}개까지예요.`);
     values.forEach((v, i) => {
-      if (!v) problems.push(`'${s.label}' ${i + 1}번째 값을 입력하세요.`);
+      if (!v) problems.push(`'${label}' ${i + 1}번째 값을 입력하세요.`);
     });
     const seen = new Set<string>();
     for (const v of values.filter(Boolean)) {
-      if (seen.has(v)) problems.push(`'${s.label}' 값 '${v}'이 겹쳐요.`);
+      if (seen.has(v)) problems.push(`'${label}' 값 '${v}'이 겹쳐요.`);
       seen.add(v);
     }
   }
@@ -241,9 +209,9 @@ export function groupItems<T extends PlanItem>(items: readonly T[]): { roles: T[
   };
 }
 
-// ------------------------------------------------------------------ 여러 개 만들기 이름 예시 (F141)
+// ------------------------------------------------------------------ 그룹 이름 예시 (F141·G36)
 
-export interface RepeatItemExample {
+export interface GroupItemExample {
   kind: "역할" | "카테고리" | "채널";
   names: string[];
   total: number;
@@ -252,45 +220,38 @@ export interface RepeatItemExample {
 const EXAMPLE_NAMES = 3;
 
 /**
- * 여러 개 만들기 값을 쓰는 항목과 지금 입력으로 만들어질 이름 앞 3개 (F141).
+ * 그룹마다 만드는 항목과 지금 입력한 그룹으로 만들어질 이름 앞 3개 (F141).
  * 기수 정보는 과정명·기수만 채우고(과정 코드는 적용할 때 채움), 물어볼 값은 입력 → 기본값 → 이름.
- * 여러 개 만드는 카테고리 안 채널도 카테고리 값으로 함께 보여 준다.
+ * 그룹 역할(`{앞말}{그룹}`·역할 구분별)과 그룹마다 만드는 카테고리 안 채널도 함께 보여 준다.
  */
-export function repeatItemExamples(
+export function groupItemExamples(
   content: GuildTemplate["content"],
-  key: string,
   inputs: ApplyInputs,
   system: { 과정명: string; 기수: string },
-): RepeatItemExample[] {
+): GroupItemExample[] {
+  const variable = groupVariable(content);
+  const group = content.group;
+  if (!variable || !group) return [];
   const base: Record<string, string> = { ...system };
   for (const v of content.variables ?? [])
     base[v.name] = inputs.variables[v.name]?.trim() || v.default?.trim() || v.name;
-  const valuesOf = (s: TemplateRepeatSet): string[] => {
-    const r = inputs.repeats[s.key];
-    if (s.kind === "LIST") return (r?.values ?? []).map((v) => v.trim()).filter(Boolean);
-    const out: string[] = [];
-    const start = r?.start ?? s.default_start;
-    const end = r?.end ?? s.default_end;
-    for (let n = start; n <= end && out.length < MAX_REPEAT_COUNT; n++) out.push(String(n));
-    return out;
-  };
-  const example = (kind: RepeatItemExample["kind"], name: string, item: ItemRepeats): RepeatItemExample => {
-    let combos: Record<string, string>[] = [{}];
-    for (const s of repeatSetsOf(content, item))
-      combos = combos.flatMap((c) => valuesOf(s).map((v) => ({ ...c, [repeatVariable(s)]: v })));
-    const render = (values: Record<string, string>) =>
-      name.replace(/\{([^{}]+)\}/g, (whole, n: string) => values[n.trim()] ?? base[n.trim()] ?? whole);
-    return { kind, names: combos.slice(0, EXAMPLE_NAMES).map(render), total: combos.length };
-  };
-  const uses = (item: ItemRepeats) => item.range_repeat === key || item.list_repeat === key;
-  const out: RepeatItemExample[] = [];
-  for (const role of content.roles ?? []) if (uses(role)) out.push(example("역할", role.name, role));
+  const values = inputs.groups.map((v) => v.trim()).filter(Boolean);
+  const take = (kind: GroupItemExample["kind"], f: (value: string) => string): GroupItemExample => ({
+    kind,
+    names: values.slice(0, EXAMPLE_NAMES).map(f),
+    total: values.length,
+  });
+  const render = (name: string) => (value: string) =>
+    name.replace(/\{([^{}]+)\}/g, (whole, n: string) => (n.trim() === variable ? value : (base[n.trim()] ?? whole)));
+  const prefix = group.prefix ?? "";
+  const out: GroupItemExample[] = [take("역할", (v) => groupRoleName(prefix, v))];
+  for (const k of group.role_kinds ?? []) out.push(take("역할", (v) => groupRoleName(prefix, v, k.name)));
   for (const category of content.categories ?? []) {
-    if (uses(category)) {
-      out.push(example("카테고리", category.name, category));
-      for (const ch of category.channels ?? []) out.push(example("채널", ch.name, category));
-    } else for (const ch of category.channels ?? []) if (uses(ch)) out.push(example("채널", ch.name, ch));
+    if (category.per_group) {
+      out.push(take("카테고리", render(category.name)));
+      for (const ch of category.channels ?? []) out.push(take("채널", render(ch.name)));
+    } else for (const ch of category.channels ?? []) if (ch.per_group) out.push(take("채널", render(ch.name)));
   }
-  for (const ch of content.channels ?? []) if (uses(ch)) out.push(example("채널", ch.name, ch));
+  for (const ch of content.channels ?? []) if (ch.per_group) out.push(take("채널", render(ch.name)));
   return out;
 }

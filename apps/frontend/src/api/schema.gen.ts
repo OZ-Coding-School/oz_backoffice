@@ -7087,7 +7087,7 @@ export interface components {
             channel_type: ("TEXT" | "VOICE") | null;
             /**
              * Repeat Label
-             * @description 여러 개 만들기 이름 (조합이면 '트랙 × 팀')
+             * @description 그룹마다 만든 항목이면 그룹 변수 이름 (팀명 등)
              */
             repeat_label: string | null;
             /**
@@ -7838,7 +7838,7 @@ export interface components {
             permissions: components["schemas"]["DiscordPermission"][];
             /**
              * Repeat Label
-             * @description 여러 개 만든 역할이면 반복 표시
+             * @description 그룹마다 만든 역할이면 그룹 변수 이름
              */
             repeat_label: string | null;
         };
@@ -7972,10 +7972,17 @@ export interface components {
         };
         /** DiscordGuildTemplateContent */
         DiscordGuildTemplateContent: {
+            /**
+             * Kind
+             * @description BASIC 과정별 기본 · LEVEL 수준별 학습 · PROJECT 프로젝트 · STUDY 스터디 · GROUP 그룹 (G36)
+             * @default BASIC
+             * @enum {string}
+             */
+            kind: "BASIC" | "LEVEL" | "PROJECT" | "STUDY" | "GROUP";
             /** Variables */
             variables?: components["schemas"]["DiscordTemplateVariable"][];
-            /** Repeat Sets */
-            repeat_sets?: components["schemas"]["DiscordTemplateRepeatSet"][];
+            /** @description 그룹형만 */
+            group?: components["schemas"]["DiscordTemplateGroup"] | null;
             /** Roles */
             roles?: components["schemas"]["DiscordTemplateRole"][];
             /**
@@ -7996,8 +8003,8 @@ export interface components {
             categories: number;
             /** Channels */
             channels: number;
-            /** Repeat Sets */
-            repeat_sets: number;
+            /** Role Kinds */
+            role_kinds: number;
         };
         /** DiscordGuildTemplateCreateRequest */
         DiscordGuildTemplateCreateRequest: {
@@ -8022,12 +8029,10 @@ export interface components {
                 [key: string]: string;
             };
             /**
-             * Repeats
-             * @description 여러 개 만들기 키 → 입력
+             * Groups
+             * @description 그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)
              */
-            repeats?: {
-                [key: string]: components["schemas"]["DiscordTemplateRepeatInput"];
-            };
+            groups?: string[] | null;
             /** @description 저장 전 구성 전체 */
             content: components["schemas"]["DiscordGuildTemplateContent"];
             /**
@@ -8047,7 +8052,7 @@ export interface components {
             };
             /**
              * Roles
-             * @description 위가 높은 역할 (템플릿 역할 → 전용 역할)
+             * @description 위가 높은 역할 (공통 역할 → 그룹마다 그룹 역할·역할 구분별 역할)
              */
             roles: components["schemas"]["DiscordExpandedRole"][];
             /** Everyone Permissions */
@@ -8099,6 +8104,11 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BASIC" | "LEVEL" | "PROJECT" | "STUDY" | "GROUP";
             /** @description 펼치기 전 개수 */
             counts: components["schemas"]["DiscordGuildTemplateCounts"];
             /** Applied Cohort Count */
@@ -8139,6 +8149,11 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BASIC" | "LEVEL" | "PROJECT" | "STUDY" | "GROUP";
             /** @description 펼치기 전 개수 */
             counts: components["schemas"]["DiscordGuildTemplateCounts"];
             /** Applied Cohort Count */
@@ -8459,7 +8474,7 @@ export interface components {
             channel_type: ("TEXT" | "VOICE") | null;
             /**
              * Repeat Label
-             * @description 여러 개 만들기 이름 (조합이면 '트랙 × 팀')
+             * @description 그룹마다 만든 항목이면 그룹 변수 이름 (팀명 등)
              */
             repeat_label: string | null;
             /**
@@ -8834,12 +8849,10 @@ export interface components {
                 [key: string]: string;
             };
             /**
-             * Repeats
-             * @description 여러 개 만들기 키 → 입력
+             * Groups
+             * @description 그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)
              */
-            repeats?: {
-                [key: string]: components["schemas"]["DiscordTemplateRepeatInput"];
-            };
+            groups?: string[] | null;
             /**
              * Template Id
              * Format: uuid
@@ -8856,11 +8869,12 @@ export interface components {
             overwrites?: components["schemas"]["DiscordTemplateOverwrite"][];
             /** Channels */
             channels?: components["schemas"]["DiscordTemplateChannel"][];
-            /** Range Repeat */
-            range_repeat?: string | null;
-            /** List Repeat */
-            list_repeat?: string | null;
-            own_role?: components["schemas"]["DiscordTemplateOwnRole"] | null;
+            /**
+             * Per Group
+             * @description 그룹마다 만든다 (그룹형만)
+             * @default false
+             */
+            per_group: boolean;
         };
         /** DiscordTemplateChannel */
         DiscordTemplateChannel: {
@@ -8881,17 +8895,39 @@ export interface components {
             sync_permissions: boolean;
             /** Overwrites */
             overwrites?: components["schemas"]["DiscordTemplateOverwrite"][];
-            /** Range Repeat */
-            range_repeat?: string | null;
-            /** List Repeat */
-            list_repeat?: string | null;
-            own_role?: components["schemas"]["DiscordTemplateOwnRole"] | null;
+            /**
+             * Per Group
+             * @description 그룹마다 만든다 (그룹형만)
+             * @default false
+             */
+            per_group: boolean;
+        };
+        /**
+         * DiscordTemplateGroup
+         * @description 그룹형 템플릿의 그룹 (G36). 그룹 역할 이름은 `{앞말}{그룹}`·`{앞말}{그룹}_{역할 구분}`.
+         */
+        DiscordTemplateGroup: {
+            /**
+             * Prefix
+             * @description 역할 이름 앞말 (프로젝트_ 등)
+             * @default
+             */
+            prefix: string;
+            /**
+             * Example Values
+             * @description 미리보기용 예시 그룹 목록
+             */
+            example_values?: string[];
+            /** @description 그룹 역할의 색·권한 */
+            role?: components["schemas"]["DiscordTemplateRoleStyle"];
+            /** Role Kinds */
+            role_kinds?: components["schemas"]["DiscordTemplateRoleKind"][];
         };
         /** DiscordTemplateOverwrite */
         DiscordTemplateOverwrite: {
             /**
              * Role
-             * @description 템플릿 역할 키, @everyone, 또는 서버에 있는 역할 이름
+             * @description 템플릿 역할 키, @everyone, @group(같은 그룹의 그룹 역할), @group:<역할 구분>, 또는 서버에 있는 역할 이름
              */
             role: string;
             /**
@@ -8907,30 +8943,6 @@ export interface components {
              */
             send_messages: "allow" | "deny" | "inherit";
         };
-        /**
-         * DiscordTemplateOwnRole
-         * @description 여러 개 만드는 카테고리·채널의 전용 역할 — 항목과 같은 값으로 만들어진다 (G31).
-         */
-        DiscordTemplateOwnRole: {
-            /** Key */
-            key: string;
-            /** Name */
-            name: string;
-            /** Color */
-            color?: string | null;
-            /**
-             * Hoist
-             * @default false
-             */
-            hoist: boolean;
-            /**
-             * Mentionable
-             * @default false
-             */
-            mentionable: boolean;
-            /** Permissions */
-            permissions?: components["schemas"]["DiscordPermission"][];
-        };
         /** DiscordTemplatePlanResponse */
         DiscordTemplatePlanResponse: {
             /**
@@ -8945,65 +8957,10 @@ export interface components {
             items: components["schemas"]["DiscordPlanItem"][];
         };
         /**
-         * DiscordTemplateRepeatInput
-         * @description 숫자 범위는 start ~ end, 값 목록은 values. 없으면 템플릿 기본값 (G32).
+         * DiscordTemplateRole
+         * @description 공통 역할 (하나씩 만든다).
          */
-        DiscordTemplateRepeatInput: {
-            /**
-             * Start
-             * @description 숫자 범위 시작 번호
-             */
-            start?: number | null;
-            /**
-             * End
-             * @description 숫자 범위 끝 번호
-             */
-            end?: number | null;
-            /**
-             * Values
-             * @description 값 목록
-             */
-            values?: string[] | null;
-        };
-        /**
-         * DiscordTemplateRepeatSet
-         * @description 여러 개 만들기 (G31). RANGE = 숫자 범위(이름에 `{이름 번호}`), LIST = 값 목록(`{이름}`).
-         */
-        DiscordTemplateRepeatSet: {
-            /** Key */
-            key: string;
-            /** Label */
-            label: string;
-            /**
-             * Kind
-             * @default RANGE
-             * @enum {string}
-             */
-            kind: "RANGE" | "LIST";
-            /**
-             * Default Start
-             * @description 숫자 범위 기본 시작 번호
-             * @default 1
-             */
-            default_start: number;
-            /**
-             * Default End
-             * @description 숫자 범위 기본 끝 번호
-             * @default 1
-             */
-            default_end: number;
-            /**
-             * Default Values
-             * @description 값 목록 기본 값들
-             */
-            default_values?: string[];
-        };
-        /** DiscordTemplateRole */
         DiscordTemplateRole: {
-            /** Key */
-            key: string;
-            /** Name */
-            name: string;
             /** Color */
             color?: string | null;
             /**
@@ -9018,16 +8975,49 @@ export interface components {
             mentionable: boolean;
             /** Permissions */
             permissions?: components["schemas"]["DiscordPermission"][];
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * DiscordTemplateRoleKind
+         * @description 역할 구분 — 그룹마다 `{앞말}{그룹}_{이름}` 역할 (G36).
+         */
+        DiscordTemplateRoleKind: {
+            /** Color */
+            color?: string | null;
             /**
-             * Range Repeat
-             * @description 숫자 범위 여러 개 만들기 키
+             * Hoist
+             * @default false
              */
-            range_repeat?: string | null;
+            hoist: boolean;
             /**
-             * List Repeat
-             * @description 값 목록 여러 개 만들기 키
+             * Mentionable
+             * @default false
              */
-            list_repeat?: string | null;
+            mentionable: boolean;
+            /** Permissions */
+            permissions?: components["schemas"]["DiscordPermission"][];
+            /** Name */
+            name: string;
+        };
+        /** DiscordTemplateRoleStyle */
+        DiscordTemplateRoleStyle: {
+            /** Color */
+            color?: string | null;
+            /**
+             * Hoist
+             * @default false
+             */
+            hoist: boolean;
+            /**
+             * Mentionable
+             * @default false
+             */
+            mentionable: boolean;
+            /** Permissions */
+            permissions?: components["schemas"]["DiscordPermission"][];
         };
         /**
          * DiscordTemplateVariable

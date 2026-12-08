@@ -25,9 +25,8 @@ import {
   type ExpandedChannel,
   type Expansion,
   type PreviewExample,
-  type RepeatExample,
 } from "../guild-template-preview";
-import type { GuildTemplateContent } from "../guild-templates";
+import { groupVariable, type GuildTemplateContent } from "../guild-templates";
 import { RoleDot } from "./guild-template-parts";
 
 const NO_COHORT = "__none";
@@ -285,31 +284,16 @@ function ExampleDialog({
   const id = useId();
   const [cohortId, setCohortId] = useState(example.cohortId);
   const [variables, setVariables] = useState(example.variables);
-  // 입력 중에는 글자로 두고 [펼쳐 보기]에서 숫자·줄로 바꾼다
-  const [repeats, setRepeats] = useState<Record<string, { start: string; end: string } | { values: string }>>(() =>
-    Object.fromEntries(
-      Object.entries(example.repeats).map(([k, r]) => [
-        k,
-        "start" in r ? { start: String(r.start), end: String(r.end) } : { values: r.values.join("\n") },
-      ]),
-    ),
-  );
+  const label = groupVariable(content);
+  // 입력 중에는 글자로 두고 [펼쳐 보기]에서 줄마다 값으로 바꾼다
+  const [groups, setGroups] = useState(() => (example.groups ?? content.group?.example_values ?? []).join("\n"));
   const apply = () => {
-    const next: Record<string, RepeatExample> = {};
-    for (const [k, r] of Object.entries(repeats)) {
-      next[k] =
-        "start" in r
-          ? { start: Number.parseInt(r.start, 10) || 0, end: Number.parseInt(r.end, 10) || 0 }
-          : {
-              values: r.values
-                .split("\n")
-                .map((v) => v.trim())
-                .filter(Boolean),
-            };
-    }
-    onApply({ cohortId, variables, repeats: next });
+    const values = groups
+      .split("\n")
+      .map((v) => v.trim())
+      .filter(Boolean);
+    onApply({ cohortId, variables, groups: label ? values : null });
   };
-  const sets = content.repeat_sets ?? [];
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onCancel())}>
       <DialogContent className="flex max-h-[85vh] max-w-120 flex-col gap-4 overflow-y-auto p-6">
@@ -353,49 +337,19 @@ function ExampleDialog({
             ))}
           </div>
         ) : null}
-        {sets.length ? (
-          <div className="flex flex-col gap-2">
-            <span className="text-body-strong text-foreground">반복 생성 변수</span>
-            {sets.map((s) => {
-              const r = repeats[s.key];
-              if (!r) return null;
-              return "start" in r ? (
-                <div key={s.key} className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-3">
-                  <span className="truncate text-body text-muted-foreground">{s.label}</span>
-                  <span className="flex items-center gap-2">
-                    <Input
-                      aria-label={`${s.label} 시작 번호`}
-                      inputMode="numeric"
-                      value={r.start}
-                      onChange={(e) => setRepeats({ ...repeats, [s.key]: { ...r, start: e.target.value } })}
-                      className="w-20"
-                    />
-                    ~
-                    <Input
-                      aria-label={`${s.label} 끝 번호`}
-                      inputMode="numeric"
-                      value={r.end}
-                      onChange={(e) => setRepeats({ ...repeats, [s.key]: { ...r, end: e.target.value } })}
-                      className="w-20"
-                    />
-                  </span>
-                </div>
-              ) : (
-                <div key={s.key} className="grid grid-cols-[120px_minmax(0,1fr)] items-start gap-3">
-                  <label htmlFor={`${id}-r-${s.key}`} className="truncate pt-2 text-body text-muted-foreground">
-                    {s.label}
-                  </label>
-                  <Textarea
-                    id={`${id}-r-${s.key}`}
-                    rows={3}
-                    value={r.values}
-                    placeholder="줄마다 값 하나"
-                    onChange={(e) => setRepeats({ ...repeats, [s.key]: { values: e.target.value } })}
-                    className="font-normal"
-                  />
-                </div>
-              );
-            })}
+        {label ? (
+          <div className="grid grid-cols-[120px_minmax(0,1fr)] items-start gap-3">
+            <label htmlFor={`${id}-groups`} className="truncate pt-2 text-body text-muted-foreground">
+              {label}
+            </label>
+            <Textarea
+              id={`${id}-groups`}
+              rows={3}
+              value={groups}
+              placeholder="줄마다 값 하나"
+              onChange={(e) => setGroups(e.target.value)}
+              className="font-normal"
+            />
           </div>
         ) : null}
         <div className="flex justify-end gap-2">

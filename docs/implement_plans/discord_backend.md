@@ -187,6 +187,7 @@ PR 둘(G21): **DB-11a** 기수 서버 → **DB-11b** 수료생 서버.
 - [x] DB-9f 서버 템플릿 적용 구성 조정 (G32·G33: 미리보기·적용 요청의 선택 칸 `content`(구성 전체, 템플릿 저장과 같은 검증·위험 권한 규칙), 이력에 쓴 구성 `content`·`adjusted`, 마이그레이션 49 — 시작 ~ 끝·값 목록 입력은 DB-9e에서)
 - [x] DB-9g 서버 템플릿 펼쳐 보기 (G34: `POST /admin/discord/guild-template-expansions` 저장 전 구성 + 예시 기수·입력 → 펼친 역할·카테고리·채널, 조회 권한, 저장·Discord 호출 없음)
 - [x] DB-9h 서버 템플릿 구성 조정 없앰 (#286, 구현 기록 backend/164, G35: DB-9f 되돌림 — 요청 `content`·이력 `content`·`adjusted` 제거, 마이그레이션 50)
+- [x] DB-9i 서버 템플릿 유형·그룹형 구성 (#290, 구현 기록 backend/165, G36: `kind` BASIC·LEVEL·PROJECT·STUDY·GROUP, 그룹형 `group`(앞말·예시 그룹·그룹 역할·역할 구분)·`per_group`, 권한 `@group`·`@group:<구분>`, 적용 입력 `groups`, 마이그레이션 51)
 - [x] DB-10a 대시보드 과정 운영 (#249, 구현 기록 backend/146)
 - [x] DB-10b 대시보드 수료생·취업지원 (#250, 구현 기록 backend/147)
 - [x] DB-10c 대시보드 서비스 운영 (#251, 구현 기록 backend/148)

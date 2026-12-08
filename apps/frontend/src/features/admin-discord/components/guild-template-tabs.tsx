@@ -8,13 +8,10 @@ import { cn } from "@/lib/utils";
 import { DANGEROUS_PERMISSIONS, PERMISSION_GROUPS, PERMISSION_LABELS } from "../api";
 import {
   isPrivate,
-  repeatLabel,
   type GuildTemplateContent,
-  type ItemRepeats,
   type TemplateCategory,
   type TemplateChannel,
   type TemplateOverwrite,
-  type TemplateOwnRole,
   type TemplateRole,
 } from "../guild-templates";
 import { OverwriteBadge, OverwriteRoleName, RoleDot, TemplateText } from "./guild-template-parts";
@@ -23,25 +20,18 @@ const ICONS: Record<"TEXT" | "VOICE" | "CATEGORY", LucideIcon> = { TEXT: Hash, V
 const TYPE_LABELS = { TEXT: "텍스트 채널", VOICE: "음성 채널", CATEGORY: "카테고리" } as const;
 const OVERWRITE_HELP = "상속은 카테고리·서버 기본 권한을 따라요. @everyone은 서버의 모든 멤버예요.";
 
-const repeated = (x: ItemRepeats | null | undefined) => !!(x?.range_repeat || x?.list_repeat);
+/** 그룹마다 만드는 항목 (G36): 그룹형 템플릿에서만 */
+const repeated = (x: { per_group?: boolean } | null | undefined) => !!x?.per_group;
 
-function RepeatBadge({ content, item }: { content: GuildTemplateContent; item: ItemRepeats | null | undefined }) {
-  const label = repeatLabel(content, item);
-  return label ? <Badge variant="info">{`여러 개 · ${label}`}</Badge> : null;
+function RepeatBadge({ item }: { item: { per_group?: boolean } | null | undefined }) {
+  return repeated(item) ? <Badge variant="info">그룹마다</Badge> : null;
 }
 
-/** 역할 목록의 한 줄: 템플릿 역할 또는 카테고리·채널의 전용 역할 (G31, 펼치는 순서와 같음) */
-type RoleEntry = { key: string; role: TemplateRole | TemplateOwnRole; owner: (ItemRepeats & { name: string }) | null };
+/** 역할 목록의 한 줄: 공통 역할 (그룹 역할 보기는 FD-6f) */
+type RoleEntry = { key: string; role: TemplateRole };
 
 function roleEntries(content: GuildTemplateContent): RoleEntry[] {
-  const categories = content.categories ?? [];
-  // 하나만 만드는 카테고리 안의 여러 개 만드는 채널도 전용 역할을 둔다
-  const inner = categories.filter((k) => !repeated(k)).flatMap((k) => k.channels ?? []);
-  const owners = [...categories, ...inner, ...(content.channels ?? [])];
-  return [
-    ...(content.roles ?? []).map((r) => ({ key: r.key, role: r, owner: null })),
-    ...owners.flatMap((o) => (o.own_role ? [{ key: o.own_role.key, role: o.own_role, owner: o }] : [])),
-  ];
+  return (content.roles ?? []).map((r) => ({ key: r.key, role: r }));
 }
 
 /** 역할 탭: 왼쪽 위치 높은 순 목록 + 오른쪽 고른 역할 (F131) */
@@ -71,25 +61,19 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
                 >
                   <RoleDot color={r.role.color ?? null} />
                   <TemplateText text={r.role.name} className="min-w-0 flex-1 truncate" />
-                  {r.owner ? <Badge variant="secondary">전용</Badge> : null}
-                  {repeated(r.owner ?? (r.role as ItemRepeats)) ? <Badge variant="info">여러 개</Badge> : null}
                 </button>
               </li>
             ))}
           </ul>
         </nav>
       </div>
-      <div className="min-w-0 flex-1 overflow-y-auto p-6">
-        {role ? <RoleView content={content} entry={role} /> : null}
-      </div>
+      <div className="min-w-0 flex-1 overflow-y-auto p-6">{role ? <RoleView entry={role} /> : null}</div>
     </div>
   );
 }
 
-function RoleView({ content, entry }: { content: GuildTemplateContent; entry: RoleEntry }) {
+function RoleView({ entry }: { entry: RoleEntry }) {
   const r = entry.role;
-  // 전용 역할은 그 카테고리·채널과 같은 값으로 여러 개 만들어진다
-  const repeats: ItemRepeats = entry.owner ?? (r as ItemRepeats);
   const granted = new Set(r.permissions ?? []);
   return (
     <div className="flex flex-col gap-4">
@@ -98,14 +82,8 @@ function RoleView({ content, entry }: { content: GuildTemplateContent; entry: Ro
         <h3 className="truncate text-h3 text-foreground">
           <TemplateText text={r.name} />
         </h3>
-        <RepeatBadge content={content} item={repeats} />
       </div>
       <PanelSection title="기본 정보">
-        {entry.owner ? (
-          <PanelRow label="전용 역할" help="여러 개 만드는 카테고리·채널마다 하나씩 만들고 그 항목 권한에 연결해요.">
-            <TemplateText text={entry.owner.name} />
-          </PanelRow>
-        ) : null}
         <PanelRow label="색">
           {r.color ? (
             <span className="flex items-center gap-2 font-normal">
@@ -121,9 +99,6 @@ function RoleView({ content, entry }: { content: GuildTemplateContent; entry: Ro
         </PanelRow>
         <PanelRow label="멘션 허용" help="모든 멤버가 @역할로 이 역할을 멘션할 수 있어요.">
           {r.mentionable ? "예" : "아니요"}
-        </PanelRow>
-        <PanelRow label="만드는 개수">
-          {repeatLabel(content, repeats) ? `여러 개 · ${repeatLabel(content, repeats)}` : "하나만"}
         </PanelRow>
       </PanelSection>
       <PanelSection title={`권한 ${granted.size}개`}>
@@ -325,7 +300,7 @@ function PickedView({ content, picked }: { content: GuildTemplateContent; picked
           <TemplateText text={node.name} />
         </h3>
         {isPrivate(overwrites) ? <Badge variant="secondary">비공개</Badge> : null}
-        <RepeatBadge content={content} item={parent ?? node} />
+        <RepeatBadge item={parent ?? node} />
       </div>
       <PanelSection title="기본 정보">
         <PanelRow label="종류">{TYPE_LABELS[type]}</PanelRow>
@@ -346,17 +321,8 @@ function PickedView({ content, picked }: { content: GuildTemplateContent; picked
           </PanelRow>
         ) : null}
         <PanelRow label="만드는 개수">
-          {repeatLabel(content, node)
-            ? `여러 개 · ${repeatLabel(content, node)}`
-            : parent
-              ? `카테고리를 따라 여러 개 · ${repeatLabel(content, parent)}`
-              : "하나만"}
+          {repeated(node) ? "그룹마다" : parent ? "카테고리를 따라 그룹마다" : "하나만"}
         </PanelRow>
-        {node.own_role ? (
-          <PanelRow label="전용 역할" help="항목마다 같은 값으로 하나씩 만들고 이 항목 권한에 연결해요.">
-            <TemplateText text={node.own_role.name} />
-          </PanelRow>
-        ) : null}
       </PanelSection>
       <PanelSection title="역할별 권한">
         {synced ? <p className="text-body text-muted-foreground">카테고리 권한을 그대로 따라요.</p> : null}

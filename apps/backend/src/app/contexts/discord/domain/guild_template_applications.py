@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from typing import Any, Literal, Protocol
 
 from app.contexts.discord.domain.enums import GuildTemplateApplicationStatus
-from app.contexts.discord.domain.guild_template_plan import ApplyInput, Plan, PlanItem, RepeatValue
+from app.contexts.discord.domain.guild_template_plan import ApplyInput, Plan, PlanItem
 from app.contexts.discord.domain.guilds import Overwrite
 from app.contexts.discord.domain.permissions import (
     KNOWN_PERMISSIONS_MASK,
@@ -36,28 +36,16 @@ ItemStatus = Literal["SUCCEEDED", "FAILED", "SKIPPED"]
 def input_to_json(given: ApplyInput) -> dict[str, Any]:
     return {
         "variables": dict(given.variables),
-        "repeats": {
-            key: {
-                "start": value.start,
-                "end": value.end,
-                "values": list(value.values) if value.values is not None else None,
-            }
-            for key, value in given.repeats.items()
-        },
+        "groups": list(given.groups) if given.groups is not None else None,
     }
 
 
 def input_from_json(data: Mapping[str, Any]) -> ApplyInput:
-    repeats = {
-        # 예전 형식(count·rows)으로 남은 입력은 기본값으로 본다 (G31 이전 개발 데이터)
-        key: RepeatValue(
-            start=value.get("start") if "end" in value else None,
-            end=value.get("end"),
-            values=tuple(value["values"]) if value.get("values") is not None else None,
-        )
-        for key, value in (data.get("repeats") or {}).items()
-    }
-    return ApplyInput(variables=dict(data.get("variables") or {}), repeats=repeats)
+    groups = data.get("groups")
+    return ApplyInput(
+        variables=dict(data.get("variables") or {}),
+        groups=tuple(str(v) for v in groups) if groups is not None else None,
+    )
 
 
 # ------------------------------------------------------------------ 이력

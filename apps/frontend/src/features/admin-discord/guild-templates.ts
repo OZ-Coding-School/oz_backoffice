@@ -12,10 +12,12 @@ export type TemplateRole = components["schemas"]["DiscordTemplateRole"];
 export type TemplateCategory = components["schemas"]["DiscordTemplateCategory"];
 export type TemplateChannel = components["schemas"]["DiscordTemplateChannel"];
 export type TemplateOverwrite = components["schemas"]["DiscordTemplateOverwrite"];
-export type TemplateRepeatSet = components["schemas"]["DiscordTemplateRepeatSet"];
-export type TemplateOwnRole = components["schemas"]["DiscordTemplateOwnRole"];
-/** 항목에 건 여러 개 만들기 (G31): 숫자 범위 1개 + 값 목록 1개까지 */
-export type ItemRepeats = { range_repeat?: string | null; list_repeat?: string | null };
+export type TemplateGroup = components["schemas"]["DiscordTemplateGroup"];
+export type TemplateRoleStyle = components["schemas"]["DiscordTemplateRoleStyle"];
+export type TemplateRoleKind = components["schemas"]["DiscordTemplateRoleKind"];
+/** 템플릿 유형 (G36): 과정별 기본 · 그룹형 4가지 */
+export type TemplateKind = NonNullable<GuildTemplateContent["kind"]>;
+export type GroupKind = Exclude<TemplateKind, "BASIC">;
 export type GuildTemplateScopeCounts = components["schemas"]["DiscordGuildTemplateScopeCounts"];
 
 /** 범위 탭 (G30): 전체(없음) · 과정 · 공통 */
@@ -105,62 +107,42 @@ export function isPrivate(overwrites: readonly TemplateOverwrite[]): boolean {
 export const SYSTEM_VARIABLE_HELP =
   "적용하는 기수의 정보로 자동으로 채우는 변수예요. {과정 코드}·{과정명}·{기수}를 이름에 넣으면 그 기수의 값으로 바뀌어요.";
 
-/** 반복 생성 변수 설명 (F142) */
-export const REPEAT_SET_HELP =
-  "역할·카테고리·채널을 반복해서 만들 때 쓰는 변수예요. 숫자 범위(1~5팀)는 번호마다, 값 목록(웹·AI)은 값마다 하나씩 만들고, 적용할 때 범위·값을 바꿀 수 있어요.";
+/** 권한 대상: 같은 그룹의 그룹 역할 · 역할 구분별 역할 (G36) */
+export const GROUP_ROLE = "@group";
+export const GROUP_KIND_PREFIX = "@group:";
 
-/** 이름에 넣는 반복 값 이름 (G31): 숫자 범위 '팀' → '팀 번호', 값 목록 '트랙' → '트랙' */
-export function repeatVariable(s: Pick<TemplateRepeatSet, "label" | "kind">): string {
-  return s.kind === "RANGE" ? `${s.label} 번호` : s.label;
+/** 그룹 변수 이름 (G36): 수준별 {반 이름} · 프로젝트·스터디 {팀명} · 그룹 {그룹명} */
+export const GROUP_VARIABLE: Record<GroupKind, string> = {
+  LEVEL: "반 이름",
+  PROJECT: "팀명",
+  STUDY: "팀명",
+  GROUP: "그룹명",
+};
+
+/** 그룹형이면 그룹 변수 이름, 기본 템플릿이면 null */
+export function groupVariable(content: GuildTemplateContent): string | null {
+  const kind = content.kind ?? "BASIC";
+  return kind === "BASIC" || !content.group ? null : GROUP_VARIABLE[kind];
 }
 
-/** 항목에 건 여러 개 만들기 (값 목록 먼저 — 펼치는 순서와 같다) */
-export function repeatSetsOf(content: GuildTemplateContent, item: ItemRepeats | null | undefined): TemplateRepeatSet[] {
-  const sets = content.repeat_sets ?? [];
-  return [item?.list_repeat, item?.range_repeat].flatMap((key) => sets.filter((s) => key && s.key === key));
+/** 그룹 역할 이름 (G36): `{앞말}{그룹}` · `{앞말}{그룹}_{역할 구분}` */
+export function groupRoleName(prefix: string, value: string, roleKind?: string): string {
+  return roleKind ? `${prefix}${value}_${roleKind}` : `${prefix}${value}`;
 }
 
-/** 항목의 여러 개 만들기 이름 ('트랙 × 팀'), 없으면 null */
-export function repeatLabel(content: GuildTemplateContent, item: ItemRepeats | null | undefined): string | null {
-  return (
-    repeatSetsOf(content, item)
-      .map((s) => s.label)
-      .join(" × ") || null
-  );
-}
-
-/** 여러 개 만들기를 쓰는 곳 수 (역할·카테고리·채널) */
-export function repeatUsage(content: GuildTemplateContent, key: string): number {
-  const categories = content.categories ?? [];
-  const channels = [...(content.channels ?? []), ...categories.flatMap((c) => c.channels ?? [])];
-  return [...(content.roles ?? []), ...categories, ...channels].filter(
-    (x) => x.range_repeat === key || x.list_repeat === key,
-  ).length;
-}
-
-/** 카테고리·채널의 전용 역할들 (구성 순서) */
-export function ownRoles(content: GuildTemplateContent): TemplateOwnRole[] {
-  return [
-    ...(content.categories ?? []).flatMap((c) => (c.own_role ? [c.own_role] : [])),
-    ...(content.categories ?? [])
-      .filter((c) => !c.range_repeat && !c.list_repeat)
-      .flatMap((c) => (c.channels ?? []).flatMap((ch) => (ch.own_role ? [ch.own_role] : []))),
-    ...(content.channels ?? []).flatMap((c) => (c.own_role ? [c.own_role] : [])),
-  ];
-}
-
-/** 채널 권한의 역할: 템플릿 역할(키, 전용 역할 포함) · @everyone · 서버에 있는 역할 이름 */
+/** 채널 권한의 역할: 공통 역할(키) · @everyone · 그룹 역할 · 서버에 있는 역할 이름 */
 export type OverwriteRole =
-  | { kind: "template"; role: TemplateRole | TemplateOwnRole; own: boolean }
+  | { kind: "template"; role: TemplateRole }
   | { kind: "everyone" }
+  | { kind: "group"; roleKind: string | null }
   | { kind: "server"; name: string };
 
 export function overwriteRole(content: GuildTemplateContent, role: string): OverwriteRole {
   if (role === EVERYONE) return { kind: "everyone" };
+  if (role === GROUP_ROLE) return { kind: "group", roleKind: null };
+  if (role.startsWith(GROUP_KIND_PREFIX)) return { kind: "group", roleKind: role.slice(GROUP_KIND_PREFIX.length) };
   const found = (content.roles ?? []).find((r) => r.key === role);
-  if (found) return { kind: "template", role: found, own: false };
-  const own = ownRoles(content).find((r) => r.key === role);
-  return own ? { kind: "template", role: own, own: true } : { kind: "server", name: role };
+  return found ? { kind: "template", role: found } : { kind: "server", name: role };
 }
 
 export type GuildTemplateCreate = components["schemas"]["DiscordGuildTemplateCreateRequest"];

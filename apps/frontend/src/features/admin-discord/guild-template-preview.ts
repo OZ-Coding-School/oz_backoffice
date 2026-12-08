@@ -5,7 +5,7 @@ import { ApiError } from "@/api/errors";
 import type { components } from "@/api/schema.gen";
 import type { StaffAccess, StaffCohort } from "@/features/staff/api";
 
-import { EVERYONE, type GuildTemplateContent } from "./guild-templates";
+import { EVERYONE, groupVariable, type GuildTemplateContent } from "./guild-templates";
 
 export type Expansion = components["schemas"]["DiscordGuildTemplateExpansionResponse"];
 export type ExpandedRole = components["schemas"]["DiscordExpandedRole"];
@@ -14,17 +14,14 @@ export type ExpandedCategory = components["schemas"]["DiscordExpandedCategory"];
 export type ExpandedOverwrite = components["schemas"]["DiscordExpandedOverwrite"];
 type ExpansionRequest = components["schemas"]["DiscordGuildTemplateExpansionRequest"];
 
-/** 숫자 범위는 시작 ~ 끝, 값 목록은 값들 */
-export type RepeatExample = { start: number; end: number } | { values: string[] };
-
 /**
- * 미리보기 예시 값 (F140): 예시 기수(없으면 OZ · 오즈 과정 · 1기)·물어볼 값·여러 개 만들기 값.
+ * 미리보기 예시 값 (F140·G36): 예시 기수(없으면 OZ · 오즈 과정 · 1기)·물어볼 값·그룹 목록(null이면 템플릿 예시).
  * 템플릿에는 저장하지 않는다. 비어 있는 값은 지금 구성의 기본값으로 채운다.
  */
 export interface PreviewExample {
   cohortId: string | null;
   variables: Record<string, string>;
-  repeats: Record<string, RepeatExample>;
+  groups: string[] | null;
 }
 
 /** 예시로 고를 수 있는 기수: 과정 템플릿은 그 과정의 담당 기수, 공통은 모든 담당 기수 (최근 기수 먼저) */
@@ -52,7 +49,7 @@ export function initialExample(
         undefined,
       )
     : undefined;
-  return { cohortId: latest?.id ?? null, variables: {}, repeats: {} };
+  return { cohortId: latest?.id ?? null, variables: {}, groups: null };
 }
 
 /** 지금 구성에 맞춘 예시 값: 없는 값은 기본값(물어볼 값은 기본값이 없으면 이름), 없어진 값은 뺀다 */
@@ -62,14 +59,8 @@ export function exampleFor(example: PreviewExample, content: GuildTemplateConten
     const name = v.name.trim();
     variables[name] = example.variables[name] ?? (v.default?.trim() || name);
   }
-  const repeats: Record<string, RepeatExample> = {};
-  for (const s of content.repeat_sets ?? []) {
-    const given = example.repeats[s.key];
-    if (s.kind === "LIST")
-      repeats[s.key] = given && "values" in given ? given : { values: [...(s.default_values ?? [])] };
-    else repeats[s.key] = given && "start" in given ? given : { start: s.default_start, end: s.default_end };
-  }
-  return { cohortId: example.cohortId, variables, repeats };
+  const groups = content.group ? example.groups : null;
+  return { cohortId: example.cohortId, variables, groups };
 }
 
 export function expansionQuery(content: GuildTemplateContent, example: PreviewExample) {
@@ -77,7 +68,7 @@ export function expansionQuery(content: GuildTemplateContent, example: PreviewEx
     content,
     cohort_id: example.cohortId,
     variables: example.variables,
-    repeats: example.repeats,
+    groups: example.groups,
   };
   return queryOptions({
     queryKey: ["admin-discord", "guild-template-expansion", body] as const,
@@ -97,14 +88,14 @@ export function expansionProblems(error: unknown, fallback: (e: unknown) => stri
   return [fallback(error)];
 }
 
-/** 예시 값 한 줄 요약: '헬스케어 7기 · 프로젝트명 헬스 앱 · 팀 1~5 · 트랙 웹, AI' */
+/** 예시 값 한 줄 요약: '헬스케어 7기 · 프로젝트명 헬스 앱 · 팀명 1팀, 2팀' */
 export function exampleSummary(example: PreviewExample, content: GuildTemplateContent, cohort: string): string {
   const parts = [cohort];
   for (const [name, value] of Object.entries(example.variables)) parts.push(`${name} ${value}`);
-  for (const s of content.repeat_sets ?? []) {
-    const r = example.repeats[s.key];
-    if (!r) continue;
-    parts.push("start" in r ? `${s.label} ${r.start}~${r.end}` : `${s.label} ${r.values.join(", ") || "없음"}`);
+  const label = groupVariable(content);
+  if (label) {
+    const values = example.groups ?? content.group?.example_values ?? [];
+    parts.push(`${label} ${values.join(", ") || "없음"}`);
   }
   return parts.join(" · ");
 }

@@ -11,7 +11,6 @@ import { renderRoute } from "@/test/render";
 import type { Expansion } from "./guild-template-preview";
 import {
   canManageGuildTemplate,
-  repeatUsage,
   type GuildTemplate,
   type GuildTemplateContent,
   type TemplateOverwrite,
@@ -38,8 +37,8 @@ const COHORTS: StaffCohort[] = [
 ];
 
 const CONTENT: GuildTemplateContent = {
+  kind: "BASIC",
   variables: [{ name: "트랙", default: null }],
-  repeat_sets: [{ key: "team", label: "팀", kind: "RANGE", default_start: 1, default_end: 5 }],
   roles: [
     {
       key: "staff",
@@ -50,18 +49,11 @@ const CONTENT: GuildTemplateContent = {
       permissions: ["MANAGE_MESSAGES", "ADMINISTRATOR"],
     },
     { key: "student", name: "{기수} 수강생", color: null, hoist: false, mentionable: true, permissions: [] },
-    {
-      key: "team-role",
-      name: "{팀 번호}팀",
-      color: null,
-      hoist: false,
-      mentionable: false,
-      permissions: [],
-      range_repeat: "team",
-    },
   ],
   everyone_permissions: null,
-  channels: [{ type: "TEXT", name: "공지", topic: "{기수} 공지", sync_permissions: false, overwrites: [] }],
+  channels: [
+    { type: "TEXT", name: "공지", topic: "{기수} 공지", sync_permissions: false, overwrites: [], per_group: false },
+  ],
   categories: [
     {
       key: "staff-cat",
@@ -70,15 +62,15 @@ const CONTENT: GuildTemplateContent = {
         { role: "@everyone", view_channel: "deny", send_messages: "inherit" },
         { role: "staff", view_channel: "allow", send_messages: "allow" },
       ],
-      channels: [{ type: "TEXT", name: "운영-회의", sync_permissions: true, overwrites: [] }],
+      channels: [{ type: "TEXT", name: "운영-회의", sync_permissions: true, overwrites: [], per_group: false }],
+      per_group: false,
     },
     {
       key: "team-cat",
-      name: "{팀 번호}팀 공간",
-      range_repeat: "team",
-      own_role: { key: "member", name: "{팀 번호}팀원", hoist: false, mentionable: false, permissions: [] },
+      name: "팀 공간",
       overwrites: [{ role: "멘토", view_channel: "allow", send_messages: "inherit" }],
-      channels: [{ type: "VOICE", name: "{팀 번호}팀-음성", sync_permissions: false, overwrites: [] }],
+      channels: [{ type: "VOICE", name: "팀-음성", sync_permissions: false, overwrites: [], per_group: false }],
+      per_group: false,
     },
   ],
 };
@@ -90,7 +82,8 @@ function template(id: string, name: string, extra: Partial<GuildTemplate> = {}):
     bootcamp_name: null,
     name,
     description: null,
-    counts: { roles: 3, categories: 2, channels: 3, repeat_sets: 1 },
+    kind: "BASIC",
+    counts: { roles: 2, categories: 2, channels: 3, role_kinds: 0 },
     applied_cohort_count: 0,
     content: CONTENT,
     created_at: "2026-12-01T01:00:00Z",
@@ -189,7 +182,7 @@ type ExpansionBody = {
   content: GuildTemplateContent;
   cohort_id: string | null;
   variables: Record<string, string>;
-  repeats: Record<string, { start?: number; end?: number; values?: string[] }>;
+  groups?: string[] | null;
 };
 
 /** 테스트용 펼치기: 값을 채우고 숫자 범위는 첫 번호만 (실제 펼치기는 백엔드 테스트가 본다) */
@@ -201,10 +194,6 @@ function fakeExpansion(body: ExpansionBody): Expansion {
     기수: cohort ? `${cohort.cohort_number}기` : "1기",
     ...body.variables,
   };
-  for (const set of body.content.repeat_sets ?? []) {
-    const r = body.repeats[set.key];
-    values[set.kind === "RANGE" ? `${set.label} 번호` : set.label] = String(r?.values?.[0] ?? r?.start ?? 1);
-  }
   const fill = (text: string) => text.replace(/\{([^{}]+)\}/g, (whole, name: string) => values[name] ?? whole);
   const overwrites = (rows: TemplateOverwrite[] | undefined) =>
     (rows ?? []).map((o) => ({
@@ -223,7 +212,7 @@ function fakeExpansion(body: ExpansionBody): Expansion {
       hoist: r.hoist,
       mentionable: r.mentionable,
       permissions: r.permissions ?? [],
-      repeat_label: r.range_repeat || r.list_repeat ? "여러 개" : null,
+      repeat_label: null,
     })),
     everyone_permissions: c.everyone_permissions ?? null,
     categories: (c.categories ?? []).map((k) => ({
@@ -251,11 +240,6 @@ function fakeExpansion(body: ExpansionBody): Expansion {
 }
 
 describe("서버 템플릿 도우미", () => {
-  it("여러 개 만들기를 쓰는 곳은 역할·카테고리·채널을 모두 센다", () => {
-    expect(repeatUsage(CONTENT, "team")).toBe(2);
-    expect(repeatUsage({}, "team")).toBe(0);
-  });
-
   it("공통 템플릿은 데이터 범위 전체만, 과정 템플릿은 그 과정 범위면 고칠 수 있다", () => {
     const scoped = access({ is_global: false, bootcamp_ids: [BOOTCAMP] }, [MANAGE]);
     expect(canManageGuildTemplate(scoped, BOOTCAMP)).toBe(true);
@@ -277,8 +261,8 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     const table = await screen.findByRole("table", { name: "서버 템플릿" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["기본 서버", "백엔드 서버"]);
-    expect(rows[0]).toHaveTextContent("기본 서버모든 과정 공통공통모든 과정역할 3 · 카테고리 2 · 채널 3—26.12.02");
-    expect(rows[1]).toHaveTextContent("백엔드 서버과정백엔드역할 3 · 카테고리 2 · 채널 32개26.12.02");
+    expect(rows[0]).toHaveTextContent("기본 서버모든 과정 공통공통모든 과정역할 2 · 카테고리 2 · 채널 3—26.12.02");
+    expect(rows[1]).toHaveTextContent("백엔드 서버과정백엔드역할 2 · 카테고리 2 · 채널 32개26.12.02");
     const tabs = screen.getByRole("navigation", { name: "범위" });
     expect(within(tabs).getByRole("link", { name: "전체 2" })).toHaveAttribute("aria-current", "page");
     expect(within(tabs).getByRole("link", { name: "공통 1" })).toBeInTheDocument();
@@ -303,7 +287,7 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     expect(await screen.findByText("서버 템플릿이 없어요")).toBeInTheDocument();
   });
 
-  it("정보 탭: 기본 정보·사용자 변수·반복 생성 변수·@everyone", async () => {
+  it("정보 탭: 기본 정보·사용자 변수·@everyone", async () => {
     mockApi();
     await renderRoute(`${PATH}?template=${T_COURSE}`);
     const sheet = await screen.findByRole("dialog", { name: "백엔드 서버" });
@@ -311,11 +295,6 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     expect(within(sheet).getByRole("listitem", { name: "트랙" })).toHaveTextContent(
       "{트랙}기본값 없음 (적용할 때 꼭 입력)",
     );
-    expect(within(sheet).getByRole("listitem", { name: "팀" })).toHaveTextContent(
-      "팀숫자 범위2곳에서 씀{팀 번호} · 기본 1 ~ 5",
-    );
-    expect(within(sheet).getByText("반복 생성 변수 1개")).toBeInTheDocument();
-    expect(within(sheet).getByRole("button", { name: "반복 생성 변수 설명" })).toBeInTheDocument();
     expect(within(sheet).getByRole("button", { name: "사용자 변수 설명" })).toBeInTheDocument();
     expect(within(sheet).getByText("서버의 @everyone 권한을 건드리지 않아요.")).toBeInTheDocument();
   });
@@ -329,16 +308,11 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
       within(list)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["기수 운영진", "기수 수강생", "팀 번호팀여러 개", "팀 번호팀원전용여러 개"]);
+    ).toEqual(["기수 운영진", "기수 수강생"]);
     expect(within(sheet).getByText("관리자")).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(within(list).getByRole("button", { name: "팀 번호팀여러 개" }));
-    expect(within(sheet).getAllByText("여러 개 · 팀")).toHaveLength(2);
+    await user.click(within(list).getByRole("button", { name: /수강생/ }));
     expect(within(sheet).getByText("켠 권한이 없어요.")).toBeInTheDocument();
-    // 전용 역할: 그 카테고리와 같은 값으로 여러 개
-    await user.click(within(list).getByRole("button", { name: "팀 번호팀원전용여러 개" }));
-    expect(within(sheet).getAllByText("여러 개 · 팀")).toHaveLength(2);
-    expect(within(sheet).getByText("팀 공간")).toBeInTheDocument();
   });
 
   it("채널 탭: 비공개 카테고리의 역할별 권한, 동기화 채널, 서버 역할", async () => {
@@ -357,11 +331,10 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     ).toEqual(["@everyone거부상속", "기수 운영진허용허용"]);
     await user.click(within(tree).getByRole("button", { name: "운영-회의비공개" }));
     expect(within(sheet).getByText("카테고리 권한을 그대로 따라요.")).toBeInTheDocument();
-    await user.click(within(tree).getByRole("button", { name: "팀 번호팀-음성" }));
-    expect(within(sheet).getByText("카테고리를 따라 여러 개 · 팀")).toBeInTheDocument();
-    await user.click(within(tree).getByRole("button", { name: "팀 번호팀 공간여러 개" }));
+    await user.click(within(tree).getByRole("button", { name: "팀-음성" }));
+    expect(within(sheet).getByText("하나만")).toBeInTheDocument();
+    await user.click(within(tree).getByRole("button", { name: "팀 공간" }));
     expect(within(sheet).getByRole("table", { name: "역할별 권한" })).toHaveTextContent("멘토서버 역할허용상속");
-    expect(within(sheet).getByText("팀원")).toBeInTheDocument();
   });
 
   it("삭제: 확인 후 DELETE, 패널을 닫는다", async () => {
@@ -452,7 +425,6 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
 
     await user.click(within(form).getByRole("button", { name: "역할 추가" }));
     const editor = within(form).getByRole("region", { name: "역할 편집" });
-    await user.click(within(editor).getByRole("radio", { name: "하나만" }));
     await insertValue(user, within(editor).getByRole("button", { name: "역할 이름에 값 넣기" }), "{기수} 넣기");
     await user.type(within(editor).getByLabelText("이름"), " 멘토 ");
     await user.click(within(editor).getByRole("button", { name: "역할 이름에 값 넣기" }));
@@ -483,8 +455,9 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
             description: null,
             bootcamp_id: BOOTCAMP,
             content: {
+              kind: "BASIC",
               variables: [{ name: "트랙", default: "웹" }],
-              repeat_sets: [],
+              group: null,
               roles: [
                 {
                   key: "role_1",
@@ -493,8 +466,6 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
                   hoist: false,
                   mentionable: false,
                   permissions: ["VIEW_CHANNEL", "SEND_MESSAGES"],
-                  range_repeat: null,
-                  list_repeat: null,
                 },
               ],
               everyone_permissions: ["VIEW_CHANNEL"],
@@ -547,10 +518,9 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
     await clickWhenReady(user, form, "생성");
     await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
     const body = calls.find((c) => c.method === "POST")!.body as { content: GuildTemplateContent };
-    expect(body.content.roles?.map((r) => r.key)).toEqual(["staff", "student", "team-role"]);
+    expect(body.content.roles?.map((r) => r.key)).toEqual(["staff", "student"]);
     expect(body.content.categories?.map((c) => c.key)).toEqual(["staff-cat", "team-cat"]);
     expect(body.content.variables).toEqual([]);
-    expect(body.content.repeat_sets?.map((s) => s.key)).toEqual(["team"]);
   });
 
   it("수정: 단계 표시로 바로 가고, 저장은 미리보기에서 — 서버의 구성 오류를 목록으로 보여 준다", async () => {
@@ -616,9 +586,6 @@ describe("서버 템플릿 위저드 역할 단계 (FD-6d-1)", () => {
     await user.click(within(form).getByRole("button", { name: "역할 추가" }));
     const editor = within(form).getByRole("region", { name: "역할 편집" });
     expect(within(editor).getByRole("heading", { name: "새 역할" })).toBeInTheDocument();
-    // 개수를 먼저 고른다 (F142): 고르기 전에는 이름 칸이 없다
-    expect(within(editor).queryByLabelText("이름")).not.toBeInTheDocument();
-    await user.click(within(editor).getByRole("radio", { name: "하나만" }));
     await insertValue(user, within(editor).getByRole("button", { name: "역할 이름에 값 넣기" }), "{기수} 넣기");
     await user.type(within(editor).getByLabelText("이름"), " 멘토");
     await user.click(within(editor).getByRole("button", { name: /^텍스트/ }));
@@ -631,60 +598,10 @@ describe("서버 템플릿 위저드 역할 단계 (FD-6d-1)", () => {
       hoist: false,
       mentionable: false,
       permissions: ["VIEW_CHANNEL"],
-      range_repeat: null,
-      list_repeat: null,
     });
   });
 
-  it("만드는 개수: 하나만으로 바꾸면 이름에서 반복 값을 빼고, 값 목록을 새로 만들어 걸면 이름 끝에 넣는다", async () => {
-    const { calls, user, form } = await openRoles();
-    await user.click(within(form).getByRole("button", { name: /^팀 번호\s*팀\s*여러 개$/ }));
-    const editor = within(form).getByRole("region", { name: "역할 편집" });
-    expect(within(editor).getByRole("combobox", { name: "숫자 범위" })).toHaveTextContent("팀 · 숫자 범위 1 ~ 5");
-    expect(within(editor).getByLabelText("역할 이름 예시")).toHaveTextContent("예: 1팀, 2팀, 3팀 … 총 5개");
-    await user.click(within(editor).getByRole("radio", { name: "하나만" }));
-    expect(within(editor).getByLabelText("이름")).toHaveValue("팀");
-    // 여러 개를 고르면 반복 기준이 먼저 나오고, 고르기 전에는 이름 칸이 없다
-    await user.click(within(editor).getByRole("radio", { name: "여러 개" }));
-    expect(within(editor).queryByLabelText("이름")).not.toBeInTheDocument();
-    await user.click(within(editor).getByRole("combobox", { name: "값 목록" }));
-    await user.click(await screen.findByRole("option", { name: "+ 새로 만들기" }));
-    const dialog = await screen.findByRole("dialog", { name: "반복 생성 변수 만들기 · 값 목록" });
-    // 물어볼 값과 같은 이름은 쓸 수 없다
-    await user.type(within(dialog).getByLabelText("이름"), "트랙");
-    await user.click(within(dialog).getByRole("button", { name: "만들기" }));
-    expect(dialog).toHaveTextContent("{트랙}은(는) 이미 있는 이름이에요.");
-    await user.clear(within(dialog).getByLabelText("이름"));
-    await user.type(within(dialog).getByLabelText("이름"), "분야");
-    await user.type(within(dialog).getByLabelText("1번째 값"), "웹");
-    await user.click(within(dialog).getByRole("button", { name: "값 추가" }));
-    await user.type(within(dialog).getByLabelText("2번째 값"), "AI");
-    await user.click(within(dialog).getByRole("button", { name: "만들기" }));
-    expect(within(editor).getByLabelText("이름")).toHaveValue("팀 {분야}");
-    expect(within(editor).getByLabelText("역할 이름 예시")).toHaveTextContent("예: 팀 웹, 팀 AI");
-    await saveFromPreview(user, form);
-    const content = await putBody(calls);
-    expect(content.roles?.[2]).toMatchObject({ name: "팀 {분야}", range_repeat: null, list_repeat: "repeat_1" });
-    expect(content.repeat_sets).toEqual([
-      { key: "team", label: "팀", kind: "RANGE", default_start: 1, default_end: 5, default_values: [] },
-      { key: "repeat_1", label: "분야", kind: "LIST", default_start: 1, default_end: 1, default_values: ["웹", "AI"] },
-    ]);
-  });
-
-  it("여러 개 만드는 역할 이름에 반복 값이 없으면 다음 단계로 가지 않고 알린다", async () => {
-    const { calls, user, form } = await openRoles();
-    await user.click(within(form).getByRole("button", { name: /^팀 번호\s*팀\s*여러 개$/ }));
-    const name = within(form).getByLabelText("이름");
-    await user.clear(name);
-    await user.type(name, "팀원");
-    await user.click(within(form).getByRole("button", { name: "다음 · 카테고리·채널" }));
-    expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent(
-      "역할 3번째(팀원): 여러 개 만드는 항목은 이름에 {팀 번호}이(가) 있어야 해요.",
-    );
-    expect(calls.some((c) => c.method === "PUT")).toBe(false);
-  });
-
-  it("쓸 수 없는 변수가 있으면 알린다 (여러 개 만들지 않는 역할의 {팀 번호})", async () => {
+  it("쓸 수 없는 변수가 있으면 알린다 (기본 템플릿의 {팀 번호})", async () => {
     const { user, form } = await openRoles();
     await user.type(within(form).getByLabelText("이름"), " {{팀 번호}");
     await user.click(within(form).getByRole("button", { name: "다음 · 카테고리·채널" }));
@@ -721,7 +638,7 @@ describe("서버 템플릿 위저드 역할 단계 (FD-6d-1)", () => {
       .focus();
     await user.keyboard("{ArrowUp}");
     await saveFromPreview(user, form);
-    expect((await putBody(calls)).roles?.map((r) => r.key)).toEqual(["student", "staff", "team-role"]);
+    expect((await putBody(calls)).roles?.map((r) => r.key)).toEqual(["student", "staff"]);
   });
 
   it("쓰는 곳이 있는 역할은 확인 후 빼고 그 권한 줄도 함께 뺀다 (F133)", async () => {
@@ -732,7 +649,7 @@ describe("서버 템플릿 위저드 역할 단계 (FD-6d-1)", () => {
     await user.click(within(dialog).getByRole("button", { name: "빼기" }));
     await saveFromPreview(user, form);
     const content = await putBody(calls);
-    expect(content.roles?.map((r) => r.key)).toEqual(["student", "team-role"]);
+    expect(content.roles?.map((r) => r.key)).toEqual(["student"]);
     expect(content.categories?.[0]?.overwrites?.map((o) => o.role)).toEqual(["@everyone"]);
   });
 
@@ -771,7 +688,6 @@ describe("서버 템플릿 위저드 카테고리·채널 단계 (FD-6d-2)", () 
     await user.click(tree(form).getByRole("button", { name: /^운영진\s*(비공개)?$/ }));
     await user.click(within(form).getByRole("button", { name: "채널 추가" }));
     const editor = within(form).getByRole("region", { name: "채널 편집" });
-    await user.click(within(editor).getByRole("radio", { name: "하나만" }));
     expect(within(editor).getByRole("combobox", { name: "카테고리" })).toHaveTextContent("운영진");
     await user.type(within(editor).getByLabelText("이름"), "자료실");
     await insertValue(user, within(editor).getByRole("button", { name: "채널 주제에 값 넣기" }), "{기수} 넣기");
@@ -783,9 +699,7 @@ describe("서버 템플릿 위저드 카테고리·채널 단계 (FD-6d-2)", () 
       topic: "{기수}",
       sync_permissions: true,
       overwrites: [],
-      range_repeat: null,
-      list_repeat: null,
-      own_role: null,
+      per_group: false,
     });
   });
 
@@ -793,7 +707,6 @@ describe("서버 템플릿 위저드 카테고리·채널 단계 (FD-6d-2)", () 
     const { calls, user, form } = await openChannelsEdit();
     await user.click(within(form).getByRole("button", { name: "채널 추가" }));
     const editor = within(form).getByRole("region", { name: "채널 편집" });
-    await user.click(within(editor).getByRole("radio", { name: "하나만" }));
     expect(within(editor).getByRole("combobox", { name: "카테고리" })).toHaveTextContent("카테고리 없음");
     await user.click(within(editor).getByRole("radio", { name: "음성" }));
     await user.type(within(editor).getByLabelText("이름"), "라운지");
@@ -840,106 +753,24 @@ describe("서버 템플릿 위저드 카테고리·채널 단계 (FD-6d-2)", () 
     expect(content.categories?.map((k) => k.key)).toEqual(["team-cat"]);
   });
 
-  it("비공개로 켜면 보기 상속 역할을 허용으로, 여러 개 만드는 카테고리에는 전용 역할을 고를 수 있다 (G31)", async () => {
+  it("비공개로 켜면 보기 상속 역할을 허용으로, 템플릿 역할을 권한에 고른다", async () => {
     const { calls, user, form } = await openChannelsEdit();
-    await user.click(tree(form).getByRole("button", { name: /^팀 번호\s*팀 공간\s*(비공개)?\s*여러 개$/ }));
+    await user.click(tree(form).getByRole("button", { name: /^팀 공간\s*(비공개)?$/ }));
     const editor = within(form).getByRole("region", { name: "카테고리 편집" });
     await user.click(within(editor).getByRole("switch", { name: "비공개로 만들기" }));
     await user.click(within(editor).getByRole("combobox", { name: "템플릿 역할 추가" }));
-    // 여러 개 만드는 역할(역할 단계)은 권한에 고를 수 없다
     expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
-      "{팀 번호}팀원 (전용 역할)",
       "{기수} 운영진",
       "{기수} 수강생",
     ]);
-    await user.click(screen.getByRole("option", { name: "{팀 번호}팀원 (전용 역할)" }));
+    await user.click(screen.getByRole("option", { name: "{기수} 수강생" }));
     await saveFromPreview(user, form);
     const content = await saved(calls);
     expect(content.categories?.[1]?.overwrites).toEqual([
       { role: "@everyone", view_channel: "deny", send_messages: "inherit" },
       { role: "멘토", view_channel: "allow", send_messages: "inherit" },
-      { role: "member", view_channel: "allow", send_messages: "inherit" },
+      { role: "student", view_channel: "allow", send_messages: "inherit" },
     ]);
-  });
-
-  it("전용 역할: 끄면 그 권한 줄과 함께 빼고, 켜면 이름을 미리 채워 비공개·보기·보내기 허용을 넣는다 (F139)", async () => {
-    const { calls, user, form } = await openChannelsEdit();
-    await user.click(tree(form).getByRole("button", { name: /^팀 번호\s*팀 공간\s*(비공개)?\s*여러 개$/ }));
-    const editor = within(form).getByRole("region", { name: "카테고리 편집" });
-    const own = within(editor).getByRole("switch", { name: "카테고리마다 전용 역할도 만들기" });
-    expect(own).toBeChecked();
-    expect(within(editor).getByLabelText("전용 역할 이름 예시")).toHaveTextContent("예: 1팀원, 2팀원, 3팀원 … 총 5개");
-    await user.click(own);
-    expect(within(editor).queryByLabelText("전용 역할 이름 예시")).not.toBeInTheDocument();
-    await user.click(own);
-    expect(within(editor).getByRole("textbox", { name: "역할 이름" })).toHaveValue("{팀 번호}팀 공간");
-    await saveFromPreview(user, form);
-    const content = await saved(calls);
-    expect(content.categories?.[1]?.own_role).toEqual({
-      key: "own_1",
-      name: "{팀 번호}팀 공간",
-      color: null,
-      hoist: false,
-      mentionable: false,
-      permissions: ["VIEW_CHANNEL", "SEND_MESSAGES"],
-    });
-    expect(content.categories?.[1]?.overwrites).toEqual([
-      { role: "@everyone", view_channel: "deny", send_messages: "inherit" },
-      { role: "멘토", view_channel: "allow", send_messages: "inherit" },
-      { role: "own_1", view_channel: "allow", send_messages: "allow" },
-    ]);
-  });
-
-  it("채널 여러 개 + 전용 역할, 하나만으로 바꿀 때는 확인 후 전용 역할과 권한도 뺀다 (F139)", async () => {
-    const { calls, user, form } = await openChannelsEdit();
-    const editor = within(form).getByRole("region", { name: "채널 편집" });
-    await user.click(within(editor).getByRole("radio", { name: "여러 개" }));
-    await user.click(within(editor).getByRole("combobox", { name: "숫자 범위" }));
-    await user.click(await screen.findByRole("option", { name: "팀 · 숫자 범위 1 ~ 5" }));
-    expect(within(editor).getByRole("textbox", { name: "이름" })).toHaveValue("공지 {팀 번호}");
-    await user.click(within(editor).getByRole("switch", { name: "채널마다 전용 역할도 만들기" }));
-    expect(within(editor).getByRole("textbox", { name: "역할 이름" })).toHaveValue("공지 {팀 번호}");
-    expect(within(editor).getByRole("switch", { name: "비공개로 만들기" })).toBeChecked();
-    // 끄면 확인 창, 취소하면 그대로
-    await user.click(within(editor).getByRole("radio", { name: "하나만" }));
-    let dialog = await screen.findByRole("dialog", { name: "하나만 만들까요?" });
-    expect(dialog).toHaveTextContent("전용 역할 공지 {팀 번호}과 그 권한도 함께 빠져요");
-    await user.click(within(dialog).getByRole("button", { name: "취소" }));
-    expect(within(editor).getByRole("radio", { name: "여러 개" })).toBeChecked();
-    await user.click(within(editor).getByRole("radio", { name: "하나만" }));
-    dialog = await screen.findByRole("dialog", { name: "하나만 만들까요?" });
-    await user.click(within(dialog).getByRole("button", { name: "하나만으로 바꾸기" }));
-    expect(within(editor).getByRole("radio", { name: "하나만" })).toBeChecked();
-    expect(within(editor).queryByRole("switch", { name: "채널마다 전용 역할도 만들기" })).not.toBeInTheDocument();
-    await saveFromPreview(user, form);
-    const content = await saved(calls);
-    expect(content.channels?.[0]).toMatchObject({
-      name: "공지",
-      range_repeat: null,
-      own_role: null,
-      overwrites: [{ role: "@everyone", view_channel: "deny", send_messages: "inherit" }],
-    });
-  });
-
-  it("여러 개 만드는 카테고리 안 채널은 카테고리를 따르고 카테고리 전용 역할을 보여 준다", async () => {
-    const { user, form } = await openChannelsEdit();
-    await user.click(tree(form).getByRole("button", { name: /^팀 번호\s*팀-음성/ }));
-    const editor = within(form).getByRole("region", { name: "채널 편집" });
-    expect(editor).toHaveTextContent("카테고리를 따라 여러 개 · 팀");
-    expect(editor).toHaveTextContent("카테고리의 전용 역할이에요");
-    expect(within(editor).queryByRole("radiogroup", { name: "이 채널 만드는 개수" })).not.toBeInTheDocument();
-  });
-
-  it("전용 역할 이름에 항목의 반복 값이 없으면 다음 단계로 가지 않는다", async () => {
-    const { user, form } = await openChannelsEdit();
-    await user.click(tree(form).getByRole("button", { name: /^팀 번호\s*팀 공간\s*(비공개)?\s*여러 개$/ }));
-    const editor = within(form).getByRole("region", { name: "카테고리 편집" });
-    await user.clear(within(editor).getByRole("textbox", { name: "역할 이름" }));
-    await user.type(within(editor).getByRole("textbox", { name: "역할 이름" }), "팀원");
-    await user.click(within(form).getByRole("button", { name: "다음 · 미리보기" }));
-    expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent(
-      "카테고리 2번째({팀 번호}팀 공간) 전용 역할: 여러 개 만드는 항목은 이름에 {팀 번호}이(가) 있어야 해요.",
-    );
   });
 
   it("서버 역할 이름에 변수가 있으면 추가할 수 없다", async () => {
@@ -967,11 +798,11 @@ describe("서버 템플릿 위저드 미리보기 단계 (FD-6d-3)", () => {
     const form = await screen.findByRole("form", { name: "템플릿 수정" });
     const user = userEvent.setup();
     const roles = await within(form).findByRole("complementary", { name: "미리보기 역할" });
-    expect(within(form).getByLabelText("예시 값")).toHaveTextContent("백엔드 12기 · 트랙 트랙 · 팀 1~5");
+    expect(within(form).getByLabelText("예시 값")).toHaveTextContent("백엔드 12기 · 트랙 트랙");
     expect(expandCalls(calls)[0]).toMatchObject({
       cohort_id: COHORT,
       variables: { 트랙: "트랙" },
-      repeats: { team: { start: 1, end: 5 } },
+      groups: null,
     });
     const channels = within(form).getByRole("navigation", { name: "미리보기 채널" });
     await user.click(within(channels).getByRole("button", { name: /운영-회의/ }));
@@ -988,7 +819,7 @@ describe("서버 템플릿 위저드 미리보기 단계 (FD-6d-3)", () => {
     expect(within(roles).getByRole("listitem", { name: "12기 수강생" })).toBeInTheDocument();
   });
 
-  it("[예시 값 바꾸기]: 기수 없이·범위를 바꿔 다시 펼친다 (템플릿에는 저장하지 않음)", async () => {
+  it("[예시 값 바꾸기]: 기수 없이·값을 바꿔 다시 펼친다 (템플릿에는 저장하지 않음)", async () => {
     const calls = mockApi();
     await renderRoute(`${PATH}?template=${T_COURSE}&step=preview`);
     const form = await screen.findByRole("form", { name: "템플릿 수정" });
@@ -1000,21 +831,14 @@ describe("서버 템플릿 위저드 미리보기 단계 (FD-6d-3)", () => {
     await user.click(await screen.findByRole("option", { name: "기수 없이 (OZ · 오즈 과정 · 1기)" }));
     await user.clear(within(dialog).getByLabelText("트랙"));
     await user.type(within(dialog).getByLabelText("트랙"), "웹");
-    await user.clear(within(dialog).getByRole("textbox", { name: "팀 시작 번호" }));
-    await user.type(within(dialog).getByRole("textbox", { name: "팀 시작 번호" }), "2");
-    await user.clear(within(dialog).getByRole("textbox", { name: "팀 끝 번호" }));
-    await user.type(within(dialog).getByRole("textbox", { name: "팀 끝 번호" }), "3");
     await user.click(within(dialog).getByRole("button", { name: "펼쳐 보기" }));
     await waitFor(() =>
       expect(expandCalls(calls).at(-1)).toMatchObject({
         cohort_id: null,
         variables: { 트랙: "웹" },
-        repeats: { team: { start: 2, end: 3 } },
       }),
     );
-    expect(within(form).getByLabelText("예시 값")).toHaveTextContent(
-      "기수 없이 (OZ · 오즈 과정 · 1기) · 트랙 웹 · 팀 2~3",
-    );
+    expect(within(form).getByLabelText("예시 값")).toHaveTextContent("기수 없이 (OZ · 오즈 과정 · 1기) · 트랙 웹");
     expect(await within(form).findByRole("complementary", { name: "미리보기 역할" })).toHaveTextContent("1기 운영진");
     // 바꾼 예시 값은 변경이 아니다
     expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();

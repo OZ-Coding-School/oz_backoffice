@@ -56,6 +56,14 @@ export function OverwriteRoleName({ content, role }: { content: GuildTemplateCon
       </span>
     );
   }
+  if (r.kind === "group") {
+    return (
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="truncate">{r.roleKind ? `같은 그룹의 ${r.roleKind} 역할` : "같은 그룹의 그룹 역할"}</span>
+        <Badge variant="info">그룹 역할</Badge>
+      </span>
+    );
+  }
   return (
     <span className="flex min-w-0 items-center gap-2">
       <span className="truncate">{r.name}</span>

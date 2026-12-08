@@ -3,12 +3,12 @@ import type {
   GuildTemplateContent,
   TemplateCategory,
   TemplateChannel,
+  TemplateGroup,
   TemplateOverwrite,
-  TemplateOwnRole,
-  TemplateRepeatSet,
   TemplateRole,
+  TemplateRoleStyle,
 } from "./guild-templates";
-import { ownRoles, repeatSetsOf, repeatVariable, type ItemRepeats } from "./guild-templates";
+import { GROUP_KIND_PREFIX, GROUP_ROLE, groupVariable } from "./guild-templates";
 
 /** 편집 중인 템플릿 (F132): 저장 전까지 화면에만 있고 [저장]으로 통째로 보낸다 */
 export interface GuildTemplateDraft {
@@ -22,11 +22,9 @@ export interface GuildTemplateDraft {
 export const NAME_LIMIT = 50;
 export const DESCRIPTION_LIMIT = 300;
 export const MAX_VARIABLES = 10;
-export const MAX_REPEAT_SETS = 10;
-export const MAX_REPEAT = 20;
+export const MAX_GROUPS = 20;
 export const VARIABLE_NAME_LIMIT = 20;
 export const VALUE_LIMIT = 100;
-export const REPEAT_LABEL_LIMIT = 20;
 export const ITEM_NAME_LIMIT = 100;
 export const MAX_ROLES = 50;
 export const MAX_CATEGORIES = 20;
@@ -44,17 +42,12 @@ export const NEW_ROLE_PERMISSIONS = ["VIEW_CHANNEL", "SEND_MESSAGES"] as const;
 const overwrites = (rows: readonly TemplateOverwrite[] | undefined): TemplateOverwrite[] =>
   (rows ?? []).map((o) => ({ role: o.role, view_channel: o.view_channel, send_messages: o.send_messages }));
 
-const ownRole = (r: TemplateOwnRole | null | undefined): TemplateOwnRole | null =>
-  r
-    ? {
-        key: r.key,
-        name: r.name,
-        color: r.color ?? null,
-        hoist: r.hoist,
-        mentionable: r.mentionable,
-        permissions: [...(r.permissions ?? [])],
-      }
-    : null;
+const style = (r: TemplateRoleStyle | null | undefined): TemplateRoleStyle => ({
+  color: r?.color ?? null,
+  hoist: r?.hoist ?? false,
+  mentionable: r?.mentionable ?? false,
+  permissions: [...(r?.permissions ?? [])],
+});
 
 const channel = (c: TemplateChannel): TemplateChannel => ({
   type: c.type,
@@ -62,48 +55,39 @@ const channel = (c: TemplateChannel): TemplateChannel => ({
   topic: c.topic ?? null,
   sync_permissions: c.sync_permissions,
   overwrites: overwrites(c.overwrites),
-  range_repeat: c.range_repeat ?? null,
-  list_repeat: c.list_repeat ?? null,
-  own_role: ownRole(c.own_role),
+  per_group: c.per_group ?? false,
 });
+
+const group = (g: TemplateGroup | null | undefined): TemplateGroup | null =>
+  g
+    ? {
+        prefix: g.prefix ?? "",
+        example_values: [...(g.example_values ?? [])],
+        role: style(g.role),
+        role_kinds: (g.role_kinds ?? []).map((k) => ({ name: k.name, ...style(k) })),
+      }
+    : null;
 
 /** 선택 값 칸을 모두 채운 구성 (편집·변경 비교가 같은 모양을 쓰게) */
 export function normalizeContent(c: GuildTemplateContent): GuildTemplateContent {
   return {
+    kind: c.kind ?? "BASIC",
     variables: (c.variables ?? []).map((v) => ({ name: v.name, default: v.default ?? null })),
-    repeat_sets: (c.repeat_sets ?? []).map((s): TemplateRepeatSet => ({
-      key: s.key,
-      label: s.label,
-      kind: s.kind,
-      default_start: s.default_start,
-      default_end: s.default_end,
-      default_values: [...(s.default_values ?? [])],
-    })),
-    roles: (c.roles ?? []).map((r): TemplateRole => ({
-      key: r.key,
-      name: r.name,
-      color: r.color ?? null,
-      hoist: r.hoist,
-      mentionable: r.mentionable,
-      permissions: [...(r.permissions ?? [])],
-      range_repeat: r.range_repeat ?? null,
-      list_repeat: r.list_repeat ?? null,
-    })),
+    group: group(c.group),
+    roles: (c.roles ?? []).map((r): TemplateRole => ({ key: r.key, name: r.name, ...style(r) })),
     everyone_permissions: c.everyone_permissions ? [...c.everyone_permissions] : null,
     categories: (c.categories ?? []).map((k): TemplateCategory => ({
       key: k.key,
       name: k.name,
       overwrites: overwrites(k.overwrites),
       channels: (k.channels ?? []).map(channel),
-      range_repeat: k.range_repeat ?? null,
-      list_repeat: k.list_repeat ?? null,
-      own_role: ownRole(k.own_role),
+      per_group: k.per_group ?? false,
     })),
     channels: (c.channels ?? []).map(channel),
   };
 }
 
-export const EMPTY_CONTENT: GuildTemplateContent = normalizeContent({});
+export const EMPTY_CONTENT: GuildTemplateContent = normalizeContent({ kind: "BASIC" });
 
 export function draftOf(t: GuildTemplate): GuildTemplateDraft {
   return {
@@ -141,65 +125,56 @@ export function usedVariables(text: string): string[] {
   return [...text.matchAll(/\{([^{}]+)\}/g)].map((m) => (m[1] ?? "").trim());
 }
 
-/** 그 항목 이름에 쓸 수 있는 변수: 시스템·사용자 변수, 여러 개 만드는 항목이면 그 반복 값 (G31) */
-export function variableNames(content: GuildTemplateContent, repeats: ItemRepeats | null | undefined): string[] {
+/** 그 항목 이름에 쓸 수 있는 변수: 시스템·사용자 변수, 그룹마다 만드는 항목이면 그룹 변수 (G36) */
+export function variableNames(content: GuildTemplateContent, perGroup: boolean): string[] {
   const names = [...SYSTEM_VARIABLES, ...(content.variables ?? []).map((v) => v.name.trim()).filter(Boolean)];
-  names.push(...repeatSetsOf(content, repeats).map(repeatVariable));
+  const variable = groupVariable(content);
+  if (perGroup && variable) names.push(variable);
   return [...new Set(names)];
 }
 
-/** 이름 칸 확인: 빈 이름, 쓸 수 없는 변수, 여러 개 만드는 항목인데 반복 값이 없음 */
+/** 이름 칸 확인: 빈 이름, 쓸 수 없는 변수, 그룹마다 만드는 항목인데 그룹 변수가 없음 */
 export function nameProblems(
   content: GuildTemplateContent,
   name: string,
-  repeats: ItemRepeats | null | undefined,
-  /** 여러 개 만드는 카테고리 안 채널은 이름이 같아도 된다 (카테고리를 따라 만들어짐) */
-  needsRepeatVariable = true,
+  perGroup: boolean,
+  /** 그룹마다 만드는 카테고리 안 채널은 이름이 같아도 된다 (카테고리를 따라 만들어짐) */
+  needsGroupVariable = true,
 ): string[] {
   const problems: string[] = [];
   if (!name.trim()) problems.push("이름을 입력하세요.");
-  const allowed = new Set(variableNames(content, repeats));
+  const allowed = new Set(variableNames(content, perGroup));
   const used = usedVariables(name);
   const unknown = [...new Set(used.filter((v) => !allowed.has(v)))];
   if (unknown.length) problems.push(`쓸 수 없는 변수가 있어요: ${unknown.map((v) => `{${v}}`).join(" ")}`);
-  if (needsRepeatVariable && name.trim()) {
-    const missing = repeatSetsOf(content, repeats)
-      .map(repeatVariable)
-      .filter((v) => !used.includes(v));
-    if (missing.length)
-      problems.push(`여러 개 만드는 항목은 이름에 ${missing.map((v) => `{${v}}`).join(" ")}이(가) 있어야 해요.`);
-  }
+  const variable = groupVariable(content);
+  if (perGroup && needsGroupVariable && variable && name.trim() && !used.includes(variable))
+    problems.push(`그룹마다 만드는 항목은 이름에 {${variable}}이(가) 있어야 해요.`);
   return problems;
 }
 
 /** 쓸 수 없는 변수 (주제처럼 빈 값이 되는 칸) */
-export function unknownVariables(
-  content: GuildTemplateContent,
-  text: string,
-  repeats: ItemRepeats | null | undefined,
-): string[] {
-  const allowed = new Set(variableNames(content, repeats));
+export function unknownVariables(content: GuildTemplateContent, text: string, perGroup: boolean): string[] {
+  const allowed = new Set(variableNames(content, perGroup));
   return [...new Set(usedVariables(text).filter((v) => !allowed.has(v)))];
 }
 
-const repeated = (x: ItemRepeats | null | undefined) => !!(x?.range_repeat || x?.list_repeat);
-
-/** 권한 줄 확인: 서버 역할 이름에는 변수 금지, 여러 개 만드는 역할·다른 항목의 전용 역할은 못 씀 (G31) */
+/** 권한 줄 확인: 서버 역할 이름에는 변수 금지, 그룹 역할은 그룹마다 만드는 항목에만 (G36) */
 export function overwriteProblems(
   content: GuildTemplateContent,
   rows: readonly TemplateOverwrite[] | undefined,
-  own: readonly string[] = [],
+  perGroup: boolean,
 ): string[] {
-  const roles = content.roles ?? [];
-  const owned = new Set(ownRoles(content).map((r) => r.key));
+  const roles = new Set((content.roles ?? []).map((r) => r.key));
+  const kinds = new Set((content.group?.role_kinds ?? []).map((k) => k.name));
   const problems: string[] = [];
   for (const o of rows ?? []) {
-    if (o.role === "@everyone" || own.includes(o.role)) continue;
-    const role = roles.find((r) => r.key === o.role);
-    if (role) {
-      if (repeated(role)) problems.push(`여러 개 만드는 역할 '${role.name}'은 카테고리·채널 권한에 쓸 수 없어요.`);
-    } else if (owned.has(o.role)) {
-      problems.push("다른 항목의 전용 역할은 권한에 쓸 수 없어요.");
+    if (o.role === "@everyone" || roles.has(o.role)) continue;
+    if (o.role === GROUP_ROLE || o.role.startsWith(GROUP_KIND_PREFIX)) {
+      if (!perGroup || !content.group)
+        problems.push("그룹 역할은 그룹마다 만드는 카테고리·채널 권한에만 쓸 수 있어요.");
+      else if (o.role !== GROUP_ROLE && !kinds.has(o.role.slice(GROUP_KIND_PREFIX.length)))
+        problems.push(`없는 역할 구분이에요: ${o.role.slice(GROUP_KIND_PREFIX.length)}`);
     } else if (/[{}]/.test(o.role)) {
       problems.push(`서버 역할 이름 '${o.role}'에는 변수를 쓸 수 없어요.`);
     }
@@ -207,15 +182,9 @@ export function overwriteProblems(
   return problems;
 }
 
-/** 이 항목의 권한 줄에 고를 수 있는 템플릿 역할: 하나씩 만드는 역할 (+ 전용 역할은 따로) */
-export function overwriteRoleOptions(content: GuildTemplateContent): TemplateRole[] {
-  return (content.roles ?? []).filter((r) => !repeated(r));
-}
-
-/** 항목(또는 상위 카테고리)의 전용 역할 키 */
-export function ownKeys(...items: ({ own_role?: TemplateOwnRole | null } | null | undefined)[]): string[] {
-  return items.flatMap((x) => (x?.own_role ? [x.own_role.key] : []));
-}
+/** 그룹마다 만드는 항목인지 (그룹형 템플릿에서만) */
+export const perGroupOf = (content: GuildTemplateContent, item: { per_group?: boolean } | null | undefined) =>
+  !!content.group && !!item?.per_group;
 
 /** 그 역할을 쓰는 카테고리·채널 권한 줄 수 */
 export function roleUsage(content: GuildTemplateContent, roleKey: string): number {
@@ -259,43 +228,32 @@ export function draftProblems(d: GuildTemplateDraft, creating: boolean): string[
   if (new Set(variables).size !== variables.length) problems.push("같은 이름의 사용자 변수가 있어요.");
   if (variables.some((n) => RESERVED_NAMES.includes(n)))
     problems.push("사용자 변수 이름에 과정 코드·과정명·기수는 쓸 수 없어요.");
-  for (const s of d.content.repeat_sets ?? []) if (!s.label.trim()) problems.push("여러 개 만들기 이름을 입력하세요.");
   (d.content.roles ?? []).forEach((r, i) => {
-    for (const p of nameProblems(d.content, r.name, r))
+    for (const p of nameProblems(d.content, r.name, false))
       problems.push(`역할 ${i + 1}번째(${r.name.trim() || "이름 없음"}): ${p}`);
   });
   const c = d.content;
   const channelProblems = (ch: TemplateChannel, loc: string, category: TemplateCategory | null) => {
-    const inherited = repeated(category);
-    const context = inherited ? category : ch;
+    const inherited = perGroupOf(c, category);
+    const perGroup = inherited || perGroupOf(c, ch);
     const label = `${loc}(${ch.name.trim() || "이름 없음"})`;
-    for (const p of nameProblems(c, ch.name, context, !inherited)) problems.push(`${label}: ${p}`);
+    for (const p of nameProblems(c, ch.name, perGroup, !inherited)) problems.push(`${label}: ${p}`);
     if (ch.type === "TEXT" && ch.topic) {
-      const unknown = unknownVariables(c, ch.topic, context);
+      const unknown = unknownVariables(c, ch.topic, perGroup);
       if (unknown.length)
         problems.push(`${label}: 주제에 쓸 수 없는 변수가 있어요: ${unknown.map((v) => `{${v}}`).join(" ")}`);
     }
     if (!(category && ch.sync_permissions))
-      for (const p of overwriteProblems(c, ch.overwrites, inherited ? ownKeys(category) : ownKeys(ch)))
-        problems.push(`${label}: ${p}`);
-    if (inherited && ch.own_role)
-      problems.push(`${label}: 여러 개 만드는 카테고리 안 채널은 카테고리의 전용 역할을 써요.`);
-    else ownRoleProblems(ch, label);
-  };
-  // 전용 역할 (F139): 여러 개 만드는 항목에만, 이름에는 항목의 반복 값
-  const ownRoleProblems = (item: ItemRepeats & { own_role?: TemplateOwnRole | null }, label: string) => {
-    if (!item.own_role) return;
-    if (!repeated(item)) problems.push(`${label}: 전용 역할은 여러 개 만드는 항목에만 둘 수 있어요.`);
-    else for (const p of nameProblems(c, item.own_role.name, item)) problems.push(`${label} 전용 역할: ${p}`);
+      for (const p of overwriteProblems(c, ch.overwrites, perGroup)) problems.push(`${label}: ${p}`);
+    if (inherited && ch.per_group)
+      problems.push(`${label}: 그룹마다 만드는 카테고리 안 채널은 카테고리를 따라 만들어져요.`);
   };
   (c.channels ?? []).forEach((ch, i) => channelProblems(ch, `카테고리 밖 채널 ${i + 1}번째`, null));
   (c.categories ?? []).forEach((k, i) => {
     const label = `카테고리 ${i + 1}번째(${k.name.trim() || "이름 없음"})`;
-    for (const p of nameProblems(c, k.name, k)) problems.push(`${label}: ${p}`);
-    if (repeated(k) && (k.channels ?? []).some(repeated))
-      problems.push(`${label}: 여러 개 만드는 카테고리 안 채널은 카테고리를 따라 만들어져요.`);
-    for (const p of overwriteProblems(c, k.overwrites, ownKeys(k))) problems.push(`${label}: ${p}`);
-    ownRoleProblems(k, label);
+    const perGroup = perGroupOf(c, k);
+    for (const p of nameProblems(c, k.name, perGroup)) problems.push(`${label}: ${p}`);
+    for (const p of overwriteProblems(c, k.overwrites, perGroup)) problems.push(`${label}: ${p}`);
     (k.channels ?? []).forEach((ch, j) => channelProblems(ch, `${label} 채널 ${j + 1}번째`, k));
   });
   return [...new Set(problems)];
@@ -319,11 +277,13 @@ export function contentForSave(c: GuildTemplateContent): GuildTemplateContent {
   return {
     ...n,
     variables: (n.variables ?? []).map((v) => ({ name: v.name.trim(), default: v.default?.trim() || null })),
-    repeat_sets: (n.repeat_sets ?? []).map((s) => ({
-      ...s,
-      label: s.label.trim(),
-      default_values: s.kind === "LIST" ? (s.default_values ?? []).map((v) => v.trim()) : [],
-    })),
+    group: n.group
+      ? {
+          ...n.group,
+          example_values: (n.group.example_values ?? []).map((v) => v.trim()),
+          role_kinds: (n.group.role_kinds ?? []).map((k) => ({ ...k, name: k.name.trim() })),
+        }
+      : null,
     roles: (n.roles ?? []).map((r) => ({ ...r, name: r.name.trim() })),
     channels: (n.channels ?? []).map((ch) => channelForSave(ch, false)),
     categories: (n.categories ?? []).map((k) => ({

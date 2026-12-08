@@ -29,9 +29,7 @@ import {
   canCreateGuildTemplate,
   canManageGuildTemplate,
   guildTemplateQuery,
-  REPEAT_SET_HELP,
-  repeatUsage,
-  repeatVariable,
+  groupVariable,
   useDeleteGuildTemplate,
   type GuildTemplate,
 } from "../guild-templates";
@@ -42,7 +40,6 @@ import { TemplateChannelsTab, TemplateRolesTab } from "./guild-template-tabs";
 import type { GuildTemplatesSearch } from "./guild-templates-page";
 
 const EVERYONE_HELP = "서버의 모든 멤버가 기본으로 가지는 권한이에요. 비워 두면 서버 설정을 건드리지 않아요.";
-const REPEAT_HELP = "숫자 범위는 {이름 번호}, 값 목록은 {이름}으로 이름을 바꿔요. 항목에 둘 다 걸면 조합만큼 만들어요.";
 
 /**
  * 서버 템플릿 패널 (F131·F137·F138): 넓은 오른쪽 패널, 탭 정보 · 역할 · 채널. 머리에 [수정]·⋯(복제·삭제).
@@ -222,11 +219,11 @@ function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemp
   );
 }
 
-/** 정보 탭: 기본 정보 · 사용자 변수(적용할 때 물어보는 값) · 반복 생성 변수 · @everyone 권한 */
+/** 정보 탭: 기본 정보 · 사용자 변수(적용할 때 물어보는 값) · 그룹(그룹형만) · @everyone 권한 */
 function InfoTab({ template: t }: { template: GuildTemplate }) {
   const c = t.content;
   const variables = c.variables ?? [];
-  const repeatSets = c.repeat_sets ?? [];
+  const label = groupVariable(c);
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
       <PanelSection title="기본 정보">
@@ -284,43 +281,15 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
         )}
       </PanelSection>
 
-      <PanelSection
-        title={`반복 생성 변수 ${repeatSets.length}개`}
-        actions={<HelpTip label="반복 생성 변수">{REPEAT_SET_HELP}</HelpTip>}
-      >
-        {repeatSets.length ? (
-          <ul aria-label="반복 생성 변수" className="flex flex-col gap-2">
-            {repeatSets.map((s) => {
-              const used = repeatUsage(c, s.key);
-              return (
-                <li
-                  key={s.key}
-                  aria-label={s.label}
-                  className="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-body-strong text-foreground">{s.label}</span>
-                    <Badge variant={s.kind === "LIST" ? "info" : "secondary"}>
-                      {s.kind === "LIST" ? "값 목록" : "숫자 범위"}
-                    </Badge>
-                    <span className="ml-auto text-caption text-muted-foreground">
-                      {used ? `${used}곳에서 씀` : "쓰는 곳 없음"}
-                    </span>
-                  </div>
-                  <span className="text-caption text-muted-foreground">
-                    {s.kind === "LIST"
-                      ? `{${repeatVariable(s)}} · 기본 값 ${(s.default_values ?? []).join(", ") || "없음"}`
-                      : `{${repeatVariable(s)}} · 기본 ${s.default_start} ~ ${s.default_end}`}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="text-body text-muted-foreground">반복 생성 변수가 없어요. 모든 항목을 한 번씩만 만들어요.</p>
-        )}
-        <p className="text-caption text-muted-foreground">{REPEAT_HELP}</p>
-      </PanelSection>
+      {label && c.group ? (
+        <PanelSection title="그룹">
+          <PanelRow label="그룹 변수">{`{${label}}`}</PanelRow>
+          <PanelRow label="예시 값" top="text">
+            <span className="font-normal">{(c.group.example_values ?? []).join(", ") || "—"}</span>
+          </PanelRow>
+          <PanelRow label="역할 구분">{(c.group.role_kinds ?? []).map((k) => k.name).join(", ") || "없음"}</PanelRow>
+        </PanelSection>
+      ) : null}
 
       <PanelSection title="@everyone 권한">
         {c.everyone_permissions === null || c.everyone_permissions === undefined ? (

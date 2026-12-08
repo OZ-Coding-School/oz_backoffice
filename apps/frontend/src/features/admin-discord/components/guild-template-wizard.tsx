@@ -234,7 +234,7 @@ export function TemplateWizard({
           ) : current === "roles" ? (
             <RolesEditor superAdmin={!!access.data?.is_super_admin} />
           ) : current === "channels" ? (
-            <ChannelsEditor superAdmin={!!access.data?.is_super_admin} />
+            <ChannelsEditor />
           ) : preview ? (
             <TemplatePreview
               content={preview}
