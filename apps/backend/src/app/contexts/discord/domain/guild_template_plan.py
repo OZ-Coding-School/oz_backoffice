@@ -19,9 +19,11 @@ from app.contexts.discord.domain.guild_templates import (
     NAME_MAX,
     TOPIC_MAX,
     VALUE_MAX,
+    GroupOverride,
     RoleStyle,
     TemplateChannel,
     TemplateContent,
+    TemplateGroup,
     TemplateOverwrite,
     group_value_errors,
     size_errors,
@@ -65,6 +67,8 @@ class DangerousChange(Exception):
 class ApplyInput:
     variables: Mapping[str, str] = field(default_factory=dict)  # 사용자 변수 이름 → 값
     groups: tuple[str, ...] | None = None  # 그룹 목록 (그룹형, 없으면 템플릿의 예시 값)
+    # 템플릿에 없는 그룹의 역할 설정 (G38, 없는 역할은 새 그룹 기본값)
+    group_overrides: tuple[GroupOverride, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +152,7 @@ class _Expander:
         self.base = dict(system)
         self.role_keys = {r.key for r in content.roles}
         self.groups: list[_Group] = []
+        self.overrides: dict[str, GroupOverride | None] = {}  # 그룹 값 → 따로 둔 역할 설정
         self.label = content.group_variable if content.group is not None else None
 
     def run(self) -> Expanded:
@@ -195,6 +200,34 @@ class _Expander:
             self.errors.extend(errors)
             return
         self.groups = [_Group(i + 1, v.strip()) for i, v in enumerate(values)]
+        self._override_inputs(group)
+
+    def _override_inputs(self, group: TemplateGroup) -> None:
+        """적용 입력의 그룹별 역할 설정 (G38): 넣은 그룹 중 템플릿에 없는 그룹만.
+        템플릿 그룹의 설정은 템플릿을 그대로 쓴다 (G35)."""
+        given = {g.value for g in self.groups}
+        templated = {v.strip() for v in group.example_values}
+        kinds = {k.name for k in group.role_kinds}
+        seen: set[str] = set()
+        for o in self.given.group_overrides:
+            value = o.value.strip()
+            loc = f"그룹 '{value}' 역할 설정"
+            if value in seen:
+                self.errors.append(f"{loc}: 같은 그룹이 두 번 있습니다.")
+            seen.add(value)
+            if value not in given:
+                self.errors.append(f"{loc}: 그룹 목록에 없는 그룹입니다.")
+            elif value in templated:
+                self.errors.append(f"{loc}: 템플릿에 있는 그룹은 템플릿의 설정을 씁니다.")
+            for name, _ in o.role_kinds:
+                if name not in kinds:
+                    self.errors.append(f"{loc}: 없는 역할 구분입니다: {name}")
+        templated_overrides = {o.value.strip(): o for o in group.overrides}
+        given_overrides = {o.value.strip(): o for o in self.given.group_overrides}
+        self.overrides = {
+            g.value: given_overrides.get(g.value) or templated_overrides.get(g.value)
+            for g in self.groups
+        }
 
     def _contexts(self, per_group: bool) -> list[_Group | None]:
         if per_group and self.c.group is not None:
@@ -238,13 +271,15 @@ class _Expander:
         group = self.c.group
         if group is None:
             return
-        # 그룹 역할: 그룹마다 그룹 역할 → 역할 구분별 역할 (공통 역할 아래)
+        # 그룹 역할: 그룹마다 그룹 역할 → 역할 구분별 역할 (공통 역할 아래).
+        # 설정은 그 그룹에 따로 둔 것(적용 입력 > 템플릿), 없으면 새 그룹 기본값 (G38)
         for g in self.groups:
+            override = self.overrides.get(g.value)
             self._role(
                 expanded,
                 _group_role_id(g),
                 self._render(group.role_name, g, "그룹 역할", limit=NAME_MAX),
-                group.role,
+                override.role_style(group.role) if override else group.role,
                 self.label,
             )
             for k, kind in enumerate(group.role_kinds):
@@ -252,7 +287,7 @@ class _Expander:
                     expanded,
                     f"{_group_role_id(g)}:{k + 1}",
                     self._render(kind.role_name, g, f"역할 구분 '{kind.name}'", limit=NAME_MAX),
-                    kind.style,
+                    override.kind_style(kind.name, kind.style) if override else kind.style,
                     self.label,
                 )
 

@@ -51,9 +51,12 @@ from app.contexts.discord.domain.guild_template_plan import (
     PlanItem,
 )
 from app.contexts.discord.domain.guild_templates import (
+    GroupOverride,
+    RoleStyle,
     TemplateContent,
     content_from_json,
     content_to_json,
+    group_overrides_to_json,
 )
 from app.contexts.discord.domain.permissions import DiscordPermission
 from app.contexts.discord.infrastructure.discord_gateway import RestGuildGateway
@@ -181,6 +184,35 @@ class DiscordTemplateRoleKind(DiscordTemplateRoleStyle):
     role_name: Text = Field(description="그룹마다 만드는 역할 이름 (그룹 변수 필수)")
 
 
+class DiscordTemplateOverrideKind(DiscordTemplateRoleStyle):
+    """그룹 하나의 역할 구분 역할 설정."""
+
+    name: Annotated[str, Field(min_length=1, max_length=20)] = Field(description="역할 구분 이름")
+
+
+class DiscordTemplateGroupOverride(BaseModel):
+    """그룹 하나의 역할 설정 (G38). 없는 역할은 새 그룹 기본값을 따른다."""
+
+    value: Annotated[str, Field(max_length=100)] = Field(description="그룹 값")
+    role: DiscordTemplateRoleStyle | None = Field(
+        default=None, description="그룹 역할 설정 (없으면 기본값)"
+    )
+    role_kinds: list[DiscordTemplateOverrideKind] = Field(default_factory=list, max_length=10)
+
+    def domain(self) -> GroupOverride:
+        return GroupOverride(
+            value=self.value,
+            role=_role_style(self.role) if self.role is not None else None,
+            role_kinds=tuple((k.name, _role_style(k)) for k in self.role_kinds),
+        )
+
+
+def _role_style(s: DiscordTemplateRoleStyle) -> RoleStyle:
+    return RoleStyle(
+        color=s.color, hoist=s.hoist, mentionable=s.mentionable, permissions=tuple(s.permissions)
+    )
+
+
 class DiscordTemplateGroup(BaseModel):
     """그룹형 템플릿의 그룹 (G36·G37). 그룹 역할·역할 구분마다 이름 템플릿(그룹 변수 필수)."""
 
@@ -192,6 +224,11 @@ class DiscordTemplateGroup(BaseModel):
         default_factory=DiscordTemplateRoleStyle, description="그룹 역할의 색·권한"
     )
     role_kinds: list[DiscordTemplateRoleKind] = Field(default_factory=list, max_length=10)
+    overrides: list[DiscordTemplateGroupOverride] = Field(
+        default_factory=list,
+        max_length=20,
+        description="예시 그룹마다 따로 둔 역할 설정 (G38, `role`·역할 구분은 새 그룹 기본값)",
+    )
 
 
 class DiscordTemplateChannel(BaseModel):
@@ -406,10 +443,17 @@ class DiscordTemplateInputValues(BaseModel):
         description="그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)",
     )
 
+    group_overrides: list[DiscordTemplateGroupOverride] = Field(
+        default_factory=list,
+        max_length=20,
+        description="템플릿에 없는 그룹의 역할 설정 (G38, 없는 역할은 새 그룹 기본값)",
+    )
+
     def domain(self) -> ApplyInput:
         return ApplyInput(
             variables=dict(self.variables),
             groups=tuple(self.groups) if self.groups is not None else None,
+            group_overrides=tuple(o.domain() for o in self.group_overrides),
         )
 
 
@@ -693,6 +737,10 @@ def _apply_request(application: TemplateApplication) -> DiscordTemplateApplyRequ
         template_id=application.template_id or application.id,
         variables=dict(given.variables),
         groups=list(given.groups) if given.groups is not None else None,
+        group_overrides=[
+            DiscordTemplateGroupOverride.model_validate(o)
+            for o in group_overrides_to_json(given.group_overrides)
+        ],
     )
 
 

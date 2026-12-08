@@ -26924,6 +26924,15 @@
             "title": "Groups",
             "description": "그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)"
           },
+          "group_overrides": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateGroupOverride"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Group Overrides",
+            "description": "템플릿에 없는 그룹의 역할 설정 (G38, 없는 역할은 새 그룹 기본값)"
+          },
           "content": {
             "$ref": "#/components/schemas/DiscordGuildTemplateContent",
             "description": "저장 전 구성 전체"
@@ -29166,6 +29175,15 @@
             "title": "Groups",
             "description": "그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)"
           },
+          "group_overrides": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateGroupOverride"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Group Overrides",
+            "description": "템플릿에 없는 그룹의 역할 설정 (G38, 없는 역할은 새 그룹 기본값)"
+          },
           "template_id": {
             "type": "string",
             "format": "uuid",
@@ -29306,6 +29324,15 @@
             "type": "array",
             "maxItems": 10,
             "title": "Role Kinds"
+          },
+          "overrides": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateGroupOverride"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Overrides",
+            "description": "예시 그룹마다 따로 둔 역할 설정 (G38, `role`·역할 구분은 새 그룹 기본값)"
           }
         },
         "type": "object",
@@ -29314,6 +29341,87 @@
         ],
         "title": "DiscordTemplateGroup",
         "description": "그룹형 템플릿의 그룹 (G36·G37). 그룹 역할·역할 구분마다 이름 템플릿(그룹 변수 필수)."
+      },
+      "DiscordTemplateGroupOverride": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Value",
+            "description": "그룹 값"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiscordTemplateRoleStyle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "그룹 역할 설정 (없으면 기본값)"
+          },
+          "role_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordTemplateOverrideKind"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Role Kinds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "DiscordTemplateGroupOverride",
+        "description": "그룹 하나의 역할 설정 (G38). 없는 역할은 새 그룹 기본값을 따른다."
+      },
+      "DiscordTemplateOverrideKind": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "hoist": {
+            "type": "boolean",
+            "title": "Hoist",
+            "default": false
+          },
+          "mentionable": {
+            "type": "boolean",
+            "title": "Mentionable",
+            "default": false
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/DiscordPermission"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Name",
+            "description": "역할 구분 이름"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "DiscordTemplateOverrideKind",
+        "description": "그룹 하나의 역할 구분 역할 설정."
       },
       "DiscordTemplateOverwrite": {
         "properties": {
