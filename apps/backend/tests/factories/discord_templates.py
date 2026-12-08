@@ -11,10 +11,13 @@ EXAMPLE: dict[str, Any] = {
         {"name": "멘토링 요일", "default": "화요일"},
     ],
     "group": {
-        "prefix": "프로젝트_",
+        "role_name": "프로젝트_{팀명}",
         "example_values": ["1팀", "2팀"],
         "role": {"color": "#22C55E"},
-        "role_kinds": [{"name": "리더", "hoist": True}, {"name": "팀원"}],
+        "role_kinds": [
+            {"name": "리더", "role_name": "프로젝트_{팀명}_리더", "hoist": True},
+            {"name": "팀원", "role_name": "프로젝트_{팀명}_팀원"},
+        ],
     },
     "roles": [
         {"key": "cohort", "name": "{과정 코드} {기수}", "color": "#7C3AED", "hoist": True},

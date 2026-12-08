@@ -11,7 +11,7 @@ import {
   stepsFor,
   variableNameProblem,
 } from "./guild-template-wizard";
-import type { GuildTemplateContent } from "./guild-templates";
+import { defaultGroupRoleName, fillGroupValue, type GuildTemplateContent } from "./guild-templates";
 
 const CONTENT: GuildTemplateContent = normalizeContent({
   kind: "BASIC",
@@ -35,7 +35,7 @@ const CONTENT: GuildTemplateContent = normalizeContent({
 const PROJECT: GuildTemplateContent = normalizeContent({
   ...CONTENT,
   kind: "PROJECT",
-  group: { prefix: "프로젝트_", example_values: ["1팀", "2팀", "3팀", "4팀"], role_kinds: [] },
+  group: { role_name: "프로젝트_{팀명}", example_values: ["1팀", "2팀", "3팀", "4팀"], role_kinds: [] },
 });
 
 describe("서버 템플릿 위저드 도우미 (F138·G36)", () => {
@@ -91,18 +91,30 @@ describe("서버 템플릿 위저드 도우미 (F138·G36)", () => {
     expect(variableNameProblem(PROJECT, "역할")).toBe("이미 있는 이름이에요.");
   });
 
-  it("유형 바꾸기: 그룹형이면 기본 앞말·빈 예시 하나, 그룹형끼리는 기본 앞말만 따라가고, 기본이면 그룹을 뺀다 (F144)", () => {
+  it("유형 바꾸기: 그룹형이면 기본 역할 이름·빈 예시 하나, 그룹형끼리는 기본 이름만 따라가고, 기본이면 그룹을 뺀다 (F144)", () => {
     const project = withKind(CONTENT, "PROJECT");
     expect(project.group).toEqual({
-      prefix: "프로젝트_",
+      role_name: "프로젝트_{팀명}",
       example_values: [""],
       role: { color: null, hoist: false, mentionable: false, permissions: [] },
       role_kinds: [],
     });
     expect(stepsFor(project)).toEqual(["info", "group", "roles", "channels", "preview"]);
-    expect(withKind(project, "STUDY").group?.prefix).toBe("스터디_");
-    const custom = { ...project, group: { ...project.group!, prefix: "P-", example_values: ["A"] } };
-    expect(withKind(custom, "LEVEL").group).toMatchObject({ prefix: "P-", example_values: ["A"] });
+    const leader = {
+      ...project,
+      group: {
+        ...project.group!,
+        role_kinds: [
+          { name: "리더", role_name: "프로젝트_{팀명}_리더", color: null, hoist: false, mentionable: false },
+        ],
+      },
+    };
+    expect(withKind(leader, "STUDY").group).toMatchObject({
+      role_name: "스터디_{팀명}",
+      role_kinds: [{ name: "리더", role_name: "스터디_{팀명}_리더" }],
+    });
+    const custom = { ...project, group: { ...project.group!, role_name: "P-{팀명}", example_values: ["A"] } };
+    expect(withKind(custom, "LEVEL").group).toMatchObject({ role_name: "P-{팀명}", example_values: ["A"] });
     const grouped = normalizeContent({
       ...project,
       categories: [
@@ -148,13 +160,19 @@ describe("서버 템플릿 위저드 도우미 (F138·G36)", () => {
     expect(withGroupCategory(CONTENT)).toBe(CONTENT);
   });
 
+  it("그룹 역할 기본 이름 (G37): 유형별 앞말 + 그룹 변수 + _역할 구분, 그룹 값 채우기", () => {
+    expect(defaultGroupRoleName("PROJECT")).toBe("프로젝트_{팀명}");
+    expect(defaultGroupRoleName("LEVEL", "강사")).toBe("{반 이름}_강사");
+    expect(fillGroupValue("{기수} {팀명}_리더", "팀명", "1팀")).toBe("{기수} 1팀_리더");
+  });
+
   it("숫자로 채우기: 시작 ~ 끝에 앞뒤 글자, 시작이 끝보다 크면 빈 목록", () => {
     expect(numberedValues(1, 3, "", "팀")).toEqual(["1팀", "2팀", "3팀"]);
     expect(numberedValues(9, 10, "A-", "")).toEqual(["A-9", "A-10"]);
     expect(numberedValues(3, 1, "", "")).toEqual([]);
   });
 
-  it("그룹 정보 단계 확인: 빈 값·겹침·20개·앞말·역할 구분", () => {
+  it("그룹 정보 단계 확인: 빈 값·겹침·20개·역할 구분", () => {
     const draft = (group: Partial<NonNullable<GuildTemplateContent["group"]>>) => ({
       name: "t",
       description: "",
@@ -172,10 +190,14 @@ describe("서버 템플릿 위저드 도우미 (F138·G36)", () => {
     expect(stepProblems("group", draft({ example_values: numberedValues(1, 21, "", "팀") }), true)).toEqual([
       "그룹 정보: 예시 팀명은 20개까지예요.",
     ]);
-    expect(stepProblems("group", draft({ prefix: "{x}" }), true)).toEqual([
-      "그룹 정보: 역할 이름 앞말에는 { } 를 쓸 수 없어요.",
-    ]);
-    const kind = (name: string) => ({ name, color: null, hoist: false, mentionable: false, permissions: [] });
+    const kind = (name: string) => ({
+      name,
+      role_name: `{팀명}_${name}`,
+      color: null,
+      hoist: false,
+      mentionable: false,
+      permissions: [],
+    });
     expect(stepProblems("group", draft({ role_kinds: [kind(""), kind("리더"), kind("리더")] }), true)).toEqual([
       "그룹 정보: 역할 구분 1번째 이름을 입력하세요.",
       "그룹 정보: 같은 이름의 역할 구분이 있어요.",

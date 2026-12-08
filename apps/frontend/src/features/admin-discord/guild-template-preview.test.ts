@@ -34,7 +34,7 @@ describe("미리보기 예시 값 (F140)", () => {
         { name: "트랙", default: "" },
         { name: "프로젝트", default: "헬스 앱" },
       ],
-      group: { prefix: "", example_values: ["1팀"] },
+      group: { role_name: "{팀명}", example_values: ["1팀"] },
     } as unknown as GuildTemplateContent;
     const shown = exampleFor({ cohortId: null, variables: { 트랙: "웹", 옛값: "x" }, groups: ["A팀"] }, content);
     expect(shown.variables).toEqual({ 트랙: "웹", 프로젝트: "헬스 앱" });

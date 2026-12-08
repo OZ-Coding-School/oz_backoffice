@@ -9,7 +9,6 @@ from app.contexts.discord.domain.guild_templates import (
     content_from_json,
     content_to_json,
     dangerous_grants,
-    group_role_name,
     validate_content,
 )
 from tests.factories.discord_templates import basic, example
@@ -40,11 +39,6 @@ def test_counts() -> None:
         "role_kinds": 2,
     }
     assert content_from_json(basic()).counts["role_kinds"] == 0
-
-
-def test_group_role_name() -> None:
-    assert group_role_name("프로젝트_", "1팀") == "프로젝트_1팀"
-    assert group_role_name("", "초급반", "강사") == "초급반_강사"
 
 
 @pytest.mark.parametrize(
@@ -90,12 +84,14 @@ def test_group_rules() -> None:
     assert _has(example(group=None), "그룹형 템플릿에는 그룹 정보가 있어야 합니다")
     data = example()
     data["group"].update(
-        prefix="{기수}_",
         example_values=["1팀", "1팀", " "],
-        role_kinds=[{"name": "리더"}, {"name": "리더"}, {"name": "{x}"}],
+        role_kinds=[
+            {"name": "리더", "role_name": "{팀명}_리더"},
+            {"name": "리더", "role_name": "{팀명}_리더2"},
+            {"name": "{x}", "role_name": "{팀명}_x"},
+        ],
     )
     errors = _errors(data)
-    assert any("그룹 역할 앞말에는 변수를 쓸 수 없습니다" in e for e in errors)
     assert any("예시 그룹 목록: 값 '1팀'이 겹칩니다" in e for e in errors)
     assert any("예시 그룹 목록 3번째 값을 입력하세요" in e for e in errors)
     assert any("역할 구분: '리더'가 중복됩니다" in e for e in errors)
@@ -103,15 +99,34 @@ def test_group_rules() -> None:
     data = example()
     data["group"]["example_values"] = []
     assert _has(data, "예시 그룹 목록: 그룹을 하나 이상 넣으세요")
+
+
+def test_group_role_names_need_group_value() -> None:
+    """그룹 역할·역할 구분 이름 (G37): 그룹 변수 필수, 시스템·사용자 변수 가능, 1~100자."""
     data = example()
-    data["group"]["prefix"] = "가" * 21
-    assert _has(data, "그룹 역할 앞말은 20자까지입니다")
+    data["group"]["role_name"] = "{기수} 프로젝트"
+    assert _has(data, "그룹 역할 역할 이름: 그룹마다 만드는 항목은 이름에 {팀명}")
+    data = example()
+    data["group"]["role_kinds"][0]["role_name"] = "리더"
+    assert _has(data, "역할 구분 '리더' 역할 이름: 그룹마다 만드는 항목은 이름에 {팀명}")
+    data = example()
+    data["group"]["role_name"] = "{팀명} {모르는 값}"
+    assert _has(data, "쓸 수 없는 변수가 있습니다: 모르는 값")
+    data = example()
+    data["group"]["role_name"] = ""
+    assert _has(data, "그룹 역할 역할 이름: 1~100자여야 합니다")
+    data = example()
+    data["group"]["role_name"] = "{기수} {팀명} {프로젝트명}"
+    assert _errors(data) == []
 
 
 def test_group_variable_per_kind() -> None:
     data = example(kind="LEVEL")
     assert _has(data, "이름에 {반 이름}이(가) 있어야 합니다")
     data["categories"][2]["name"] = "{반 이름}"
+    data["group"]["role_name"] = "{반 이름}"
+    for kind in data["group"]["role_kinds"]:
+        kind["role_name"] = f"{{반 이름}}_{kind['name']}"
     data["categories"][1]["channels"][0].update(name="{반 이름}-잡담", topic=None)
     data["categories"][2]["channels"][0]["topic"] = "{프로젝트명}"
     assert _errors(data) == []
@@ -173,7 +188,10 @@ def test_server_role_name_with_variable_rejected() -> None:
 def test_size_limit_with_example_groups() -> None:
     data = example()
     data["group"]["example_values"] = [f"{n}팀" for n in range(20)]
-    data["group"]["role_kinds"] = [{"name": "리더"}, *({"name": f"구분{n}"} for n in range(9))]
+    data["group"]["role_kinds"] = [
+        {"name": "리더", "role_name": "{팀명}_리더"},
+        *({"name": f"구분{n}", "role_name": f"{{팀명}}_구분{n}"} for n in range(9)),
+    ]
     data["roles"] = [
         {"key": "cohort", "name": "기수"},
         *({"key": f"r{n}", "name": f"역할 {n}"} for n in range(49)),

@@ -167,3 +167,4 @@
 | 163 | [서버 템플릿 펼쳐 보기 API (DB-9g)](163_discord_guild_template_expansion.md) | 완료 (#284) |
 | 164 | [서버 템플릿 구성 조정 없앰 (DB-9h)](164_discord_guild_template_remove_adjustment.md) | 완료 (#286) |
 | 165 | [서버 템플릿 유형·그룹형 구성 (DB-9i)](165_discord_guild_template_kinds.md) | 완료 (#290) |
+| 166 | [서버 템플릿 그룹 역할 이름 템플릿 (DB-9j)](166_discord_guild_template_group_role_names.md) | 완료 (#293) |

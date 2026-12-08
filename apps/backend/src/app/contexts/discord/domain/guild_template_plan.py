@@ -23,7 +23,6 @@ from app.contexts.discord.domain.guild_templates import (
     TemplateChannel,
     TemplateContent,
     TemplateOverwrite,
-    group_role_name,
     group_value_errors,
     size_errors,
 )
@@ -244,7 +243,7 @@ class _Expander:
             self._role(
                 expanded,
                 _group_role_id(g),
-                group_role_name(group.prefix, g.value),
+                self._render(group.role_name, g, "그룹 역할", limit=NAME_MAX),
                 group.role,
                 self.label,
             )
@@ -252,7 +251,7 @@ class _Expander:
                 self._role(
                     expanded,
                     f"{_group_role_id(g)}:{k + 1}",
-                    group_role_name(group.prefix, g.value, kind.name),
+                    self._render(kind.role_name, g, f"역할 구분 '{kind.name}'", limit=NAME_MAX),
                     kind.style,
                     self.label,
                 )

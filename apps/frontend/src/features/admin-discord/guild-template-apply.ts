@@ -4,7 +4,7 @@ import { api, unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { components } from "@/api/schema.gen";
 
-import { groupRoleName, groupVariable, type GuildTemplate } from "./guild-templates";
+import { groupVariable, type GuildTemplate } from "./guild-templates";
 
 export type ApplyRequest = components["schemas"]["DiscordTemplateApplyRequest"];
 export type TemplatePlan = components["schemas"]["DiscordTemplatePlanResponse"];
@@ -243,9 +243,8 @@ export function groupItemExamples(
   });
   const render = (name: string) => (value: string) =>
     name.replace(/\{([^{}]+)\}/g, (whole, n: string) => (n.trim() === variable ? value : (base[n.trim()] ?? whole)));
-  const prefix = group.prefix ?? "";
-  const out: GroupItemExample[] = [take("역할", (v) => groupRoleName(prefix, v))];
-  for (const k of group.role_kinds ?? []) out.push(take("역할", (v) => groupRoleName(prefix, v, k.name)));
+  const out: GroupItemExample[] = [take("역할", render(group.role_name))];
+  for (const k of group.role_kinds ?? []) out.push(take("역할", render(k.role_name)));
   for (const category of content.categories ?? []) {
     if (category.per_group) {
       out.push(take("카테고리", render(category.name)));
