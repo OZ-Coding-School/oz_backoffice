@@ -1,7 +1,7 @@
 # 103. FD-6f-2b 서버 템플릿 그룹 역할 이름 직접 수정
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 상태: 완료
+- 관련 PR: #294
 - 관련 결정: `docs/decisions.md` F148(앞말 칸 제거·역할 단계에서 그룹 역할 이름 수정), G37
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6f-2b
 - 이전 기록: [102. FD-6f-2 서버 템플릿 그룹 역할·그룹마다 카테고리·채널·기본 그룹 카테고리](102_discord_guild_template_group_roles_channels.md), 백엔드 [166. 서버 템플릿 그룹 역할 이름 템플릿 (DB-9j)](../backend/166_discord_guild_template_group_role_names.md)
