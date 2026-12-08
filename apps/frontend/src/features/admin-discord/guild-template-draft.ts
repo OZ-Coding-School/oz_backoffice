@@ -8,7 +8,8 @@ import type {
   TemplateRole,
   TemplateRoleStyle,
 } from "./guild-templates";
-import { GROUP_KIND_PREFIX, GROUP_ROLE, groupVariable } from "./guild-templates";
+import type { TemplateKind } from "./guild-templates";
+import { DEFAULT_PREFIX, GROUP_KIND_PREFIX, GROUP_ROLE, groupVariable } from "./guild-templates";
 
 /** 편집 중인 템플릿 (F132): 저장 전까지 화면에만 있고 [저장]으로 통째로 보낸다 */
 export interface GuildTemplateDraft {
@@ -36,6 +37,11 @@ export const TOPIC_LIMIT = 1024;
 export const SYSTEM_VARIABLES = ["과정 코드", "과정명", "기수"];
 /** 사용자 변수 이름으로 쓸 수 없는 이름 */
 export const RESERVED_NAMES = SYSTEM_VARIABLES;
+export const GROUP_PREFIX_LIMIT = 20;
+export const ROLE_KIND_LIMIT = 20;
+export const MAX_ROLE_KINDS = 10;
+/** 그룹 정보 단계의 문제 문장 머리 (단계별로 나눌 때 쓴다) */
+export const GROUP_PROBLEM = "그룹 정보";
 /** 새 역할의 기본 권한 (원본 편집기와 같음) */
 export const NEW_ROLE_PERMISSIONS = ["VIEW_CHANNEL", "SEND_MESSAGES"] as const;
 
@@ -216,6 +222,82 @@ export function removeRole(content: GuildTemplateContent, roleKey: string): Guil
 }
 
 /**
+ * 유형 바꾸기 (F144, 추가·복제 때만): 기본 템플릿이면 그룹 정보를 빼고, 그룹형이면 그룹 정보를 두되
+ * 앞말이 이전 유형의 기본값 그대로면 새 유형의 기본값으로 바꾼다.
+ */
+export function withKind(content: GuildTemplateContent, kind: TemplateKind): GuildTemplateContent {
+  if (kind === "BASIC") {
+    const plain = <T extends { per_group?: boolean }>(x: T): T => ({ ...x, per_group: false });
+    const strip = (rows: readonly TemplateOverwrite[] | undefined) =>
+      (rows ?? []).filter((o) => o.role !== GROUP_ROLE && !o.role.startsWith(GROUP_KIND_PREFIX));
+    return {
+      ...content,
+      kind,
+      group: null,
+      channels: (content.channels ?? []).map((ch) => ({ ...plain(ch), overwrites: strip(ch.overwrites) })),
+      categories: (content.categories ?? []).map((k) => ({
+        ...plain(k),
+        overwrites: strip(k.overwrites),
+        channels: (k.channels ?? []).map((ch) => ({ ...plain(ch), overwrites: strip(ch.overwrites) })),
+      })),
+    };
+  }
+  const before = content.kind && content.kind !== "BASIC" ? DEFAULT_PREFIX[content.kind] : "";
+  const g = content.group;
+  return {
+    ...content,
+    kind,
+    group: g
+      ? { ...g, prefix: (g.prefix ?? "") === before ? DEFAULT_PREFIX[kind] : (g.prefix ?? "") }
+      : {
+          prefix: DEFAULT_PREFIX[kind],
+          example_values: [""],
+          role: style(null),
+          role_kinds: [],
+        },
+  };
+}
+
+/** [숫자로 채우기] (F143): 시작~끝 번호에 앞뒤 글자를 붙인 목록 */
+export function numberedValues(start: number, end: number, before: string, after: string): string[] {
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start > end) return [];
+  return Array.from({ length: end - start + 1 }, (_, i) => `${before}${start + i}${after}`);
+}
+
+/** 그룹 정보 단계 확인 (서버와 같은 규칙): 예시 그룹 1~20개·빈 값·겹침, 앞말, 역할 구분 */
+export function groupProblems(content: GuildTemplateContent): string[] {
+  const g = content.group;
+  if (!g) return [];
+  const label = groupVariable(content) ?? "그룹";
+  const problems: string[] = [];
+  const values = (g.example_values ?? []).map((v) => v.trim());
+  if (!values.length) problems.push(`예시 ${label}을 하나 이상 넣으세요.`);
+  if (values.length > MAX_GROUPS) problems.push(`예시 ${label}은 ${MAX_GROUPS}개까지예요.`);
+  values.forEach((v, i) => {
+    if (!v) problems.push(`예시 ${label} ${i + 1}번째 값을 입력하세요.`);
+    else if (v.length > VALUE_LIMIT) problems.push(`예시 ${label} ${i + 1}번째 값은 ${VALUE_LIMIT}자까지예요.`);
+  });
+  const seen = new Set<string>();
+  for (const v of values.filter(Boolean)) {
+    if (seen.has(v)) problems.push(`예시 ${label} 값 '${v}'이 겹쳐요.`);
+    seen.add(v);
+  }
+  const prefix = g.prefix ?? "";
+  if (prefix.length > GROUP_PREFIX_LIMIT) problems.push(`역할 이름 앞말은 ${GROUP_PREFIX_LIMIT}자까지예요.`);
+  if (/[{}]/.test(prefix)) problems.push("역할 이름 앞말에는 { } 를 쓸 수 없어요.");
+  const kinds = (g.role_kinds ?? []).map((k) => k.name.trim());
+  if (kinds.length > MAX_ROLE_KINDS) problems.push(`역할 구분은 ${MAX_ROLE_KINDS}개까지예요.`);
+  kinds.forEach((k, i) => {
+    if (!k) problems.push(`역할 구분 ${i + 1}번째 이름을 입력하세요.`);
+    else if (k.length > ROLE_KIND_LIMIT) problems.push(`역할 구분 '${k}'은 ${ROLE_KIND_LIMIT}자까지예요.`);
+    if (/[{}]/.test(k)) problems.push(`역할 구분 '${k}'에는 { } 를 쓸 수 없어요.`);
+  });
+  if (new Set(kinds.filter(Boolean)).size !== kinds.filter(Boolean).length)
+    problems.push("같은 이름의 역할 구분이 있어요.");
+  return problems.map((p) => `${GROUP_PROBLEM}: ${p}`);
+}
+
+/**
  * 저장 전 화면 확인 (F132: 나머지는 서버가 검사하고 그 오류를 그대로 보여 준다).
  * 빈 이름·같은 이름처럼 칸에서 바로 고칠 수 있는 것만 본다.
  */
@@ -223,6 +305,7 @@ export function draftProblems(d: GuildTemplateDraft, creating: boolean): string[
   const problems: string[] = [];
   if (!d.name.trim()) problems.push("템플릿 이름을 입력하세요.");
   if (creating && d.bootcampId === undefined) problems.push("범위(과정 또는 공통)를 고르세요.");
+  problems.push(...groupProblems(d.content));
   const variables = (d.content.variables ?? []).map((v) => v.name.trim());
   if (variables.some((n) => !n)) problems.push("사용자 변수 이름을 입력하세요.");
   if (new Set(variables).size !== variables.length) problems.push("같은 이름의 사용자 변수가 있어요.");

@@ -30,9 +30,9 @@ import {
   exampleSystem,
   pruneUnused,
   stepProblems,
+  stepsFor,
   TemplateEditingContext,
   TEMPLATE_STEP_LABELS,
-  TEMPLATE_STEPS,
   type TemplateStep,
 } from "../guild-template-wizard";
 import {
@@ -44,6 +44,7 @@ import {
   type GuildTemplateContent,
 } from "../guild-templates";
 import { ChannelsEditor } from "./guild-template-channels-editor";
+import { GroupStep } from "./guild-template-group-editor";
 import { InfoStep } from "./guild-template-info-editor";
 import { RolesEditor } from "./guild-template-roles-editor";
 import { TemplatePreview } from "./guild-template-preview";
@@ -53,7 +54,8 @@ const templateOf = (search: object) => ("template" in search ? search.template :
 const stepOf = (search: object) => ("step" in search ? search.step : undefined);
 
 /**
- * 서버 템플릿 등록·수정 위저드 (F137·F138): 넓은 패널 안 `?step=` 기본 정보 → 역할 → 카테고리·채널 → 미리보기.
+ * 서버 템플릿 등록·수정 위저드 (F137·F138·F144): 넓은 패널 안 `?step=` 기본 정보 → (그룹형이면 그룹 정보) →
+ * 역할 → 카테고리·채널 → 미리보기.
  * 추가·복제는 차례대로(주소로 앞 단계를 건너뛰면 처음 안 끝낸 단계), 수정은 단계 표시를 눌러 어느 단계로든.
  * [생성]·[저장]은 미리보기 단계에서만, 아무 데서도 쓰지 않는 사용자 변수·여러 개 만들기는 저장 때 뺀다.
  */
@@ -112,13 +114,14 @@ export function TemplateWizard({
     withResolver: true,
   });
 
-  // 추가는 앞 단계를 끝내지 않았으면 그 단계부터, 수정은 고른 단계
-  const asked = step ?? "info";
+  // 추가는 앞 단계를 끝내지 않았으면 그 단계부터, 수정은 고른 단계 (기본 템플릿에는 그룹 정보가 없다)
+  const steps = stepsFor(draft.content);
+  const asked = step && steps.includes(step) ? step : "info";
   const firstOpen = creating
-    ? TEMPLATE_STEPS.find((s) => s !== "preview" && stepProblems(s, draft, creating).length > 0)
+    ? steps.find((s) => s !== "preview" && stepProblems(s, draft, creating).length > 0)
     : undefined;
-  const current = firstOpen && TEMPLATE_STEPS.indexOf(firstOpen) < TEMPLATE_STEPS.indexOf(asked) ? firstOpen : asked;
-  const index = TEMPLATE_STEPS.indexOf(current);
+  const current = firstOpen && steps.indexOf(firstOpen) < steps.indexOf(asked) ? firstOpen : asked;
+  const index = steps.indexOf(current);
   const problems = touched === current ? stepProblems(current, draft, creating) : [];
 
   const setContent = (next: GuildTemplateContent | ((current: GuildTemplateContent) => GuildTemplateContent)) => {
@@ -135,7 +138,7 @@ export function TemplateWizard({
       setTouched(current);
       return;
     }
-    const following = TEMPLATE_STEPS[index + 1];
+    const following = steps[index + 1];
     if (following) go(following);
   };
   const save = async () => {
@@ -187,9 +190,9 @@ export function TemplateWizard({
         onClose={onCancel}
       />
       <StepBar
-        labels={TEMPLATE_STEPS.map((s) => TEMPLATE_STEP_LABELS[s])}
+        labels={steps.map((s) => TEMPLATE_STEP_LABELS[s])}
         index={index}
-        {...(creating ? {} : { onSelect: (i: number) => go(TEMPLATE_STEPS[i] ?? "info") })}
+        {...(creating ? {} : { onSelect: (i: number) => go(steps[i] ?? "info") })}
       />
       <form
         aria-label={template ? "템플릿 수정" : "템플릿 추가"}
@@ -231,6 +234,10 @@ export function TemplateWizard({
                 scopes={scopes}
               />
             </div>
+          ) : current === "group" ? (
+            <div className="flex-1 overflow-y-auto p-6">
+              <GroupStep />
+            </div>
           ) : current === "roles" ? (
             <RolesEditor superAdmin={!!access.data?.is_super_admin} />
           ) : current === "channels" ? (
@@ -251,7 +258,7 @@ export function TemplateWizard({
           </Button>
           <div className="flex-1" />
           {index > 0 ? (
-            <Button type="button" variant="outline" onClick={() => go(TEMPLATE_STEPS[index - 1] ?? "info")}>
+            <Button type="button" variant="outline" onClick={() => go(steps[index - 1] ?? "info")}>
               이전
             </Button>
           ) : null}
@@ -260,7 +267,7 @@ export function TemplateWizard({
               {creating ? "생성" : "저장"}
             </Button>
           ) : (
-            <Button type="submit">{`다음 · ${TEMPLATE_STEP_LABELS[TEMPLATE_STEPS[index + 1] ?? "preview"]}`}</Button>
+            <Button type="submit">{`다음 · ${TEMPLATE_STEP_LABELS[steps[index + 1] ?? "preview"]}`}</Button>
           )}
         </div>
       </form>

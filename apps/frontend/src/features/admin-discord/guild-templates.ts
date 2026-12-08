@@ -119,6 +119,28 @@ export const GROUP_VARIABLE: Record<GroupKind, string> = {
   GROUP: "그룹명",
 };
 
+/** 그룹 역할 이름 앞말 기본값 (G36): 프로젝트 `프로젝트_` · 스터디 `스터디_` · 수준별·그룹은 없음 */
+export const DEFAULT_PREFIX: Record<GroupKind, string> = {
+  LEVEL: "",
+  PROJECT: "프로젝트_",
+  STUDY: "스터디_",
+  GROUP: "",
+};
+
+/** 템플릿 유형 이름·설명 (F143·F144) */
+export const TEMPLATE_KIND_LABELS: Record<TemplateKind, string> = {
+  BASIC: "과정별 기본 템플릿",
+  LEVEL: "수준별 학습",
+  PROJECT: "프로젝트",
+  STUDY: "스터디",
+  GROUP: "그룹",
+};
+export const BASIC_KIND_HELP =
+  "과정-기수 운영과 베이스캠프 운영에 필요한 역할, 카테고리 및 채널이 포함된 템플릿이에요.";
+export const GROUP_KINDS: GroupKind[] = ["LEVEL", "PROJECT", "STUDY", "GROUP"];
+/** [숫자로 채우기]의 뒤 글자 기본값 */
+export const GROUP_VALUE_SUFFIX: Record<GroupKind, string> = { LEVEL: "반", PROJECT: "팀", STUDY: "팀", GROUP: "그룹" };
+
 /** 그룹형이면 그룹 변수 이름, 기본 템플릿이면 null */
 export function groupVariable(content: GuildTemplateContent): string | null {
   const kind = content.kind ?? "BASIC";
