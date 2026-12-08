@@ -169,3 +169,4 @@
 | 165 | [서버 템플릿 유형·그룹형 구성 (DB-9i)](165_discord_guild_template_kinds.md) | 완료 (#290) |
 | 166 | [서버 템플릿 그룹 역할 이름 템플릿 (DB-9j)](166_discord_guild_template_group_role_names.md) | 완료 (#293) |
 | 167 | [서버 템플릿 그룹별 역할 설정 (DB-9k)](167_discord_guild_template_group_overrides.md) | 완료 (#297) |
+| 168 | [그룹형 템플릿 공통 역할 없음 (DB-9l)](168_discord_guild_template_group_no_common_roles.md) | PR 진행 중 |

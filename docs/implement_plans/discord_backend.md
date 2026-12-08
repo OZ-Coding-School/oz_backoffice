@@ -190,6 +190,7 @@ PR 둘(G21): **DB-11a** 기수 서버 → **DB-11b** 수료생 서버.
 - [x] DB-9i 서버 템플릿 유형·그룹형 구성 (#290, 구현 기록 backend/165, G36: `kind` BASIC·LEVEL·PROJECT·STUDY·GROUP, 그룹형 `group`(앞말·예시 그룹·그룹 역할·역할 구분)·`per_group`, 권한 `@group`·`@group:<구분>`, 적용 입력 `groups`, 마이그레이션 51)
 - [x] DB-9j 그룹 역할 이름 템플릿 (#293, 구현 기록 backend/166, G37: `prefix` 대신 `group.role_name`·`role_kinds[].role_name`, 그룹 변수 필수, 마이그레이션 52 개발 DB 그룹형 템플릿 삭제)
 - [x] DB-9k 그룹별 역할 설정 (#297, G38: `group.overrides`, 적용 요청 `group_overrides`, 구현 기록 backend/167)
+- [ ] DB-9l 그룹형 템플릿 공통 역할·@everyone 권한 없음 (G39, 마이그레이션 53, 구현 기록 backend/168)
 - [x] DB-10a 대시보드 과정 운영 (#249, 구현 기록 backend/146)
 - [x] DB-10b 대시보드 수료생·취업지원 (#250, 구현 기록 backend/147)
 - [x] DB-10c 대시보드 서비스 운영 (#251, 구현 기록 backend/148)
