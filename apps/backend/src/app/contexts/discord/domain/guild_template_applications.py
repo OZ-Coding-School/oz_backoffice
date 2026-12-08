@@ -12,10 +12,6 @@ from typing import Any, Literal, Protocol
 
 from app.contexts.discord.domain.enums import GuildTemplateApplicationStatus
 from app.contexts.discord.domain.guild_template_plan import ApplyInput, Plan, PlanItem
-from app.contexts.discord.domain.guild_templates import (
-    group_overrides_from_json,
-    group_overrides_to_json,
-)
 from app.contexts.discord.domain.guilds import Overwrite
 from app.contexts.discord.domain.permissions import (
     KNOWN_PERMISSIONS_MASK,
@@ -41,7 +37,6 @@ def input_to_json(given: ApplyInput) -> dict[str, Any]:
     return {
         "variables": dict(given.variables),
         "groups": list(given.groups) if given.groups is not None else None,
-        "group_overrides": group_overrides_to_json(given.group_overrides),
     }
 
 
@@ -50,7 +45,6 @@ def input_from_json(data: Mapping[str, Any]) -> ApplyInput:
     return ApplyInput(
         variables=dict(data.get("variables") or {}),
         groups=tuple(str(v) for v in groups) if groups is not None else None,
-        group_overrides=group_overrides_from_json(data.get("group_overrides")),
     )
 
 

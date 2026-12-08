@@ -120,7 +120,6 @@ def _apply_body(template_id: str) -> dict[str, Any]:
         "template_id": template_id,
         "variables": {"프로젝트명": "헬스 앱"},
         "groups": ["1팀"],
-        "group_overrides": [],
     }
 
 

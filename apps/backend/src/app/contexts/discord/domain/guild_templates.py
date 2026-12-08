@@ -14,7 +14,7 @@
 
 import re
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal, Protocol
@@ -119,31 +119,13 @@ class GroupRoleKind:
 
 
 @dataclass(frozen=True, slots=True)
-class GroupOverride:
-    """그룹 하나의 역할 설정을 따로 둔다 (G38). 없는 역할은 새 그룹 기본값(`TemplateGroup.role`·
-    역할 구분의 style)을 따른다."""
-
-    value: str  # 그룹 값 (템플릿이면 예시 그룹, 적용 입력이면 템플릿에 없는 그룹)
-    role: RoleStyle | None = None  # 그룹 역할 (없으면 기본값)
-    role_kinds: tuple[tuple[str, RoleStyle], ...] = ()  # (역할 구분 이름, 설정)
-
-    def role_style(self, default: RoleStyle) -> RoleStyle:
-        return self.role if self.role is not None else default
-
-    def kind_style(self, name: str, default: RoleStyle) -> RoleStyle:
-        return next((style for kind, style in self.role_kinds if kind == name), default)
-
-
-@dataclass(frozen=True, slots=True)
 class TemplateGroup:
-    """그룹형 템플릿의 그룹 (G36). 예시 값은 템플릿의 그룹, 실제 값은 적용할 때 (G38).
-    `role`·역할 구분의 style은 새 그룹 기본값, `overrides`는 템플릿 그룹마다 따로 둔 설정."""
+    """그룹형 템플릿의 그룹 (G36). 예시 값은 미리보기용, 실제 값은 적용할 때."""
 
     role_name: str = ""  # 그룹 역할 이름 템플릿 (그룹 변수 필수, G37)
     example_values: tuple[str, ...] = ()
-    role: RoleStyle = RoleStyle()  # 그룹 역할의 색·권한 (새 그룹 기본값)
+    role: RoleStyle = RoleStyle()  # 그룹 역할의 색·권한
     role_kinds: tuple[GroupRoleKind, ...] = ()
-    overrides: tuple[GroupOverride, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,30 +203,6 @@ def _channel(c: dict[str, Any]) -> TemplateChannel:
     )
 
 
-def group_overrides_from_json(
-    items: Sequence[Mapping[str, Any]] | None,
-) -> tuple[GroupOverride, ...]:
-    return tuple(
-        GroupOverride(
-            value=str(o["value"]),
-            role=_style(o["role"]) if o.get("role") is not None else None,
-            role_kinds=tuple((str(k["name"]), _style(k)) for k in o.get("role_kinds") or []),
-        )
-        for o in items or []
-    )
-
-
-def group_overrides_to_json(items: Sequence[GroupOverride]) -> list[dict[str, Any]]:
-    return [
-        {
-            "value": o.value,
-            "role": _style_json(o.role) if o.role is not None else None,
-            "role_kinds": [{"name": name, **_style_json(style)} for name, style in o.role_kinds],
-        }
-        for o in items
-    ]
-
-
 def _group(data: dict[str, Any] | None) -> TemplateGroup | None:
     if data is None:
         return None
@@ -258,7 +216,6 @@ def _group(data: dict[str, Any] | None) -> TemplateGroup | None:
             )
             for k in data.get("role_kinds") or []
         ),
-        overrides=group_overrides_from_json(data.get("overrides")),
     )
 
 
@@ -330,7 +287,6 @@ def content_to_json(content: TemplateContent) -> dict[str, Any]:
                 {"name": k.name, "role_name": k.role_name, **_style_json(k.style)}
                 for k in group.role_kinds
             ],
-            "overrides": group_overrides_to_json(group.overrides),
         }
         if group is not None
         else None,
@@ -506,23 +462,6 @@ class _Validator:
                 self.errors.append(f"{loc}: 이름에 변수를 쓸 수 없습니다.")
             self._style(kind.style, loc)
             self._group_role_name(kind.role_name, loc)
-        self._overrides(group)
-
-    def _overrides(self, group: TemplateGroup) -> None:
-        """그룹별 역할 설정 (G38): 예시 그룹마다 하나, 있는 역할 구분만."""
-        values = {v.strip() for v in group.example_values}
-        self._duplicates("그룹별 역할 설정", [o.value.strip() for o in group.overrides])
-        for o in group.overrides:
-            loc = f"그룹 '{o.value}' 역할 설정"
-            if o.value.strip() not in values:
-                self.errors.append(f"{loc}: 예시 그룹 목록에 없는 그룹입니다.")
-            if o.role is not None:
-                self._style(o.role, loc)
-            self._duplicates(loc, [name for name, _ in o.role_kinds])
-            for name, style in o.role_kinds:
-                if name not in self.kind_names:
-                    self.errors.append(f"{loc}: 없는 역할 구분입니다: {name}")
-                self._style(style, f"{loc} '{name}'")
 
     def _group_role_name(self, name: str, loc: str) -> None:
         """그룹 역할 이름 (G37): 그룹마다 이름이 달라야 하므로 그룹 변수가 꼭 있어야 한다."""
@@ -653,10 +592,6 @@ def dangerous_grants(content: TemplateContent) -> set[tuple[str, str]]:
     if content.group is not None:
         styles.append((GROUP_ROLE, content.group.role))
         styles += [(f"{GROUP_KIND_PREFIX}{k.name}", k.style) for k in content.group.role_kinds]
-        for o in content.group.overrides:
-            if o.role is not None:
-                styles.append((f"{GROUP_ROLE}[{o.value}]", o.role))
-            styles += [(f"{GROUP_KIND_PREFIX}{name}[{o.value}]", st) for name, st in o.role_kinds]
     grants = {
         (key, p) for key, style in styles for p in style.permissions if p in DANGEROUS_PERMISSIONS
     }

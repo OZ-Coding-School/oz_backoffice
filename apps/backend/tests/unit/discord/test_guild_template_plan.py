@@ -18,12 +18,7 @@ from app.contexts.discord.domain.guild_template_plan import (
     render,
     role_positions,
 )
-from app.contexts.discord.domain.guild_templates import (
-    GroupOverride,
-    RoleStyle,
-    TemplateContent,
-    content_from_json,
-)
+from app.contexts.discord.domain.guild_templates import TemplateContent, content_from_json
 from app.contexts.discord.domain.guilds import GuildChannel, GuildRole, Overwrite
 from app.contexts.discord.domain.permissions import PERMISSION_BITS, VIEW_CHANNEL
 from tests.factories.discord_templates import basic, example
@@ -97,49 +92,6 @@ def test_expand_group_roles_and_items() -> None:
 def test_expand_uses_example_groups_without_input() -> None:
     expanded = expand(_content(), SYSTEM, _input(groups=None))
     assert [c.name for c in expanded.categories][-2:] == ["프로젝트 1팀", "프로젝트 2팀"]
-
-
-def test_expand_group_overrides_template_then_input_then_default() -> None:
-    """그룹 역할 설정 (G38): 템플릿 그룹은 템플릿의 따로 둔 설정, 새 그룹은 적용 입력,
-    없으면 새 그룹 기본값."""
-    data = example()
-    data["group"]["overrides"] = [
-        {
-            "value": "1팀",
-            "role": {"color": "#FF0000"},
-            "role_kinds": [{"name": "팀원", "hoist": True}],
-        }
-    ]
-    given = ApplyInput(
-        variables={"프로젝트명": "헬스 앱"},
-        groups=("1팀", "새팀", "다른팀"),
-        group_overrides=(GroupOverride(value="새팀", role=RoleStyle(color="#0000FF")),),
-    )
-    roles = {r.name: r for r in expand(_content(data), SYSTEM, given).roles}
-    assert roles["프로젝트_1팀"].color == "#FF0000"
-    assert roles["프로젝트_1팀_리더"].hoist is True  # 기본값 (example 리더는 hoist)
-    assert roles["프로젝트_1팀_팀원"].hoist is True
-    assert roles["프로젝트_새팀"].color == "#0000FF"
-    assert roles["프로젝트_다른팀"].color == "#22C55E"  # 새 그룹 기본값
-
-
-def test_expand_input_overrides_only_for_new_groups() -> None:
-    given = ApplyInput(
-        variables={"프로젝트명": "헬스 앱"},
-        groups=("1팀", "새팀"),
-        group_overrides=(
-            GroupOverride(value="1팀", role=RoleStyle()),
-            GroupOverride(value="없는팀", role=RoleStyle()),
-            GroupOverride(value="새팀", role_kinds=(("코치", RoleStyle()),)),
-            GroupOverride(value="새팀"),
-        ),
-    )
-    with pytest.raises(TemplateInputError) as e:
-        expand(_content(), SYSTEM, given)
-    assert "그룹 '1팀' 역할 설정: 템플릿에 있는 그룹은 템플릿의 설정을 씁니다." in e.value.errors
-    assert "그룹 '없는팀' 역할 설정: 그룹 목록에 없는 그룹입니다." in e.value.errors
-    assert "그룹 '새팀' 역할 설정: 없는 역할 구분입니다: 코치" in e.value.errors
-    assert "그룹 '새팀' 역할 설정: 같은 그룹이 두 번 있습니다." in e.value.errors
 
 
 def test_expand_group_role_name_without_role_kinds() -> None:

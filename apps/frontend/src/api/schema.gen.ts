@@ -8033,11 +8033,6 @@ export interface components {
              * @description 그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)
              */
             groups?: string[] | null;
-            /**
-             * Group Overrides
-             * @description 템플릿에 없는 그룹의 역할 설정 (G38, 없는 역할은 새 그룹 기본값)
-             */
-            group_overrides?: components["schemas"]["DiscordTemplateGroupOverride"][];
             /** @description 저장 전 구성 전체 */
             content: components["schemas"]["DiscordGuildTemplateContent"];
             /**
@@ -8859,11 +8854,6 @@ export interface components {
              */
             groups?: string[] | null;
             /**
-             * Group Overrides
-             * @description 템플릿에 없는 그룹의 역할 설정 (G38, 없는 역할은 새 그룹 기본값)
-             */
-            group_overrides?: components["schemas"]["DiscordTemplateGroupOverride"][];
-            /**
              * Template Id
              * Format: uuid
              */
@@ -8931,51 +8921,6 @@ export interface components {
             role?: components["schemas"]["DiscordTemplateRoleStyle"];
             /** Role Kinds */
             role_kinds?: components["schemas"]["DiscordTemplateRoleKind"][];
-            /**
-             * Overrides
-             * @description 예시 그룹마다 따로 둔 역할 설정 (G38, `role`·역할 구분은 새 그룹 기본값)
-             */
-            overrides?: components["schemas"]["DiscordTemplateGroupOverride"][];
-        };
-        /**
-         * DiscordTemplateGroupOverride
-         * @description 그룹 하나의 역할 설정 (G38). 없는 역할은 새 그룹 기본값을 따른다.
-         */
-        DiscordTemplateGroupOverride: {
-            /**
-             * Value
-             * @description 그룹 값
-             */
-            value: string;
-            /** @description 그룹 역할 설정 (없으면 기본값) */
-            role?: components["schemas"]["DiscordTemplateRoleStyle"] | null;
-            /** Role Kinds */
-            role_kinds?: components["schemas"]["DiscordTemplateOverrideKind"][];
-        };
-        /**
-         * DiscordTemplateOverrideKind
-         * @description 그룹 하나의 역할 구분 역할 설정.
-         */
-        DiscordTemplateOverrideKind: {
-            /** Color */
-            color?: string | null;
-            /**
-             * Hoist
-             * @default false
-             */
-            hoist: boolean;
-            /**
-             * Mentionable
-             * @default false
-             */
-            mentionable: boolean;
-            /** Permissions */
-            permissions?: components["schemas"]["DiscordPermission"][];
-            /**
-             * Name
-             * @description 역할 구분 이름
-             */
-            name: string;
         };
         /** DiscordTemplateOverwrite */
         DiscordTemplateOverwrite: {

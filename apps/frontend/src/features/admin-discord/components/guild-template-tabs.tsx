@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 import { DANGEROUS_PERMISSIONS, PERMISSION_GROUPS, PERMISSION_LABELS } from "../api";
-import { groupOverrideStyle } from "../guild-template-draft";
 import {
   fillGroupValue,
   groupRepeatLabel,
@@ -42,9 +41,6 @@ type RoleEntry = {
   style: TemplateRoleStyle;
   /** 그룹 역할이면 역할 구분(없으면 null), 기본 템플릿의 역할이면 undefined */
   roleKind?: string | null;
-  /** 만들어질 그룹 역할이면 그 예시 그룹과 따로 둔 설정 여부 (G38·F152) */
-  value?: string;
-  own?: boolean;
 };
 
 const rowClass = (active: boolean) =>
@@ -65,25 +61,19 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
     style: g.style,
     roleKind: g.roleKind,
   }));
-  // 만들어질 그룹 역할: 예시 그룹마다 그룹 역할 → 역할 구분, 따로 둔 설정이 있으면 그 설정 (F152)
+  // 만들어질 그룹 역할 (보기만): 예시 그룹마다 그룹 역할 → 역할 구분, 설정은 그룹 역할 설정을 따른다 (G40)
   const variable = groupVariable(content);
-  const expanded: RoleEntry[] = (content.group?.example_values ?? [])
+  const expanded = (content.group?.example_values ?? [])
     .map((v) => v.trim())
     .filter(Boolean)
     .flatMap((value) =>
-      grouped.map((g) => {
-        const own = groupOverrideStyle(content, value, g.roleKind ?? null);
-        return {
-          ...g,
-          key: `x:${value}\n${g.key}`,
-          name: variable ? fillGroupValue(g.name, variable, value) : g.name,
-          style: own ?? g.style,
-          value,
-          own: !!own,
-        };
-      }),
+      grouped.map((g) => ({
+        key: `${value}\n${g.key}`,
+        name: variable ? fillGroupValue(g.name, variable, value) : g.name,
+        color: g.style.color ?? null,
+      })),
     );
-  const all = [...common, ...grouped, ...expanded];
+  const all = [...common, ...grouped];
   const [selected, setSelected] = useState<string | undefined>(all[0]?.key);
   const role = all.find((r) => r.key === selected);
   if (all.length === 0) {
@@ -99,7 +89,6 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
       >
         <RoleDot color={r.style.color ?? null} />
         <TemplateText text={r.name} className="min-w-0 flex-1 truncate" />
-        {r.own ? <span className="shrink-0 text-caption text-primary">따로</span> : null}
       </button>
     </li>
   );
@@ -118,17 +107,25 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
           {grouped.length ? (
             <>
               <TreeSectionLabel>{`그룹 역할 · ${groupRepeatLabel(content)}`}</TreeSectionLabel>
-              {subLabel("새 그룹 기본값", "이름 규칙과 기본 설정 · 따로 두지 않은 역할과 적용할 때 더한 그룹이 따라요")}
-              <ul aria-label="새 그룹 기본값 목록" className="flex flex-col gap-0.5">
+              {subLabel(
+                "그룹 역할 설정",
+                `이름 규칙과 설정 · 모든 ${variable ?? "그룹"}의 역할이 따라요 (적용할 때 더한 ${variable ?? "그룹"}도)`,
+              )}
+              <ul aria-label="그룹 역할 설정 목록" className="flex flex-col gap-0.5">
                 {grouped.map(item)}
               </ul>
               {expanded.length ? (
                 <>
                   <div className="border-t border-border pt-2">
-                    {subLabel("만들어질 그룹 역할", `예시 ${variable ?? "그룹"}마다 · 따로 둔 역할은 '따로'`)}
+                    {subLabel("만들어질 그룹 역할", `예시 ${variable ?? "그룹"}로 만들어지는 역할 · 보기만`)}
                   </div>
                   <ul aria-label="만들어질 그룹 역할 목록" className="flex flex-col gap-0.5">
-                    {expanded.map(item)}
+                    {expanded.map((x) => (
+                      <li key={x.key} className="flex h-8 min-w-0 items-center gap-2 px-2 text-body text-foreground">
+                        <RoleDot color={x.color} />
+                        <TemplateText text={x.name} className="min-w-0 flex-1 truncate" />
+                      </li>
+                    ))}
                   </ul>
                 </>
               ) : null}
@@ -161,17 +158,7 @@ function RoleView({ content, entry }: { content: GuildTemplateContent; entry: Ro
         </h3>
       </div>
       <PanelSection title="기본 정보">
-        {entry.value !== undefined ? (
-          <>
-            <PanelRow label={variable ?? "그룹"}>{entry.value}</PanelRow>
-            <PanelRow label="역할 구분">
-              {entry.roleKind ?? <span className="text-muted-foreground">없음 (그룹 역할)</span>}
-            </PanelRow>
-            <PanelRow label="설정" help="따로 두지 않으면 새 그룹 기본값을 따라요.">
-              {entry.own ? "따로 설정" : "기본값 따름"}
-            </PanelRow>
-          </>
-        ) : isGroup ? (
+        {isGroup ? (
           <>
             <PanelRow label="만드는 개수">그룹마다</PanelRow>
             <PanelRow

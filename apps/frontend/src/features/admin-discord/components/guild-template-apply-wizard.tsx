@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
-import { LayoutTemplate, ListOrdered, Palette, Plus, Trash2 } from "lucide-react";
+import { LayoutTemplate, ListOrdered, Plus, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -14,7 +14,6 @@ import { HelpTip } from "@/components/ui/help-tip";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { DiscardDialog } from "@/features/admin-org/components/shared";
-import { staffAccessQuery } from "@/features/staff/api";
 import { errorText } from "@/features/admin-org/text";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +27,6 @@ import {
   hasInputs,
   inputErrors,
   inputProblems,
-  isNewGroup,
   MAX_ROWS,
   groupItemExamples,
   type GroupItemExample,
@@ -46,9 +44,7 @@ import {
   roleCount,
   type GuildTemplate,
 } from "../guild-templates";
-import { remapOverrideValues } from "../guild-template-draft";
 import { NumberFillDialog } from "./guild-template-group-editor";
-import { GroupRolesDialog } from "./guild-template-group-roles-dialog";
 import { GuildTemplateScopeBadge } from "./guild-template-parts";
 import { PlanItemList, PlanSummaryTiles } from "./guild-template-plan";
 import { StepBar } from "./step-bar";
@@ -337,14 +333,9 @@ function InputsStep({
   const variables = template.content.variables ?? [];
   const label = groupVariable(template.content);
   const system = { 과정명: cohort.bootcamp_name, 기수: `${cohort.cohort_number}기` };
-  // 그룹 값을 고치면 새 그룹의 역할 설정이 따라가고, 뺀 그룹의 설정은 지운다 (F152)
-  const setGroups = (groups: string[]) =>
-    onChange({ ...inputs, groups, overrides: remapOverrideValues(inputs.overrides, inputs.groups, groups) });
+  const setGroups = (groups: string[]) => onChange({ ...inputs, groups });
   const kind = template.content.kind ?? "BASIC";
   const [filling, setFilling] = useState(false);
-  const [styling, setStyling] = useState<string | null>(null);
-  const access = useQuery(staffAccessQuery);
-  const overrideOf = (value: string) => inputs.overrides.find((o) => o.value.trim() === value.trim()) ?? null;
   return (
     <>
       <PanelSection title="시스템 변수" actions={<HelpTip label="시스템 변수">{SYSTEM_VARIABLE_HELP}</HelpTip>}>
@@ -394,20 +385,6 @@ function InputsStep({
                   placeholder={label}
                   onChange={(e) => setGroups(inputs.groups.map((x, j) => (j === i ? e.target.value : x)))}
                 />
-                {isNewGroup(template, value) ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-label={`${value.trim()} 역할 설정`}
-                    onClick={() => setStyling(value.trim())}
-                    className="shrink-0"
-                  >
-                    <Palette />
-                    역할 설정
-                    {overrideOf(value) ? <span className="text-caption text-primary">따로</span> : null}
-                  </Button>
-                ) : null}
                 <Button
                   type="button"
                   variant="ghost"
@@ -431,26 +408,8 @@ function InputsStep({
               숫자로 채우기
             </Button>
           </div>
-          <p className="text-caption text-muted-foreground">
-            템플릿에 없는 {label}을 넣으면 [역할 설정]으로 그 {label}의 역할 색·권한을 따로 정할 수 있어요. 그대로 두면
-            새 그룹 기본값을 따라요.
-          </p>
           <GroupExamples label={label} examples={groupItemExamples(template.content, inputs, system)} />
         </PanelSection>
-      ) : null}
-      {styling ? (
-        <GroupRolesDialog
-          content={template.content}
-          value={styling}
-          override={overrideOf(styling)}
-          superAdmin={!!access.data?.is_super_admin}
-          onCancel={() => setStyling(null)}
-          onSave={(next) => {
-            const rest = inputs.overrides.filter((o) => o.value.trim() !== styling);
-            onChange({ ...inputs, overrides: next ? [...rest, next] : rest });
-            setStyling(null);
-          }}
-        />
       ) : null}
       {label && filling ? (
         <NumberFillDialog
