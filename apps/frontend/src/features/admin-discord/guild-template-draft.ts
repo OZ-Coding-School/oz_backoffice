@@ -9,7 +9,16 @@ import type {
   TemplateRoleStyle,
 } from "./guild-templates";
 import type { TemplateKind } from "./guild-templates";
-import { DEFAULT_PREFIX, GROUP_KIND_PREFIX, GROUP_ROLE, groupVariable } from "./guild-templates";
+import {
+  DEFAULT_GROUP_CATEGORY_NAME,
+  DEFAULT_PREFIX,
+  EVERYONE,
+  GROUP_CATEGORY_KEY,
+  GROUP_KIND_PREFIX,
+  GROUP_ROLE,
+  groupVariable,
+  isGroupCategory,
+} from "./guild-templates";
 
 /** 편집 중인 템플릿 (F132): 저장 전까지 화면에만 있고 [저장]으로 통째로 보낸다 */
 export interface GuildTemplateDraft {
@@ -227,6 +236,8 @@ export function removeRole(content: GuildTemplateContent, roleKey: string): Guil
  */
 export function withKind(content: GuildTemplateContent, kind: TemplateKind): GuildTemplateContent {
   if (kind === "BASIC") {
+    // 기본 그룹 카테고리는 그룹형에만 있다 (F146)
+    const categories = (content.categories ?? []).filter((k) => !isGroupCategory(k));
     const plain = <T extends { per_group?: boolean }>(x: T): T => ({ ...x, per_group: false });
     const strip = (rows: readonly TemplateOverwrite[] | undefined) =>
       (rows ?? []).filter((o) => o.role !== GROUP_ROLE && !o.role.startsWith(GROUP_KIND_PREFIX));
@@ -235,17 +246,25 @@ export function withKind(content: GuildTemplateContent, kind: TemplateKind): Gui
       kind,
       group: null,
       channels: (content.channels ?? []).map((ch) => ({ ...plain(ch), overwrites: strip(ch.overwrites) })),
-      categories: (content.categories ?? []).map((k) => ({
+      categories: categories.map((k) => ({
         ...plain(k),
         overwrites: strip(k.overwrites),
         channels: (k.channels ?? []).map((ch) => ({ ...plain(ch), overwrites: strip(ch.overwrites) })),
       })),
     };
   }
-  const before = content.kind && content.kind !== "BASIC" ? DEFAULT_PREFIX[content.kind] : "";
+  const previous = content.kind && content.kind !== "BASIC" ? content.kind : null;
+  const before = previous ? DEFAULT_PREFIX[previous] : "";
   const g = content.group;
-  return {
+  // 기본 그룹 카테고리 이름이 이전 유형의 기본값 그대로면 새 유형의 기본값으로
+  const renamed = (content.categories ?? []).map((k) =>
+    isGroupCategory(k) && previous && k.name === DEFAULT_GROUP_CATEGORY_NAME[previous]
+      ? { ...k, name: DEFAULT_GROUP_CATEGORY_NAME[kind] }
+      : k,
+  );
+  return withGroupCategory({
     ...content,
+    categories: renamed,
     kind,
     group: g
       ? { ...g, prefix: (g.prefix ?? "") === before ? DEFAULT_PREFIX[kind] : (g.prefix ?? "") }
@@ -255,7 +274,28 @@ export function withKind(content: GuildTemplateContent, kind: TemplateKind): Gui
           role: style(null),
           role_kinds: [],
         },
+  });
+}
+
+/**
+ * 그룹형 템플릿에 기본 그룹 카테고리가 없으면 맨 위에 넣는다 (F146): 이름은 유형별 기본값,
+ * 비공개(@everyone 보기 거부) + 같은 그룹의 그룹 역할 보기 허용. 키 'group'이 다른 용도로 쓰이면 넣지 않는다.
+ */
+export function withGroupCategory(content: GuildTemplateContent): GuildTemplateContent {
+  const kind = content.kind ?? "BASIC";
+  const categories = content.categories ?? [];
+  if (kind === "BASIC" || !content.group || categories.some((k) => k.key === GROUP_CATEGORY_KEY)) return content;
+  const category: TemplateCategory = {
+    key: GROUP_CATEGORY_KEY,
+    name: DEFAULT_GROUP_CATEGORY_NAME[kind],
+    overwrites: [
+      { role: EVERYONE, view_channel: "deny", send_messages: "inherit" },
+      { role: GROUP_ROLE, view_channel: "allow", send_messages: "inherit" },
+    ],
+    channels: [],
+    per_group: true,
   };
+  return { ...content, categories: [category, ...categories] };
 }
 
 /** [숫자로 채우기] (F143): 시작~끝 번호에 앞뒤 글자를 붙인 목록 */

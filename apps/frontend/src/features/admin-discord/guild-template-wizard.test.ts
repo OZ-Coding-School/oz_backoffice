@@ -1,6 +1,6 @@
 import type { StaffAccess } from "@/features/staff/api";
 
-import { draftProblems, normalizeContent, numberedValues, withKind } from "./guild-template-draft";
+import { draftProblems, normalizeContent, numberedValues, withGroupCategory, withKind } from "./guild-template-draft";
 import {
   exampleNames,
   exampleSystem,
@@ -125,6 +125,27 @@ describe("서버 템플릿 위저드 도우미 (F138·G36)", () => {
       overwrites: [{ role: "r", view_channel: "allow", send_messages: "inherit" }],
     });
     expect(stepsFor(basic)).toEqual(["info", "roles", "channels", "preview"]);
+  });
+
+  it("기본 그룹 카테고리: 그룹형이면 맨 위에 유형별 이름으로, 유형을 바꾸면 기본 이름만 따라가고, 기본이면 뺀다 (F146)", () => {
+    const names = (c: GuildTemplateContent) => (c.categories ?? []).map((k) => [k.key, k.name, k.per_group]);
+    const project = withKind(CONTENT, "PROJECT");
+    expect(names(project)[0]).toEqual(["group", "프로젝트-{팀명}", true]);
+    expect(project.categories?.[0]?.overwrites).toEqual([
+      { role: "@everyone", view_channel: "deny", send_messages: "inherit" },
+      { role: "@group", view_channel: "allow", send_messages: "inherit" },
+    ]);
+    expect(names(withKind(project, "LEVEL"))[0]).toEqual(["group", "{반 이름}", true]);
+    expect(names(withKind(project, "STUDY"))[0]).toEqual(["group", "스터디-{팀명}", true]);
+    const renamed = {
+      ...project,
+      categories: (project.categories ?? []).map((k, i) => (i === 0 ? { ...k, name: "{팀명} 방" } : k)),
+    };
+    expect(names(withKind(renamed, "GROUP"))[0]).toEqual(["group", "{팀명} 방", true]);
+    expect(names(withKind(project, "BASIC"))).toEqual(names(CONTENT));
+    // 이미 있으면 그대로, 기본 템플릿에는 넣지 않는다
+    expect(withGroupCategory(project)).toBe(project);
+    expect(withGroupCategory(CONTENT)).toBe(CONTENT);
   });
 
   it("숫자로 채우기: 시작 ~ 끝에 앞뒤 글자, 시작이 끝보다 크면 빈 목록", () => {

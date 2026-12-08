@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Folder, GripVertical, Hash, Plus, Trash2, Volume2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Folder, GripVertical, Hash, Lock, Plus, Trash2, Volume2, X } from "lucide-react";
 import { useId, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
@@ -6,6 +6,12 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -27,6 +33,8 @@ import {
   EVERYONE,
   GROUP_KIND_PREFIX,
   GROUP_ROLE,
+  groupVariable,
+  isGroupCategory,
   isPrivate,
   overwriteRole,
   type GuildTemplateContent,
@@ -88,20 +96,27 @@ export function ChannelsEditor() {
   const targetCat = sel?.kind === "category" ? sel.key : sel?.kind === "channel" ? sel.cat : null;
   const total = totalChannels(content);
 
-  const addCategory = () => {
+  // 채널 추가 자리: 고른 카테고리(가득 찼으면 카테고리 밖)
+  const addTarget =
+    targetCat !== null && channelsOf(content, targetCat).length < MAX_CHANNELS_PER_CATEGORY ? targetCat : null;
+  // 그룹마다 만드는 카테고리 안이면 고르지 않고 카테고리를 따른다 (F145)
+  const addInherits = perGroupOf(
+    content,
+    categories.find((k) => k.key === addTarget),
+  );
+  const addCategory = (perGroup = false) => {
     const key = newKey(
       "cat",
       categories.map((k) => k.key),
     );
     setContent({
       ...content,
-      categories: [...categories, { key, name: "", overwrites: [], channels: [], per_group: false }],
+      categories: [...categories, { key, name: "", overwrites: [], channels: [], per_group: perGroup }],
     });
     setSel({ kind: "category", key });
   };
-  const addChannel = () => {
-    const cat =
-      targetCat !== null && channelsOf(content, targetCat).length < MAX_CHANNELS_PER_CATEGORY ? targetCat : null;
+  const addChannel = (perGroup = false) => {
+    const cat = addTarget;
     const list = channelsOf(content, cat);
     const channel: TemplateChannel = {
       type: "TEXT",
@@ -109,7 +124,7 @@ export function ChannelsEditor() {
       topic: null,
       sync_permissions: cat !== null,
       overwrites: [],
-      per_group: false,
+      per_group: perGroup && !addInherits,
     };
     setContent(withChannels(content, cat, [...list, channel]));
     setSel({ kind: "channel", cat, index: list.length });
@@ -131,8 +146,23 @@ export function ChannelsEditor() {
       cat,
       channelsOf(content, cat).filter((_, i) => i !== index),
     );
-    // 카테고리 밖으로 옮기면 동기화를 끈다, 카테고리 안으로 옮기면 그대로 둔다
-    const moved = { ...ch, sync_permissions: to !== null && ch.sync_permissions };
+    // 카테고리 밖으로 옮기면 동기화를 끈다, 카테고리 안으로 옮기면 그대로 둔다.
+    // 만드는 개수는 그대로 (F145): 그룹마다 카테고리로 들어가면 카테고리를 따르고, 나오면 채널이 그룹마다
+    const perGroup =
+      perGroupOf(content, ch) ||
+      perGroupOf(
+        content,
+        categories.find((k) => k.key === cat),
+      );
+    const intoGroup = perGroupOf(
+      content,
+      categories.find((k) => k.key === to),
+    );
+    const moved = {
+      ...ch,
+      sync_permissions: to !== null && ch.sync_permissions,
+      per_group: perGroup && !intoGroup,
+    };
     const target = channelsOf(removed, to);
     setContent(withChannels(removed, to, [...target, moved]));
     setSel({ kind: "channel", cat: to, index: target.length });
@@ -244,8 +274,20 @@ export function ChannelsEditor() {
           카테고리·채널을 만들고 앞 단계 역할로 볼 수 있는 사람을 정해요.
         </p>
         <div className="grid grid-cols-2 gap-2">
-          {categories.length < MAX_CATEGORIES ? <AddCard label="카테고리 추가" onClick={addCategory} /> : null}
-          {total < MAX_CHANNELS ? <AddCard label="채널 추가" onClick={addChannel} /> : null}
+          {categories.length < MAX_CATEGORIES ? (
+            content.group ? (
+              <AddChoice label="카테고리 추가" content={content} onAdd={addCategory} />
+            ) : (
+              <AddCard label="카테고리 추가" onClick={() => addCategory()} />
+            )
+          ) : null}
+          {total < MAX_CHANNELS ? (
+            content.group && !addInherits ? (
+              <AddChoice label="채널 추가" content={content} onAdd={addChannel} />
+            ) : (
+              <AddCard label="채널 추가" onClick={() => addChannel()} />
+            )
+          ) : null}
         </div>
         <p className="px-2 text-caption text-muted-foreground">
           카테고리 {categories.length}/{MAX_CATEGORIES} · 채널 {total}/{MAX_CHANNELS} · 채널 추가는 고른 카테고리 끝에
@@ -290,6 +332,7 @@ export function ChannelsEditor() {
                       type="CATEGORY"
                       name={cat.name}
                       repeat={!!cat.per_group}
+                      fixed={!!content.group && isGroupCategory(cat)}
                       locked={isPrivate(cat.overwrites ?? [])}
                       active={sel?.kind === "category" && sel.key === cat.key}
                       onSelect={() => setSel({ kind: "category", key: cat.key })}
@@ -355,12 +398,55 @@ export function ChannelsEditor() {
   );
 }
 
+/** 그룹형 템플릿의 추가 버튼 (F145): 버튼 아래 작은 메뉴에서 그룹마다 / 공통 하나를 고른다. 만든 뒤에는 바꾸지 않는다 */
+function AddChoice({
+  label,
+  content,
+  onAdd,
+}: {
+  label: string;
+  content: GuildTemplateContent;
+  onAdd: (perGroup: boolean) => void;
+}) {
+  const variable = groupVariable(content);
+  const examples = (content.group?.example_values ?? []).map((v) => v.trim()).filter(Boolean);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <AddCard label={label} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-72">
+        <DropdownMenuItem onSelect={() => onAdd(true)} className="flex-col items-start gap-0.5">
+          <span className="text-body-strong">그룹마다 만들기</span>
+          <span className="text-caption text-muted-foreground">
+            {`${variable ?? "그룹"}마다 하나씩${examples.length ? ` (예시 값으로 ${examples.length}개)` : ""}`}
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onAdd(false)} className="flex-col items-start gap-0.5">
+          <span className="text-body-strong">공통 하나</span>
+          <span className="text-caption text-muted-foreground">서버에 하나만</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** 그룹형 템플릿에서 만드는 개수 줄 (F145: 추가할 때 정하고 바꾸지 않는다) */
+function CountRow({ text }: { text: string }) {
+  return (
+    <PanelRow label="만드는 개수" help="추가할 때 정하고 바꿀 수 없어요. 바꾸려면 빼고 다시 추가하세요.">
+      <span className="font-normal">{text}</span>
+    </PanelRow>
+  );
+}
+
 const ICONS = { TEXT: Hash, VOICE: Volume2, CATEGORY: Folder } as const;
 
 function TreeButton({
   type,
   name,
   repeat,
+  fixed = false,
   locked,
   active,
   onSelect,
@@ -368,6 +454,8 @@ function TreeButton({
   type: "TEXT" | "VOICE" | "CATEGORY";
   name: string;
   repeat: boolean;
+  /** 기본 그룹 카테고리 (F146): 뺄 수 없다 */
+  fixed?: boolean;
   locked: boolean;
   active: boolean;
   onSelect: () => void;
@@ -392,6 +480,7 @@ function TreeButton({
       )}
       {locked ? <Badge variant="secondary">비공개</Badge> : null}
       {repeat ? <Badge variant="info">그룹마다</Badge> : null}
+      {fixed ? <Lock aria-label="기본 그룹 카테고리" className="size-3.5 shrink-0 text-muted-foreground" /> : null}
     </button>
   );
 }
@@ -419,18 +508,27 @@ function CategoryFields({
 }) {
   const id = useId();
   const perGroup = perGroupOf(content, k);
+  const fixed = !!content.group && isGroupCategory(k);
   return (
     <section aria-label="카테고리 편집" className="flex flex-col gap-4">
       <FieldsHead
         icon={<Folder aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
         title={k.name.trim() ? <TemplateText text={k.name} /> : "새 카테고리"}
         action={
-          <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
-            <Trash2 />
-            카테고리 빼기
-          </Button>
+          fixed ? null : (
+            <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+              <Trash2 />
+              카테고리 빼기
+            </Button>
+          )
         }
       />
+      {fixed ? (
+        <p className="flex items-center gap-1.5 text-caption text-muted-foreground">
+          <Lock aria-hidden className="size-3.5" />
+          그룹형 템플릿의 기본 그룹 카테고리예요. 뺄 수 없고 이름·권한·채널은 고칠 수 있어요.
+        </p>
+      ) : null}
       <PanelSection title="기본 정보">
         <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
           <NameField
@@ -439,9 +537,10 @@ function CategoryFields({
             value={k.name}
             onChange={(name) => onUpdate({ name })}
             perGroup={perGroup}
-            placeholder="예: {기수} 공지"
+            placeholder={perGroup ? `예: {${groupVariable(content) ?? ""}} 공간` : "예: {기수} 공지"}
           />
         </PanelRow>
+        {content.group ? <CountRow text={perGroup ? "그룹마다" : "공통 하나"} /> : null}
         <PanelRow label="채널">{`${(k.channels ?? []).length}개`}</PanelRow>
       </PanelSection>
       <OverwritesField
@@ -495,6 +594,11 @@ function ChannelFields({
           placeholder="예: 공지"
         />
       </PanelRow>
+      {content.group ? (
+        <CountRow
+          text={perGroupOf(content, category) ? "카테고리를 따라 그룹마다" : perGroup ? "그룹마다" : "공통 하나"}
+        />
+      ) : null}
       <PanelRow label="카테고리" htmlFor={`${id}-cat`}>
         <Select value={category?.key ?? NONE} onValueChange={(v) => onMove(v === NONE ? null : v)}>
           <SelectTrigger id={`${id}-cat`} className="w-72 font-normal">
@@ -506,7 +610,10 @@ function ChannelFields({
               <SelectItem
                 key={k.key}
                 value={k.key}
-                disabled={k.key !== category?.key && (k.channels ?? []).length >= MAX_CHANNELS_PER_CATEGORY}
+                disabled={
+                  k.key !== category?.key &&
+                  ((k.channels ?? []).length >= MAX_CHANNELS_PER_CATEGORY || (!perGroup && perGroupOf(content, k)))
+                }
               >
                 {k.name.trim() || "이름 없는 카테고리"}
               </SelectItem>

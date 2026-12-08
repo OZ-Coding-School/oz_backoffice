@@ -1,5 +1,5 @@
 import { Pencil, Plus } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -29,11 +29,11 @@ import { groupVariable } from "../guild-templates";
  * 구성·예시 값은 위저드가 컨텍스트로 내려 주고, 이름 칸은 [+ 값 넣기] 창에서 사용자 변수를 만들거나 고친다.
  */
 /** 카드 목록 맨 위 점선 추가 카드 (F86) */
-export function AddCard({ label, onClick }: { label: string; onClick: () => void }) {
+export function AddCard({ label, ...props }: { label: string } & Omit<ComponentProps<"button">, "children">) {
   return (
     <button
       type="button"
-      onClick={onClick}
+      {...props}
       className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-primary/40 bg-sidebar-accent/40 text-body text-primary-text outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Plus aria-hidden className="size-4" />
