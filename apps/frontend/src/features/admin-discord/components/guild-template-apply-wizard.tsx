@@ -371,8 +371,8 @@ function InputsStep({
       {label ? (
         <PanelSection title={`그룹 목록 · ${label}`}>
           <p className="text-caption text-muted-foreground">
-            줄마다 그룹 하나. 그룹마다 역할·카테고리·채널을 만들고 {`{${label}}`}를 그 값으로 채워요. 최대 {MAX_ROWS}
-            개.
+            템플릿의 기본값으로 채워 두었어요. 더하거나 빼거나 고칠 수 있어요. 그룹마다 역할·카테고리·채널을 만들고{" "}
+            {`{${label}}`}를 그 값으로 채워요. 최대 {MAX_ROWS}개.
           </p>
           <ol aria-label={`${label} 목록`} className="flex flex-col gap-2">
             {inputs.groups.map((value, i) => (

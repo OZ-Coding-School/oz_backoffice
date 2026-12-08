@@ -295,7 +295,11 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
           <PanelRow label="그룹 변수" help="역할·카테고리·채널 이름에 넣으면 그룹마다 그 그룹의 값으로 바뀌어요.">
             <Badge variant="info">{`{${label}}`}</Badge>
           </PanelRow>
-          <PanelRow label="예시 그룹" top="text">
+          <PanelRow
+            label="기본 그룹"
+            top="text"
+            help="기수에 적용할 때 이 목록이 미리 채워지고, 그때 더하거나 빼거나 고칠 수 있어요."
+          >
             <span className="font-normal">{exampleValues.join(", ") || "—"}</span>
           </PanelRow>
           <PanelRow label="역할 구분">{(c.group.role_kinds ?? []).map((k) => k.name).join(", ") || "없음"}</PanelRow>
@@ -312,7 +316,7 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
                   ))}
                 </ul>
                 <span className="text-caption text-muted-foreground">
-                  {`${exampleValues.length > SHOWN_GROUPS ? "… " : ""}예시 값으로 총 ${exampleValues.length * groupRoleEntries(c).length}개. 실제로는 적용할 때 넣은 목록으로 만들어요.`}
+                  {`${exampleValues.length > SHOWN_GROUPS ? "… " : ""}기본값으로 총 ${exampleValues.length * groupRoleEntries(c).length}개. 적용할 때 목록을 고치면 그 목록으로 만들어요.`}
                 </span>
               </span>
             ) : (

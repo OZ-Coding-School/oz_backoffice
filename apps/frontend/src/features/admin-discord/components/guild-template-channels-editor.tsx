@@ -476,7 +476,7 @@ function AddChoice({
         <DropdownMenuItem onSelect={() => onAdd(true)} className="flex-col items-start gap-0.5">
           <span className="text-body-strong">그룹마다 만들기</span>
           <span className="text-caption text-muted-foreground">
-            {`${variable ?? "그룹"}마다 하나씩${examples.length ? ` (예시 값으로 ${examples.length}개)` : ""}`}
+            {`${variable ?? "그룹"}마다 하나씩${examples.length ? ` (기본값으로 ${examples.length}개)` : ""}`}
           </span>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onAdd(false)} className="flex-col items-start gap-0.5">

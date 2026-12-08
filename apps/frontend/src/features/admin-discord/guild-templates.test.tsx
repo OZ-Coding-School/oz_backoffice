@@ -385,7 +385,7 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     const user = userEvent.setup();
     await user.click(within(sheet).getByRole("link", { name: /^역할/ }));
     const nav = within(sheet).getByRole("navigation", { name: "역할 목록" });
-    expect(nav).toHaveTextContent(/^그룹 역할 · 팀명마다 · 예시 2개/);
+    expect(nav).toHaveTextContent(/^그룹 역할 · 팀명마다 · 기본 2개/);
     expect(nav).not.toHaveTextContent("공통 역할");
     const groups = within(nav).getByRole("list", { name: "그룹 역할 설정 목록" });
     expect(
@@ -395,7 +395,7 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     ).toEqual(["프로젝트_팀명", "프로젝트_팀명_리더"]);
     await user.click(within(groups).getByRole("button", { name: "프로젝트_팀명_리더" }));
     expect(sheet).toHaveTextContent("역할 구분");
-    expect(sheet).toHaveTextContent("예시 이름프로젝트_1팀_리더, 프로젝트_2팀_리더");
+    expect(sheet).toHaveTextContent("만들어질 이름프로젝트_1팀_리더, 프로젝트_2팀_리더");
     // 만들어질 그룹 역할 (F153): 예시 그룹마다 펼친 역할, 보기만
     const expanded = within(nav).getByRole("list", { name: "만들어질 그룹 역할 목록" });
     expect(
@@ -594,7 +594,7 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
     // 빈 예시 값은 다음 단계로 가지 않는다
     await user.click(await within(form).findByRole("button", { name: "다음 · 역할" }));
     expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent(
-      "그룹 정보: 예시 팀명 1번째 값을 입력하세요.",
+      "그룹 정보: 기본 팀명 1번째 값을 입력하세요.",
     );
     await user.click(within(form).getByRole("button", { name: "숫자로 채우기" }));
     const fill = await screen.findByRole("dialog", { name: "숫자로 채우기" });
@@ -602,7 +602,7 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
     await user.type(within(fill).getByLabelText("끝 번호"), "4");
     expect(within(fill).getByLabelText("채울 값")).toHaveTextContent("1팀, 2팀, 3팀 … · 총 4개");
     await user.click(within(fill).getByRole("button", { name: "채우기" }));
-    expect(within(form).getByLabelText("예시 팀명 4번째 값")).toHaveValue("4팀");
+    expect(within(form).getByLabelText("기본 팀명 4번째 값")).toHaveValue("4팀");
     await user.click(within(form).getByRole("button", { name: "4번째 값 빼기" }));
     await user.click(within(form).getByRole("button", { name: "역할 구분 추가" }));
     await user.type(within(form).getByLabelText("역할 구분 1번째"), "리더");
@@ -616,7 +616,7 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
       "프로젝트_3팀, 프로젝트_3팀_리더",
     ]);
     expect(
-      within(form).getByText("예시 값으로 총 6개. 실제로는 적용할 때 넣은 목록으로 만들어요."),
+      within(form).getByText("기본값으로 총 6개. 적용할 때 목록을 고치면 그 목록으로 만들어요."),
     ).toBeInTheDocument();
 
     await user.click(within(form).getByRole("button", { name: "다음 · 역할" }));
@@ -1170,7 +1170,7 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     await user.click(within(form).getByRole("button", { name: "채널 추가" }));
     const menu = await screen.findByRole("menu");
     expect(within(menu).getByRole("menuitem", { name: /^그룹마다 만들기/ })).toHaveTextContent(
-      "팀명마다 하나씩 (예시 값으로 2개)",
+      "팀명마다 하나씩 (기본값으로 2개)",
     );
     await user.click(within(menu).getByRole("menuitem", { name: /^공통 하나/ }));
     const editor = within(form).getByRole("region", { name: "채널 편집" });
@@ -1231,7 +1231,7 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     const { calls, user, form } = await openGroup("channels");
     const nav = tree(form);
     const navEl = within(form).getByRole("navigation", { name: "채널 목록" });
-    expect(navEl).toHaveTextContent(/^공통.*팀명마다 · 예시 2개/);
+    expect(navEl).toHaveTextContent(/^공통.*팀명마다 · 기본 2개/);
     // 공통 섹션 첫 카테고리는 위로 못 가고, 그룹마다 섹션 첫 카테고리도 공통 위로 못 간다
     await user.click(nav.getByRole("button", { name: /^안내$/ }));
     await user.click(within(form).getByRole("button", { name: "채널 추가" }));

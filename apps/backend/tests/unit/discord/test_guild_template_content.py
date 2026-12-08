@@ -92,13 +92,13 @@ def test_group_rules() -> None:
         ],
     )
     errors = _errors(data)
-    assert any("예시 그룹 목록: 값 '1팀'이 겹칩니다" in e for e in errors)
-    assert any("예시 그룹 목록 3번째 값을 입력하세요" in e for e in errors)
+    assert any("기본 그룹 목록: 값 '1팀'이 겹칩니다" in e for e in errors)
+    assert any("기본 그룹 목록 3번째 값을 입력하세요" in e for e in errors)
     assert any("역할 구분: '리더'가 중복됩니다" in e for e in errors)
     assert any("역할 구분 '{x}': 이름에 변수를 쓸 수 없습니다" in e for e in errors)
     data = example()
     data["group"]["example_values"] = []
-    assert _has(data, "예시 그룹 목록: 그룹을 하나 이상 넣으세요")
+    assert _has(data, "기본 그룹 목록: 그룹을 하나 이상 넣으세요")
 
 
 def test_group_role_names_need_group_value() -> None:

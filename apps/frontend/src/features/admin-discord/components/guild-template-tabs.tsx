@@ -117,7 +117,7 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
               {expanded.length ? (
                 <>
                   <div className="border-t border-border pt-2">
-                    {subLabel("만들어질 그룹 역할", `예시 ${variable ?? "그룹"}로 만들어지는 역할 · 보기만`)}
+                    {subLabel("만들어질 그룹 역할", `기본 ${variable ?? "그룹"}로 만들어지는 역할 · 보기만`)}
                   </div>
                   <ul aria-label="만들어질 그룹 역할 목록" className="flex flex-col gap-0.5">
                     {expanded.map((x) => (
@@ -168,7 +168,7 @@ function RoleView({ content, entry }: { content: GuildTemplateContent; entry: Ro
               {entry.roleKind ?? <span className="text-muted-foreground">없음 (그룹 역할)</span>}
             </PanelRow>
             {variable && examples.length ? (
-              <PanelRow label="예시 이름" top="text">
+              <PanelRow label="만들어질 이름" top="text">
                 <span className="font-normal">
                   {`${examples
                     .slice(0, SHOWN_GROUPS)

@@ -235,8 +235,8 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
               <h4 className="text-caption-strong text-muted-foreground">만들어질 그룹 역할</h4>
               <span className="text-caption text-muted-foreground">
                 {expanded.length
-                  ? `예시 ${variable ?? "그룹"}로 만들어지는 역할 · 보기만`
-                  : `그룹 정보 단계에서 예시 ${variable ?? "그룹"}을 넣으면 보여요.`}
+                  ? `기본 ${variable ?? "그룹"}로 만들어지는 역할 · 보기만`
+                  : `그룹 정보 단계에서 기본 ${variable ?? "그룹"}을 넣으면 보여요.`}
               </span>
             </div>
             {expanded.length ? (

@@ -170,7 +170,7 @@ export function groupVariable(content: GuildTemplateContent): string | null {
 export function groupRepeatLabel(content: GuildTemplateContent): string {
   const variable = groupVariable(content) ?? "그룹";
   const count = (content.group?.example_values ?? []).filter((v) => v.trim()).length;
-  return `${variable}마다${count ? ` · 예시 ${count}개` : ""}`;
+  return `${variable}마다${count ? ` · 기본 ${count}개` : ""}`;
 }
 
 /** 그룹 역할 이름 기본값 (G37): 유형별 앞말 + 그룹 변수 (+ `_역할 구분`) */

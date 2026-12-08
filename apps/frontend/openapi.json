@@ -26922,7 +26922,7 @@
               }
             ],
             "title": "Groups",
-            "description": "그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)"
+            "description": "그룹 목록 (그룹형만, 없으면 템플릿의 기본 그룹 목록)"
           },
           "content": {
             "$ref": "#/components/schemas/DiscordGuildTemplateContent",
@@ -29164,7 +29164,7 @@
               }
             ],
             "title": "Groups",
-            "description": "그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)"
+            "description": "그룹 목록 (그룹형만, 없으면 템플릿의 기본 그룹 목록)"
           },
           "template_id": {
             "type": "string",
@@ -29293,7 +29293,7 @@
             "type": "array",
             "maxItems": 20,
             "title": "Example Values",
-            "description": "미리보기용 예시 그룹 목록"
+            "description": "기본 그룹 목록 (적용할 때 미리 채움)"
           },
           "role": {
             "$ref": "#/components/schemas/DiscordTemplateRoleStyle",

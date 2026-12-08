@@ -242,14 +242,14 @@ describe("서버 템플릿 위저드 도우미 (F138·G36)", () => {
     });
     expect(stepProblems("group", draft({}), true)).toEqual([]);
     expect(stepProblems("group", draft({ example_values: ["", "A", "A"] }), true)).toEqual([
-      "그룹 정보: 예시 팀명 1번째 값을 입력하세요.",
-      "그룹 정보: 예시 팀명 값 'A'이 겹쳐요.",
+      "그룹 정보: 기본 팀명 1번째 값을 입력하세요.",
+      "그룹 정보: 기본 팀명 값 'A'이 겹쳐요.",
     ]);
     expect(stepProblems("group", draft({ example_values: [] }), true)).toEqual([
-      "그룹 정보: 예시 팀명을 하나 이상 넣으세요.",
+      "그룹 정보: 기본 팀명을 하나 이상 넣으세요.",
     ]);
     expect(stepProblems("group", draft({ example_values: numberedValues(1, 21, "", "팀") }), true)).toEqual([
-      "그룹 정보: 예시 팀명은 20개까지예요.",
+      "그룹 정보: 기본 팀명은 20개까지예요.",
     ]);
     const kind = (name: string) => ({
       name,
@@ -265,6 +265,6 @@ describe("서버 템플릿 위저드 도우미 (F138·G36)", () => {
     ]);
     // 그룹 정보 문제는 다른 단계에 나오지 않는다
     expect(stepProblems("roles", draft({ example_values: [] }), true)).toEqual([]);
-    expect(draftProblems(draft({ example_values: [] }), true)).toContain("그룹 정보: 예시 팀명을 하나 이상 넣으세요.");
+    expect(draftProblems(draft({ example_values: [] }), true)).toContain("그룹 정보: 기본 팀명을 하나 이상 넣으세요.");
   });
 });

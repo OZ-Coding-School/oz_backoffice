@@ -186,7 +186,7 @@ class DiscordTemplateGroup(BaseModel):
 
     role_name: Text = Field(description="그룹마다 만드는 그룹 역할 이름 (그룹 변수 필수)")
     example_values: list[Annotated[str, Field(max_length=100)]] = Field(
-        default_factory=list, max_length=20, description="미리보기용 예시 그룹 목록"
+        default_factory=list, max_length=20, description="기본 그룹 목록 (적용할 때 미리 채움)"
     )
     role: DiscordTemplateRoleStyle = Field(
         default_factory=DiscordTemplateRoleStyle, description="그룹 역할의 색·권한"
@@ -403,7 +403,7 @@ class DiscordTemplateInputValues(BaseModel):
     groups: list[Value] | None = Field(
         default=None,
         max_length=20,
-        description="그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)",
+        description="그룹 목록 (그룹형만, 없으면 템플릿의 기본 그룹 목록)",
     )
 
     def domain(self) -> ApplyInput:
