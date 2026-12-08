@@ -103,3 +103,4 @@
 | 99 | [FD-6e-1 서버 템플릿 미리보기 볼 수 있는 역할만·변수 용어](99_discord_guild_template_feedback_terms.md) | 완료 (#288) |
 | 100 | [FD-6e-2 서버 템플릿 항목 만드는 개수 먼저 고르기](100_discord_guild_template_count_first.md) | 완료 (#289) |
 | 101 | [FD-6f-1 서버 템플릿 유형 선택·그룹 정보 단계](101_discord_guild_template_kind_group_info.md) | 완료 (#291) |
+| 102 | [FD-6f-2 서버 템플릿 그룹 역할·그룹마다 카테고리·채널·기본 그룹 카테고리](102_discord_guild_template_group_roles_channels.md) | PR 진행 중 |
