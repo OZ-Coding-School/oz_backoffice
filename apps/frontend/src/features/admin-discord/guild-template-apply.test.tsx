@@ -13,6 +13,7 @@ import {
   applyBody,
   emptyInputs,
   inputProblems,
+  isNewGroup,
   type ApplyRequest,
   type PlanItem,
   type TemplateApplication,
@@ -243,7 +244,7 @@ describe("서버 템플릿 적용 입력 (FD-6c-1)", () => {
     expect(inputProblems(COURSE, inputs)).toContain("'팀명'은 20개까지예요.");
     inputs.groups = ["A", "A"];
     expect(inputProblems(COURSE, inputs)).toContain("'팀명' 값 'A'이 겹쳐요.");
-    expect(emptyInputs(PLAIN)).toEqual({ variables: {}, groups: [] });
+    expect(emptyInputs(PLAIN)).toEqual({ variables: {}, groups: [], overrides: [] });
   });
 
   it("요청 본문은 값의 앞뒤 공백을 지우고, 그룹형이면 그룹 목록을 보낸다", () => {
@@ -254,8 +255,35 @@ describe("서버 템플릿 적용 입력 (FD-6c-1)", () => {
       template_id: T_COURSE,
       variables: { 트랙: "AI", 담당: "운영팀" },
       groups: ["1팀"],
+      group_overrides: [],
     });
-    expect(applyBody(PLAIN, emptyInputs(PLAIN))).toEqual({ template_id: T_PLAIN, variables: {}, groups: null });
+    expect(applyBody(PLAIN, emptyInputs(PLAIN))).toEqual({
+      template_id: T_PLAIN,
+      variables: {},
+      groups: null,
+      group_overrides: [],
+    });
+  });
+
+  it("새 그룹의 역할 설정은 템플릿에 없고 목록에 남은 그룹만 보낸다 (F152)", () => {
+    const withExample = {
+      ...COURSE,
+      content: { ...COURSE.content, group: { ...COURSE.content.group!, example_values: ["1팀"] } },
+    };
+    expect(isNewGroup(withExample, " 1팀 ")).toBe(false);
+    expect(isNewGroup(withExample, "새팀")).toBe(true);
+    expect(isNewGroup(withExample, " ")).toBe(false);
+    const style = { color: "#FF0000", hoist: true, mentionable: false, permissions: [] };
+    const inputs = {
+      variables: { 트랙: "AI" },
+      groups: ["1팀", "새팀"],
+      overrides: [
+        { value: "1팀", role: style, role_kinds: [] },
+        { value: "새팀", role: style, role_kinds: [] },
+        { value: "뺀팀", role: style, role_kinds: [] },
+      ],
+    };
+    expect(applyBody(withExample, inputs).group_overrides).toEqual([{ value: "새팀", role: style, role_kinds: [] }]);
   });
 });
 
@@ -333,6 +361,7 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
       template_id: T_COURSE,
       variables: { 트랙: "AI", 담당: "운영팀" },
       groups: ["1팀", "2팀"],
+      group_overrides: [],
     });
 
     await user.click(screen.getByRole("button", { name: "적용" }));
@@ -367,6 +396,46 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
         .getAllByRole("textbox")
         .map((i) => (i as HTMLInputElement).value),
     ).toEqual(["1팀", "2팀", "3팀"]);
+  });
+
+  it("템플릿에 없는 그룹은 [역할 설정]으로 역할마다 따로 설정해 보낸다 (F152)", async () => {
+    const calls = mockApi();
+    const user = userEvent.setup();
+    await renderRoute(TAB);
+    await user.click(await screen.findByRole("button", { name: "템플릿 적용" }));
+    await user.click(await screen.findByRole("radio", { name: /백엔드 기수 서버/ }));
+    await user.click(screen.getByRole("button", { name: "다음 · 값 입력" }));
+    await user.type(await screen.findByLabelText("트랙"), "AI");
+    // 빈 줄에는 [역할 설정]이 없다
+    expect(screen.queryByRole("button", { name: /역할 설정/ })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("팀명 1번째 값"), "새팀");
+    await user.click(screen.getByRole("button", { name: "새팀 역할 설정" }));
+    const dialog = await screen.findByRole("dialog", { name: "'새팀' 역할 설정" });
+    const roles = within(dialog).getByRole("list", { name: "새팀 역할 목록" });
+    expect(
+      within(roles)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["프로젝트_새팀", "프로젝트_새팀_리더"]);
+    await user.click(within(roles).getByRole("button", { name: "프로젝트_새팀_리더" }));
+    const editor = within(dialog).getByRole("region", { name: "새 그룹 역할 편집" });
+    expect(editor).toHaveTextContent("기본값 따름");
+    await user.click(within(editor).getByLabelText("따로 표시"));
+    expect(editor).toHaveTextContent("따로 설정");
+    await user.click(within(dialog).getByRole("button", { name: "저장" }));
+    expect(screen.getByRole("button", { name: "새팀 역할 설정" })).toHaveTextContent("따로");
+    // 그룹 이름을 고치면 설정이 따라간다
+    await user.type(screen.getByLabelText("팀명 1번째 값"), "2");
+    expect(screen.getByRole("button", { name: "새팀2 역할 설정" })).toHaveTextContent("따로");
+    await user.click(screen.getByRole("button", { name: "다음 · 미리보기" }));
+    await screen.findByLabelText("항목 요약");
+    expect(calls[0]?.body.group_overrides).toEqual([
+      {
+        value: "새팀2",
+        role: null,
+        role_kinds: [{ name: "리더", color: null, hoist: true, mentionable: false, permissions: [] }],
+      },
+    ]);
   });
 
   it("입력을 바꾸면 미리보기를 다시 받는다", async () => {

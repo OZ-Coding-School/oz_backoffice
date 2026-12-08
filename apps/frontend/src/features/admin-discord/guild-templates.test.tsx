@@ -167,6 +167,7 @@ function mockApi({
   empty = false,
   saveError = null as string | null,
   expandError = null as string | null,
+  group = GROUP_CONTENT,
 } = {}) {
   const calls: { method: string; id?: string; query?: string; body?: unknown }[] = [];
   const created: GuildTemplate[] = [];
@@ -185,7 +186,9 @@ function mockApi({
       });
     }),
     http.get(apiUrl("/api/v1/admin/discord/guild-templates/{template_id}"), ({ params }) => {
-      const t = [...TEMPLATES, GROUP_TEMPLATE, ...created].find((x) => x.id === params.template_id);
+      const t = [...TEMPLATES, { ...GROUP_TEMPLATE, content: group }, ...created].find(
+        (x) => x.id === params.template_id,
+      );
       return t
         ? HttpResponse.json(t)
         : HttpResponse.json({ error: { code: "guild_template_not_found", message: "없음" } }, { status: 404 });
@@ -384,7 +387,7 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     const nav = within(sheet).getByRole("navigation", { name: "역할 목록" });
     expect(nav).toHaveTextContent(/^그룹 역할 · 팀명마다 · 예시 2개/);
     expect(nav).not.toHaveTextContent("공통 역할");
-    const groups = within(nav).getByRole("list", { name: "그룹 역할 목록" });
+    const groups = within(nav).getByRole("list", { name: "새 그룹 기본값 목록" });
     expect(
       within(groups)
         .getAllByRole("button")
@@ -393,6 +396,35 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     await user.click(within(groups).getByRole("button", { name: "프로젝트_팀명_리더" }));
     expect(sheet).toHaveTextContent("역할 구분");
     expect(sheet).toHaveTextContent("예시 이름프로젝트_1팀_리더, 프로젝트_2팀_리더");
+    // 만들어질 그룹 역할 (F152): 예시 그룹마다 펼친 역할, 고르면 그룹·설정
+    const expanded = within(nav).getByRole("list", { name: "만들어질 그룹 역할 목록" });
+    expect(
+      within(expanded)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["프로젝트_1팀", "프로젝트_1팀_리더", "프로젝트_2팀", "프로젝트_2팀_리더"]);
+    await user.click(within(expanded).getByRole("button", { name: "프로젝트_2팀" }));
+    expect(sheet).toHaveTextContent("팀명2팀");
+    expect(sheet).toHaveTextContent("설정기본값 따름");
+  });
+
+  it("조회 패널 역할 탭: 따로 둔 그룹 역할은 '따로'와 그 설정을 보여 준다 (F152)", async () => {
+    const own = { color: "#ff0000", hoist: true, mentionable: false, permissions: [] };
+    mockApi({
+      group: {
+        ...GROUP_CONTENT,
+        group: { ...GROUP_CONTENT.group!, overrides: [{ value: "2팀", role: own, role_kinds: [] }] },
+      },
+    });
+    await renderRoute(`${PATH}?template=${T_GROUP}&tab=roles`);
+    const sheet = await screen.findByRole("dialog", { name: "프로젝트 팀" });
+    const expanded = within(sheet).getByRole("list", { name: "만들어질 그룹 역할 목록" });
+    const row = within(expanded).getByRole("button", { name: /^프로젝트_2팀따로$/ });
+    const user = userEvent.setup();
+    await user.click(row);
+    expect(sheet).toHaveTextContent("설정따로 설정");
+    expect(sheet).toHaveTextContent("#ff0000");
+    expect(sheet).toHaveTextContent("따로 표시예");
   });
 
   it("채널 탭: 비공개 카테고리의 역할별 권한, 동기화 채널, 서버 역할", async () => {
