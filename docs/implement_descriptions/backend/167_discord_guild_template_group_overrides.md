@@ -1,7 +1,7 @@
 # 167. 서버 템플릿 그룹별 역할 설정 (DB-9k)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 상태: 완료
+- 관련 PR: #297
 - 관련 결정: `docs/decisions.md` G38(그룹별 역할 설정·새 그룹 기본값·적용 입력), F151(화면), G35·G36·G37
 - 관련 계획: `docs/implement_plans/discord_backend.md` DB-9k
 - 이전 기록: [166. 서버 템플릿 그룹 역할 이름 템플릿 (DB-9j)](166_discord_guild_template_group_role_names.md)
