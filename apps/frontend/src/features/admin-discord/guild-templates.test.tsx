@@ -1021,7 +1021,7 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
   };
   const tree = (form: HTMLElement) => within(within(form).getByRole("navigation", { name: "채널 목록" }));
 
-  it("역할 단계: 공통 역할 아래 그룹 역할 묶음, 그룹 역할은 이름 고정·색·권한만 고친다 (F145)", async () => {
+  it("역할 단계: 공통 역할 아래 그룹 역할 묶음, 그룹 역할은 이름·색·권한을 고친다 (F145·F148)", async () => {
     const { calls, user, form } = await openGroup("roles");
     expect(within(form).getByRole("button", { name: "공통 역할 추가" })).toBeInTheDocument();
     expect(
@@ -1040,9 +1040,12 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
 
     await user.click(within(groupList).getByRole("button", { name: /프로젝트_팀명_리더/ }));
     const editor = within(form).getByRole("region", { name: "그룹 역할 편집" });
-    expect(editor).toHaveTextContent("역할 구분은 그룹 정보 단계에서 바꿔요.");
-    expect(within(editor).queryByRole("textbox", { name: "역할 이름" })).not.toBeInTheDocument();
+    expect(editor).toHaveTextContent("역할 구분리더");
     expect(within(editor).queryByRole("button", { name: "역할 빼기" })).not.toBeInTheDocument();
+    const name = within(editor).getByLabelText("이름");
+    expect(name).toHaveValue("프로젝트_{팀명}_리더");
+    await user.clear(name);
+    await user.type(name, "{{팀명} 리더");
     await user.click(within(editor).getByRole("switch", { name: "따로 표시" }));
     await user.click(within(editor).getByRole("button", { name: /^일반/ }));
     await user.click(within(editor).getByRole("checkbox", { name: "채널 보기" }));
@@ -1051,7 +1054,7 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     expect(content.group?.role_kinds).toEqual([
       {
         name: "리더",
-        role_name: "프로젝트_{팀명}_리더",
+        role_name: "{팀명} 리더",
         color: null,
         hoist: true,
         mentionable: false,
@@ -1059,6 +1062,19 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
       },
     ]);
     expect(content.group?.role).toEqual(GROUP_CONTENT.group?.role);
+  });
+
+  it("그룹 역할 이름에 그룹 변수가 없으면 역할 단계에서 알린다 (G37)", async () => {
+    const { user, form } = await openGroup("roles");
+    const groupList = within(form).getByRole("list", { name: "그룹 역할 목록" });
+    await user.click(within(groupList).getByRole("button", { name: /^프로젝트_팀명$/ }));
+    const editor = within(form).getByRole("region", { name: "그룹 역할 편집" });
+    await user.clear(within(editor).getByLabelText("이름"));
+    await user.type(within(editor).getByLabelText("이름"), "프로젝트 팀");
+    await user.click(within(form).getByRole("button", { name: "다음 · 카테고리·채널" }));
+    expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent(
+      "그룹 역할(프로젝트 팀): 그룹마다 만드는 항목은 이름에 {팀명}이(가) 있어야 해요.",
+    );
   });
 
   it("카테고리 추가: 메뉴에서 그룹마다를 고르고, 그 안의 채널은 고르지 않고 카테고리를 따른다 (F145)", async () => {

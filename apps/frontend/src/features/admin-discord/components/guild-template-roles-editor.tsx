@@ -1,4 +1,4 @@
-import { GripVertical, Lock, Trash2, Users } from "lucide-react";
+import { GripVertical, Trash2, Users } from "lucide-react";
 import { useId, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
@@ -16,6 +16,7 @@ import {
   GROUP_KIND_PREFIX,
   GROUP_ROLE,
   groupRoleEntries,
+  groupVariable,
   type GroupRoleEntry,
   type TemplateRole,
   type TemplateRoleStyle,
@@ -58,16 +59,28 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
   const setRoles = (next: TemplateRole[]) => setContent({ ...content, roles: next });
   const update = (key: string, patch: Partial<TemplateRole>) =>
     setRoles(roles.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const updateGroupRole = (ref: string, patch: Partial<TemplateRoleStyle>) => {
+  const updateGroupRole = (ref: string, { role_name, ...patch }: GroupRolePatch) => {
     if (!group) return;
     if (ref === GROUP_ROLE) {
-      setContent({ ...content, group: { ...group, role: { ...style(group.role), ...patch } } });
+      setContent({
+        ...content,
+        group: {
+          ...group,
+          ...(role_name === undefined ? {} : { role_name }),
+          role: { ...style(group.role), ...patch },
+        },
+      });
       return;
     }
     const name = ref.slice(GROUP_KIND_PREFIX.length);
     setContent({
       ...content,
-      group: { ...group, role_kinds: (group.role_kinds ?? []).map((k) => (k.name === name ? { ...k, ...patch } : k)) },
+      group: {
+        ...group,
+        role_kinds: (group.role_kinds ?? []).map((k) =>
+          k.name === name ? { ...k, ...patch, ...(role_name === undefined ? {} : { role_name }) } : k,
+        ),
+      },
     });
   };
 
@@ -125,7 +138,7 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
       <div className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-4">
         <p className="px-2 text-caption text-muted-foreground">
           {group
-            ? "운영진·멘토처럼 서버에 하나씩 두는 공통 역할을 만들어요. 그룹 역할은 그룹마다 만들어지고 여기서는 색·권한만 정해요."
+            ? "운영진·멘토처럼 서버에 하나씩 두는 공통 역할을 만들어요. 그룹 역할은 그룹마다 하나씩 만들어져요."
             : "운영진·멘토·수강생처럼 서버에 하나씩 두는 역할을 만들어요."}
         </p>
         {roles.length < MAX_ROLES ? <AddCard label={group ? "공통 역할 추가" : "역할 추가"} onClick={add} /> : null}
@@ -182,7 +195,7 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
           <>
             <div className="flex flex-col gap-0.5 border-t border-border px-2 pt-3">
               <h4 className="text-caption-strong text-muted-foreground">그룹 역할</h4>
-              <span className="text-caption text-muted-foreground">그룹마다 만들어요 · 이름은 그룹 정보 단계에서</span>
+              <span className="text-caption text-muted-foreground">그룹마다 만들어요 · 순서는 고정</span>
             </div>
             <ul aria-label="그룹 역할 목록" className="flex flex-col gap-0.5">
               {groupRoles.map((g) => (
@@ -194,8 +207,11 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
                     className={rowClass(selectedGroup?.ref === g.ref)}
                   >
                     <RoleDot color={g.style.color ?? null} />
-                    <TemplateText text={g.name} className="min-w-0 flex-1 truncate" />
-                    <Lock aria-label="이름 고정" className="size-3.5 shrink-0 text-muted-foreground" />
+                    {g.name.trim() ? (
+                      <TemplateText text={g.name} className="min-w-0 flex-1 truncate" />
+                    ) : (
+                      <span className="min-w-0 flex-1 truncate text-muted-foreground">이름 없음</span>
+                    )}
                   </button>
                 </li>
               ))}
@@ -308,7 +324,9 @@ function RoleFields({
   );
 }
 
-/** 그룹 역할 (F145): 이름은 그룹 정보 단계에서 정하고 여기서는 색·따로 표시·멘션·권한만 */
+type GroupRolePatch = Partial<TemplateRoleStyle> & { role_name?: string };
+
+/** 그룹 역할 (F145·F148): 이름(그룹 변수 필수)·색·따로 표시·멘션·권한. 역할 구분 이름은 그룹 정보 단계에서 */
 function GroupRoleFields({
   entry,
   superAdmin,
@@ -316,31 +334,41 @@ function GroupRoleFields({
 }: {
   entry: GroupRoleEntry;
   superAdmin: boolean;
-  onUpdate: (patch: Partial<TemplateRoleStyle>) => void;
+  onUpdate: (patch: GroupRolePatch) => void;
 }) {
+  const id = useId();
   const look = style(entry.style);
+  const variable = groupVariable(useTemplateEditing().content);
   return (
     <section aria-label="그룹 역할 편집" className="flex flex-col gap-4">
       <div className="flex min-w-0 items-center gap-2">
         <RoleDot color={look.color ?? null} />
         <h3 className="min-w-0 flex-1 truncate text-h3 text-foreground">
-          <TemplateText text={entry.name} />
+          {entry.name.trim() ? <TemplateText text={entry.name} /> : "그룹 역할"}
         </h3>
       </div>
+      <p className="text-caption text-muted-foreground">
+        {`그룹마다 하나씩 만들어요. 이름에 {${variable ?? "그룹"}}을 넣으면 그룹마다 그 값으로 바뀌어요.`}
+      </p>
       <PanelSection title="기본 정보">
-        <PanelRow label="이름" top="text">
-          <span className="flex flex-col gap-1 font-normal">
-            <span className="flex items-center gap-1.5 text-body text-foreground">
-              <Lock aria-hidden className="size-3.5 text-muted-foreground" />
-              <TemplateText text={entry.name} />
-            </span>
-            <span className="text-caption text-muted-foreground">
-              {entry.roleKind === null
-                ? "그룹마다 하나씩 만드는 그룹 역할이에요."
-                : `그룹마다 하나씩 만드는 '${entry.roleKind}' 역할이에요. 역할 구분은 그룹 정보 단계에서 바꿔요.`}
-            </span>
-          </span>
+        <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
+          <NameField
+            id={`${id}-name`}
+            label="역할 이름"
+            value={entry.name}
+            onChange={(role_name) => onUpdate({ role_name })}
+            perGroup
+            placeholder={variable ? `예: {${variable}}${entry.roleKind ? `_${entry.roleKind}` : ""}` : undefined}
+          />
         </PanelRow>
+        {entry.roleKind !== null ? (
+          <PanelRow
+            label="역할 구분"
+            help="권한에서 '같은 그룹의 이 역할'로 고를 때 쓰는 이름이에요. 그룹 정보 단계에서 바꿔요."
+          >
+            <span className="font-normal">{entry.roleKind}</span>
+          </PanelRow>
+        ) : null}
         <RoleLookRows role={look} onUpdate={onUpdate} />
       </PanelSection>
       <RolePermissions
