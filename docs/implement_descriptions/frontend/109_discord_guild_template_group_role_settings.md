@@ -1,7 +1,7 @@
 # 109. FD-6i 그룹 역할 설정 하나로 (DB-9m 화면)
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 상태: 완료
+- 관련 PR: #302
 - 관련 결정: `docs/decisions.md` F153 (F151·F152 변경), G40
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6i
 - 이전 기록: [108. FD-6g-2 조회 패널 그룹별 역할 설정·적용 위저드 새 그룹 역할 설정](108_discord_guild_template_group_overrides_view_apply.md)
