@@ -1011,8 +1011,10 @@ describe("서버 템플릿 위저드 미리보기 단계 (FD-6d-3)", () => {
     await within(form).findByRole("complementary", { name: "미리보기 역할" });
     await user.click(within(form).getByRole("button", { name: "예시 값 바꾸기" }));
     const dialog = await screen.findByRole("dialog", { name: "예시 값 바꾸기" });
-    await user.click(within(dialog).getByRole("combobox", { name: "예시 기수" }));
-    await user.click(await screen.findByRole("option", { name: "기수 없이 (OZ · 오즈 과정 · 1기)" }));
+    // 과정 | 기수 두 칸 선택기 (F154)
+    await user.click(within(dialog).getByRole("button", { name: "예시 기수" }));
+    const picker = await screen.findByRole("dialog", { name: "기수 고르기" });
+    await user.click(within(picker).getByRole("button", { name: "기수 없이 (OZ · 오즈 과정 · 1기)" }));
     await user.clear(within(dialog).getByLabelText("트랙"));
     await user.type(within(dialog).getByLabelText("트랙"), "웹");
     await user.click(within(dialog).getByRole("button", { name: "펼쳐 보기" }));
@@ -1026,6 +1028,27 @@ describe("서버 템플릿 위저드 미리보기 단계 (FD-6d-3)", () => {
     expect(await within(form).findByRole("complementary", { name: "미리보기 역할" })).toHaveTextContent("1기 운영진");
     // 바꾼 예시 값은 변경이 아니다
     expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
+  });
+
+  it("[예시 값 바꾸기] 그룹형: 그룹 목록은 줄마다 입력, [값 추가]·빼기 (F154)", async () => {
+    const calls = mockApi();
+    await renderRoute(`${PATH}?template=${T_GROUP}&step=preview`);
+    const form = await screen.findByRole("form", { name: "템플릿 수정" });
+    const user = userEvent.setup();
+    await within(form).findByRole("complementary", { name: "미리보기 역할" });
+    await user.click(within(form).getByRole("button", { name: "예시 값 바꾸기" }));
+    const dialog = await screen.findByRole("dialog", { name: "예시 값 바꾸기" });
+    const list = within(dialog).getByRole("list", { name: "팀명 목록" });
+    expect(
+      within(list)
+        .getAllByRole("textbox")
+        .map((i) => (i as HTMLInputElement).value),
+    ).toEqual(["1팀", "2팀"]);
+    await user.click(within(dialog).getByRole("button", { name: "1번째 값 빼기" }));
+    await user.click(within(dialog).getByRole("button", { name: "값 추가" }));
+    await user.type(within(dialog).getByLabelText("팀명 2번째 값"), "3팀");
+    await user.click(within(dialog).getByRole("button", { name: "펼쳐 보기" }));
+    await waitFor(() => expect(expandCalls(calls).at(-1)).toMatchObject({ groups: ["2팀", "3팀"] }));
   });
 
   it("펼친 결과에 문제가 있으면 문제 목록을 보여 주고 [저장]을 막는다", async () => {
