@@ -1,7 +1,7 @@
 # 108. FD-6g-2 조회 패널 그룹별 역할 설정·적용 위저드 새 그룹 역할 설정
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 상태: 완료
+- 관련 PR: #301
 - 관련 결정: `docs/decisions.md` F152, F151, G38
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6g-2
 - 이전 기록: [107. FD-6h 그룹형 템플릿 공통 역할·@everyone 없애기](107_discord_guild_template_group_no_common_roles.md), [106. FD-6g-1 역할 단계 만들어질 그룹 역할](106_discord_guild_template_expanded_roles.md)
