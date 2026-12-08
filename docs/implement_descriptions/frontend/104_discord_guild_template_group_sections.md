@@ -1,7 +1,7 @@
 # 104. FD-6f-2c 서버 템플릿 채널 트리 공통 · 그룹마다 섹션
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 상태: 완료
+- 관련 PR: #295
 - 관련 결정: `docs/decisions.md` F149(채널 트리 섹션·그룹형 순서·자물쇠·핀), F145·F146
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6f-2c
 - 이전 기록: [103. FD-6f-2b 서버 템플릿 그룹 역할 이름 직접 수정](103_discord_guild_template_group_role_names.md)
