@@ -7,13 +7,16 @@ import { cn } from "@/lib/utils";
 
 import { DANGEROUS_PERMISSIONS, PERMISSION_GROUPS, PERMISSION_LABELS } from "../api";
 import {
+  fillGroupValue,
   groupRepeatLabel,
+  groupRoleEntries,
+  groupVariable,
   isPrivate,
   type GuildTemplateContent,
   type TemplateCategory,
   type TemplateChannel,
   type TemplateOverwrite,
-  type TemplateRole,
+  type TemplateRoleStyle,
 } from "../guild-templates";
 import {
   OverwriteBadge,
@@ -31,63 +34,120 @@ const OVERWRITE_HELP = "상속은 카테고리·서버 기본 권한을 따라�
 /** 그룹마다 만드는 항목 (G36): 그룹형 템플릿에서만 */
 const repeated = (x: { per_group?: boolean } | null | undefined) => !!x?.per_group;
 
-/** 역할 목록의 한 줄: 공통 역할 (그룹 역할 보기는 FD-6f) */
-type RoleEntry = { key: string; role: TemplateRole };
+/** 역할 목록의 한 줄: 공통 역할 또는 그룹 역할(그룹 역할 · 역할 구분별, G36·G37) */
+type RoleEntry = {
+  key: string;
+  name: string;
+  style: TemplateRoleStyle;
+  /** 그룹 역할이면 역할 구분(없으면 null), 공통 역할이면 undefined */
+  roleKind?: string | null;
+};
 
-function roleEntries(content: GuildTemplateContent): RoleEntry[] {
-  return (content.roles ?? []).map((r) => ({ key: r.key, role: r }));
-}
+const rowClass = (active: boolean) =>
+  cn(
+    "flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-body text-foreground outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring",
+    active && "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent",
+  );
 
-/** 역할 탭: 왼쪽 위치 높은 순 목록 + 오른쪽 고른 역할 (F131) */
+/** 역할 탭: 왼쪽 위치 높은 순 목록(그룹형은 공통 역할 · 그룹 역할) + 오른쪽 고른 역할 (F131·F150) */
 export function TemplateRolesTab({ content }: { content: GuildTemplateContent }) {
-  const roles = roleEntries(content);
-  const [selected, setSelected] = useState<string | undefined>(roles[0]?.key);
-  const role = roles.find((r) => r.key === selected);
-  if (roles.length === 0) {
+  const common: RoleEntry[] = (content.roles ?? []).map((r) => ({ key: r.key, name: r.name, style: r }));
+  const grouped: RoleEntry[] = groupRoleEntries(content).map((g) => ({
+    key: g.ref,
+    name: g.name,
+    style: g.style,
+    roleKind: g.roleKind,
+  }));
+  const all = [...common, ...grouped];
+  const [selected, setSelected] = useState<string | undefined>(all[0]?.key);
+  const role = all.find((r) => r.key === selected);
+  if (all.length === 0) {
     return <p className="p-6 text-body text-muted-foreground">템플릿에 역할이 없어요.</p>;
   }
+  const item = (r: RoleEntry) => (
+    <li key={r.key}>
+      <button
+        type="button"
+        aria-current={r.key === selected ? "true" : undefined}
+        onClick={() => setSelected(r.key)}
+        className={rowClass(r.key === selected)}
+      >
+        <RoleDot color={r.style.color ?? null} />
+        <TemplateText text={r.name} className="min-w-0 flex-1 truncate" />
+      </button>
+    </li>
+  );
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex w-72 shrink-0 flex-col gap-2 overflow-y-auto border-r border-border p-4">
         <p className="px-2 text-caption text-muted-foreground">위에 있을수록 높은 역할이에요</p>
-        <nav aria-label="역할 목록">
-          <ul className="flex flex-col gap-0.5">
-            {roles.map((r) => (
-              <li key={r.key}>
-                <button
-                  type="button"
-                  aria-current={r.key === selected ? "true" : undefined}
-                  onClick={() => setSelected(r.key)}
-                  className={cn(
-                    "flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-body text-foreground outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring",
-                    r.key === selected && "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent",
-                  )}
-                >
-                  <RoleDot color={r.role.color ?? null} />
-                  <TemplateText text={r.role.name} className="min-w-0 flex-1 truncate" />
-                </button>
-              </li>
-            ))}
-          </ul>
+        <nav aria-label="역할 목록" className="flex flex-col gap-2">
+          {content.group ? <TreeSectionLabel>공통 역할</TreeSectionLabel> : null}
+          {common.length ? (
+            <ul aria-label={content.group ? "공통 역할 목록" : undefined} className="flex flex-col gap-0.5">
+              {common.map(item)}
+            </ul>
+          ) : (
+            <p className="px-2 text-caption text-muted-foreground">공통 역할이 없어요.</p>
+          )}
+          {grouped.length ? (
+            <>
+              <div className="mt-2 border-t border-border pt-2">
+                <TreeSectionLabel>{`그룹 역할 · ${groupRepeatLabel(content)}`}</TreeSectionLabel>
+              </div>
+              <ul aria-label="그룹 역할 목록" className="flex flex-col gap-0.5">
+                {grouped.map(item)}
+              </ul>
+            </>
+          ) : null}
         </nav>
       </div>
-      <div className="min-w-0 flex-1 overflow-y-auto p-6">{role ? <RoleView entry={role} /> : null}</div>
+      <div className="min-w-0 flex-1 overflow-y-auto p-6">
+        {role ? <RoleView key={role.key} content={content} entry={role} /> : null}
+      </div>
     </div>
   );
 }
 
-function RoleView({ entry }: { entry: RoleEntry }) {
-  const r = entry.role;
+/** 예시 값으로 만들어지는 이름에 보여 줄 그룹 수 */
+const SHOWN_GROUPS = 3;
+
+function RoleView({ content, entry }: { content: GuildTemplateContent; entry: RoleEntry }) {
+  const r = entry.style;
+  const variable = groupVariable(content);
+  const isGroup = entry.roleKind !== undefined;
+  const examples = (content.group?.example_values ?? []).map((v) => v.trim()).filter(Boolean);
   const granted = new Set(r.permissions ?? []);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex min-w-0 items-center gap-2">
         <RoleDot color={r.color ?? null} />
         <h3 className="truncate text-h3 text-foreground">
-          <TemplateText text={r.name} />
+          <TemplateText text={entry.name} />
         </h3>
       </div>
       <PanelSection title="기본 정보">
+        {isGroup ? (
+          <>
+            <PanelRow label="만드는 개수">그룹마다</PanelRow>
+            <PanelRow
+              label="역할 구분"
+              help="같은 그룹 안에서 역할을 나눈 이름이에요. 채널 권한에서 '같은 그룹의 ○○ 역할'로 써요."
+            >
+              {entry.roleKind ?? <span className="text-muted-foreground">없음 (그룹 역할)</span>}
+            </PanelRow>
+            {variable && examples.length ? (
+              <PanelRow label="예시 이름" top="text">
+                <span className="font-normal">
+                  {`${examples
+                    .slice(0, SHOWN_GROUPS)
+                    .map((v) => fillGroupValue(entry.name, variable, v))
+                    .join(", ")}${examples.length > SHOWN_GROUPS ? ` … 총 ${examples.length}개` : ""}`}
+                </span>
+              </PanelRow>
+            ) : null}
+          </>
+        ) : null}
         <PanelRow label="색">
           {r.color ? (
             <span className="flex items-center gap-2 font-normal">
