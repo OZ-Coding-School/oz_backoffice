@@ -58,8 +58,7 @@ def test_render_fills_names_and_escapes() -> None:
 def test_expand_group_roles_and_items() -> None:
     expanded = expand(_content(), SYSTEM, _input())
     assert [(r.id, r.name, r.repeat_label) for r in expanded.roles] == [
-        ("role:cohort", "AH 3기", None),
-        # 공통 역할 아래에 그룹마다 그룹 역할 → 역할 구분별 역할
+        # 그룹형은 공통 역할 없이(G39) 그룹마다 그룹 역할 → 역할 구분별 역할
         ("group:1", "프로젝트_A", "팀명"),
         ("group:1:1", "프로젝트_A_리더", "팀명"),
         ("group:1:2", "프로젝트_A_팀원", "팀명"),
@@ -67,8 +66,8 @@ def test_expand_group_roles_and_items() -> None:
         ("group:2:1", "프로젝트_B_리더", "팀명"),
         ("group:2:2", "프로젝트_B_팀원", "팀명"),
     ]
-    assert expanded.roles[1].color == "#22C55E"
-    assert expanded.roles[2].hoist is True
+    assert expanded.roles[0].color == "#22C55E"
+    assert expanded.roles[1].hoist is True
     assert [c.name for c in expanded.categories] == ["공지", "라운지", "프로젝트 A", "프로젝트 B"]
     project = expanded.categories[3]
     assert (project.id, project.repeat_label) == ("category:project:2", "팀명")
@@ -150,7 +149,7 @@ def test_expand_group_role_name_without_role_kinds() -> None:
         {"key": "level", "name": "{반 이름}", "per_group": True, "channels": [{"name": "질문"}]}
     ]
     expanded = expand(_content(data), SYSTEM, _input(groups=("초급", "중급")))
-    assert [r.name for r in expanded.roles] == ["AH 3기", "초급", "중급"]
+    assert [r.name for r in expanded.roles] == ["초급", "중급"]
     assert [c.name for c in expanded.categories] == ["초급", "중급"]
 
 
@@ -187,20 +186,22 @@ def test_expand_duplicated_names_rejected() -> None:
         expand(_content(), SYSTEM, _input(groups=("CS", "cs")))
     assert any("채널 이름 'cs-잡담'이 겹칩니다" in e for e in caught.value.errors)
     data = example()
-    data["roles"].append({"key": "dup", "name": "프로젝트_A"})
+    data["group"]["role_kinds"][1]["role_name"] = "프로젝트_{팀명}_리더"
     with pytest.raises(TemplateInputError) as caught:
         expand(_content(data), SYSTEM, _input())
-    assert any("펼친 역할 이름 '프로젝트_A'이 겹칩니다" in e for e in caught.value.errors)
+    assert any("펼친 역할 이름 '프로젝트_A_리더'이 겹칩니다" in e for e in caught.value.errors)
 
 
-def test_expand_over_discord_role_limit() -> None:
+def test_expand_over_discord_channel_limit() -> None:
+    """적용할 그룹 수로 펼치면 공통 카테고리 안의 그룹마다 채널이 한도를 넘을 수 있다."""
     data = example()
-    data["group"]["role_kinds"] = [{"name": f"구분{n}"} for n in range(10)]
-    data["roles"] = [{"key": f"r{n}", "name": f"역할 {n}"} for n in range(50)]
-    groups = tuple(f"{n}팀" for n in range(20))
+    data["categories"][1]["channels"] = [
+        {"name": f"{{팀명}}-{n}", "per_group": True} for n in range(10)
+    ]
+    groups = tuple(f"{n}팀" for n in range(6))
     with pytest.raises(TemplateInputError) as caught:
         expand(_content(data), SYSTEM, _input(groups=groups))
-    assert any("만들 역할이 270개입니다" in e for e in caught.value.errors)
+    assert any("카테고리 '라운지': 채널은 50개까지입니다 (60개)" in e for e in caught.value.errors)
 
 
 # ------------------------------------------------------------------ 계획
@@ -258,7 +259,7 @@ def test_build_plan_matches_existing_by_name_and_marks_actions() -> None:
         Overwrite("800", 0, VIEW_CHANNEL, 0),  # 비공개 카테고리의 봇 보기 허용
     )
     state = _state(
-        roles=[_role("701", "AH 3기", 3, color=0x7C3AED, hoist=True), _role("900", "운영진", 12)],
+        roles=[_role("701", "수강생", 3), _role("900", "운영진", 12)],
         channels=[
             _channel("10", "공지", 4, overwrites=notice),
             _channel("11", "공지사항", 0, "10", topic="옛 주제", overwrites=notice),
@@ -268,7 +269,6 @@ def test_build_plan_matches_existing_by_name_and_marks_actions() -> None:
     )
     plan = build_plan(expanded, state, super_admin=False)
     items = _items(plan)
-    assert (items["role:cohort"].action, items["role:cohort"].target_id) == ("UNCHANGED", "701")
     assert items["group:1"].action == "CREATE"
     assert items["group:1:2"].action == "CREATE"
     assert items["role-order"].action == "UPDATE"
@@ -308,7 +308,7 @@ def test_build_plan_role_update_lists_changes() -> None:
 
 def test_build_plan_dangerous_permission_requires_super_admin() -> None:
     data = example()
-    data["roles"][0]["permissions"] = ["ADMINISTRATOR"]
+    data["group"]["role"]["permissions"] = ["ADMINISTRATOR"]
     expanded = expand(_content(data), SYSTEM, _input())
     with pytest.raises(DangerousChange):
         build_plan(expanded, _state([], []), super_admin=False)
@@ -323,7 +323,6 @@ def test_build_plan_unknown_server_role_overwrite_is_skipped_with_reason() -> No
     assert "서버에 '캠프원' 역할이 없어" in (items["category:notice"].reason or "")
     assert [e["role_name"] for e in items["category:notice"].spec["overwrites"]] == [
         "@everyone",
-        "AH 3기",
         "오즈봇",
     ]
 
@@ -338,13 +337,17 @@ def test_build_plan_over_discord_role_limit_rejected() -> None:
 
 @pytest.mark.parametrize(
     ("bot_is_admin", "expected"),
-    [(False, ["@everyone", "AH 3기", "오즈봇"]), (True, ["@everyone", "AH 3기"])],
+    [(False, ["@everyone", "수강생", "오즈봇"]), (True, ["@everyone", "수강생"])],
 )
 def test_private_category_keeps_bot_access(bot_is_admin: bool, expected: list[str]) -> None:
     """@everyone 보기 거부(비공개)면 봇 역할에 보기 허용을 더한다 — 봇이 관리자면 필요 없다."""
     expanded = expand(_content(), SYSTEM, _input())
     items = _items(
-        build_plan(expanded, _state([], [], bot_is_admin=bot_is_admin), super_admin=False)
+        build_plan(
+            expanded,
+            _state([_role("701", "수강생", 3)], [], bot_is_admin=bot_is_admin),
+            super_admin=False,
+        )
     )
     overwrites = items["category:notice"].spec["overwrites"]
     assert [e["role_name"] for e in overwrites] == expected
