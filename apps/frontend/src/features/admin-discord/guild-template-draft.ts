@@ -16,6 +16,7 @@ import {
   GROUP_CATEGORY_KEY,
   GROUP_KIND_PREFIX,
   GROUP_ROLE,
+  groupRoleEntries,
   groupVariable,
   isGroupCategory,
 } from "./guild-templates";
@@ -358,6 +359,10 @@ export function draftProblems(d: GuildTemplateDraft, creating: boolean): string[
       problems.push(`역할 ${i + 1}번째(${r.name.trim() || "이름 없음"}): ${p}`);
   });
   const c = d.content;
+  // 그룹 역할 이름 (G37): 그룹 변수 필수
+  for (const g of groupRoleEntries(c))
+    for (const p of nameProblems(c, g.name, true))
+      problems.push(`그룹 역할(${g.name.trim() || (g.roleKind ? `${g.roleKind} 역할` : "이름 없음")}): ${p}`);
   const channelProblems = (ch: TemplateChannel, loc: string, category: TemplateCategory | null) => {
     const inherited = perGroupOf(c, category);
     const perGroup = inherited || perGroupOf(c, ch);

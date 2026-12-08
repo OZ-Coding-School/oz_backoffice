@@ -61,6 +61,13 @@ function mapTexts(content: GuildTemplateContent, f: (text: string) => string): G
   return {
     ...content,
     roles: (content.roles ?? []).map((r) => ({ ...r, name: f(r.name) })),
+    group: content.group
+      ? {
+          ...content.group,
+          role_name: f(content.group.role_name),
+          role_kinds: (content.group.role_kinds ?? []).map((k) => ({ ...k, role_name: f(k.role_name) })),
+        }
+      : (content.group ?? null),
     channels: (content.channels ?? []).map(channel),
     categories: (content.categories ?? []).map((k): TemplateCategory => ({
       ...k,
