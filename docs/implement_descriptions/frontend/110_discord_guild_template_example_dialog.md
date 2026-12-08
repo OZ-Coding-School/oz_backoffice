@@ -1,7 +1,7 @@
 # 110. FD-6j [예시 값 바꾸기] 창의 기수·그룹 입력
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 관련 PR: #303
 - 관련 결정: `docs/decisions.md` F154 (F140 보완)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6j
 - 이전 기록: [109. FD-6i 그룹 역할 설정 하나로](109_discord_guild_template_group_role_settings.md)
