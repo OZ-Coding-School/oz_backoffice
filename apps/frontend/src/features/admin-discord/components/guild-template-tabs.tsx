@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Folder, Hash, Volume2, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronRight, Folder, Hash, Lock, Volume2, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 
 import { DANGEROUS_PERMISSIONS, PERMISSION_GROUPS, PERMISSION_LABELS } from "../api";
 import {
+  groupRepeatLabel,
   isPrivate,
   type GuildTemplateContent,
   type TemplateCategory,
@@ -14,7 +15,14 @@ import {
   type TemplateOverwrite,
   type TemplateRole,
 } from "../guild-templates";
-import { OverwriteBadge, OverwriteRoleName, RoleDot, TemplateText } from "./guild-template-parts";
+import {
+  OverwriteBadge,
+  OverwriteRoleName,
+  RoleDot,
+  TemplateText,
+  TreeGroupDivider,
+  TreeSectionLabel,
+} from "./guild-template-parts";
 
 const ICONS: Record<"TEXT" | "VOICE" | "CATEGORY", LucideIcon> = { TEXT: Hash, VOICE: Volume2, CATEGORY: Folder };
 const TYPE_LABELS = { TEXT: "텍스트 채널", VOICE: "음성 채널", CATEGORY: "카테고리" } as const;
@@ -22,10 +30,6 @@ const OVERWRITE_HELP = "상속은 카테고리·서버 기본 권한을 따라�
 
 /** 그룹마다 만드는 항목 (G36): 그룹형 템플릿에서만 */
 const repeated = (x: { per_group?: boolean } | null | undefined) => !!x?.per_group;
-
-function RepeatBadge({ item }: { item: { per_group?: boolean } | null | undefined }) {
-  return repeated(item) ? <Badge variant="info">그룹마다</Badge> : null;
-}
 
 /** 역할 목록의 한 줄: 공통 역할 (그룹 역할 보기는 FD-6f) */
 type RoleEntry = { key: string; role: TemplateRole };
@@ -176,66 +180,75 @@ export function TemplateChannelsTab({ content }: { content: GuildTemplateContent
       return next;
     });
 
+  // 공통 다음에 그룹마다 (F149): 공통 목록 안 그룹마다 채널은 구분선 아래
+  const channelItems = (list: TemplateChannel[], cat: TemplateCategory | null) =>
+    list.flatMap((ch, i) => {
+      const id = pickId(cat?.key ?? null, i);
+      const row = (
+        <li key={id}>
+          <TreeItem
+            type={ch.type}
+            name={ch.name}
+            locked={isPrivate(cat && ch.sync_permissions ? (cat.overwrites ?? []) : (ch.overwrites ?? []))}
+            active={selected === id}
+            onSelect={() => setSelected(id)}
+          />
+        </li>
+      );
+      return repeated(ch) && !repeated(list[i - 1])
+        ? [<TreeGroupDivider key="divider" content={content} />, row]
+        : [row];
+    });
+  const commonCats = content.group ? categories.filter((k) => !repeated(k)) : categories;
+  const groupCats = content.group ? categories.filter(repeated) : [];
+  const categoryItem = (cat: TemplateCategory) => {
+    const open = !closed.has(cat.key);
+    return (
+      <li key={cat.key}>
+        <div className="flex items-center">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`${cat.name} ${open ? "접기" : "펼치기"}`}
+            onClick={() => toggle(cat.key)}
+            className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+          </button>
+          <TreeItem
+            type="CATEGORY"
+            name={cat.name}
+            locked={isPrivate(cat.overwrites ?? [])}
+            active={selected === pickId(cat.key)}
+            onSelect={() => setSelected(pickId(cat.key))}
+          />
+        </div>
+        {open ? <ul className="flex flex-col gap-0.5 pl-6">{channelItems(cat.channels ?? [], cat)}</ul> : null}
+      </li>
+    );
+  };
+
   return (
     <div className="flex min-h-0 flex-1">
       <div className="w-72 shrink-0 overflow-y-auto border-r border-border p-4">
         <nav aria-label="채널 목록">
-          <ul className="flex flex-col gap-0.5">
-            {loose.map((ch, i) => (
-              <li key={pickId(null, i)}>
-                <TreeItem
-                  type={ch.type}
-                  name={ch.name}
-                  repeat={repeated(ch)}
-                  locked={isPrivate(ch.overwrites ?? [])}
-                  active={selected === pickId(null, i)}
-                  onSelect={() => setSelected(pickId(null, i))}
-                />
-              </li>
-            ))}
-            {categories.map((cat) => {
-              const open = !closed.has(cat.key);
-              return (
-                <li key={cat.key} className="mt-2 first:mt-0">
-                  <div className="flex items-center">
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      aria-label={`${cat.name} ${open ? "접기" : "펼치기"}`}
-                      onClick={() => toggle(cat.key)}
-                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                    </button>
-                    <TreeItem
-                      type="CATEGORY"
-                      name={cat.name}
-                      repeat={repeated(cat)}
-                      locked={isPrivate(cat.overwrites ?? [])}
-                      active={selected === pickId(cat.key)}
-                      onSelect={() => setSelected(pickId(cat.key))}
-                    />
-                  </div>
-                  {open ? (
-                    <ul className="flex flex-col gap-0.5 pl-6">
-                      {(cat.channels ?? []).map((ch, i) => (
-                        <li key={pickId(cat.key, i)}>
-                          <TreeItem
-                            type={ch.type}
-                            name={ch.name}
-                            repeat={repeated(ch)}
-                            locked={isPrivate(ch.sync_permissions ? (cat.overwrites ?? []) : (ch.overwrites ?? []))}
-                            active={selected === pickId(cat.key, i)}
-                            onSelect={() => setSelected(pickId(cat.key, i))}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+          {content.group ? <TreeSectionLabel>공통</TreeSectionLabel> : null}
+          {loose.length ? <ul className="flex flex-col gap-0.5">{channelItems(loose, null)}</ul> : null}
+          {commonCats.length ? (
+            <ul className={cn("flex flex-col gap-2", loose.length && "mt-2")}>{commonCats.map(categoryItem)}</ul>
+          ) : null}
+          {content.group ? (
+            <>
+              <div className="mt-4">
+                <TreeSectionLabel>{groupRepeatLabel(content)}</TreeSectionLabel>
+              </div>
+              {groupCats.length ? (
+                <ul className="flex flex-col gap-2">{groupCats.map(categoryItem)}</ul>
+              ) : (
+                <p className="px-2 text-caption text-muted-foreground">그룹마다 만드는 카테고리가 없어요.</p>
+              )}
+            </>
+          ) : null}
         </nav>
       </div>
       <div className="min-w-0 flex-1 overflow-y-auto p-6">
@@ -248,14 +261,12 @@ export function TemplateChannelsTab({ content }: { content: GuildTemplateContent
 function TreeItem({
   type,
   name,
-  repeat,
   locked,
   active,
   onSelect,
 }: {
   type: "TEXT" | "VOICE" | "CATEGORY";
   name: string;
-  repeat: boolean;
   locked: boolean;
   active: boolean;
   onSelect: () => void;
@@ -274,8 +285,7 @@ function TreeItem({
     >
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <TemplateText text={name} className="min-w-0 flex-1 truncate" />
-      {locked ? <Badge variant="secondary">비공개</Badge> : null}
-      {repeat ? <Badge variant="info">여러 개</Badge> : null}
+      {locked ? <Lock aria-label="비공개" className="size-3.5 shrink-0 text-muted-foreground" /> : null}
     </button>
   );
 }
@@ -299,8 +309,7 @@ function PickedView({ content, picked }: { content: GuildTemplateContent; picked
         <h3 className="truncate text-h3 text-foreground">
           <TemplateText text={node.name} />
         </h3>
-        {isPrivate(overwrites) ? <Badge variant="secondary">비공개</Badge> : null}
-        <RepeatBadge item={parent ?? node} />
+        {isPrivate(overwrites) ? <Lock aria-label="비공개" className="size-4 shrink-0 text-muted-foreground" /> : null}
       </div>
       <PanelSection title="기본 정보">
         <PanelRow label="종류">{TYPE_LABELS[type]}</PanelRow>
