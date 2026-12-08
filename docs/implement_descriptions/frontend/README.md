@@ -105,3 +105,4 @@
 | 101 | [FD-6f-1 서버 템플릿 유형 선택·그룹 정보 단계](101_discord_guild_template_kind_group_info.md) | 완료 (#291) |
 | 102 | [FD-6f-2 서버 템플릿 그룹 역할·그룹마다 카테고리·채널·기본 그룹 카테고리](102_discord_guild_template_group_roles_channels.md) | 완료 (#292) |
 | 103 | [FD-6f-2b 서버 템플릿 그룹 역할 이름 직접 수정](103_discord_guild_template_group_role_names.md) | 완료 (#294) |
+| 104 | [FD-6f-2c 서버 템플릿 채널 트리 공통 · 그룹마다 섹션](104_discord_guild_template_group_sections.md) | 완료 (#295) |

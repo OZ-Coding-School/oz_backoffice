@@ -1120,7 +1120,7 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
 
     await saveFromPreview(user, form);
     const content = await saved(calls);
-    expect(content.categories?.[2]?.channels?.map((c) => [c.name, c.per_group])).toEqual([
+    expect(content.categories?.find((k) => k.key === "notice")?.channels?.map((c) => [c.name, c.per_group])).toEqual([
       ["공지", false],
       ["자료실", false],
     ]);
@@ -1140,11 +1140,12 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     );
   });
 
-  it("기본 그룹 카테고리: 없으면 맨 위에 채우고(비공개 + 그룹 역할 보기), 뺄 수 없고 이름은 고친다 (F146)", async () => {
+  it("기본 그룹 카테고리: 없으면 그룹마다 카테고리 맨 앞에 채우고(비공개 + 그룹 역할 보기), 뺄 수 없고 이름은 고친다 (F146·F149)", async () => {
     const { calls, user, form } = await openGroup("channels");
-    const categories = within(tree(form).getByRole("list", { name: "카테고리" }));
-    const first = categories.getAllByRole("listitem")[0]!;
+    const groupCats = within(tree(form).getByRole("list", { name: "그룹마다 만드는 카테고리" }));
+    const first = groupCats.getAllByRole("listitem")[0]!;
     expect(within(first).getByLabelText("기본 그룹 카테고리")).toBeInTheDocument();
+    expect(within(first).getByLabelText("비공개")).toBeInTheDocument();
     await user.click(within(first).getByRole("button", { name: /프로젝트-팀명/ }));
     const editor = within(form).getByRole("region", { name: "카테고리 편집" });
     expect(within(editor).queryByRole("button", { name: "카테고리 빼기" })).not.toBeInTheDocument();
@@ -1154,13 +1155,45 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     await saveFromPreview(user, form);
     const content = await saved(calls);
     expect(content.categories?.map((k) => [k.key, k.name, k.per_group])).toEqual([
+      ["notice", "안내", false],
       ["group", "프로젝트-{팀명} 팀방", true],
       ["team", "{팀명} 공간", true],
-      ["notice", "안내", false],
     ]);
-    expect(content.categories?.[0]?.overwrites).toEqual([
+    expect(content.categories?.[1]?.overwrites).toEqual([
       { role: "@everyone", view_channel: "deny", send_messages: "inherit" },
       { role: "@group", view_channel: "allow", send_messages: "inherit" },
+    ]);
+  });
+
+  it("트리는 공통 · 그룹마다 섹션으로 나누고, 끌기는 섹션 안에서만, 공통 카테고리의 그룹마다 채널은 구분선 아래 (F149)", async () => {
+    const { calls, user, form } = await openGroup("channels");
+    const nav = tree(form);
+    const navEl = within(form).getByRole("navigation", { name: "채널 목록" });
+    expect(navEl).toHaveTextContent(/^공통.*팀명마다 · 예시 2개/);
+    // 공통 섹션 첫 카테고리는 위로 못 가고, 그룹마다 섹션 첫 카테고리도 공통 위로 못 간다
+    await user.click(nav.getByRole("button", { name: /^안내$/ }));
+    await user.click(within(form).getByRole("button", { name: "채널 추가" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^그룹마다 만들기/ }));
+    await user.type(
+      within(within(form).getByRole("region", { name: "채널 편집" })).getByLabelText("이름"),
+      "{{팀명}-회고",
+    );
+    await user.click(nav.getByRole("button", { name: /^안내$/ }));
+    await user.click(within(form).getByRole("button", { name: "채널 추가" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^공통 하나/ }));
+    await user.type(within(within(form).getByRole("region", { name: "채널 편집" })).getByLabelText("이름"), "자료실");
+    const notice = nav.getByRole("list", { name: "안내 채널" });
+    expect(notice).toHaveTextContent(/공지.*자료실.*팀명마다.*팀명-회고/);
+    const groupGrip = nav.getAllByRole("button", { name: /^프로젝트-\{팀명\} 순서 옮기기/ })[0]!;
+    groupGrip.focus();
+    await user.keyboard("{ArrowUp}");
+    await saveFromPreview(user, form);
+    const content = await saved(calls);
+    expect(content.categories?.map((k) => k.key)).toEqual(["notice", "group", "team"]);
+    expect(content.categories?.[0]?.channels?.map((c) => [c.name, c.per_group])).toEqual([
+      ["공지", false],
+      ["자료실", false],
+      ["{팀명}-회고", true],
     ]);
   });
 });

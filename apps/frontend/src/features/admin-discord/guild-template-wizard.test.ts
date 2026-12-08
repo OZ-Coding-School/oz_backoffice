@@ -1,6 +1,14 @@
 import type { StaffAccess } from "@/features/staff/api";
 
-import { draftProblems, normalizeContent, numberedValues, withGroupCategory, withKind } from "./guild-template-draft";
+import {
+  draftProblems,
+  groupInsertIndex,
+  normalizeContent,
+  numberedValues,
+  orderByGroup,
+  withGroupCategory,
+  withKind,
+} from "./guild-template-draft";
 import {
   exampleNames,
   exampleSystem,
@@ -139,25 +147,60 @@ describe("서버 템플릿 위저드 도우미 (F138·G36)", () => {
     expect(stepsFor(basic)).toEqual(["info", "roles", "channels", "preview"]);
   });
 
-  it("기본 그룹 카테고리: 그룹형이면 맨 위에 유형별 이름으로, 유형을 바꾸면 기본 이름만 따라가고, 기본이면 뺀다 (F146)", () => {
+  it("기본 그룹 카테고리: 그룹형이면 그룹마다 카테고리 맨 앞에 유형별 이름으로, 유형을 바꾸면 기본 이름만 따라가고, 기본이면 뺀다 (F146·F149)", () => {
     const names = (c: GuildTemplateContent) => (c.categories ?? []).map((k) => [k.key, k.name, k.per_group]);
+    const groupCat = (c: GuildTemplateContent) => names(c).find(([key]) => key === "group");
     const project = withKind(CONTENT, "PROJECT");
-    expect(names(project)[0]).toEqual(["group", "프로젝트-{팀명}", true]);
-    expect(project.categories?.[0]?.overwrites).toEqual([
+    // 공통 카테고리 다음, 그룹마다 카테고리 맨 앞
+    expect(names(project).at(-1)).toEqual(["group", "프로젝트-{팀명}", true]);
+    expect(names(project).slice(0, -1)).toEqual(names(CONTENT));
+    expect(project.categories?.at(-1)?.overwrites).toEqual([
       { role: "@everyone", view_channel: "deny", send_messages: "inherit" },
       { role: "@group", view_channel: "allow", send_messages: "inherit" },
     ]);
-    expect(names(withKind(project, "LEVEL"))[0]).toEqual(["group", "{반 이름}", true]);
-    expect(names(withKind(project, "STUDY"))[0]).toEqual(["group", "스터디-{팀명}", true]);
+    expect(groupCat(withKind(project, "LEVEL"))).toEqual(["group", "{반 이름}", true]);
+    expect(groupCat(withKind(project, "STUDY"))).toEqual(["group", "스터디-{팀명}", true]);
     const renamed = {
       ...project,
-      categories: (project.categories ?? []).map((k, i) => (i === 0 ? { ...k, name: "{팀명} 방" } : k)),
+      categories: (project.categories ?? []).map((k) => (k.key === "group" ? { ...k, name: "{팀명} 방" } : k)),
     };
-    expect(names(withKind(renamed, "GROUP"))[0]).toEqual(["group", "{팀명} 방", true]);
+    expect(groupCat(withKind(renamed, "GROUP"))).toEqual(["group", "{팀명} 방", true]);
     expect(names(withKind(project, "BASIC"))).toEqual(names(CONTENT));
     // 이미 있으면 그대로, 기본 템플릿에는 넣지 않는다
-    expect(withGroupCategory(project)).toBe(project);
+    expect(withGroupCategory(project)).toEqual(project);
     expect(withGroupCategory(CONTENT)).toBe(CONTENT);
+  });
+
+  it("그룹형 순서 (F149): 공통 다음에 그룹마다, 묶음 안 순서는 그대로, 넣을 자리", () => {
+    const ch = (name: string, per_group = false) => ({
+      type: "TEXT" as const,
+      name,
+      topic: null,
+      sync_permissions: false,
+      overwrites: [],
+      per_group,
+    });
+    const cat = (key: string, per_group: boolean, channels = [] as ReturnType<typeof ch>[]) => ({
+      key,
+      name: key,
+      overwrites: [],
+      channels,
+      per_group,
+    });
+    const project = withKind(CONTENT, "PROJECT");
+    const mixed: GuildTemplateContent = {
+      ...project,
+      channels: [ch("g1", true), ch("c1"), ch("c2")],
+      categories: [cat("ga", true), cat("ca", false, [ch("x", true), ch("y")]), cat("gb", true), cat("cb", false)],
+    };
+    const ordered = orderByGroup(mixed);
+    expect(ordered.channels?.map((c) => c.name)).toEqual(["c1", "c2", "g1"]);
+    expect(ordered.categories?.map((k) => k.key)).toEqual(["ca", "cb", "ga", "gb"]);
+    expect(ordered.categories?.[0]?.channels?.map((c) => c.name)).toEqual(["y", "x"]);
+    expect(orderByGroup(CONTENT)).toBe(CONTENT);
+    expect(groupInsertIndex(ordered.channels ?? [], false)).toBe(2);
+    expect(groupInsertIndex(ordered.channels ?? [], true)).toBe(3);
+    expect(groupInsertIndex([], false)).toBe(0);
   });
 
   it("그룹 역할 기본 이름 (G37): 유형별 앞말 + 그룹 변수 + _역할 구분, 그룹 값 채우기", () => {

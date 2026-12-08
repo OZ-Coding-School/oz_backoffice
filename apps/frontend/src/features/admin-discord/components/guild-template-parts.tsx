@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 import { OVERWRITE_LABELS, type OverwriteValue } from "../api";
-import { overwriteRole, type GuildTemplateContent } from "../guild-templates";
+import { groupRepeatLabel, overwriteRole, type GuildTemplateContent } from "../guild-templates";
 import { splitBody } from "../message-templates";
 import type { GuildTemplatesSearch, GuildTemplateTab } from "./guild-templates-page";
 
@@ -113,5 +113,21 @@ export function TemplateTabs({
         ))}
       </ul>
     </nav>
+  );
+}
+
+/** 채널 트리의 섹션 머리 (F149): 공통 / 그룹마다 */
+export function TreeSectionLabel({ children }: { children: string }) {
+  return <p className="px-2 pt-1 pb-1 text-caption font-semibold text-muted-foreground">{children}</p>;
+}
+
+/** 공통 묶음 안에서 그룹마다 만드는 채널이 시작되는 구분선 (F149) */
+export function TreeGroupDivider({ content }: { content: GuildTemplateContent }) {
+  return (
+    <li aria-hidden className="flex items-center gap-2 px-2 py-1 text-caption text-muted-foreground">
+      <span className="h-px flex-1 bg-border" />
+      <span className="shrink-0">{groupRepeatLabel(content)}</span>
+      <span className="h-px flex-1 bg-border" />
+    </li>
   );
 }

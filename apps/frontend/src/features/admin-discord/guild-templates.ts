@@ -165,6 +165,13 @@ export function groupVariable(content: GuildTemplateContent): string | null {
   return kind === "BASIC" || !content.group ? null : GROUP_VARIABLE[kind];
 }
 
+/** 그룹형 템플릿에서 그룹마다 만드는 항목을 설명하는 말 (F149): `{팀명}마다 · 예시 3개` */
+export function groupRepeatLabel(content: GuildTemplateContent): string {
+  const variable = groupVariable(content) ?? "그룹";
+  const count = (content.group?.example_values ?? []).filter((v) => v.trim()).length;
+  return `${variable}마다${count ? ` · 예시 ${count}개` : ""}`;
+}
+
 /** 그룹 역할 이름 기본값 (G37): 유형별 앞말 + 그룹 변수 (+ `_역할 구분`) */
 export function defaultGroupRoleName(kind: GroupKind, roleKind?: string): string {
   const name = `${DEFAULT_PREFIX[kind]}{${GROUP_VARIABLE[kind]}}`;

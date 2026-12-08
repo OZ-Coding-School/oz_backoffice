@@ -283,14 +283,43 @@ export function withKind(content: GuildTemplateContent, kind: TemplateKind): Gui
   });
 }
 
+/** 공통 항목 먼저, 그룹마다 항목은 뒤로 (F149). 각 묶음 안의 순서는 그대로 */
+function groupLast<T extends { per_group?: boolean }>(items: readonly T[]): T[] {
+  return [...items.filter((x) => !x.per_group), ...items.filter((x) => !!x.per_group)];
+}
+
 /**
- * 그룹형 템플릿에 기본 그룹 카테고리가 없으면 맨 위에 넣는다 (F146): 이름은 유형별 기본값,
- * 비공개(@everyone 보기 거부) + 같은 그룹의 그룹 역할 보기 허용. 키 'group'이 다른 용도로 쓰이면 넣지 않는다.
+ * 그룹형 템플릿의 순서 (F149): 공통 카테고리 다음에 그룹마다 카테고리, 카테고리 밖·공통 카테고리 안에서도
+ * 공통 채널 다음에 그룹마다 채널. 그룹형이 아니면 그대로.
+ */
+export function orderByGroup(content: GuildTemplateContent): GuildTemplateContent {
+  if (!content.group) return content;
+  return {
+    ...content,
+    channels: groupLast(content.channels ?? []),
+    categories: groupLast(content.categories ?? []).map((k) =>
+      k.per_group ? k : { ...k, channels: groupLast(k.channels ?? []) },
+    ),
+  };
+}
+
+/** 공통 항목은 그룹마다 항목 앞(공통 묶음 끝)에, 그룹마다 항목은 맨 끝에 넣을 자리 (F149) */
+export function groupInsertIndex(items: readonly { per_group?: boolean }[], perGroup: boolean): number {
+  if (perGroup) return items.length;
+  const first = items.findIndex((x) => !!x.per_group);
+  return first < 0 ? items.length : first;
+}
+
+/**
+ * 그룹형 템플릿에 기본 그룹 카테고리가 없으면 그룹마다 카테고리 맨 앞에 넣고 순서를 맞춘다 (F146·F149):
+ * 이름은 유형별 기본값, 비공개(@everyone 보기 거부) + 같은 그룹의 그룹 역할 보기 허용.
+ * 키 'group'이 다른 용도로 쓰이면 넣지 않는다.
  */
 export function withGroupCategory(content: GuildTemplateContent): GuildTemplateContent {
   const kind = content.kind ?? "BASIC";
   const categories = content.categories ?? [];
-  if (kind === "BASIC" || !content.group || categories.some((k) => k.key === GROUP_CATEGORY_KEY)) return content;
+  if (kind === "BASIC" || !content.group) return content;
+  if (categories.some((k) => k.key === GROUP_CATEGORY_KEY)) return orderByGroup(content);
   const category: TemplateCategory = {
     key: GROUP_CATEGORY_KEY,
     name: DEFAULT_GROUP_CATEGORY_NAME[kind],
@@ -301,7 +330,8 @@ export function withGroupCategory(content: GuildTemplateContent): GuildTemplateC
     channels: [],
     per_group: true,
   };
-  return { ...content, categories: [category, ...categories] };
+  // 맨 앞에 넣고 순서를 맞추면 그룹마다 카테고리의 맨 앞이 된다
+  return orderByGroup({ ...content, categories: [category, ...categories] });
 }
 
 /** [숫자로 채우기] (F143): 시작~끝 번호에 앞뒤 글자를 붙인 목록 */

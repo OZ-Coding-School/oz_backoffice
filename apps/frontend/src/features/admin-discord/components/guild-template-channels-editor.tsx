@@ -1,9 +1,20 @@
-import { ChevronDown, ChevronRight, Folder, GripVertical, Hash, Lock, Plus, Trash2, Volume2, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  GripVertical,
+  Hash,
+  Lock,
+  Pin,
+  Plus,
+  Trash2,
+  Volume2,
+  X,
+} from "lucide-react";
 import { useId, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -25,6 +36,7 @@ import {
   MAX_CHANNELS,
   MAX_CHANNELS_PER_CATEGORY,
   MAX_OVERWRITES,
+  groupInsertIndex,
   newKey,
   perGroupOf,
   TOPIC_LIMIT,
@@ -33,6 +45,7 @@ import {
   EVERYONE,
   GROUP_KIND_PREFIX,
   GROUP_ROLE,
+  groupRepeatLabel,
   groupVariable,
   isGroupCategory,
   isPrivate,
@@ -44,7 +57,7 @@ import {
 } from "../guild-templates";
 import { useTemplateEditing } from "../guild-template-wizard";
 import { AddCard, NameField } from "./guild-template-fields";
-import { OverwriteRoleName, TemplateText } from "./guild-template-parts";
+import { OverwriteRoleName, TemplateText, TreeGroupDivider, TreeSectionLabel } from "./guild-template-parts";
 
 const OVERWRITE_OPTIONS = OVERWRITE_ORDER.map((v) => ({ value: v, label: OVERWRITE_LABELS[v] }));
 const TYPE_OPTIONS = [
@@ -56,8 +69,12 @@ const OVERWRITE_HELP = "상속은 카테고리·서버 기본 권한을 따라�
 
 /** 고른 항목: 카테고리(키) 또는 채널(카테고리 키 | 없음, 순번) */
 type Sel = { kind: "category"; key: string } | { kind: "channel"; cat: string | null; index: number };
-/** 끌고 있는 줄: 같은 목록(묶음) 안에서만 옮긴다 */
+/** 끌고 있는 줄: 같은 목록의 같은 묶음(공통 | 그룹마다, F149) 안에서만 옮긴다. index는 묶음 안 순번 */
 type Drag = { group: string; index: number };
+
+/** 목록에서 공통(c) | 그룹마다(g) 묶음의 시작 자리 (F149: 공통 다음에 그룹마다) */
+const segmentStart = (items: readonly { per_group?: boolean }[], seg: "c" | "g") =>
+  seg === "c" ? 0 : groupInsertIndex(items, false);
 
 const channelsOf = (c: GuildTemplateContent, cat: string | null): TemplateChannel[] =>
   cat === null ? (c.channels ?? []) : ((c.categories ?? []).find((k) => k.key === cat)?.channels ?? []);
@@ -109,10 +126,10 @@ export function ChannelsEditor() {
       "cat",
       categories.map((k) => k.key),
     );
-    setContent({
-      ...content,
-      categories: [...categories, { key, name: "", overwrites: [], channels: [], per_group: perGroup }],
-    });
+    // 공통 카테고리는 그룹마다 카테고리 앞에 (F149)
+    const at = groupInsertIndex(categories, perGroup);
+    const category: TemplateCategory = { key, name: "", overwrites: [], channels: [], per_group: perGroup };
+    setContent({ ...content, categories: [...categories.slice(0, at), category, ...categories.slice(at)] });
     setSel({ kind: "category", key });
   };
   const addChannel = (perGroup = false) => {
@@ -126,8 +143,9 @@ export function ChannelsEditor() {
       overwrites: [],
       per_group: perGroup && !addInherits,
     };
-    setContent(withChannels(content, cat, [...list, channel]));
-    setSel({ kind: "channel", cat, index: list.length });
+    const at = groupInsertIndex(list, !!channel.per_group);
+    setContent(withChannels(content, cat, [...list.slice(0, at), channel, ...list.slice(at)]));
+    setSel({ kind: "channel", cat, index: at });
     if (cat) setClosed((old) => new Set([...old].filter((k) => k !== cat)));
   };
   const updateChannel = (cat: string | null, index: number, patch: Partial<TemplateChannel>) =>
@@ -164,8 +182,9 @@ export function ChannelsEditor() {
       per_group: perGroup && !intoGroup,
     };
     const target = channelsOf(removed, to);
-    setContent(withChannels(removed, to, [...target, moved]));
-    setSel({ kind: "channel", cat: to, index: target.length });
+    const at = groupInsertIndex(target, moved.per_group);
+    setContent(withChannels(removed, to, [...target.slice(0, at), moved, ...target.slice(at)]));
+    setSel({ kind: "channel", cat: to, index: at });
   };
   const removeChannel = (cat: string | null, index: number) => {
     const list = channelsOf(content, cat).filter((_, i) => i !== index);
@@ -188,21 +207,27 @@ export function ChannelsEditor() {
   const updateCategory = (key: string, patch: Partial<TemplateCategory>) =>
     setContent({ ...content, categories: categories.map((k) => (k.key === key ? { ...k, ...patch } : k)) });
 
-  // 순서 바꾸기: 카테고리 밖 채널 · 카테고리 · 같은 카테고리 채널 묶음마다
+  // 순서 바꾸기: 카테고리 밖 채널 · 카테고리 · 같은 카테고리 채널 목록마다, 그 안의 공통 | 그룹마다 묶음 안에서만
+  // group은 `<목록>|<c|g>`, from·to는 묶음 안 순번
   const reorder = (group: string, from: number, to: number) => {
-    if (group === "cats") {
-      setContent({ ...content, categories: move(categories, from, to) });
-      if (sel?.kind === "category") setSel(sel);
+    const bar = group.lastIndexOf("|");
+    const list = group.slice(0, bar);
+    const seg = group.slice(bar + 1) === "g" ? "g" : "c";
+    if (list === "cats") {
+      const start = segmentStart(categories, seg);
+      setContent({ ...content, categories: move(categories, start + from, start + to) });
       return;
     }
-    const cat = group === "loose" ? null : group.slice(4);
-    setContent(withChannels(content, cat, move(channelsOf(content, cat), from, to)));
+    const cat = list === "loose" ? null : list.slice(4);
+    const channels = channelsOf(content, cat);
+    const start = segmentStart(channels, seg);
+    setContent(withChannels(content, cat, move(channels, start + from, start + to)));
     // 고른 채널이 옮겨지면 따라간다
     if (sel?.kind === "channel" && sel.cat === cat) {
       const ids = move(
-        channelsOf(content, cat).map((_, i) => i),
-        from,
-        to,
+        channels.map((_, i) => i),
+        start + from,
+        start + to,
       );
       setSel({ kind: "channel", cat, index: ids.indexOf(sel.index) });
     }
@@ -244,8 +269,12 @@ export function ChannelsEditor() {
     ),
   });
 
-  const channelRow = (ch: TemplateChannel, cat: TemplateCategory | null, i: number, count: number) => {
-    const s = sortable(cat ? `cat:${cat.key}` : "loose", i, count, ch.name || "이름 없는 채널");
+  // i는 목록 안 순번, 끌기는 묶음(공통 | 그룹마다) 안 순번
+  const channelRow = (ch: TemplateChannel, cat: TemplateCategory | null, i: number, list: TemplateChannel[]) => {
+    const seg = ch.per_group ? "g" : "c";
+    const start = segmentStart(list, seg);
+    const count = seg === "c" ? groupInsertIndex(list, false) : list.length - start;
+    const s = sortable(`${cat ? `cat:${cat.key}` : "loose"}|${seg}`, i - start, count, ch.name || "이름 없는 채널");
     const active = sel?.kind === "channel" && sel.cat === (cat?.key ?? null) && sel.index === i;
     return (
       <li
@@ -258,11 +287,68 @@ export function ChannelsEditor() {
         <TreeButton
           type={ch.type}
           name={ch.name}
-          repeat={!!ch.per_group || !!cat?.per_group}
           locked={isPrivate(cat && ch.sync_permissions ? (cat.overwrites ?? []) : (ch.overwrites ?? []))}
           active={active}
           onSelect={() => setSel({ kind: "channel", cat: cat?.key ?? null, index: i })}
         />
+      </li>
+    );
+  };
+
+  // 목록의 채널 줄: 공통 묶음에서 그룹마다 채널이 시작되면 구분선 (F149)
+  const channelItems = (list: TemplateChannel[], cat: TemplateCategory | null) =>
+    list.flatMap((ch, i) => {
+      const row = channelRow(ch, cat, i, list);
+      return ch.per_group && !list[i - 1]?.per_group
+        ? [<TreeGroupDivider key="divider" content={content} />, row]
+        : [row];
+    });
+  // 공통 다음에 그룹마다 (F149). 그룹형이 아니면 모두 공통
+  const commonCats = content.group ? categories.filter((k) => !k.per_group) : categories;
+  const groupCats = content.group ? categories.filter((k) => k.per_group) : [];
+  const categoryItem = (cat: TemplateCategory, ci: number, count: number, seg: "c" | "g") => {
+    const open = !closed.has(cat.key);
+    const s = sortable(`cats|${seg}`, ci, count, cat.name || "이름 없는 카테고리");
+    const channels = cat.channels ?? [];
+    return (
+      <li
+        key={cat.key}
+        onDragOver={s.onDragOver}
+        onDrop={(e) => e.preventDefault()}
+        className={cn("rounded-md", s.dragging && "bg-card shadow-md ring-1 ring-primary")}
+      >
+        <div className="flex items-center gap-1">
+          {s.grip}
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`${cat.name || "이름 없는 카테고리"} ${open ? "접기" : "펼치기"}`}
+            onClick={() =>
+              setClosed((old) => {
+                const next = new Set(old);
+                if (next.has(cat.key)) next.delete(cat.key);
+                else next.add(cat.key);
+                return next;
+              })
+            }
+            className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+          </button>
+          <TreeButton
+            type="CATEGORY"
+            name={cat.name}
+            fixed={!!content.group && isGroupCategory(cat)}
+            locked={isPrivate(cat.overwrites ?? [])}
+            active={sel?.kind === "category" && sel.key === cat.key}
+            onSelect={() => setSel({ kind: "category", key: cat.key })}
+          />
+        </div>
+        {open && channels.length ? (
+          <ul aria-label={`${cat.name || "이름 없는 카테고리"} 채널`} className="flex flex-col gap-0.5 pl-7">
+            {channelItems(channels, cat)}
+          </ul>
+        ) : null}
       </li>
     );
   };
@@ -293,60 +379,31 @@ export function ChannelsEditor() {
           카테고리 {categories.length}/{MAX_CATEGORIES} · 채널 {total}/{MAX_CHANNELS} · 채널 추가는 고른 카테고리 끝에
         </p>
         <nav aria-label="채널 목록">
+          {content.group ? <TreeSectionLabel>공통</TreeSectionLabel> : null}
           {loose.length ? (
             <ul aria-label="카테고리 밖 채널" className="flex flex-col gap-0.5">
-              {loose.map((ch, i) => channelRow(ch, null, i, loose.length))}
+              {channelItems(loose, null)}
             </ul>
           ) : null}
-          <ul aria-label="카테고리" className="mt-2 flex flex-col gap-2">
-            {categories.map((cat, ci) => {
-              const open = !closed.has(cat.key);
-              const s = sortable("cats", ci, categories.length, cat.name || "이름 없는 카테고리");
-              const channels = cat.channels ?? [];
-              return (
-                <li
-                  key={cat.key}
-                  onDragOver={s.onDragOver}
-                  onDrop={(e) => e.preventDefault()}
-                  className={cn("rounded-md", s.dragging && "bg-card shadow-md ring-1 ring-primary")}
-                >
-                  <div className="flex items-center gap-1">
-                    {s.grip}
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      aria-label={`${cat.name || "이름 없는 카테고리"} ${open ? "접기" : "펼치기"}`}
-                      onClick={() =>
-                        setClosed((old) => {
-                          const next = new Set(old);
-                          if (next.has(cat.key)) next.delete(cat.key);
-                          else next.add(cat.key);
-                          return next;
-                        })
-                      }
-                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                    </button>
-                    <TreeButton
-                      type="CATEGORY"
-                      name={cat.name}
-                      repeat={!!cat.per_group}
-                      fixed={!!content.group && isGroupCategory(cat)}
-                      locked={isPrivate(cat.overwrites ?? [])}
-                      active={sel?.kind === "category" && sel.key === cat.key}
-                      onSelect={() => setSel({ kind: "category", key: cat.key })}
-                    />
-                  </div>
-                  {open && channels.length ? (
-                    <ul aria-label={`${cat.name || "이름 없는 카테고리"} 채널`} className="flex flex-col gap-0.5 pl-7">
-                      {channels.map((ch, i) => channelRow(ch, cat, i, channels.length))}
-                    </ul>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+          {commonCats.length ? (
+            <ul aria-label="카테고리" className="mt-2 flex flex-col gap-2">
+              {commonCats.map((cat, ci) => categoryItem(cat, ci, commonCats.length, "c"))}
+            </ul>
+          ) : null}
+          {content.group ? (
+            <>
+              <div className="mt-4">
+                <TreeSectionLabel>{groupRepeatLabel(content)}</TreeSectionLabel>
+              </div>
+              {groupCats.length ? (
+                <ul aria-label="그룹마다 만드는 카테고리" className="flex flex-col gap-2">
+                  {groupCats.map((cat, ci) => categoryItem(cat, ci, groupCats.length, "g"))}
+                </ul>
+              ) : (
+                <p className="px-2 text-caption text-muted-foreground">그룹마다 만드는 카테고리가 없어요.</p>
+              )}
+            </>
+          ) : null}
         </nav>
       </div>
       <div className="min-w-0 flex-1 overflow-y-auto p-6">
@@ -445,7 +502,6 @@ const ICONS = { TEXT: Hash, VOICE: Volume2, CATEGORY: Folder } as const;
 function TreeButton({
   type,
   name,
-  repeat,
   fixed = false,
   locked,
   active,
@@ -453,8 +509,7 @@ function TreeButton({
 }: {
   type: "TEXT" | "VOICE" | "CATEGORY";
   name: string;
-  repeat: boolean;
-  /** 기본 그룹 카테고리 (F146): 뺄 수 없다 */
+  /** 기본 그룹 카테고리 (F146): 뺄 수 없다 (핀, F149) */
   fixed?: boolean;
   locked: boolean;
   active: boolean;
@@ -478,9 +533,8 @@ function TreeButton({
       ) : (
         <span className="min-w-0 flex-1 truncate font-normal text-muted-foreground">이름 없음</span>
       )}
-      {locked ? <Badge variant="secondary">비공개</Badge> : null}
-      {repeat ? <Badge variant="info">그룹마다</Badge> : null}
-      {fixed ? <Lock aria-label="기본 그룹 카테고리" className="size-3.5 shrink-0 text-muted-foreground" /> : null}
+      {locked ? <Lock aria-label="비공개" className="size-3.5 shrink-0 text-muted-foreground" /> : null}
+      {fixed ? <Pin aria-label="기본 그룹 카테고리" className="size-3.5 shrink-0 text-muted-foreground" /> : null}
     </button>
   );
 }
@@ -525,7 +579,7 @@ function CategoryFields({
       />
       {fixed ? (
         <p className="flex items-center gap-1.5 text-caption text-muted-foreground">
-          <Lock aria-hidden className="size-3.5" />
+          <Pin aria-hidden className="size-3.5" />
           그룹형 템플릿의 기본 그룹 카테고리예요. 뺄 수 없고 이름·권한·채널은 고칠 수 있어요.
         </p>
       ) : null}
