@@ -135,8 +135,26 @@ export const TEMPLATE_KIND_LABELS: Record<TemplateKind, string> = {
   STUDY: "스터디",
   GROUP: "그룹",
 };
+/** 그룹 템플릿 카드 설명 (F147) */
+export const GROUP_KIND_HELP: Record<GroupKind, string> = {
+  LEVEL: "수준별 반 운영을 위한 템플릿이에요.",
+  PROJECT: "팀 프로젝트 운영을 위한 템플릿이에요.",
+  STUDY: "스터디 운영을 위한 템플릿이에요.",
+  GROUP: "여러 그룹 운영을 위한 템플릿이에요.",
+};
 export const BASIC_KIND_HELP =
   "과정-기수 운영과 베이스캠프 운영에 필요한 역할, 카테고리 및 채널이 포함된 템플릿이에요.";
+/** 그룹형 템플릿의 기본 그룹 카테고리 (F146): 키로 알아보고 빼지 않는다. 이름은 고칠 수 있다 */
+export const GROUP_CATEGORY_KEY = "group";
+export const DEFAULT_GROUP_CATEGORY_NAME: Record<GroupKind, string> = {
+  LEVEL: "{반 이름}",
+  PROJECT: "프로젝트-{팀명}",
+  STUDY: "스터디-{팀명}",
+  GROUP: "{그룹명}",
+};
+export const isGroupCategory = (k: { key: string; per_group?: boolean }) =>
+  k.key === GROUP_CATEGORY_KEY && !!k.per_group;
+
 export const GROUP_KINDS: GroupKind[] = ["LEVEL", "PROJECT", "STUDY", "GROUP"];
 /** [숫자로 채우기]의 뒤 글자 기본값 */
 export const GROUP_VALUE_SUFFIX: Record<GroupKind, string> = { LEVEL: "반", PROJECT: "팀", STUDY: "팀", GROUP: "그룹" };
@@ -150,6 +168,37 @@ export function groupVariable(content: GuildTemplateContent): string | null {
 /** 그룹 역할 이름 (G36): `{앞말}{그룹}` · `{앞말}{그룹}_{역할 구분}` */
 export function groupRoleName(prefix: string, value: string, roleKind?: string): string {
   return roleKind ? `${prefix}${value}_${roleKind}` : `${prefix}${value}`;
+}
+
+/** 그룹마다 만드는 역할 한 줄 (F145): 권한 대상 표기(`@group`·`@group:<구분>`)·이름(그룹 변수 그대로)·모양 */
+export interface GroupRoleEntry {
+  ref: string;
+  roleKind: string | null;
+  name: string;
+  style: TemplateRoleStyle;
+}
+
+/** 그룹 역할 → 역할 구분 순서 (서버가 펼치는 순서와 같음) */
+export function groupRoleEntries(content: GuildTemplateContent): GroupRoleEntry[] {
+  const group = content.group;
+  const variable = groupVariable(content);
+  if (!group || !variable) return [];
+  const prefix = group.prefix ?? "";
+  const value = `{${variable}}`;
+  return [
+    {
+      ref: GROUP_ROLE,
+      roleKind: null,
+      name: groupRoleName(prefix, value),
+      style: group.role ?? { hoist: false, mentionable: false },
+    },
+    ...(group.role_kinds ?? []).map((k) => ({
+      ref: `${GROUP_KIND_PREFIX}${k.name}`,
+      roleKind: k.name,
+      name: groupRoleName(prefix, value, k.name.trim() || "이름 없음"),
+      style: k,
+    })),
+  ];
 }
 
 /** 채널 권한의 역할: 공통 역할(키) · @everyone · 그룹 역할 · 서버에 있는 역할 이름 */

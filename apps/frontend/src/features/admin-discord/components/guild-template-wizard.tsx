@@ -17,6 +17,7 @@ import {
   draftProblems,
   EMPTY_CONTENT,
   sameDraft,
+  withGroupCategory,
   type GuildTemplateDraft,
 } from "../guild-template-draft";
 import {
@@ -91,7 +92,8 @@ export function TemplateWizard({
     const picked = scopes.bootcamps.some(([b]) => b === bootcamp) ? bootcamp : undefined;
     return { name: "", description: "", bootcampId: picked, content: EMPTY_CONTENT };
   });
-  const [draft, setDraft] = useState(initial);
+  // 기본 그룹 카테고리가 없는 그룹형 템플릿은 맨 위에 채워 둔다 (F146, 저장해야 반영)
+  const [draft, setDraft] = useState(() => ({ ...initial, content: withGroupCategory(initial.content) }));
   const [touched, setTouched] = useState<TemplateStep | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   // 미리보기 예시 값 (F140): 고르기 전에는 과정의 최근 기수·기본값

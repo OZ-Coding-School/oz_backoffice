@@ -23,6 +23,7 @@ const COHORT = "0b9e8c2a-2222-4c3d-8e9f-000000000012";
 const T_COMMON = "0b9e8c2a-3333-4c3d-8e9f-000000000001";
 const T_COURSE = "0b9e8c2a-3333-4c3d-8e9f-000000000002";
 const T_NEW = "0b9e8c2a-3333-4c3d-8e9f-000000000003";
+const T_GROUP = "0b9e8c2a-3333-4c3d-8e9f-000000000004";
 
 const COHORTS: StaffCohort[] = [
   {
@@ -92,6 +93,46 @@ function template(id: string, name: string, extra: Partial<GuildTemplate> = {}):
   };
 }
 
+const GROUP_CONTENT: GuildTemplateContent = {
+  kind: "PROJECT",
+  variables: [],
+  group: {
+    prefix: "프로젝트_",
+    example_values: ["1팀", "2팀"],
+    role: { color: "#57f287", hoist: false, mentionable: true, permissions: ["VIEW_CHANNEL"] },
+    role_kinds: [{ name: "리더", color: null, hoist: false, mentionable: false, permissions: [] }],
+  },
+  roles: [{ key: "staff", name: "운영진", color: null, hoist: false, mentionable: false, permissions: [] }],
+  everyone_permissions: null,
+  channels: [],
+  categories: [
+    {
+      key: "team",
+      name: "{팀명} 공간",
+      overwrites: [
+        { role: "@everyone", view_channel: "deny", send_messages: "inherit" },
+        { role: "@group", view_channel: "allow", send_messages: "inherit" },
+      ],
+      channels: [{ type: "TEXT", name: "잡담", sync_permissions: true, overwrites: [], per_group: false }],
+      per_group: true,
+    },
+    {
+      key: "notice",
+      name: "안내",
+      overwrites: [],
+      channels: [{ type: "TEXT", name: "공지", sync_permissions: true, overwrites: [], per_group: false }],
+      per_group: false,
+    },
+  ],
+};
+const GROUP_TEMPLATE = template(T_GROUP, "프로젝트 팀", {
+  bootcamp_id: BOOTCAMP,
+  bootcamp_name: "백엔드",
+  kind: "PROJECT",
+  counts: { roles: 1, categories: 2, channels: 2, role_kinds: 1 },
+  content: GROUP_CONTENT,
+});
+
 const TEMPLATES = [
   template(T_COMMON, "기본 서버", { description: "모든 과정 공통" }),
   template(T_COURSE, "백엔드 서버", { bootcamp_id: BOOTCAMP, bootcamp_name: "백엔드", applied_cohort_count: 2 }),
@@ -134,7 +175,7 @@ function mockApi({
       });
     }),
     http.get(apiUrl("/api/v1/admin/discord/guild-templates/{template_id}"), ({ params }) => {
-      const t = [...TEMPLATES, ...created].find((x) => x.id === params.template_id);
+      const t = [...TEMPLATES, GROUP_TEMPLATE, ...created].find((x) => x.id === params.template_id);
       return t
         ? HttpResponse.json(t)
         : HttpResponse.json({ error: { code: "guild_template_not_found", message: "없음" } }, { status: 404 });
@@ -495,7 +536,7 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
     await user.click(await screen.findByRole("option", { name: "백엔드" }));
     await user.click(within(kinds).getByRole("radio", { name: /프로젝트/ }));
     expect(within(kinds).getByRole("radio", { name: /프로젝트/ })).toHaveTextContent(
-      "그룹 변수 {팀명}예: 프로젝트_1팀, 프로젝트_1팀_리더",
+      "팀 프로젝트 운영을 위한 템플릿이에요.",
     );
     expect(within(STEP_BAR(form)).getByText("그룹 정보")).toBeInTheDocument();
     await user.click(within(form).getByRole("button", { name: "다음 · 그룹 정보" }));
@@ -939,5 +980,147 @@ describe("서버 템플릿 위저드 미리보기 단계 (FD-6d-3)", () => {
     const problems = await within(form).findByRole("list", { name: "펼친 결과 문제" });
     expect(problems).toHaveTextContent("펼친 역할 이름 '12기 1팀'이 겹칩니다.");
     expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
+  });
+});
+
+describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·채널 (FD-6f-2)", () => {
+  beforeEach(() => {
+    resetAuth();
+    mockSignedIn(ADMIN);
+  });
+
+  async function openGroup(step: "roles" | "channels") {
+    const calls = mockApi();
+    await renderRoute(`${PATH}?template=${T_GROUP}&step=${step}`);
+    const form = await screen.findByRole("form", { name: "템플릿 수정" });
+    return { calls, user: userEvent.setup(), form };
+  }
+  const saved = async (calls: { method: string; body?: unknown }[]) => {
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    const put = calls.find((c) => c.method === "PUT");
+    if (!put) throw new Error("PUT 요청이 없어요");
+    // 테스트 경계: 요청 본문은 화면이 만든 수정 요청이다
+    return (put.body as { content: GuildTemplateContent }).content;
+  };
+  const tree = (form: HTMLElement) => within(within(form).getByRole("navigation", { name: "채널 목록" }));
+
+  it("역할 단계: 공통 역할 아래 그룹 역할 묶음, 그룹 역할은 이름 고정·색·권한만 고친다 (F145)", async () => {
+    const { calls, user, form } = await openGroup("roles");
+    expect(within(form).getByRole("button", { name: "공통 역할 추가" })).toBeInTheDocument();
+    expect(
+      within(within(form).getByRole("list", { name: "공통 역할 목록" }))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["운영진"]);
+    const groupList = within(form).getByRole("list", { name: "그룹 역할 목록" });
+    expect(
+      within(groupList)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["프로젝트_팀명", "프로젝트_팀명_리더"]);
+    // 그룹 역할은 끌어서 옮길 수 없다
+    expect(within(groupList).queryByRole("button", { name: /순서 옮기기/ })).not.toBeInTheDocument();
+
+    await user.click(within(groupList).getByRole("button", { name: /프로젝트_팀명_리더/ }));
+    const editor = within(form).getByRole("region", { name: "그룹 역할 편집" });
+    expect(editor).toHaveTextContent("역할 구분은 그룹 정보 단계에서 바꿔요.");
+    expect(within(editor).queryByRole("textbox", { name: "역할 이름" })).not.toBeInTheDocument();
+    expect(within(editor).queryByRole("button", { name: "역할 빼기" })).not.toBeInTheDocument();
+    await user.click(within(editor).getByRole("switch", { name: "따로 표시" }));
+    await user.click(within(editor).getByRole("button", { name: /^일반/ }));
+    await user.click(within(editor).getByRole("checkbox", { name: "채널 보기" }));
+    await saveFromPreview(user, form);
+    const content = await saved(calls);
+    expect(content.group?.role_kinds).toEqual([
+      { name: "리더", color: null, hoist: true, mentionable: false, permissions: ["VIEW_CHANNEL"] },
+    ]);
+    expect(content.group?.role).toEqual(GROUP_CONTENT.group?.role);
+  });
+
+  it("카테고리 추가: 메뉴에서 그룹마다를 고르고, 그 안의 채널은 고르지 않고 카테고리를 따른다 (F145)", async () => {
+    const { calls, user, form } = await openGroup("channels");
+    await user.click(within(form).getByRole("button", { name: "카테고리 추가" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^그룹마다 만들기/ }));
+    let editor = within(form).getByRole("region", { name: "카테고리 편집" });
+    expect(editor).toHaveTextContent("만드는 개수그룹마다");
+    await user.type(within(editor).getByLabelText("이름"), "{{팀명} 회의");
+
+    // 그룹마다 카테고리를 고른 채 [채널 추가]는 메뉴 없이 바로 넣는다
+    await user.click(within(form).getByRole("button", { name: "채널 추가" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    editor = within(form).getByRole("region", { name: "채널 편집" });
+    expect(editor).toHaveTextContent("만드는 개수카테고리를 따라 그룹마다");
+    await user.type(within(editor).getByLabelText("이름"), "회의록");
+
+    await saveFromPreview(user, form);
+    const content = await saved(calls);
+    expect(content.categories?.at(-1)).toMatchObject({
+      key: "cat_1",
+      name: "{팀명} 회의",
+      per_group: true,
+      channels: [{ name: "회의록", per_group: false, sync_permissions: true }],
+    });
+  });
+
+  it("공통 카테고리에 채널을 추가할 때 공통 하나를 고르면 그룹마다 카테고리로는 옮길 수 없다 (F145)", async () => {
+    const { calls, user, form } = await openGroup("channels");
+    await user.click(tree(form).getByRole("button", { name: /^안내$/ }));
+    await user.click(within(form).getByRole("button", { name: "채널 추가" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: /^그룹마다 만들기/ })).toHaveTextContent(
+      "팀명마다 하나씩 (예시 값으로 2개)",
+    );
+    await user.click(within(menu).getByRole("menuitem", { name: /^공통 하나/ }));
+    const editor = within(form).getByRole("region", { name: "채널 편집" });
+    expect(editor).toHaveTextContent("만드는 개수공통 하나");
+    await user.type(within(editor).getByLabelText("이름"), "자료실");
+    await user.click(within(editor).getByRole("combobox", { name: "카테고리" }));
+    expect(await screen.findByRole("option", { name: "{팀명} 공간" })).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Escape}");
+
+    await saveFromPreview(user, form);
+    const content = await saved(calls);
+    expect(content.categories?.[2]?.channels?.map((c) => [c.name, c.per_group])).toEqual([
+      ["공지", false],
+      ["자료실", false],
+    ]);
+  });
+
+  it("공통 카테고리에 그룹마다 채널을 추가하면 이름에 그룹 변수가 있어야 한다", async () => {
+    const { user, form } = await openGroup("channels");
+    await user.click(tree(form).getByRole("button", { name: /^안내$/ }));
+    await user.click(within(form).getByRole("button", { name: "채널 추가" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^그룹마다 만들기/ }));
+    const editor = within(form).getByRole("region", { name: "채널 편집" });
+    expect(editor).toHaveTextContent("만드는 개수그룹마다");
+    await user.type(within(editor).getByLabelText("이름"), "회고");
+    await user.click(within(form).getByRole("button", { name: "다음 · 미리보기" }));
+    expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent(
+      "그룹마다 만드는 항목은 이름에 {팀명}이(가) 있어야 해요.",
+    );
+  });
+
+  it("기본 그룹 카테고리: 없으면 맨 위에 채우고(비공개 + 그룹 역할 보기), 뺄 수 없고 이름은 고친다 (F146)", async () => {
+    const { calls, user, form } = await openGroup("channels");
+    const categories = within(tree(form).getByRole("list", { name: "카테고리" }));
+    const first = categories.getAllByRole("listitem")[0]!;
+    expect(within(first).getByLabelText("기본 그룹 카테고리")).toBeInTheDocument();
+    await user.click(within(first).getByRole("button", { name: /프로젝트-팀명/ }));
+    const editor = within(form).getByRole("region", { name: "카테고리 편집" });
+    expect(within(editor).queryByRole("button", { name: "카테고리 빼기" })).not.toBeInTheDocument();
+    expect(editor).toHaveTextContent("기본 그룹 카테고리예요. 뺄 수 없고");
+    expect(within(editor).getByRole("listitem", { name: "같은 그룹의 그룹 역할" })).toBeInTheDocument();
+    await user.type(within(editor).getByLabelText("이름"), " 팀방");
+    await saveFromPreview(user, form);
+    const content = await saved(calls);
+    expect(content.categories?.map((k) => [k.key, k.name, k.per_group])).toEqual([
+      ["group", "프로젝트-{팀명} 팀방", true],
+      ["team", "{팀명} 공간", true],
+      ["notice", "안내", false],
+    ]);
+    expect(content.categories?.[0]?.overwrites).toEqual([
+      { role: "@everyone", view_channel: "deny", send_messages: "inherit" },
+      { role: "@group", view_channel: "allow", send_messages: "inherit" },
+    ]);
   });
 });

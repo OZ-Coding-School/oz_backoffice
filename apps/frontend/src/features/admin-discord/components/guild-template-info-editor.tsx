@@ -10,10 +10,8 @@ import { cn } from "@/lib/utils";
 import { DESCRIPTION_LIMIT, NAME_LIMIT, withKind, type GuildTemplateDraft } from "../guild-template-draft";
 import {
   BASIC_KIND_HELP,
-  DEFAULT_PREFIX,
+  GROUP_KIND_HELP,
   GROUP_KINDS,
-  GROUP_VARIABLE,
-  groupRoleName,
   TEMPLATE_KIND_LABELS,
   type TemplateKind,
 } from "../guild-templates";
@@ -103,31 +101,23 @@ export function InfoStep({
   );
 }
 
-/** 그룹형 카드의 한 줄 예시: 그룹 변수 · 만들어지는 역할 이름 */
-const KIND_EXAMPLE: Record<Exclude<TemplateKind, "BASIC">, string> = {
-  LEVEL: "A반",
-  PROJECT: "1팀",
-  STUDY: "1팀",
-  GROUP: "1그룹",
-};
-
-/** 템플릿 유형 (F144): 설명이 있는 라디오 카드 — 과정별 기본 템플릿(넓게) + 그룹마다 만들기 4개 */
+/** 템플릿 유형 (F144): 설명이 있는 라디오 카드 — 과정별 기본 템플릿(넓게) + 그룹 템플릿 4개 (F147) */
 function KindPicker({ value, onChange }: { value: TemplateKind; onChange: (kind: TemplateKind) => void }) {
   return (
-    <PanelSection title="템플릿 유형">
-      <p className="text-caption text-muted-foreground">만든 뒤에는 유형을 바꿀 수 없어요.</p>
+    <PanelSection
+      title="템플릿 유형"
+      actions={<span className="text-caption text-muted-foreground">만든 뒤에는 유형을 바꿀 수 없어요.</span>}
+    >
       <div role="radiogroup" aria-label="템플릿 유형" className="flex flex-col gap-3">
+        <p className="text-caption font-medium text-muted-foreground">기본 템플릿</p>
         <KindCard kind="BASIC" checked={value === "BASIC"} onSelect={onChange}>
           {BASIC_KIND_HELP}
         </KindCard>
-        <p className="pt-1 text-caption font-medium text-muted-foreground">그룹마다 만들기</p>
+        <p className="pt-1 text-caption font-medium text-muted-foreground">그룹 템플릿</p>
         <div className="grid grid-cols-2 gap-3">
           {GROUP_KINDS.map((k) => (
             <KindCard key={k} kind={k} checked={value === k} onSelect={onChange}>
-              <span className="flex flex-col gap-0.5">
-                <span>{`그룹 변수 {${GROUP_VARIABLE[k]}}`}</span>
-                <span>{`예: ${groupRoleName(DEFAULT_PREFIX[k], KIND_EXAMPLE[k])}, ${groupRoleName(DEFAULT_PREFIX[k], KIND_EXAMPLE[k], "리더")}`}</span>
-              </span>
+              {GROUP_KIND_HELP[k]}
             </KindCard>
           ))}
         </div>

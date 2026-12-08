@@ -1,4 +1,4 @@
-import { GripVertical, Trash2, Users } from "lucide-react";
+import { GripVertical, Lock, Trash2, Users } from "lucide-react";
 import { useId, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
@@ -11,7 +11,15 @@ import { cn } from "@/lib/utils";
 
 import { PERMISSION_GROUPS, type DiscordPermission } from "../api";
 import { MAX_ROLES, NEW_ROLE_PERMISSIONS, newKey, removeRole, roleUsage } from "../guild-template-draft";
-import { EVERYONE, type TemplateRole } from "../guild-templates";
+import {
+  EVERYONE,
+  GROUP_KIND_PREFIX,
+  GROUP_ROLE,
+  groupRoleEntries,
+  type GroupRoleEntry,
+  type TemplateRole,
+  type TemplateRoleStyle,
+} from "../guild-templates";
 import { useTemplateEditing } from "../guild-template-wizard";
 import { AddCard, NameField } from "./guild-template-fields";
 import { RoleDot, TemplateText } from "./guild-template-parts";
@@ -19,27 +27,49 @@ import { PermissionGroup } from "./roles-tab";
 
 const DEFAULT_COLOR = "#99aab5";
 
+const style = (s: TemplateRoleStyle | null | undefined): TemplateRoleStyle => ({
+  color: s?.color ?? null,
+  hoist: s?.hoist ?? false,
+  mentionable: s?.mentionable ?? false,
+  permissions: [...(s?.permissions ?? [])],
+});
+
 const EVERYONE_OPTIONS = [
   { value: "keep", label: "그대로 두기" },
   { value: "set", label: "템플릿대로 맞추기" },
 ] as const;
 
 /**
- * 위저드 역할 단계 (F137·F138): 왼쪽 맨 위 점선 [역할 추가] + 끌기·↑↓로 순서(위가 높은 역할),
- * 맨 아래 고정 줄 @everyone. 오른쪽은 고른 역할을 바로 고친다.
- * 쓰는 곳이 있는 역할을 지우면 권한 줄도 함께 지운다는 확인(F133).
+ * 위저드 역할 단계 (F137·F138·F145): 왼쪽 맨 위 점선 [역할 추가] + 끌기·↑↓로 순서(위가 높은 역할),
+ * 그룹형이면 공통 역할 아래 '그룹 역할' 묶음(순서 고정, 색·권한만), 맨 아래 고정 줄 @everyone.
+ * 오른쪽은 고른 역할을 바로 고친다. 쓰는 곳이 있는 역할을 지우면 권한 줄도 함께 지운다는 확인(F133).
  */
 export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
   const { content, setContent } = useTemplateEditing();
   const roles = content.roles ?? [];
-  const [selected, setSelected] = useState<string | undefined>(roles[0]?.key ?? EVERYONE);
+  const group = content.group ?? null;
+  const groupRoles = groupRoleEntries(content);
+  const [selected, setSelected] = useState<string | undefined>(roles[0]?.key ?? groupRoles[0]?.ref ?? EVERYONE);
   const [dragging, setDragging] = useState<number | null>(null);
   const [removing, setRemoving] = useState<TemplateRole | null>(null);
   const everyone = selected === EVERYONE;
-  const role = everyone ? undefined : (roles.find((r) => r.key === selected) ?? roles[0]);
+  const selectedGroup = groupRoles.find((g) => g.ref === selected);
+  const role = everyone || selectedGroup ? undefined : (roles.find((r) => r.key === selected) ?? roles[0]);
   const setRoles = (next: TemplateRole[]) => setContent({ ...content, roles: next });
   const update = (key: string, patch: Partial<TemplateRole>) =>
     setRoles(roles.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const updateGroupRole = (ref: string, patch: Partial<TemplateRoleStyle>) => {
+    if (!group) return;
+    if (ref === GROUP_ROLE) {
+      setContent({ ...content, group: { ...group, role: { ...style(group.role), ...patch } } });
+      return;
+    }
+    const name = ref.slice(GROUP_KIND_PREFIX.length);
+    setContent({
+      ...content,
+      group: { ...group, role_kinds: (group.role_kinds ?? []).map((k) => (k.name === name ? { ...k, ...patch } : k)) },
+    });
+  };
 
   const add = () => {
     const key = newKey(
@@ -62,7 +92,9 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
   const remove = (r: TemplateRole) => {
     const next = removeRole(content, r.key);
     const index = roles.findIndex((x) => x.key === r.key);
-    setSelected((next.roles ?? [])[Math.min(index, (next.roles ?? []).length - 1)]?.key ?? EVERYONE);
+    setSelected(
+      (next.roles ?? [])[Math.min(index, (next.roles ?? []).length - 1)]?.key ?? groupRoles[0]?.ref ?? EVERYONE,
+    );
     setContent(next);
     setRemoving(null);
   };
@@ -82,19 +114,26 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
     setRoles(move(roles, index, to));
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-role-grip="${key}"]`)?.focus());
   };
+  const rowClass = (active: boolean) =>
+    cn(
+      "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-body text-foreground outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring",
+      active && "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent",
+    );
 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-4">
         <p className="px-2 text-caption text-muted-foreground">
-          운영진·멘토·수강생처럼 서버에 하나씩 두는 역할을 만들어요. 팀마다 필요한 역할은 다음 단계에서 카테고리·채널과
-          함께 만들어요.
+          {group
+            ? "운영진·멘토처럼 서버에 하나씩 두는 공통 역할을 만들어요. 그룹 역할은 그룹마다 만들어지고 여기서는 색·권한만 정해요."
+            : "운영진·멘토·수강생처럼 서버에 하나씩 두는 역할을 만들어요."}
         </p>
-        {roles.length < MAX_ROLES ? <AddCard label="역할 추가" onClick={add} /> : null}
+        {roles.length < MAX_ROLES ? <AddCard label={group ? "공통 역할 추가" : "역할 추가"} onClick={add} /> : null}
         <p className="px-2 text-caption text-muted-foreground">
           위에 있을수록 높은 역할이에요 · {roles.length}/{MAX_ROLES}
         </p>
-        <ul aria-label="역할 목록" className="flex flex-col gap-0.5">
+        {group ? <h4 className="px-2 text-caption-strong text-muted-foreground">공통 역할</h4> : null}
+        <ul aria-label={group ? "공통 역할 목록" : "역할 목록"} className="flex flex-col gap-0.5">
           {roles.map((r, i) => (
             <li
               key={r.key}
@@ -122,14 +161,9 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
               </button>
               <button
                 type="button"
-                aria-current={!everyone && r.key === role?.key ? "true" : undefined}
+                aria-current={role && r.key === role.key ? "true" : undefined}
                 onClick={() => setSelected(r.key)}
-                className={cn(
-                  "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-body text-foreground outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring",
-                  !everyone &&
-                    r.key === role?.key &&
-                    "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent",
-                )}
+                className={rowClass(!!role && r.key === role.key)}
               >
                 <RoleDot color={r.color ?? null} />
                 {r.name.trim() ? (
@@ -141,14 +175,38 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
             </li>
           ))}
         </ul>
+        {group && roles.length === 0 ? (
+          <p className="px-2 text-caption text-muted-foreground">공통 역할이 없어요.</p>
+        ) : null}
+        {group ? (
+          <>
+            <div className="flex flex-col gap-0.5 border-t border-border px-2 pt-3">
+              <h4 className="text-caption-strong text-muted-foreground">그룹 역할</h4>
+              <span className="text-caption text-muted-foreground">그룹마다 만들어요 · 이름은 그룹 정보 단계에서</span>
+            </div>
+            <ul aria-label="그룹 역할 목록" className="flex flex-col gap-0.5">
+              {groupRoles.map((g) => (
+                <li key={g.ref} className="flex items-center gap-1 pl-7">
+                  <button
+                    type="button"
+                    aria-current={selectedGroup?.ref === g.ref ? "true" : undefined}
+                    onClick={() => setSelected(g.ref)}
+                    className={rowClass(selectedGroup?.ref === g.ref)}
+                  >
+                    <RoleDot color={g.style.color ?? null} />
+                    <TemplateText text={g.name} className="min-w-0 flex-1 truncate" />
+                    <Lock aria-label="이름 고정" className="size-3.5 shrink-0 text-muted-foreground" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
         <button
           type="button"
           aria-current={everyone ? "true" : undefined}
           onClick={() => setSelected(EVERYONE)}
-          className={cn(
-            "flex h-8 items-center gap-2 rounded-md border-t border-border px-2 pl-9 text-left text-body text-foreground outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring",
-            everyone && "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent",
-          )}
+          className={cn(rowClass(everyone), "flex-none border-t border-border pl-9")}
         >
           <Users aria-hidden className="size-4 text-muted-foreground" />
           <span className="flex-1">@everyone</span>
@@ -163,6 +221,13 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
             permissions={content.everyone_permissions ?? null}
             superAdmin={superAdmin}
             onChange={(everyone_permissions) => setContent({ ...content, everyone_permissions })}
+          />
+        ) : selectedGroup ? (
+          <GroupRoleFields
+            key={selectedGroup.ref}
+            entry={selectedGroup}
+            superAdmin={superAdmin}
+            onUpdate={(patch) => updateGroupRole(selectedGroup.ref, patch)}
           />
         ) : role ? (
           <RoleFields
@@ -236,6 +301,50 @@ function RoleFields({
       </PanelSection>
       <RolePermissions
         permissions={r.permissions ?? []}
+        superAdmin={superAdmin}
+        onChange={(permissions) => onUpdate({ permissions })}
+      />
+    </section>
+  );
+}
+
+/** 그룹 역할 (F145): 이름은 그룹 정보 단계에서 정하고 여기서는 색·따로 표시·멘션·권한만 */
+function GroupRoleFields({
+  entry,
+  superAdmin,
+  onUpdate,
+}: {
+  entry: GroupRoleEntry;
+  superAdmin: boolean;
+  onUpdate: (patch: Partial<TemplateRoleStyle>) => void;
+}) {
+  const look = style(entry.style);
+  return (
+    <section aria-label="그룹 역할 편집" className="flex flex-col gap-4">
+      <div className="flex min-w-0 items-center gap-2">
+        <RoleDot color={look.color ?? null} />
+        <h3 className="min-w-0 flex-1 truncate text-h3 text-foreground">
+          <TemplateText text={entry.name} />
+        </h3>
+      </div>
+      <PanelSection title="기본 정보">
+        <PanelRow label="이름" top="text">
+          <span className="flex flex-col gap-1 font-normal">
+            <span className="flex items-center gap-1.5 text-body text-foreground">
+              <Lock aria-hidden className="size-3.5 text-muted-foreground" />
+              <TemplateText text={entry.name} />
+            </span>
+            <span className="text-caption text-muted-foreground">
+              {entry.roleKind === null
+                ? "그룹마다 하나씩 만드는 그룹 역할이에요. 이름 앞말은 그룹 정보 단계에서 바꿔요."
+                : `그룹마다 하나씩 만드는 '${entry.roleKind}' 역할이에요. 역할 구분은 그룹 정보 단계에서 바꿔요.`}
+            </span>
+          </span>
+        </PanelRow>
+        <RoleLookRows role={look} onUpdate={onUpdate} />
+      </PanelSection>
+      <RolePermissions
+        permissions={look.permissions ?? []}
         superAdmin={superAdmin}
         onChange={(permissions) => onUpdate({ permissions })}
       />
