@@ -1,7 +1,7 @@
 # 166. 서버 템플릿 그룹 역할 이름 템플릿 (DB-9j)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 상태: 완료
+- 관련 PR: #293
 - 관련 결정: `docs/decisions.md` G37(앞말 대신 역할마다 이름 템플릿), F148(화면은 FD-6f-2b), G36
 - 관련 계획: `docs/implement_plans/discord_backend.md` DB-9j
 - 이전 기록: [165. 서버 템플릿 유형·그룹형 구성 (DB-9i)](165_discord_guild_template_kinds.md)
