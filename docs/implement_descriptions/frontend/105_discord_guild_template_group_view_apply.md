@@ -1,7 +1,7 @@
 # 105. FD-6f-3 서버 템플릿 조회 패널 그룹 역할·적용 위저드 숫자로 채우기
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 상태: 완료
+- 관련 PR: #296
 - 관련 결정: `docs/decisions.md` F150, F143·G36·G37
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6f-3
 - 이전 기록: [104. FD-6f-2c 서버 템플릿 채널 트리 공통 · 그룹마다 섹션](104_discord_guild_template_group_sections.md)
