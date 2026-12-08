@@ -12,7 +12,7 @@ from app.contexts.discord.infrastructure.models import DiscordGuildTemplateAppli
 from app.core.config import Settings
 from tests.api.test_discord_guilds import _staff, admin, discord
 from tests.factories.academy import create_cohort
-from tests.factories.discord_templates import example
+from tests.factories.discord_templates import basic, example
 
 pytestmark = pytest.mark.api
 
@@ -35,9 +35,16 @@ async def _create(client: AsyncClient, headers: dict[str, str], **body: Any) -> 
 async def test_crud_counts_and_rules(client: AsyncClient, admin: dict[str, str]) -> None:
     cohort = await create_cohort()
     common = await _create(client, admin, bootcamp_id=None)
-    assert common["counts"] == {"roles": 1, "categories": 3, "channels": 5, "role_kinds": 2}
+    assert common["counts"] == {"roles": 0, "categories": 3, "channels": 5, "role_kinds": 2}
     assert common["kind"] == "PROJECT"
-    assert common["content"]["roles"][0]["name"] == "{과정 코드} {기수}"
+    assert common["content"]["group"]["role_name"] == "프로젝트_{팀명}"
+    # 그룹형에는 공통 역할을 둘 수 없다 (G39)
+    with_roles = example(roles=[{"key": "staff", "name": "운영진"}])
+    rejected = await client.post(
+        f"{API}/guild-templates", json=_body(content=with_roles, bootcamp_id=None), headers=admin
+    )
+    assert rejected.status_code == 422
+    assert "공통 역할을 둘 수 없습니다" in rejected.text
     course = await _create(client, admin, bootcamp_id=str(cohort.bootcamp_id))
 
     listed = (await client.get(f"{API}/guild-templates", headers=admin)).json()
@@ -166,7 +173,7 @@ async def test_dangerous_permissions_super_admin_only(
 ) -> None:
     staff = await _staff(settings, {READ, MANAGE}, all_data=True)
     risky = example()
-    risky["roles"][0]["permissions"] = ["ADMINISTRATOR"]
+    risky["group"]["role"]["permissions"] = ["ADMINISTRATOR"]
     added = await client.post(
         f"{API}/guild-templates", json=_body(bootcamp_id=None, content=risky), headers=staff
     )
@@ -256,7 +263,7 @@ async def test_preview_dangerous_change_super_admin_only(
     cohort = await create_cohort()
     await CohortModel.filter(id=cohort.id).update(discord_guild_id="1")
     risky = example()
-    risky["roles"][0]["permissions"] = ["ADMINISTRATOR"]
+    risky["group"]["role"]["permissions"] = ["ADMINISTRATOR"]
     template = await _create(client, admin, bootcamp_id=None, content=risky)
     _server(discord)
     path = f"{API}/cohorts/{cohort.id}/guild-template-plans"
@@ -283,7 +290,6 @@ async def test_expand_with_example_values(client: AsyncClient, admin: dict[str, 
     assert body["system"] == {"과정 코드": "OZ", "과정명": "오즈 과정", "기수": "1기"}
     names = [r["name"] for r in body["roles"]]
     assert names == [
-        "OZ 1기",
         "프로젝트_1팀",
         "프로젝트_1팀_리더",
         "프로젝트_1팀_팀원",
@@ -291,7 +297,7 @@ async def test_expand_with_example_values(client: AsyncClient, admin: dict[str, 
         "프로젝트_2팀_리더",
         "프로젝트_2팀_팀원",
     ]
-    assert body["roles"][1]["repeat_label"] == "팀명"
+    assert body["roles"][0]["repeat_label"] == "팀명"
     projects = [c for c in body["categories"] if c["repeat_label"]]
     assert [c["name"] for c in projects] == ["프로젝트 1팀", "프로젝트 2팀"]
     team_2 = next(r for r in body["roles"] if r["name"] == "프로젝트_2팀")
@@ -345,7 +351,8 @@ async def test_expand_group_overrides(client: AsyncClient, admin: dict[str, str]
 
 async def test_expand_uses_cohort_values(client: AsyncClient, admin: dict[str, str]) -> None:
     cohort = await create_cohort(code="AH", cohort_number=3)
-    response = await client.post(EXPAND, json=_expand(cohort_id=str(cohort.id)), headers=admin)
+    body = _expand(content=basic(), variables={}, cohort_id=str(cohort.id))
+    response = await client.post(EXPAND, json=body, headers=admin)
     assert response.status_code == 200, response.text
     assert response.json()["system"]["과정 코드"] == "AH"
     assert response.json()["system"]["기수"] == "3기"
@@ -364,7 +371,7 @@ async def test_expand_errors(client: AsyncClient, admin: dict[str, str]) -> None
     assert "사용자 변수 '프로젝트명' 값을 입력하세요." in empty.json()["error"]["message"]
     # 구성이 잘못됨 → 저장과 같은 오류
     broken = example()
-    broken["roles"][0]["name"] = "{없는 값}"
+    broken["categories"][0]["name"] = "{없는 값}"
     invalid = await client.post(EXPAND, json=_expand(content=broken), headers=admin)
     assert invalid.status_code == 422
     assert invalid.json()["error"]["code"] == "invalid_guild_template"

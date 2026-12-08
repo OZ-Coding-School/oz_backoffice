@@ -3,7 +3,7 @@
 import copy
 from typing import Any
 
-# 프로젝트형: 그룹 목록 {팀명} 예시 1팀·2팀, 역할 구분 리더·팀원 (G36)
+# 프로젝트형: 그룹 목록 {팀명} 예시 1팀·2팀, 역할 구분 리더·팀원 (G36), 공통 역할 없음 (G39)
 EXAMPLE: dict[str, Any] = {
     "kind": "PROJECT",
     "variables": [
@@ -19,16 +19,14 @@ EXAMPLE: dict[str, Any] = {
             {"name": "팀원", "role_name": "프로젝트_{팀명}_팀원"},
         ],
     },
-    "roles": [
-        {"key": "cohort", "name": "{과정 코드} {기수}", "color": "#7C3AED", "hoist": True},
-    ],
     "categories": [
         {
             "key": "notice",
             "name": "공지",
+            # 그룹형에는 공통 역할이 없다 (G39) — 공통 항목 권한은 서버에 있는 역할 이름으로
             "overwrites": [
                 {"role": "@everyone", "view_channel": "deny"},
-                {"role": "cohort", "view_channel": "allow"},
+                {"role": "수강생", "view_channel": "allow"},
             ],
             "channels": [
                 {"name": "공지사항", "topic": "{과정명} {기수} 공지", "sync_permissions": True}

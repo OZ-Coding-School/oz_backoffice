@@ -74,13 +74,14 @@ def inline(app: FastAPI, discord: respx.MockRouter) -> InlineDispatcher:
 
 
 def _server(mock: respx.MockRouter) -> list[dict[str, Any]]:
-    """기수 서버: @everyone(1)·봇 역할(50, 관리자 아님)·운영진(60)·카테고리 '공지'(10)."""
+    """기수 서버: @everyone(1)·봇(50, 관리자 아님)·캠프원(60)·수강생(61)·카테고리 '공지'(10)."""
     mock.get("/users/@me").respond(json={"id": "900", "username": "oz-bot"})
     mock.get("/guilds/1/members/900").respond(json={"roles": ["50"]})
     roles: list[dict[str, Any]] = [
         {"id": "1", "name": "@everyone", "position": 0, "permissions": "0"},
-        {"id": "50", "name": "오즈봇", "position": 2, "permissions": "0", "managed": True},
-        {"id": "60", "name": "캠프원", "position": 1, "permissions": "0"},
+        {"id": "50", "name": "오즈봇", "position": 3, "permissions": "0", "managed": True},
+        {"id": "60", "name": "캠프원", "position": 2, "permissions": "0"},
+        {"id": "61", "name": "수강생", "position": 1, "permissions": "0"},
     ]
     mock.get("/guilds/1/roles").mock(side_effect=lambda _: httpx.Response(200, json=roles))
     mock.get("/guilds/1/channels").respond(
@@ -186,26 +187,28 @@ async def test_apply_runs_and_records_result(
     assert application.result is not None
     assert application.result["done"] == application.result["total"]
 
-    assert [_sent(create_role, i)["name"] for i in range(2)] == ["AH 3기", "프로젝트_1팀"]
+    assert [_sent(create_role, i)["name"] for i in range(len(create_role.calls))] == [
+        "프로젝트_1팀"
+    ]
     reason = create_role.calls[0].request.headers["X-Audit-Log-Reason"]
     assert "%5Badmin%5D" in reason or reason.startswith("[admin]")
-    # 템플릿 역할(기수 → 그룹)을 봇 역할 바로 아래로
+    # 템플릿 역할(그룹 역할)을 봇 역할 바로 아래로
     assert _sent(reorder) == [
         {"id": "701", "position": 3},
-        {"id": "702", "position": 2},
-        {"id": "60", "position": 1},
+        {"id": "60", "position": 2},
+        {"id": "61", "position": 1},
     ]
     bot_view = {"id": "50", "type": 0, "allow": str(VIEW_CHANNEL), "deny": "0"}
     assert _sent(modify_category)["permission_overwrites"] == [
         {"id": "1", "type": 0, "allow": "0", "deny": str(VIEW_CHANNEL)},
-        {"id": "701", "type": 0, "allow": str(VIEW_CHANNEL), "deny": "0"},
+        {"id": "61", "type": 0, "allow": str(VIEW_CHANNEL), "deny": "0"},  # 서버 역할 '수강생'
         bot_view,  # 비공개라 봇 역할에 보기 허용
     ]
     payloads = [json.loads(call.request.content) for call in create_channel.calls]
     project = next(p for p in payloads if p["name"] == "프로젝트 1팀")
     assert project["permission_overwrites"] == [
         {"id": "1", "type": 0, "allow": "0", "deny": str(VIEW_CHANNEL)},
-        {"id": "702", "type": 0, "allow": str(VIEW_CHANNEL), "deny": "0"},
+        {"id": "701", "type": 0, "allow": str(VIEW_CHANNEL), "deny": "0"},
         bot_view,
     ]
     meeting = next(p for p in payloads if p["name"] == "회의")
@@ -255,7 +258,7 @@ async def test_item_failure_continues_and_marks_failed(
         )
     ).json()
     assert detail["status"] == "FAILED"
-    assert detail["failed"] == 2  # 기수·그룹 역할
+    assert detail["failed"] == 1  # 그룹 역할
     team = next(i for i in detail["items"] if i["id"] == "group:1")
     assert (team["status"], team["error"]) == (
         "FAILED",

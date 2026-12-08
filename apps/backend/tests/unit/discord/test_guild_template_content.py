@@ -33,7 +33,7 @@ def test_examples_pass_and_round_trip(data: dict[str, Any]) -> None:
 
 def test_counts() -> None:
     assert content_from_json(example()).counts == {
-        "roles": 1,
+        "roles": 0,
         "categories": 3,
         "channels": 5,
         "role_kinds": 2,
@@ -186,29 +186,41 @@ def test_server_role_name_with_variable_rejected() -> None:
 
 
 def test_size_limit_with_example_groups() -> None:
+    # 그룹형은 공통 역할이 없어(G39) 그룹 20개 × 역할 11개 = 220개로 역할 한도(250) 안이다
     data = example()
     data["group"]["example_values"] = [f"{n}팀" for n in range(20)]
     data["group"]["role_kinds"] = [
         {"name": "리더", "role_name": "{팀명}_리더"},
         *({"name": f"구분{n}", "role_name": f"{{팀명}}_구분{n}"} for n in range(9)),
     ]
-    data["roles"] = [
-        {"key": "cohort", "name": "기수"},
-        *({"key": f"r{n}", "name": f"역할 {n}"} for n in range(49)),
+    assert validate_content(content_from_json(data)) == []
+    # 그룹마다 만드는 채널은 그룹 수만큼 늘어 한도를 넘을 수 있다
+    data["categories"][1]["channels"] = [
+        {"name": f"{{팀명}}-{n}", "per_group": True} for n in range(30)
     ]
-    assert _has(data, "만들 역할이 270개입니다")
+    assert _has(data, "카테고리 '라운지': 채널은 50개까지입니다")
+
+
+def test_group_template_has_no_common_roles_or_everyone() -> None:
+    """그룹형에는 공통 역할·@everyone 권한을 두지 않는다 (G39). 기본 템플릿은 그대로."""
+    assert _has(example(roles=[{"key": "a", "name": "운영진"}]), "공통 역할을 둘 수 없습니다")
+    assert _has(example(everyone_permissions=[]), "@everyone 권한을 둘 수 없습니다")
+    assert validate_content(content_from_json(basic(everyone_permissions=["VIEW_CHANNEL"]))) == []
 
 
 def test_dangerous_grants() -> None:
-    data = example(everyone_permissions=["VIEW_CHANNEL", "ADMINISTRATOR"])
+    data = basic(everyone_permissions=["VIEW_CHANNEL", "ADMINISTRATOR"])
     data["roles"][0]["permissions"] = ["MANAGE_ROLES", "SEND_MESSAGES"]
+    assert dangerous_grants(content_from_json(data)) == {
+        ("cohort", "MANAGE_ROLES"),
+        ("@everyone", "ADMINISTRATOR"),
+    }
+    data = example()
     data["group"]["role"]["permissions"] = ["MANAGE_CHANNELS"]
     data["group"]["role_kinds"][0]["permissions"] = ["KICK_MEMBERS"]
     assert dangerous_grants(content_from_json(data)) == {
-        ("cohort", "MANAGE_ROLES"),
         ("@group", "MANAGE_CHANNELS"),
         ("@group:리더", "KICK_MEMBERS"),
-        ("@everyone", "ADMINISTRATOR"),
     }
 
 
