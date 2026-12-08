@@ -239,6 +239,7 @@ export function removeRole(content: GuildTemplateContent, roleKey: string): Guil
 /**
  * 유형 바꾸기 (F144, 추가·복제 때만): 기본 템플릿이면 그룹 정보를 빼고, 그룹형이면 그룹 정보를 두되
  * 앞말이 이전 유형의 기본값 그대로면 새 유형의 기본값으로 바꾼다.
+ * 그룹형은 공통 역할·@everyone 권한을 두지 않으므로 빼고, 그 역할을 쓰던 권한 줄도 지운다 (G39).
  */
 export function withKind(content: GuildTemplateContent, kind: TemplateKind): GuildTemplateContent {
   if (kind === "BASIC") {
@@ -261,17 +262,19 @@ export function withKind(content: GuildTemplateContent, kind: TemplateKind): Gui
   }
   const previous = content.kind && content.kind !== "BASIC" ? content.kind : null;
   const g = content.group;
+  const bare = (content.roles ?? []).reduce((c, r) => removeRole(c, r.key), content);
   // 그룹 역할 이름이 이전 유형의 기본값 그대로면 새 유형의 기본값으로 (G37)
   const follow = (name: string, roleKind?: string) =>
     previous && name === defaultGroupRoleName(previous, roleKind) ? defaultGroupRoleName(kind, roleKind) : name;
   // 기본 그룹 카테고리 이름이 이전 유형의 기본값 그대로면 새 유형의 기본값으로
-  const renamed = (content.categories ?? []).map((k) =>
+  const renamed = (bare.categories ?? []).map((k) =>
     isGroupCategory(k) && previous && k.name === DEFAULT_GROUP_CATEGORY_NAME[previous]
       ? { ...k, name: DEFAULT_GROUP_CATEGORY_NAME[kind] }
       : k,
   );
   return withGroupCategory({
-    ...content,
+    ...bare,
+    everyone_permissions: null,
     categories: renamed,
     kind,
     group: g

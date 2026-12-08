@@ -84,7 +84,7 @@ export function TemplatePreview({
           />
         </div>
       ) : (
-        <ServerView expansion={query.data} />
+        <ServerView expansion={query.data} grouped={!!content.group} />
       )}
       {editing ? (
         <ExampleDialog
@@ -102,7 +102,8 @@ export function TemplatePreview({
   );
 }
 
-function ServerView({ expansion }: { expansion: Expansion }) {
+/** grouped: 그룹형은 @everyone 권한을 두지 않아 그 줄을 빼요 (G39) */
+function ServerView({ expansion, grouped }: { expansion: Expansion; grouped: boolean }) {
   const loose = expansion.channels.filter((c) => c.category_id === null);
   const first = loose[0] ?? expansion.channels[0];
   const [selectedId, setSelectedId] = useState<string | undefined>(first?.id);
@@ -255,13 +256,15 @@ function ServerView({ expansion }: { expansion: Expansion }) {
             </li>
           ))}
         </ul>
-        <div className="mt-1 flex h-8 items-center gap-2 border-t border-discord-divider px-2 pt-1 text-body text-discord-muted">
-          <Users aria-hidden className="size-4" />
-          <span className="flex-1">@everyone</span>
-          <span className="text-caption">
-            {expansion.everyone_permissions === null ? "그대로" : `권한 ${expansion.everyone_permissions.length}개`}
-          </span>
-        </div>
+        {grouped ? null : (
+          <div className="mt-1 flex h-8 items-center gap-2 border-t border-discord-divider px-2 pt-1 text-body text-discord-muted">
+            <Users aria-hidden className="size-4" />
+            <span className="flex-1">@everyone</span>
+            <span className="text-caption">
+              {expansion.everyone_permissions === null ? "그대로" : `권한 ${expansion.everyone_permissions.length}개`}
+            </span>
+          </div>
+        )}
       </aside>
     </div>
   );

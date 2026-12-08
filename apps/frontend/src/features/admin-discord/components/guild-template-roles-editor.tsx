@@ -62,7 +62,7 @@ const EVERYONE_OPTIONS = [
 
 /**
  * 위저드 역할 단계 (F137·F138·F145): 왼쪽 맨 위 점선 [역할 추가] + 끌기·↑↓로 순서(위가 높은 역할),
- * 그룹형이면 공통 역할 아래 '그룹 역할' 묶음(순서 고정, 색·권한만), 맨 아래 고정 줄 @everyone.
+ * 맨 아래 고정 줄 @everyone. 그룹형은 공통 역할·@everyone 없이 새 그룹 기본값 · 만들어질 그룹 역할만 (G39·F151).
  * 오른쪽은 고른 역할을 바로 고친다. 쓰는 곳이 있는 역할을 지우면 권한 줄도 함께 지운다는 확인(F133).
  */
 export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
@@ -83,7 +83,10 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
         own: groupOverrideStyle(content, value, entry.roleKind),
       })),
     );
-  const [selected, setSelected] = useState<string | undefined>(roles[0]?.key ?? groupRoles[0]?.ref ?? EVERYONE);
+  // 그룹형은 공통 역할·@everyone이 없다 (G39)
+  const [selected, setSelected] = useState<string | undefined>(
+    group ? groupRoles[0]?.ref : (roles[0]?.key ?? EVERYONE),
+  );
   const [dragging, setDragging] = useState<number | null>(null);
   const [removing, setRemoving] = useState<TemplateRole | null>(null);
   const everyone = selected === EVERYONE;
@@ -173,62 +176,64 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
       <div className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-4">
         <p className="px-2 text-caption text-muted-foreground">
           {group
-            ? "운영진·멘토처럼 서버에 하나씩 두는 공통 역할을 만들어요. 그룹 역할은 그룹마다 하나씩 만들어져요."
+            ? "역할은 그룹마다 만들어져요. 서버에 이미 있는 역할(운영진 등)은 채널 권한에서 이름으로 골라요."
             : "운영진·멘토·수강생처럼 서버에 하나씩 두는 역할을 만들어요."}
         </p>
-        {roles.length < MAX_ROLES ? <AddCard label={group ? "공통 역할 추가" : "역할 추가"} onClick={add} /> : null}
-        <p className="px-2 text-caption text-muted-foreground">
-          위에 있을수록 높은 역할이에요 · {roles.length}/{MAX_ROLES}
-        </p>
-        {group ? <h4 className="px-2 text-caption-strong text-muted-foreground">공통 역할</h4> : null}
-        <ul aria-label={group ? "공통 역할 목록" : "역할 목록"} className="flex flex-col gap-0.5">
-          {roles.map((r, i) => (
-            <li
-              key={r.key}
-              onDragOver={(e) => onDragOver(e, i)}
-              onDrop={(e) => e.preventDefault()}
-              className={cn(
-                "flex items-center gap-1 rounded-md",
-                dragging === i && "bg-card shadow-md ring-1 ring-primary",
-              )}
-            >
-              <button
-                type="button"
-                draggable
-                data-role-grip={r.key}
-                aria-label={`${r.name || "이름 없는 역할"} 순서 옮기기 (위·아래 화살표)`}
-                onDragStart={(e) => {
-                  e.dataTransfer.effectAllowed = "move";
-                  setDragging(i);
-                }}
-                onDragEnd={() => setDragging(null)}
-                onKeyDown={(e) => onKey(e, i)}
-                className="inline-flex size-6 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-              >
-                <GripVertical aria-hidden className="size-4" />
-              </button>
-              <button
-                type="button"
-                aria-current={role && r.key === role.key ? "true" : undefined}
-                onClick={() => setSelected(r.key)}
-                className={rowClass(!!role && r.key === role.key)}
-              >
-                <RoleDot color={r.color ?? null} />
-                {r.name.trim() ? (
-                  <TemplateText text={r.name} className="min-w-0 flex-1 truncate" />
-                ) : (
-                  <span className="min-w-0 flex-1 truncate text-muted-foreground">이름 없음</span>
+        {group ? null : (
+          <>
+            {roles.length < MAX_ROLES ? <AddCard label="역할 추가" onClick={add} /> : null}
+            <p className="px-2 text-caption text-muted-foreground">
+              위에 있을수록 높은 역할이에요 · {roles.length}/{MAX_ROLES}
+            </p>
+          </>
+        )}
+        {group ? null : (
+          <ul aria-label="역할 목록" className="flex flex-col gap-0.5">
+            {roles.map((r, i) => (
+              <li
+                key={r.key}
+                onDragOver={(e) => onDragOver(e, i)}
+                onDrop={(e) => e.preventDefault()}
+                className={cn(
+                  "flex items-center gap-1 rounded-md",
+                  dragging === i && "bg-card shadow-md ring-1 ring-primary",
                 )}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {group && roles.length === 0 ? (
-          <p className="px-2 text-caption text-muted-foreground">공통 역할이 없어요.</p>
-        ) : null}
+              >
+                <button
+                  type="button"
+                  draggable
+                  data-role-grip={r.key}
+                  aria-label={`${r.name || "이름 없는 역할"} 순서 옮기기 (위·아래 화살표)`}
+                  onDragStart={(e) => {
+                    e.dataTransfer.effectAllowed = "move";
+                    setDragging(i);
+                  }}
+                  onDragEnd={() => setDragging(null)}
+                  onKeyDown={(e) => onKey(e, i)}
+                  className="inline-flex size-6 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+                >
+                  <GripVertical aria-hidden className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-current={role && r.key === role.key ? "true" : undefined}
+                  onClick={() => setSelected(r.key)}
+                  className={rowClass(!!role && r.key === role.key)}
+                >
+                  <RoleDot color={r.color ?? null} />
+                  {r.name.trim() ? (
+                    <TemplateText text={r.name} className="min-w-0 flex-1 truncate" />
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate text-muted-foreground">이름 없음</span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {group ? (
           <>
-            <div className="flex flex-col gap-0.5 border-t border-border px-2 pt-3">
+            <div className="flex flex-col gap-0.5 px-2">
               <h4 className="text-caption-strong text-muted-foreground">새 그룹 기본값</h4>
               <span className="text-caption text-muted-foreground">
                 이름 규칙과 기본 설정 · 따로 두지 않은 역할과 적용할 때 더한 그룹이 따라요
@@ -285,18 +290,20 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
             ) : null}
           </>
         ) : null}
-        <button
-          type="button"
-          aria-current={everyone ? "true" : undefined}
-          onClick={() => setSelected(EVERYONE)}
-          className={cn(rowClass(everyone), "flex-none border-t border-border pl-9")}
-        >
-          <Users aria-hidden className="size-4 text-muted-foreground" />
-          <span className="flex-1">@everyone</span>
-          <span className="text-caption text-muted-foreground">
-            {content.everyone_permissions ? "맞추기" : "그대로"}
-          </span>
-        </button>
+        {group ? null : (
+          <button
+            type="button"
+            aria-current={everyone ? "true" : undefined}
+            onClick={() => setSelected(EVERYONE)}
+            className={cn(rowClass(everyone), "flex-none border-t border-border pl-9")}
+          >
+            <Users aria-hidden className="size-4 text-muted-foreground" />
+            <span className="flex-1">@everyone</span>
+            <span className="text-caption text-muted-foreground">
+              {content.everyone_permissions ? "맞추기" : "그대로"}
+            </span>
+          </button>
+        )}
       </div>
       <div className="min-w-0 flex-1 overflow-y-auto p-6">
         {everyone ? (

@@ -34,12 +34,12 @@ const OVERWRITE_HELP = "상속은 카테고리·서버 기본 권한을 따라�
 /** 그룹마다 만드는 항목 (G36): 그룹형 템플릿에서만 */
 const repeated = (x: { per_group?: boolean } | null | undefined) => !!x?.per_group;
 
-/** 역할 목록의 한 줄: 공통 역할 또는 그룹 역할(그룹 역할 · 역할 구분별, G36·G37) */
+/** 역할 목록의 한 줄: 기본 템플릿의 역할 또는 그룹 역할(그룹 역할 · 역할 구분별, G36·G37) */
 type RoleEntry = {
   key: string;
   name: string;
   style: TemplateRoleStyle;
-  /** 그룹 역할이면 역할 구분(없으면 null), 공통 역할이면 undefined */
+  /** 그룹 역할이면 역할 구분(없으면 null), 기본 템플릿의 역할이면 undefined */
   roleKind?: string | null;
 };
 
@@ -49,9 +49,12 @@ const rowClass = (active: boolean) =>
     active && "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent",
   );
 
-/** 역할 탭: 왼쪽 위치 높은 순 목록(그룹형은 공통 역할 · 그룹 역할) + 오른쪽 고른 역할 (F131·F150) */
+/** 역할 탭: 왼쪽 위치 높은 순 목록(그룹형은 그룹 역할만, G39) + 오른쪽 고른 역할 (F131·F150) */
 export function TemplateRolesTab({ content }: { content: GuildTemplateContent }) {
-  const common: RoleEntry[] = (content.roles ?? []).map((r) => ({ key: r.key, name: r.name, style: r }));
+  // 그룹형에는 공통 역할이 없다 (G39)
+  const common: RoleEntry[] = content.group
+    ? []
+    : (content.roles ?? []).map((r) => ({ key: r.key, name: r.name, style: r }));
   const grouped: RoleEntry[] = groupRoleEntries(content).map((g) => ({
     key: g.ref,
     name: g.name,
@@ -82,19 +85,10 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
       <div className="flex w-72 shrink-0 flex-col gap-2 overflow-y-auto border-r border-border p-4">
         <p className="px-2 text-caption text-muted-foreground">위에 있을수록 높은 역할이에요</p>
         <nav aria-label="역할 목록" className="flex flex-col gap-2">
-          {content.group ? <TreeSectionLabel>공통 역할</TreeSectionLabel> : null}
-          {common.length ? (
-            <ul aria-label={content.group ? "공통 역할 목록" : undefined} className="flex flex-col gap-0.5">
-              {common.map(item)}
-            </ul>
-          ) : (
-            <p className="px-2 text-caption text-muted-foreground">공통 역할이 없어요.</p>
-          )}
+          {common.length ? <ul className="flex flex-col gap-0.5">{common.map(item)}</ul> : null}
           {grouped.length ? (
             <>
-              <div className="mt-2 border-t border-border pt-2">
-                <TreeSectionLabel>{`그룹 역할 · ${groupRepeatLabel(content)}`}</TreeSectionLabel>
-              </div>
+              <TreeSectionLabel>{`그룹 역할 · ${groupRepeatLabel(content)}`}</TreeSectionLabel>
               <ul aria-label="그룹 역할 목록" className="flex flex-col gap-0.5">
                 {grouped.map(item)}
               </ul>

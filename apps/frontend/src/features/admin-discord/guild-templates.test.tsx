@@ -111,7 +111,8 @@ const GROUP_CONTENT: GuildTemplateContent = {
       },
     ],
   },
-  roles: [{ key: "staff", name: "운영진", color: null, hoist: false, mentionable: false, permissions: [] }],
+  // 그룹형에는 공통 역할·@everyone 권한이 없다 (G39)
+  roles: [],
   everyone_permissions: null,
   channels: [],
   categories: [
@@ -138,7 +139,7 @@ const GROUP_TEMPLATE = template(T_GROUP, "프로젝트 팀", {
   bootcamp_id: BOOTCAMP,
   bootcamp_name: "백엔드",
   kind: "PROJECT",
-  counts: { roles: 1, categories: 2, channels: 2, role_kinds: 1 },
+  counts: { roles: 0, categories: 2, channels: 2, role_kinds: 1 },
   content: GROUP_CONTENT,
 });
 
@@ -365,12 +366,13 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     expect(within(sheet).getByText("켠 권한이 없어요.")).toBeInTheDocument();
   });
 
-  it("그룹형 정보·역할 탭: 유형·그룹 정보·만들어질 역할, 공통 역할 · 그룹 역할 목록 (F150)", async () => {
+  it("그룹형 정보·역할 탭: 유형·그룹 정보·만들어질 역할, 그룹 역할 목록만 (F150·G39)", async () => {
     mockApi();
     await renderRoute(`${PATH}?template=${T_GROUP}`);
     const sheet = await screen.findByRole("dialog", { name: "프로젝트 팀" });
     expect(sheet).toHaveTextContent("유형프로젝트");
     expect(within(sheet).getByText("그룹 정보")).toBeInTheDocument();
+    expect(within(sheet).queryByText("@everyone 권한")).not.toBeInTheDocument();
     expect(
       within(within(sheet).getByRole("list", { name: "만들어질 역할" }))
         .getAllByRole("listitem")
@@ -380,7 +382,8 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     const user = userEvent.setup();
     await user.click(within(sheet).getByRole("link", { name: /^역할/ }));
     const nav = within(sheet).getByRole("navigation", { name: "역할 목록" });
-    expect(nav).toHaveTextContent(/^.*공통 역할.*운영진.*그룹 역할 · 팀명마다 · 예시 2개/);
+    expect(nav).toHaveTextContent(/^그룹 역할 · 팀명마다 · 예시 2개/);
+    expect(nav).not.toHaveTextContent("공통 역할");
     const groups = within(nav).getByRole("list", { name: "그룹 역할 목록" });
     expect(
       within(groups)
@@ -1049,14 +1052,12 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
   };
   const tree = (form: HTMLElement) => within(within(form).getByRole("navigation", { name: "채널 목록" }));
 
-  it("역할 단계: 공통 역할 아래 그룹 역할 묶음, 그룹 역할은 이름·색·권한을 고친다 (F145·F148)", async () => {
+  it("역할 단계: 공통 역할·@everyone 없이 그룹 역할만, 그룹 역할은 이름·색·권한을 고친다 (F145·F148·G39)", async () => {
     const { calls, user, form } = await openGroup("roles");
-    expect(within(form).getByRole("button", { name: "공통 역할 추가" })).toBeInTheDocument();
-    expect(
-      within(within(form).getByRole("list", { name: "공통 역할 목록" }))
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual(["운영진"]);
+    expect(within(form).queryByRole("button", { name: /역할 추가/ })).not.toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: /@everyone/ })).not.toBeInTheDocument();
+    // 처음엔 그룹 역할 기본값을 고른다
+    expect(within(form).getByRole("region", { name: "그룹 역할 편집" })).toBeInTheDocument();
     const groupList = within(form).getByRole("list", { name: "새 그룹 기본값 목록" });
     expect(
       within(groupList)

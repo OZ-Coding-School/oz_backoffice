@@ -37,7 +37,13 @@ import {
   type ApplyStep,
   type TemplatePlan,
 } from "../guild-template-apply";
-import { GROUP_VALUE_SUFFIX, SYSTEM_VARIABLE_HELP, groupVariable, type GuildTemplate } from "../guild-templates";
+import {
+  GROUP_VALUE_SUFFIX,
+  SYSTEM_VARIABLE_HELP,
+  groupVariable,
+  roleCount,
+  type GuildTemplate,
+} from "../guild-templates";
 import { NumberFillDialog } from "./guild-template-group-editor";
 import { GuildTemplateScopeBadge } from "./guild-template-parts";
 import { PlanItemList, PlanSummaryTiles } from "./guild-template-plan";
@@ -302,7 +308,7 @@ function TemplateStep({
             </span>
             {t.description ? <span className="pl-6 text-caption text-muted-foreground">{t.description}</span> : null}
             <span className="pl-6 text-caption text-muted-foreground tabular-nums">
-              역할 {t.counts.roles} · 카테고리 {t.counts.categories} · 채널 {t.counts.channels}
+              역할 {roleCount(t)} · 카테고리 {t.counts.categories} · 채널 {t.counts.channels}
               {t.content.group ? ` · 그룹마다 만들기` : ""}
             </span>
           </button>
