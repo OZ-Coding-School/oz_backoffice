@@ -2,7 +2,7 @@
 
 - 상태: PR 진행 중
 - 관련 PR: #303
-- 관련 결정: `docs/decisions.md` F154 (F140 보완), F155 (F143 보완), F156 (F134·F149 보완)
+- 관련 결정: `docs/decisions.md` F154 (F140 보완), F155 (F143 보완), F156 (F134·F149 보완), F157 (F153 보완)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6j
 - 이전 기록: [109. FD-6i 그룹 역할 설정 하나로](109_discord_guild_template_group_role_settings.md)
 
@@ -31,6 +31,12 @@
 | `components/guild-template-channels-editor.tsx` | 설명 줄·개수 줄 제거, 카테고리·채널 개수 한도로 추가 버튼을 숨기거나 가득 찬 카테고리를 막지 않음(서버 구성 오류로만), 트리 섹션 '공통 카테고리 및 채널'·'그룹 카테고리 및 채널' |
 | `components/guild-template-tabs.tsx` | 조회 패널 채널 탭 섹션 이름 같게 |
 | `guild-template-draft.ts` | 쓰지 않는 `MAX_CATEGORIES`·`MAX_CHANNELS`·`MAX_CHANNELS_PER_CATEGORY` 삭제 |
+
+## 역할 단계 (F157)
+| 파일 | 내용 |
+| --- | --- |
+| `components/guild-template-roles-editor.tsx`, `guild-template-tabs.tsx` | 그룹형 맨 위 설명·소제목 아래 설명 줄 제거(제목만), '그룹 역할 설정' 옆 `?` 도움말 |
+| `guild-templates.ts` | `groupRoleHelp(variable)` 도움말 문구 |
 
 ## 주요 결정
 - F155: [예시 값 바꾸기] 창은 미리보기에만 쓰므로 '예시' 그대로(사용자).

@@ -31,13 +31,7 @@ import { move } from "@/features/admin-positions/order";
 import { cn } from "@/lib/utils";
 
 import { OVERWRITE_LABELS, OVERWRITE_ORDER, type OverwriteValue } from "../api";
-import {
-  MAX_OVERWRITES,
-  groupInsertIndex,
-  newKey,
-  perGroupOf,
-  TOPIC_LIMIT,
-} from "../guild-template-draft";
+import { MAX_OVERWRITES, groupInsertIndex, newKey, perGroupOf, TOPIC_LIMIT } from "../guild-template-draft";
 import {
   EVERYONE,
   GROUP_KIND_PREFIX,
@@ -645,9 +639,7 @@ function ChannelFields({
               <SelectItem
                 key={k.key}
                 value={k.key}
-                disabled={
-                  k.key !== category?.key && !perGroup && perGroupOf(content, k)
-                }
+                disabled={k.key !== category?.key && !perGroup && perGroupOf(content, k)}
               >
                 {k.name.trim() || "이름 없는 카테고리"}
               </SelectItem>

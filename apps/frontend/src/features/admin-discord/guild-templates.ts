@@ -291,3 +291,9 @@ export function templateErrors(error: unknown, fallback: (e: unknown) => string)
   }
   return [fallback(error)];
 }
+
+/** 그룹 역할 도움말 (F157): 그룹 역할 설정 옆 `?` */
+export function groupRoleHelp(variable: string | null): string {
+  const v = variable ?? "그룹";
+  return `그룹 역할은 ${v}마다 하나씩 만드는 역할이에요. 역할 구분(예: 강사)이 있으면 구분마다 역할을 하나 더 만들어요. 여기서 정한 이름 규칙과 색·표시·멘션·권한을 모든 ${v}의 역할이 그대로 따라요 — 적용할 때 더한 ${v}도 같아요.`;
+}

@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, Folder, Hash, Lock, Volume2, type LucideIcon
 import { useState } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +18,7 @@ import {
   type TemplateChannel,
   type TemplateOverwrite,
   type TemplateRoleStyle,
+  groupRoleHelp,
 } from "../guild-templates";
 import {
   OverwriteBadge,
@@ -92,12 +94,6 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
       </button>
     </li>
   );
-  const subLabel = (title: string, caption: string) => (
-    <div className="flex flex-col gap-0.5 px-2">
-      <h4 className="text-caption-strong text-muted-foreground">{title}</h4>
-      <span className="text-caption text-muted-foreground">{caption}</span>
-    </div>
-  );
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex w-72 shrink-0 flex-col gap-2 overflow-y-auto border-r border-border p-4">
@@ -107,17 +103,17 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
           {grouped.length ? (
             <>
               <TreeSectionLabel>{`그룹 역할 · ${groupRepeatLabel(content)}`}</TreeSectionLabel>
-              {subLabel(
-                "그룹 역할 설정",
-                `이름 규칙과 설정 · 모든 ${variable ?? "그룹"}의 역할이 따라요 (적용할 때 더한 ${variable ?? "그룹"}도)`,
-              )}
+              <div className="flex items-center gap-1 px-2">
+                <h4 className="text-caption-strong text-muted-foreground">그룹 역할 설정</h4>
+                <HelpTip label="그룹 역할">{groupRoleHelp(variable)}</HelpTip>
+              </div>
               <ul aria-label="그룹 역할 설정 목록" className="flex flex-col gap-0.5">
                 {grouped.map(item)}
               </ul>
               {expanded.length ? (
                 <>
-                  <div className="border-t border-border pt-2">
-                    {subLabel("만들어질 그룹 역할", `기본 ${variable ?? "그룹"}로 만들어지는 역할 · 보기만`)}
+                  <div className="border-t border-border px-2 pt-2">
+                    <h4 className="text-caption-strong text-muted-foreground">만들어질 그룹 역할</h4>
                   </div>
                   <ul aria-label="만들어질 그룹 역할 목록" className="flex flex-col gap-0.5">
                     {expanded.map((x) => (

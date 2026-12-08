@@ -2,6 +2,7 @@ import { GripVertical, Trash2, Users } from "lucide-react";
 import { useId, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Segmented } from "@/components/ui/segmented";
@@ -21,6 +22,7 @@ import {
   type GroupRoleEntry,
   type TemplateRole,
   type TemplateRoleStyle,
+  groupRoleHelp,
 } from "../guild-templates";
 import { useTemplateEditing } from "../guild-template-wizard";
 import { AddCard, NameField } from "./guild-template-fields";
@@ -147,11 +149,11 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-4">
-        <p className="px-2 text-caption text-muted-foreground">
-          {group
-            ? "역할은 그룹마다 만들어져요. 서버에 이미 있는 역할(운영진 등)은 채널 권한에서 이름으로 골라요."
-            : "운영진·멘토·수강생처럼 서버에 하나씩 두는 역할을 만들어요."}
-        </p>
+        {group ? null : (
+          <p className="px-2 text-caption text-muted-foreground">
+            운영진·멘토·수강생처럼 서버에 하나씩 두는 역할을 만들어요.
+          </p>
+        )}
         {group ? null : (
           <>
             {roles.length < MAX_ROLES ? <AddCard label="역할 추가" onClick={add} /> : null}
@@ -206,11 +208,9 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
         )}
         {group ? (
           <>
-            <div className="flex flex-col gap-0.5 px-2">
+            <div className="flex items-center gap-1 px-2">
               <h4 className="text-caption-strong text-muted-foreground">그룹 역할 설정</h4>
-              <span className="text-caption text-muted-foreground">
-                이름 규칙과 설정 · 모든 {variable ?? "그룹"}의 역할이 따라요 (적용할 때 더한 {variable ?? "그룹"}도)
-              </span>
+              <HelpTip label="그룹 역할">{groupRoleHelp(variable)}</HelpTip>
             </div>
             <ul aria-label="그룹 역할 설정 목록" className="flex flex-col gap-0.5">
               {groupRoles.map((g) => (
@@ -233,11 +233,11 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
             </ul>
             <div className="flex flex-col gap-0.5 border-t border-border px-2 pt-3">
               <h4 className="text-caption-strong text-muted-foreground">만들어질 그룹 역할</h4>
-              <span className="text-caption text-muted-foreground">
-                {expanded.length
-                  ? `기본 ${variable ?? "그룹"}로 만들어지는 역할 · 보기만`
-                  : `그룹 정보 단계에서 기본 ${variable ?? "그룹"}을 넣으면 보여요.`}
-              </span>
+              {expanded.length ? null : (
+                <span className="text-caption text-muted-foreground">
+                  {`그룹 정보 단계에서 기본 ${variable ?? "그룹"}을 넣으면 보여요.`}
+                </span>
+              )}
             </div>
             {expanded.length ? (
               <ul aria-label="만들어질 그룹 역할 목록" className="flex flex-col gap-0.5">
