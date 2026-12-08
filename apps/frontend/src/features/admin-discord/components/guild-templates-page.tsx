@@ -19,6 +19,7 @@ import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 
 import {
+  roleCount,
   GUILD_TEMPLATE_SCOPE_LABELS,
   GUILD_TEMPLATE_SCOPES,
   canCreateGuildTemplate,
@@ -257,7 +258,7 @@ function TemplateRow({
         {t.bootcamp_name ?? "모든 과정"}
       </span>
       <span role="cell" className="truncate text-body text-foreground tabular-nums">
-        {`역할 ${t.counts.roles} · 카테고리 ${t.counts.categories} · 채널 ${t.counts.channels}`}
+        {`역할 ${roleCount(t)} · 카테고리 ${t.counts.categories} · 채널 ${t.counts.channels}`}
       </span>
       <span role="cell" className="text-body text-foreground tabular-nums">
         {t.applied_cohort_count ? `${t.applied_cohort_count}개` : <span className="text-muted-foreground">—</span>}

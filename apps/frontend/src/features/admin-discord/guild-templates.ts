@@ -193,6 +193,14 @@ export interface GroupRoleEntry {
   style: TemplateRoleStyle;
 }
 
+/**
+ * 목록·패널에 보여 줄 역할 수: 기본 템플릿은 역할 수, 그룹형은 그룹 하나에 만드는 역할 수
+ * (그룹 역할 + 역할 구분). 그룹형에는 공통 역할이 없다 (G39)
+ */
+export function roleCount(t: { kind: TemplateKind; counts: { roles: number; role_kinds: number } }): number {
+  return t.kind === "BASIC" ? t.counts.roles : 1 + t.counts.role_kinds;
+}
+
 /** 그룹 역할 → 역할 구분 순서 (서버가 펼치는 순서와 같음) */
 export function groupRoleEntries(content: GuildTemplateContent): GroupRoleEntry[] {
   const group = content.group;

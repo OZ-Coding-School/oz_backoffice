@@ -112,6 +112,24 @@ describe("서버 템플릿 위저드 도우미 (F138·G36)", () => {
       role_kinds: [],
     });
     expect(stepsFor(project)).toEqual(["info", "group", "roles", "channels", "preview"]);
+    // 그룹형은 공통 역할·@everyone 권한을 두지 않는다 — 그 역할을 쓰던 권한 줄도 함께 빠진다 (G39)
+    const withStaff = normalizeContent({
+      ...CONTENT,
+      everyone_permissions: ["VIEW_CHANNEL"],
+      categories: [
+        {
+          key: "c",
+          name: "공지",
+          overwrites: [{ role: "r", view_channel: "allow", send_messages: "inherit" }],
+          channels: [],
+          per_group: false,
+        },
+      ],
+    });
+    const stripped = withKind(withStaff, "LEVEL");
+    expect(stripped.roles).toEqual([]);
+    expect(stripped.everyone_permissions).toBeNull();
+    expect(stripped.categories?.find((k) => k.key === "c")?.overwrites).toEqual([]);
     const leader = {
       ...project,
       group: {

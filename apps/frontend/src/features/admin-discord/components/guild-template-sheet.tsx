@@ -26,6 +26,7 @@ import { formatKstDayTime } from "@/lib/datetime";
 
 import { DANGEROUS_PERMISSIONS, PERMISSION_LABELS } from "../api";
 import {
+  roleCount,
   canCreateGuildTemplate,
   canManageGuildTemplate,
   fillGroupValue,
@@ -209,7 +210,7 @@ function TemplateDetail({ id, search, onClose }: { id: string; search: GuildTemp
         }
         onClose={onClose}
       />
-      <TemplateTabs search={search} counts={t.counts} />
+      <TemplateTabs search={search} counts={{ roles: roleCount(t), channels: t.counts.channels }} />
       {search.tab === "roles" ? (
         <TemplateRolesTab content={t.content} />
       ) : search.tab === "channels" ? (
@@ -250,7 +251,7 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
         </PanelRow>
         <PanelRow label="구성">
           <span className="tabular-nums">
-            {`역할 ${t.counts.roles}개 · 카테고리 ${t.counts.categories}개 · 채널 ${t.counts.channels}개`}
+            {`역할 ${roleCount(t)}개 · 카테고리 ${t.counts.categories}개 · 채널 ${t.counts.channels}개`}
           </span>
         </PanelRow>
         <PanelRow label="적용한 기수" help="이 템플릿을 한 번이라도 적용한 기수 수예요.">
@@ -321,22 +322,25 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
         </PanelSection>
       ) : null}
 
-      <PanelSection title="@everyone 권한">
-        {c.everyone_permissions === null || c.everyone_permissions === undefined ? (
-          <p className="text-body text-muted-foreground">서버의 @everyone 권한을 건드리지 않아요.</p>
-        ) : c.everyone_permissions.length === 0 ? (
-          <p className="text-body text-foreground">모든 권한을 꺼요.</p>
-        ) : (
-          <ul aria-label="@everyone 권한" className="flex flex-wrap gap-1.5">
-            {c.everyone_permissions.map((p) => (
-              <li key={p}>
-                <Badge variant={DANGEROUS_PERMISSIONS.has(p) ? "warning" : "outline"}>{PERMISSION_LABELS[p]}</Badge>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="text-caption text-muted-foreground">{EVERYONE_HELP}</p>
-      </PanelSection>
+      {/* 그룹형은 @everyone 권한을 두지 않는다 (G39) */}
+      {c.group ? null : (
+        <PanelSection title="@everyone 권한">
+          {c.everyone_permissions === null || c.everyone_permissions === undefined ? (
+            <p className="text-body text-muted-foreground">서버의 @everyone 권한을 건드리지 않아요.</p>
+          ) : c.everyone_permissions.length === 0 ? (
+            <p className="text-body text-foreground">모든 권한을 꺼요.</p>
+          ) : (
+            <ul aria-label="@everyone 권한" className="flex flex-wrap gap-1.5">
+              {c.everyone_permissions.map((p) => (
+                <li key={p}>
+                  <Badge variant={DANGEROUS_PERMISSIONS.has(p) ? "warning" : "outline"}>{PERMISSION_LABELS[p]}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-caption text-muted-foreground">{EVERYONE_HELP}</p>
+        </PanelSection>
+      )}
     </div>
   );
 }
