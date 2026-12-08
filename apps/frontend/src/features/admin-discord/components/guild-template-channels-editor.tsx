@@ -32,9 +32,6 @@ import { cn } from "@/lib/utils";
 
 import { OVERWRITE_LABELS, OVERWRITE_ORDER, type OverwriteValue } from "../api";
 import {
-  MAX_CATEGORIES,
-  MAX_CHANNELS,
-  MAX_CHANNELS_PER_CATEGORY,
   MAX_OVERWRITES,
   groupInsertIndex,
   newKey,
@@ -45,7 +42,6 @@ import {
   EVERYONE,
   GROUP_KIND_PREFIX,
   GROUP_ROLE,
-  groupRepeatLabel,
   groupVariable,
   isGroupCategory,
   isPrivate,
@@ -84,9 +80,6 @@ function withChannels(c: GuildTemplateContent, cat: string | null, channels: Tem
   return { ...c, categories: (c.categories ?? []).map((k) => (k.key === cat ? { ...k, channels } : k)) };
 }
 
-const totalChannels = (c: GuildTemplateContent) =>
-  (c.channels ?? []).length + (c.categories ?? []).reduce((n, k) => n + (k.channels ?? []).length, 0);
-
 function firstSel(c: GuildTemplateContent): Sel | null {
   if ((c.channels ?? []).length) return { kind: "channel", cat: null, index: 0 };
   const k = c.categories?.[0];
@@ -111,11 +104,9 @@ export function ChannelsEditor() {
   const selChannel = sel?.kind === "channel" ? channelsOf(content, sel.cat)[sel.index] : undefined;
   // 고른 카테고리 (채널을 골랐으면 그 채널의 카테고리)
   const targetCat = sel?.kind === "category" ? sel.key : sel?.kind === "channel" ? sel.cat : null;
-  const total = totalChannels(content);
 
-  // 채널 추가 자리: 고른 카테고리(가득 찼으면 카테고리 밖)
-  const addTarget =
-    targetCat !== null && channelsOf(content, targetCat).length < MAX_CHANNELS_PER_CATEGORY ? targetCat : null;
+  // 채널 추가 자리: 고른 카테고리 끝 (개수 한도는 저장할 때 서버가 검사, F156)
+  const addTarget = targetCat;
   // 그룹마다 만드는 카테고리 안이면 고르지 않고 카테고리를 따른다 (F145)
   const addInherits = perGroupOf(
     content,
@@ -356,30 +347,20 @@ export function ChannelsEditor() {
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-4">
-        <p className="px-2 text-caption text-muted-foreground">
-          카테고리·채널을 만들고 앞 단계 역할로 볼 수 있는 사람을 정해요.
-        </p>
         <div className="grid grid-cols-2 gap-2">
-          {categories.length < MAX_CATEGORIES ? (
-            content.group ? (
-              <AddChoice label="카테고리 추가" content={content} onAdd={addCategory} />
-            ) : (
-              <AddCard label="카테고리 추가" onClick={() => addCategory()} />
-            )
-          ) : null}
-          {total < MAX_CHANNELS ? (
-            content.group && !addInherits ? (
-              <AddChoice label="채널 추가" content={content} onAdd={addChannel} />
-            ) : (
-              <AddCard label="채널 추가" onClick={() => addChannel()} />
-            )
-          ) : null}
+          {content.group ? (
+            <AddChoice label="카테고리 추가" content={content} onAdd={addCategory} />
+          ) : (
+            <AddCard label="카테고리 추가" onClick={() => addCategory()} />
+          )}
+          {content.group && !addInherits ? (
+            <AddChoice label="채널 추가" content={content} onAdd={addChannel} />
+          ) : (
+            <AddCard label="채널 추가" onClick={() => addChannel()} />
+          )}
         </div>
-        <p className="px-2 text-caption text-muted-foreground">
-          카테고리 {categories.length}/{MAX_CATEGORIES} · 채널 {total}/{MAX_CHANNELS} · 채널 추가는 고른 카테고리 끝에
-        </p>
         <nav aria-label="채널 목록">
-          {content.group ? <TreeSectionLabel>공통</TreeSectionLabel> : null}
+          {content.group ? <TreeSectionLabel>공통 카테고리 및 채널</TreeSectionLabel> : null}
           {loose.length ? (
             <ul aria-label="카테고리 밖 채널" className="flex flex-col gap-0.5">
               {channelItems(loose, null)}
@@ -393,7 +374,7 @@ export function ChannelsEditor() {
           {content.group ? (
             <>
               <div className="mt-4">
-                <TreeSectionLabel>{groupRepeatLabel(content)}</TreeSectionLabel>
+                <TreeSectionLabel>그룹 카테고리 및 채널</TreeSectionLabel>
               </div>
               {groupCats.length ? (
                 <ul aria-label="그룹마다 만드는 카테고리" className="flex flex-col gap-2">
@@ -665,8 +646,7 @@ function ChannelFields({
                 key={k.key}
                 value={k.key}
                 disabled={
-                  k.key !== category?.key &&
-                  ((k.channels ?? []).length >= MAX_CHANNELS_PER_CATEGORY || (!perGroup && perGroupOf(content, k)))
+                  k.key !== category?.key && !perGroup && perGroupOf(content, k)
                 }
               >
                 {k.name.trim() || "이름 없는 카테고리"}

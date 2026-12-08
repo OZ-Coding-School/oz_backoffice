@@ -38,9 +38,6 @@ export const VARIABLE_NAME_LIMIT = 20;
 export const VALUE_LIMIT = 100;
 export const ITEM_NAME_LIMIT = 100;
 export const MAX_ROLES = 50;
-export const MAX_CATEGORIES = 20;
-export const MAX_CHANNELS = 100;
-export const MAX_CHANNELS_PER_CATEGORY = 50;
 export const MAX_OVERWRITES = 20;
 export const TOPIC_LIMIT = 1024;
 /** 적용할 때 기수 값으로 바뀌는 시스템 변수 */

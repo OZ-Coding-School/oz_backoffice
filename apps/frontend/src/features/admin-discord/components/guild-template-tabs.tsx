@@ -323,7 +323,7 @@ export function TemplateChannelsTab({ content }: { content: GuildTemplateContent
     <div className="flex min-h-0 flex-1">
       <div className="w-72 shrink-0 overflow-y-auto border-r border-border p-4">
         <nav aria-label="채널 목록">
-          {content.group ? <TreeSectionLabel>공통</TreeSectionLabel> : null}
+          {content.group ? <TreeSectionLabel>공통 카테고리 및 채널</TreeSectionLabel> : null}
           {loose.length ? <ul className="flex flex-col gap-0.5">{channelItems(loose, null)}</ul> : null}
           {commonCats.length ? (
             <ul className={cn("flex flex-col gap-2", loose.length && "mt-2")}>{commonCats.map(categoryItem)}</ul>
@@ -331,7 +331,7 @@ export function TemplateChannelsTab({ content }: { content: GuildTemplateContent
           {content.group ? (
             <>
               <div className="mt-4">
-                <TreeSectionLabel>{groupRepeatLabel(content)}</TreeSectionLabel>
+                <TreeSectionLabel>그룹 카테고리 및 채널</TreeSectionLabel>
               </div>
               {groupCats.length ? (
                 <ul className="flex flex-col gap-2">{groupCats.map(categoryItem)}</ul>

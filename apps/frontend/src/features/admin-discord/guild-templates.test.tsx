@@ -1231,7 +1231,7 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     const { calls, user, form } = await openGroup("channels");
     const nav = tree(form);
     const navEl = within(form).getByRole("navigation", { name: "채널 목록" });
-    expect(navEl).toHaveTextContent(/^공통.*팀명마다 · 기본 2개/);
+    expect(navEl).toHaveTextContent(/^공통 카테고리 및 채널.*그룹 카테고리 및 채널/);
     // 공통 섹션 첫 카테고리는 위로 못 가고, 그룹마다 섹션 첫 카테고리도 공통 위로 못 간다
     await user.click(nav.getByRole("button", { name: /^안내$/ }));
     await user.click(within(form).getByRole("button", { name: "채널 추가" }));
