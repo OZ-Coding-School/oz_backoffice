@@ -4,7 +4,7 @@ import { api, unwrap } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { components } from "@/api/schema.gen";
 
-import { groupVariable, type GuildTemplate } from "./guild-templates";
+import { groupVariable, type GroupOverride, type GuildTemplate } from "./guild-templates";
 
 export type ApplyRequest = components["schemas"]["DiscordTemplateApplyRequest"];
 export type TemplatePlan = components["schemas"]["DiscordTemplatePlanResponse"];
@@ -108,10 +108,11 @@ export function useStartApplication(cohortId: string) {
 
 // ------------------------------------------------------------------ 입력
 
-/** 화면의 입력: 사용자 변수 값, 그룹형이면 그룹 목록 (G36) */
+/** 화면의 입력: 사용자 변수 값, 그룹형이면 그룹 목록 (G36)과 템플릿에 없는 그룹의 역할 설정 (G38·F152) */
 export interface ApplyInputs {
   variables: Record<string, string>;
   groups: string[];
+  overrides: GroupOverride[];
 }
 
 /** 처음 값: 변수는 기본값, 그룹 목록은 템플릿의 예시 그룹(없으면 빈 줄 하나) */
@@ -121,7 +122,14 @@ export function emptyInputs(template: GuildTemplate): ApplyInputs {
   return {
     variables: Object.fromEntries((content.variables ?? []).map((v) => [v.name, v.default ?? ""])),
     groups: content.group ? (examples.length ? [...examples] : [""]) : [],
+    overrides: [],
   };
+}
+
+/** 템플릿에 없는 그룹인가 — 그런 그룹만 적용할 때 역할을 따로 설정한다 (G38) */
+export function isNewGroup(template: GuildTemplate, value: string): boolean {
+  const key = value.trim();
+  return !!key && !(template.content.group?.example_values ?? []).some((v) => v.trim() === key);
 }
 
 export function hasInputs(template: GuildTemplate): boolean {
@@ -137,6 +145,12 @@ export function applyBody(template: GuildTemplate, inputs: ApplyInputs): ApplyRe
       (content.variables ?? []).map((v) => [v.name, (inputs.variables[v.name] ?? "").trim()]),
     ),
     groups: content.group ? inputs.groups.map((v) => v.trim()) : null,
+    // 목록에 남아 있는 새 그룹의 설정만 보낸다
+    group_overrides: content.group
+      ? inputs.overrides.filter(
+          (o) => isNewGroup(template, o.value) && inputs.groups.some((v) => v.trim() === o.value.trim()),
+        )
+      : [],
   };
 }
 

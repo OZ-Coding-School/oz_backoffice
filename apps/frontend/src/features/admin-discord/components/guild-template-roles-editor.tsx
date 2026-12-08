@@ -479,25 +479,54 @@ function ExpandedRoleFields({
   superAdmin: boolean;
   onChange: (next: TemplateRoleStyle | null) => void;
 }) {
-  const look = style(x.own ?? x.entry.style);
-  const name = variable ? fillGroupValue(x.entry.name, variable, x.value) : x.entry.name;
+  return (
+    <RoleOverrideFields
+      label="만들어질 그룹 역할 편집"
+      name={variable ? fillGroupValue(x.entry.name, variable, x.value) : x.entry.name}
+      caption={`'${x.value}' ${variable ?? "그룹"}의 ${x.entry.roleKind ? `${x.entry.roleKind} 역할` : "그룹 역할"}이에요. 이름은 새 그룹 기본값의 규칙을 따라요.`}
+      fallback={x.entry.style}
+      own={x.own}
+      superAdmin={superAdmin}
+      onChange={onChange}
+    />
+  );
+}
+
+/** 그룹 역할 하나의 설정 (역할 단계·적용 위저드 공용, F151·F152): 기본값 따름 ↔ 따로 설정 */
+export function RoleOverrideFields({
+  label,
+  name,
+  caption,
+  fallback,
+  own,
+  superAdmin,
+  onChange,
+}: {
+  label: string;
+  name: string;
+  caption: string;
+  /** 따르는 새 그룹 기본값 */
+  fallback: TemplateRoleStyle;
+  own: TemplateRoleStyle | null;
+  superAdmin: boolean;
+  onChange: (next: TemplateRoleStyle | null) => void;
+}) {
+  const look = style(own ?? fallback);
   const patch = (p: Partial<TemplateRoleStyle>) => onChange({ ...look, ...p });
   return (
-    <section aria-label="만들어질 그룹 역할 편집" className="flex flex-col gap-4">
+    <section aria-label={label} className="flex flex-col gap-4">
       <div className="flex min-w-0 items-center gap-2">
         <RoleDot color={look.color ?? null} />
         <h3 className="min-w-0 flex-1 truncate text-h3 text-foreground">
           <TemplateText text={name} />
         </h3>
       </div>
-      <p className="text-caption text-muted-foreground">
-        {`'${x.value}' ${variable ?? "그룹"}의 ${x.entry.roleKind ? `${x.entry.roleKind} 역할` : "그룹 역할"}이에요. 이름은 새 그룹 기본값의 규칙을 따라요.`}
-      </p>
+      <p className="text-caption text-muted-foreground">{caption}</p>
       <PanelSection title="기본 정보">
         <PanelRow label="설정" help="처음엔 새 그룹 기본값을 따라요. 고치면 이 역할만 따로 설정돼요.">
           <span className="flex items-center gap-3 font-normal">
-            {x.own ? "따로 설정" : "기본값 따름"}
-            {x.own ? (
+            {own ? "따로 설정" : "기본값 따름"}
+            {own ? (
               <Button type="button" variant="ghost" size="sm" onClick={() => onChange(null)}>
                 기본값으로 되돌리기
               </Button>
