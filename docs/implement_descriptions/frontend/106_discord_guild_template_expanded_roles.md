@@ -1,7 +1,7 @@
 # 106. FD-6g-1 서버 템플릿 역할 단계 만들어질 그룹 역할·역할마다 설정
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 상태: 완료
+- 관련 PR: #298
 - 관련 결정: `docs/decisions.md` F151(만들어질 역할을 모두 보여 주고 역할마다 설정), G38
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6g-1
 - 이전 기록: [105. FD-6f-3 서버 템플릿 조회 패널 그룹 역할·적용 위저드 숫자로 채우기](105_discord_guild_template_group_view_apply.md), 백엔드 [167. 서버 템플릿 그룹별 역할 설정 (DB-9k)](../backend/167_discord_guild_template_group_overrides.md)
