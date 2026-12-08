@@ -1,7 +1,7 @@
 # 168. 그룹형 템플릿 공통 역할 없음 (DB-9l)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 상태: 완료
+- 관련 PR: #299
 - 관련 결정: `docs/decisions.md` G39 (G36 변경)
 - 관련 계획: `docs/implement_plans/discord_backend.md` DB-9l
 - 이전 기록: [167. 서버 템플릿 그룹별 역할 설정 (DB-9k)](167_discord_guild_template_group_overrides.md)
