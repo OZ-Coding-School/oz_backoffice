@@ -1,6 +1,6 @@
 # 101. FD-6f-1 서버 템플릿 유형 선택·그룹 정보 단계
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #291
 - 관련 결정: `docs/decisions.md` F144(유형 카드·유형 고정·PR 범위), F143, G36
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6f-1
