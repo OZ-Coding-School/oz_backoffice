@@ -95,9 +95,9 @@ def test_expand_uses_example_groups_without_input() -> None:
     assert [c.name for c in expanded.categories][-2:] == ["프로젝트 1팀", "프로젝트 2팀"]
 
 
-def test_expand_empty_prefix_and_no_role_kinds() -> None:
+def test_expand_group_role_name_without_role_kinds() -> None:
     data = example(kind="LEVEL")
-    data["group"].update(prefix="", role_kinds=[])
+    data["group"].update(role_name="{반 이름}", role_kinds=[])
     data["categories"] = [
         {"key": "level", "name": "{반 이름}", "per_group": True, "channels": [{"name": "질문"}]}
     ]

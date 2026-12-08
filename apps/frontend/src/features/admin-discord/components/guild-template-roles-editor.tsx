@@ -336,7 +336,7 @@ function GroupRoleFields({
             </span>
             <span className="text-caption text-muted-foreground">
               {entry.roleKind === null
-                ? "그룹마다 하나씩 만드는 그룹 역할이에요. 이름 앞말은 그룹 정보 단계에서 바꿔요."
+                ? "그룹마다 하나씩 만드는 그룹 역할이에요."
                 : `그룹마다 하나씩 만드는 '${entry.roleKind}' 역할이에요. 역할 구분은 그룹 정보 단계에서 바꿔요.`}
             </span>
           </span>

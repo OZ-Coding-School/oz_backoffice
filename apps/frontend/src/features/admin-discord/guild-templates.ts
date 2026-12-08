@@ -165,9 +165,15 @@ export function groupVariable(content: GuildTemplateContent): string | null {
   return kind === "BASIC" || !content.group ? null : GROUP_VARIABLE[kind];
 }
 
-/** 그룹 역할 이름 (G36): `{앞말}{그룹}` · `{앞말}{그룹}_{역할 구분}` */
-export function groupRoleName(prefix: string, value: string, roleKind?: string): string {
-  return roleKind ? `${prefix}${value}_${roleKind}` : `${prefix}${value}`;
+/** 그룹 역할 이름 기본값 (G37): 유형별 앞말 + 그룹 변수 (+ `_역할 구분`) */
+export function defaultGroupRoleName(kind: GroupKind, roleKind?: string): string {
+  const name = `${DEFAULT_PREFIX[kind]}{${GROUP_VARIABLE[kind]}}`;
+  return roleKind ? `${name}_${roleKind}` : name;
+}
+
+/** 이름의 그룹 변수 자리에 그룹 값을 넣는다 (다른 변수는 그대로) */
+export function fillGroupValue(text: string, variable: string, value: string): string {
+  return text.replace(/\{([^{}]+)\}/g, (whole, name: string) => (name.trim() === variable ? value : whole));
 }
 
 /** 그룹마다 만드는 역할 한 줄 (F145): 권한 대상 표기(`@group`·`@group:<구분>`)·이름(그룹 변수 그대로)·모양 */
@@ -183,19 +189,17 @@ export function groupRoleEntries(content: GuildTemplateContent): GroupRoleEntry[
   const group = content.group;
   const variable = groupVariable(content);
   if (!group || !variable) return [];
-  const prefix = group.prefix ?? "";
-  const value = `{${variable}}`;
   return [
     {
       ref: GROUP_ROLE,
       roleKind: null,
-      name: groupRoleName(prefix, value),
+      name: group.role_name,
       style: group.role ?? { hoist: false, mentionable: false },
     },
     ...(group.role_kinds ?? []).map((k) => ({
       ref: `${GROUP_KIND_PREFIX}${k.name}`,
       roleKind: k.name,
-      name: groupRoleName(prefix, value, k.name.trim() || "이름 없음"),
+      name: k.role_name,
       style: k,
     })),
   ];

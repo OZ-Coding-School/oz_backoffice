@@ -97,10 +97,19 @@ const GROUP_CONTENT: GuildTemplateContent = {
   kind: "PROJECT",
   variables: [],
   group: {
-    prefix: "프로젝트_",
+    role_name: "프로젝트_{팀명}",
     example_values: ["1팀", "2팀"],
     role: { color: "#57f287", hoist: false, mentionable: true, permissions: ["VIEW_CHANNEL"] },
-    role_kinds: [{ name: "리더", color: null, hoist: false, mentionable: false, permissions: [] }],
+    role_kinds: [
+      {
+        name: "리더",
+        role_name: "프로젝트_{팀명}_리더",
+        color: null,
+        hoist: false,
+        mentionable: false,
+        permissions: [],
+      },
+    ],
   },
   roles: [{ key: "staff", name: "운영진", color: null, hoist: false, mentionable: false, permissions: [] }],
   everyone_permissions: null,
@@ -520,7 +529,7 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
     expect(await screen.findByRole("dialog", { name: "새 서버" })).toBeInTheDocument();
   });
 
-  it("[템플릿 추가] 그룹형: 유형 카드 → 그룹 정보(숫자로 채우기·역할 구분·앞말·만들어질 역할) → 생성 (F144)", async () => {
+  it("[템플릿 추가] 그룹형: 유형 카드 → 그룹 정보(숫자로 채우기·역할 구분·만들어질 역할) → 생성 (F144)", async () => {
     const calls = mockApi();
     await renderRoute(`${PATH}?template=new&step=info`);
     const form = await screen.findByRole("form", { name: "템플릿 추가" });
@@ -556,7 +565,6 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
     await user.click(within(form).getByRole("button", { name: "4번째 값 빼기" }));
     await user.click(within(form).getByRole("button", { name: "역할 구분 추가" }));
     await user.type(within(form).getByLabelText("역할 구분 1번째"), "리더");
-    expect(within(form).getByLabelText("앞말")).toHaveValue("프로젝트_");
     expect(
       within(within(form).getByRole("list", { name: "만들어질 역할" }))
         .getAllByRole("listitem")
@@ -578,10 +586,19 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
     const body = calls.find((c) => c.method === "POST")!.body as { content: GuildTemplateContent };
     expect(body.content.kind).toBe("PROJECT");
     expect(body.content.group).toEqual({
-      prefix: "프로젝트_",
+      role_name: "프로젝트_{팀명}",
       example_values: ["1팀", "2팀", "3팀"],
       role: { color: null, hoist: false, mentionable: false, permissions: [] },
-      role_kinds: [{ name: "리더", color: null, hoist: false, mentionable: false, permissions: [] }],
+      role_kinds: [
+        {
+          name: "리더",
+          role_name: "프로젝트_{팀명}_리더",
+          color: null,
+          hoist: false,
+          mentionable: false,
+          permissions: [],
+        },
+      ],
     });
   });
 
@@ -1032,7 +1049,14 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     await saveFromPreview(user, form);
     const content = await saved(calls);
     expect(content.group?.role_kinds).toEqual([
-      { name: "리더", color: null, hoist: true, mentionable: false, permissions: ["VIEW_CHANNEL"] },
+      {
+        name: "리더",
+        role_name: "프로젝트_{팀명}_리더",
+        color: null,
+        hoist: true,
+        mentionable: false,
+        permissions: ["VIEW_CHANNEL"],
+      },
     ]);
     expect(content.group?.role).toEqual(GROUP_CONTENT.group?.role);
   });

@@ -71,10 +71,19 @@ const COURSE = template(T_COURSE, "백엔드 기수 서버", {
   ],
   kind: "PROJECT",
   group: {
-    prefix: "프로젝트_",
+    role_name: "프로젝트_{팀명}",
     example_values: [],
     role: { color: null, hoist: false, mentionable: false, permissions: [] },
-    role_kinds: [{ name: "리더", color: null, hoist: false, mentionable: false, permissions: [] }],
+    role_kinds: [
+      {
+        name: "리더",
+        role_name: "프로젝트_{팀명}_리더",
+        color: null,
+        hoist: false,
+        mentionable: false,
+        permissions: [],
+      },
+    ],
   },
   roles: [],
   categories: [

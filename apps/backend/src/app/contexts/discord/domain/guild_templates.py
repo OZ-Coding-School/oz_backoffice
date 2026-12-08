@@ -47,7 +47,6 @@ MAX_CHANNELS_PER_CATEGORY = 50
 MAX_OVERWRITES = 20
 MAX_GROUPS = 20  # 그룹 목록 하나의 개수
 LABEL_MAX = 20
-PREFIX_MAX = 20
 NAME_MAX = 100
 DISCORD_MAX_ROLES = 250
 DISCORD_MAX_CHANNELS = 500
@@ -110,9 +109,11 @@ class TemplateRole:
 
 @dataclass(frozen=True, slots=True)
 class GroupRoleKind:
-    """역할 구분 (예: 리더·팀원) — 그룹마다 `{앞말}{그룹}_{이름}` 역할을 만든다."""
+    """역할 구분 (예: 리더·팀원) — 그룹마다 이름 템플릿 `role_name`으로 역할을 만든다 (G37).
+    구분 이름 `name`은 권한 대상 `@group:<name>`에 쓴다."""
 
     name: str
+    role_name: str = ""
     style: RoleStyle = RoleStyle()
 
 
@@ -120,9 +121,9 @@ class GroupRoleKind:
 class TemplateGroup:
     """그룹형 템플릿의 그룹 (G36). 예시 값은 미리보기용, 실제 값은 적용할 때."""
 
-    prefix: str = ""
+    role_name: str = ""  # 그룹 역할 이름 템플릿 (그룹 변수 필수, G37)
     example_values: tuple[str, ...] = ()
-    role: RoleStyle = RoleStyle()  # 그룹 역할 `{앞말}{그룹}`
+    role: RoleStyle = RoleStyle()  # 그룹 역할의 색·권한
     role_kinds: tuple[GroupRoleKind, ...] = ()
 
 
@@ -169,11 +170,6 @@ class TemplateContent:
         }
 
 
-def group_role_name(prefix: str, value: str, role_kind: str | None = None) -> str:
-    """그룹 역할 이름 (G36): `{앞말}{그룹}` · `{앞말}{그룹}_{역할 구분}`."""
-    return f"{prefix}{value}_{role_kind}" if role_kind else f"{prefix}{value}"
-
-
 # ------------------------------------------------------------------ JSON
 def _overwrites(rows: Iterable[dict[str, Any]] | None) -> tuple[TemplateOverwrite, ...]:
     return tuple(
@@ -210,11 +206,13 @@ def _group(data: dict[str, Any] | None) -> TemplateGroup | None:
     if data is None:
         return None
     return TemplateGroup(
-        prefix=str(data.get("prefix") or ""),
+        role_name=str(data.get("role_name") or ""),
         example_values=tuple(str(v) for v in data.get("example_values") or []),
         role=_style(data.get("role") or {}),
         role_kinds=tuple(
-            GroupRoleKind(name=str(k["name"]), style=_style(k))
+            GroupRoleKind(
+                name=str(k["name"]), role_name=str(k.get("role_name") or ""), style=_style(k)
+            )
             for k in data.get("role_kinds") or []
         ),
     )
@@ -281,10 +279,13 @@ def content_to_json(content: TemplateContent) -> dict[str, Any]:
         "kind": content.kind,
         "variables": [{"name": v.name, "default": v.default} for v in content.variables],
         "group": {
-            "prefix": group.prefix,
+            "role_name": group.role_name,
             "example_values": list(group.example_values),
             "role": _style_json(group.role),
-            "role_kinds": [{"name": k.name, **_style_json(k.style)} for k in group.role_kinds],
+            "role_kinds": [
+                {"name": k.name, "role_name": k.role_name, **_style_json(k.style)}
+                for k in group.role_kinds
+            ],
         }
         if group is not None
         else None,
@@ -440,10 +441,7 @@ class _Validator:
         if group is None:
             self.errors.append("그룹형 템플릿에는 그룹 정보가 있어야 합니다.")
             return
-        if len(group.prefix) > PREFIX_MAX:
-            self.errors.append(f"그룹 역할 앞말은 {PREFIX_MAX}자까지입니다.")
-        if "{" in group.prefix or "}" in group.prefix:
-            self.errors.append("그룹 역할 앞말에는 변수를 쓸 수 없습니다.")
+        self._group_role_name(group.role_name, "그룹 역할")
         self.errors.extend(group_value_errors(group.example_values, "예시 그룹 목록"))
         self._style(group.role, "그룹 역할")
         self._limit("역할 구분", len(group.role_kinds), MAX_ROLE_KINDS)
@@ -455,6 +453,13 @@ class _Validator:
             if "{" in kind.name or "}" in kind.name:
                 self.errors.append(f"{loc}: 이름에 변수를 쓸 수 없습니다.")
             self._style(kind.style, loc)
+            self._group_role_name(kind.role_name, loc)
+
+    def _group_role_name(self, name: str, loc: str) -> None:
+        """그룹 역할 이름 (G37): 그룹마다 이름이 달라야 하므로 그룹 변수가 꼭 있어야 한다."""
+        self._text(name, loc, "역할 이름", True, NAME_MAX)
+        if name.strip():
+            self._needs_group_value(name, f"{loc} 역할 이름")
 
     def _style(self, style: RoleStyle, loc: str) -> None:
         if style.color is not None and not re.fullmatch(r"#[0-9A-Fa-f]{6}", style.color):

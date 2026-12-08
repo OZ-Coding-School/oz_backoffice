@@ -11,7 +11,7 @@ import type {
 import type { TemplateKind } from "./guild-templates";
 import {
   DEFAULT_GROUP_CATEGORY_NAME,
-  DEFAULT_PREFIX,
+  defaultGroupRoleName,
   EVERYONE,
   GROUP_CATEGORY_KEY,
   GROUP_KIND_PREFIX,
@@ -46,7 +46,6 @@ export const TOPIC_LIMIT = 1024;
 export const SYSTEM_VARIABLES = ["과정 코드", "과정명", "기수"];
 /** 사용자 변수 이름으로 쓸 수 없는 이름 */
 export const RESERVED_NAMES = SYSTEM_VARIABLES;
-export const GROUP_PREFIX_LIMIT = 20;
 export const ROLE_KIND_LIMIT = 20;
 export const MAX_ROLE_KINDS = 10;
 /** 그룹 정보 단계의 문제 문장 머리 (단계별로 나눌 때 쓴다) */
@@ -76,10 +75,10 @@ const channel = (c: TemplateChannel): TemplateChannel => ({
 const group = (g: TemplateGroup | null | undefined): TemplateGroup | null =>
   g
     ? {
-        prefix: g.prefix ?? "",
+        role_name: g.role_name ?? "",
         example_values: [...(g.example_values ?? [])],
         role: style(g.role),
-        role_kinds: (g.role_kinds ?? []).map((k) => ({ name: k.name, ...style(k) })),
+        role_kinds: (g.role_kinds ?? []).map((k) => ({ name: k.name, role_name: k.role_name ?? "", ...style(k) })),
       }
     : null;
 
@@ -254,8 +253,10 @@ export function withKind(content: GuildTemplateContent, kind: TemplateKind): Gui
     };
   }
   const previous = content.kind && content.kind !== "BASIC" ? content.kind : null;
-  const before = previous ? DEFAULT_PREFIX[previous] : "";
   const g = content.group;
+  // 그룹 역할 이름이 이전 유형의 기본값 그대로면 새 유형의 기본값으로 (G37)
+  const follow = (name: string, roleKind?: string) =>
+    previous && name === defaultGroupRoleName(previous, roleKind) ? defaultGroupRoleName(kind, roleKind) : name;
   // 기본 그룹 카테고리 이름이 이전 유형의 기본값 그대로면 새 유형의 기본값으로
   const renamed = (content.categories ?? []).map((k) =>
     isGroupCategory(k) && previous && k.name === DEFAULT_GROUP_CATEGORY_NAME[previous]
@@ -267,9 +268,13 @@ export function withKind(content: GuildTemplateContent, kind: TemplateKind): Gui
     categories: renamed,
     kind,
     group: g
-      ? { ...g, prefix: (g.prefix ?? "") === before ? DEFAULT_PREFIX[kind] : (g.prefix ?? "") }
+      ? {
+          ...g,
+          role_name: follow(g.role_name),
+          role_kinds: (g.role_kinds ?? []).map((k) => ({ ...k, role_name: follow(k.role_name, k.name) })),
+        }
       : {
-          prefix: DEFAULT_PREFIX[kind],
+          role_name: defaultGroupRoleName(kind),
           example_values: [""],
           role: style(null),
           role_kinds: [],
@@ -322,9 +327,6 @@ export function groupProblems(content: GuildTemplateContent): string[] {
     if (seen.has(v)) problems.push(`예시 ${label} 값 '${v}'이 겹쳐요.`);
     seen.add(v);
   }
-  const prefix = g.prefix ?? "";
-  if (prefix.length > GROUP_PREFIX_LIMIT) problems.push(`역할 이름 앞말은 ${GROUP_PREFIX_LIMIT}자까지예요.`);
-  if (/[{}]/.test(prefix)) problems.push("역할 이름 앞말에는 { } 를 쓸 수 없어요.");
   const kinds = (g.role_kinds ?? []).map((k) => k.name.trim());
   if (kinds.length > MAX_ROLE_KINDS) problems.push(`역할 구분은 ${MAX_ROLE_KINDS}개까지예요.`);
   kinds.forEach((k, i) => {

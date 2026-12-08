@@ -1329,7 +1329,7 @@ Table discord_guild_templates {
   bootcamp_id uuid [null, ref: > bootcamps.id]
   name varchar(50) [not null]
   description varchar(300) [null]
-  content jsonb [not null, note: "kind(BASIC·LEVEL·PROJECT·STUDY·GROUP)·variables[{name, default}]·group{prefix, example_values, role, role_kinds}(그룹형만)·roles(공통)·everyone_permissions·categories·channels(per_group), 이름은 한글 변수 {기수} (G18·G36)"]
+  content jsonb [not null, note: "kind(BASIC·LEVEL·PROJECT·STUDY·GROUP)·variables[{name, default}]·group{role_name, example_values, role, role_kinds[{name, role_name, …}]}(그룹형만)·roles(공통)·everyone_permissions·categories·channels(per_group), 이름은 한글 변수 {기수} (G18·G36·G37)"]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 

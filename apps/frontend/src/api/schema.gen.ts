@@ -8904,15 +8904,14 @@ export interface components {
         };
         /**
          * DiscordTemplateGroup
-         * @description 그룹형 템플릿의 그룹 (G36). 그룹 역할 이름은 `{앞말}{그룹}`·`{앞말}{그룹}_{역할 구분}`.
+         * @description 그룹형 템플릿의 그룹 (G36·G37). 그룹 역할·역할 구분마다 이름 템플릿(그룹 변수 필수).
          */
         DiscordTemplateGroup: {
             /**
-             * Prefix
-             * @description 역할 이름 앞말 (프로젝트_ 등)
-             * @default
+             * Role Name
+             * @description 그룹마다 만드는 그룹 역할 이름 (그룹 변수 필수)
              */
-            prefix: string;
+            role_name: string;
             /**
              * Example Values
              * @description 미리보기용 예시 그룹 목록
@@ -8982,7 +8981,8 @@ export interface components {
         };
         /**
          * DiscordTemplateRoleKind
-         * @description 역할 구분 — 그룹마다 `{앞말}{그룹}_{이름}` 역할 (G36).
+         * @description 역할 구분 — 그룹마다 `role_name`으로 역할을 만든다 (G36·G37).
+         *     `name`은 권한 대상 `@group:<name>`.
          */
         DiscordTemplateRoleKind: {
             /** Color */
@@ -9001,6 +9001,11 @@ export interface components {
             permissions?: components["schemas"]["DiscordPermission"][];
             /** Name */
             name: string;
+            /**
+             * Role Name
+             * @description 그룹마다 만드는 역할 이름 (그룹 변수 필수)
+             */
+            role_name: string;
         };
         /** DiscordTemplateRoleStyle */
         DiscordTemplateRoleStyle: {

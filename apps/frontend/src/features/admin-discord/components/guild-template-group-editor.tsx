@@ -8,19 +8,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { HelpTip } from "@/components/ui/help-tip";
 import { Input } from "@/components/ui/input";
 
-import {
-  GROUP_PREFIX_LIMIT,
-  MAX_GROUPS,
-  MAX_ROLE_KINDS,
-  numberedValues,
-  ROLE_KIND_LIMIT,
-  VALUE_LIMIT,
-} from "../guild-template-draft";
+import { MAX_GROUPS, MAX_ROLE_KINDS, numberedValues, ROLE_KIND_LIMIT, VALUE_LIMIT } from "../guild-template-draft";
 import { useTemplateEditing } from "../guild-template-wizard";
 import {
-  DEFAULT_PREFIX,
   GROUP_VALUE_SUFFIX,
-  groupRoleName,
+  defaultGroupRoleName,
+  fillGroupValue,
   groupVariable,
   type GroupKind,
   type TemplateGroup,
@@ -34,7 +27,6 @@ const NEW_STYLE = { color: null, hoist: false, mentionable: false, permissions: 
  * 넣은 값으로 그룹 변수와 만들어질 역할 이름을 바로 보여 준다(실제 생성 아님).
  */
 export function GroupStep() {
-  const id = useId();
   const { content, setContent } = useTemplateEditing();
   const group = content.group;
   const label = groupVariable(content);
@@ -43,7 +35,6 @@ export function GroupStep() {
   const kind: GroupKind = content.kind;
   const values = group.example_values ?? [];
   const kinds = group.role_kinds ?? [];
-  const prefix = group.prefix ?? "";
   const update = (patch: Partial<TemplateGroup>) => setContent((c) => ({ ...c, group: { ...group, ...patch } }));
   const setValues = (next: string[]) => update({ example_values: next });
   const setKinds = (next: typeof kinds) => update({ role_kinds: next });
@@ -117,7 +108,23 @@ export function GroupStep() {
                   value={k.name}
                   maxLength={ROLE_KIND_LIMIT}
                   placeholder="예: 리더"
-                  onChange={(e) => setKinds(kinds.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                  onChange={(e) =>
+                    setKinds(
+                      kinds.map((x, j) =>
+                        j === i
+                          ? {
+                              ...x,
+                              name: e.target.value,
+                              // 역할 이름이 기본값 그대로면 구분 이름을 따라간다 (G37)
+                              role_name:
+                                x.role_name === defaultGroupRoleName(kind, x.name)
+                                  ? defaultGroupRoleName(kind, e.target.value)
+                                  : x.role_name,
+                            }
+                          : x,
+                      ),
+                    )
+                  }
                   className="w-72"
                 />
                 <Button
@@ -141,31 +148,12 @@ export function GroupStep() {
             variant="outline"
             size="sm"
             className="self-start"
-            onClick={() => setKinds([...kinds, { name: "", ...NEW_STYLE }])}
+            onClick={() => setKinds([...kinds, { name: "", role_name: defaultGroupRoleName(kind, ""), ...NEW_STYLE }])}
           >
             <Plus />
             역할 구분 추가
           </Button>
         ) : null}
-      </PanelSection>
-
-      <PanelSection title="역할 이름">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-prefix`} className="text-body-strong text-foreground">
-            앞말
-          </label>
-          <Input
-            id={`${id}-prefix`}
-            value={prefix}
-            maxLength={GROUP_PREFIX_LIMIT}
-            placeholder={DEFAULT_PREFIX[kind] ? `기본 ${DEFAULT_PREFIX[kind]}` : "없음"}
-            onChange={(e) => update({ prefix: e.target.value })}
-            className="w-72"
-          />
-          <span className="text-caption text-muted-foreground">
-            {`이름 형식은 {앞말}{${label}}, 역할 구분이 있으면 {앞말}{${label}}_{역할}로 고정이에요. 앞말만 고칠 수 있어요.`}
-          </span>
-        </div>
       </PanelSection>
 
       <PanelSection title="만들어질 역할">
@@ -179,10 +167,9 @@ export function GroupStep() {
             <ul aria-label="만들어질 역할" className="flex flex-col gap-1">
               {shown.slice(0, SHOWN_GROUPS).map((v) => (
                 <li key={v} className="text-body text-foreground">
-                  {[
-                    groupRoleName(prefix, v),
-                    ...kinds.map((k) => groupRoleName(prefix, v, k.name.trim() || "역할")),
-                  ].join(", ")}
+                  {[group.role_name, ...kinds.map((k) => k.role_name)]
+                    .map((name) => fillGroupValue(name, label, v))
+                    .join(", ")}
                 </li>
               ))}
             </ul>
