@@ -297,6 +297,9 @@ describe("디스코드 › 서버 › 템플릿 탭 (FD-6c-1)", () => {
     // 템플릿을 고르지 않으면 넘어가지 않는다
     await user.click(await screen.findByRole("button", { name: "다음 · 값 입력" }));
     expect(await screen.findByText("적용할 템플릿을 고르세요.")).toBeInTheDocument();
+    // 카드에는 범위 대신 유형 배지 (F163)
+    expect(screen.getByRole("radio", { name: /백엔드 기수 서버/ })).toHaveTextContent("프로젝트");
+    expect(screen.getByRole("radio", { name: /백엔드 기수 서버/ })).not.toHaveTextContent("그룹마다 만들기");
     await user.click(screen.getByRole("radio", { name: /백엔드 기수 서버/ }));
     await user.click(screen.getByRole("button", { name: "다음 · 값 입력" }));
 

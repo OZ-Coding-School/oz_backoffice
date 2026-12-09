@@ -45,7 +45,7 @@ import {
   type GuildTemplate,
 } from "../guild-templates";
 import { NumberFillDialog } from "./guild-template-group-editor";
-import { GuildTemplateScopeBadge } from "./guild-template-parts";
+import { GuildTemplateKindBadge } from "./guild-template-parts";
 import { PlanItemList, PlanSummaryTiles } from "./guild-template-plan";
 import { StepBar } from "./step-bar";
 
@@ -303,12 +303,11 @@ function TemplateStep({
                 {on ? <span className="size-2 rounded-full bg-primary" /> : null}
               </span>
               <span className="min-w-0 flex-1 truncate text-body-strong text-foreground">{t.name}</span>
-              <GuildTemplateScopeBadge bootcampId={t.bootcamp_id} />
+              <GuildTemplateKindBadge kind={t.kind} />
             </span>
             {t.description ? <span className="pl-6 text-caption text-muted-foreground">{t.description}</span> : null}
             <span className="pl-6 text-caption text-muted-foreground tabular-nums">
               역할 {roleCount(t)} · 카테고리 {t.counts.categories} · 채널 {t.counts.channels}
-              {t.content.group ? ` · 그룹마다 만들기` : ""}
             </span>
           </button>
         );
