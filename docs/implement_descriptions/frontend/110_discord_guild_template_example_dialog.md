@@ -1,8 +1,8 @@
 # 110. FD-6j [예시 값 바꾸기] 창의 기수·그룹 입력, 그룹 목록은 기본값
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #303
-- 관련 결정: `docs/decisions.md` F154 (F140 보완), F155 (F143 보완), F156 (F134·F149 보완), F157 (F153 보완)
+- 관련 결정: `docs/decisions.md` F154 (F140 보완), F155 (F143 보완), F156 (F134·F149 보완), F157 (F153 보완), F158, F159, F160, F161, F162
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-6j
 - 이전 기록: [109. FD-6i 그룹 역할 설정 하나로](109_discord_guild_template_group_role_settings.md)
 
@@ -37,6 +37,19 @@
 | --- | --- |
 | `components/guild-template-roles-editor.tsx`, `guild-template-tabs.tsx` | 그룹형 맨 위 설명·소제목 아래 설명 줄 제거(제목만), '그룹 역할 설정' 옆 `?` 도움말 |
 | `guild-templates.ts` | `groupRoleHelp(variable)` 도움말 문구 |
+| `components/guild-template-roles-editor.tsx`, `guild-template-channels-editor.tsx` | 역할·그룹 역할·@everyone·카테고리·채널 편집 머리 제거, '기본 정보'부터, [빼기]는 기본 정보 제목 줄 오른쪽 (F158) |
+
+## 설명 문구 정리 (F159)
+위저드(역할·카테고리·채널·그룹 정보·유형·값 넣기·예시 값 창), 조회 패널, 적용 탭·위저드에서 항상 보이는 설명 줄을 없애고 필요한 것만 `?` 도움말로 옮겼다. 쓰지 않게 된 `MAX_ROLES` 삭제.
+
+## 그룹 역할 미리보기·항목 구분 (F160)
+'만들어질 그룹 역할' → '그룹 역할 미리보기'. 카테고리·채널·그룹 역할의 '만드는 개수' → '구분', 값은 `groupScopeText()`(`guild-templates.ts`)로 '그룹 카테고리'·'공통 채널'처럼 짧게, 설명은 `?`(`GROUP_SCOPE_HELP`)로(위저드·조회 패널). 기본 템플릿 조회 패널에서는 줄을 뺐다.
+
+## 트리 구분선 없앰 (F161)
+공통 카테고리 안 그룹마다 채널 앞의 구분선(`TreeGroupDivider`)을 지웠다(위저드·조회 패널).
+
+## 목록 칸 (F162)
+`guild-templates-page.tsx` 표 칸을 템플릿 · 유형(`GuildTemplateKindBadge`) · 적용 가능한 과정 · 구성 · 적용 기수 · 수정일로 바꿨다.
 
 ## 주요 결정
 - F155: [예시 값 바꾸기] 창은 미리보기에만 쓰므로 '예시' 그대로(사용자).
@@ -45,6 +58,8 @@
 ## 검증
 - `lint`, `format:check`, `typecheck`, `test`(656개), `build` 통과. `e2e`(60개) 통과.
 - 개발 DB 헬스케어 수준별 학습 템플릿 미리보기에서 라이트·다크 캡처(창 · 기수 선택기).
+- F155~F162 반영 후 다시 `lint`, `format:check`, `typecheck`, `test`(656개), `build`, `e2e`(60개) 통과. 목록·위저드 각 단계 라이트·다크 캡처로 확인.
+- 사용자 확인 후 병합.
 
 ## 남은 작업
 - 서버 템플릿 전체 피드백 → 최종 Figma(라이트·다크) → FD-7 대시보드.
