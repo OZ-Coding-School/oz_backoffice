@@ -14,7 +14,12 @@ from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 from typing import Any
 
-from app.contexts.discord.domain.enums import CohortStage, ExecutionFailureReason, ExecutionStatus
+from app.contexts.discord.domain.enums import (
+    BotTaskType,
+    CohortStage,
+    ExecutionFailureReason,
+    ExecutionStatus,
+)
 from app.contexts.discord.domain.schedule import (
     COURSE_PHASE_DAYS,
     CohortSchedule,
@@ -30,7 +35,9 @@ UNMATCHED_LOOKBACK_HOURS = 48  # 명단에 없는 멤버: 이 시간 안의 마�
 COHORT_VIEW_FALLBACK_DAYS = 60  # 기수별 보기: 모집 시작일이 없으면 개강 전 이 일수부터 읽는다
 ROLE_STATS_DAYS = 30  # 전체·과정별 보기 기본 기간 (1~90일)
 UPCOMING_DAYS = 7  # 일정 기본 범위 (1~14일)
-BOOTCAMP_DASHBOARD_DAYS = 14  # 과정 대시보드 기본 기간 (1~90일, G41)
+BOOTCAMP_DASHBOARD_DAYS = 14  # 과정 대시보드: 추이·확인할 문제를 보는 기간 (G42)
+READINESS_DAYS = 7  # 과정 대시보드: 이 일수 안에 실행할 작업만 서버 준비를 확인한다 (G42)
+STALE_AFTER = timedelta(minutes=10)  # 대기·진행 갱신이 이만큼 없으면 멈춘 실행 (G17·G42)
 
 _COMPLETED, _FAILED = ExecutionStatus.COMPLETED, ExecutionStatus.FAILED
 
@@ -136,88 +143,6 @@ def role_daily(runs: Sequence[RoleRun], days: Sequence[date]) -> list[RoleDay]:
             )
         )
     return result
-
-
-# ------------------------------------------------------------------ 예약 메시지 집계 (G41)
-@dataclass(frozen=True, slots=True)
-class MessageRun:
-    """끝난(완료·실패) 기수 대상 예약 메시지 실행 하나 (집계에 필요한 칸만)."""
-
-    id: uuid.UUID
-    bot_task_id: int
-    cohort_id: uuid.UUID
-    status: ExecutionStatus
-    failure_reason: ExecutionFailureReason | None
-    created_at: datetime
-
-    @property
-    def day(self) -> date:
-        return self.created_at.astimezone(KST).date()
-
-
-@dataclass(frozen=True, slots=True)
-class MessageNumbers:
-    executions: int
-    completed: int
-    failed: int
-
-
-@dataclass(frozen=True, slots=True)
-class MessageDay:
-    date: date
-    completed: int
-    failed: int
-
-
-@dataclass(frozen=True, slots=True)
-class MessageTaskNumbers:
-    bot_task_id: int
-    numbers: MessageNumbers
-    last_executed_at: datetime
-    last_status: ExecutionStatus
-    last_failure_reason: ExecutionFailureReason | None  # 마지막 실패 실행의 사유
-
-
-def message_numbers(runs: Iterable[MessageRun]) -> MessageNumbers:
-    completed = failed = 0
-    for run in runs:
-        if run.status is _COMPLETED:
-            completed += 1
-        elif run.status is _FAILED:
-            failed += 1
-    return MessageNumbers(executions=completed + failed, completed=completed, failed=failed)
-
-
-def message_daily(runs: Sequence[MessageRun], days: Sequence[date]) -> list[MessageDay]:
-    by_day: dict[date, list[MessageRun]] = defaultdict(list)
-    for run in runs:
-        by_day[run.day].append(run)
-    result: list[MessageDay] = []
-    for day in days:
-        numbers = message_numbers(by_day.get(day, []))
-        result.append(MessageDay(date=day, completed=numbers.completed, failed=numbers.failed))
-    return result
-
-
-def message_by_task(runs: Sequence[MessageRun]) -> list[MessageTaskNumbers]:
-    """작업별 집계. runs는 오래된 순, 결과는 마지막 실행이 최근인 작업 먼저."""
-    by_task: dict[int, list[MessageRun]] = defaultdict(list)
-    for run in runs:
-        by_task[run.bot_task_id].append(run)
-    items: list[MessageTaskNumbers] = []
-    for task_id, task_runs in by_task.items():
-        last = task_runs[-1]
-        last_failed = next((r for r in reversed(task_runs) if r.status is _FAILED), None)
-        items.append(
-            MessageTaskNumbers(
-                bot_task_id=task_id,
-                numbers=message_numbers(task_runs),
-                last_executed_at=last.created_at,
-                last_status=last.status,
-                last_failure_reason=last_failed.failure_reason if last_failed else None,
-            )
-        )
-    return sorted(items, key=lambda item: (item.last_executed_at, item.bot_task_id), reverse=True)
 
 
 class PeriodState(StrEnum):
@@ -350,3 +275,95 @@ def role_events(schedule: CohortSchedule, today: date, until: date) -> list[Role
         if current is not None and after is None:
             events.append(RoleEvent(AutomationKind.ROLE_PERIOD_END, day, current))
     return events
+
+
+# ------------------------------------------------------------------ 과정 대시보드 (G42)
+_RUNNING = (ExecutionStatus.PENDING, ExecutionStatus.IN_PROGRESS)
+_FINISHED = (_COMPLETED, _FAILED)
+
+
+@dataclass(frozen=True, slots=True)
+class CohortRun:
+    """기수 대상 실행 하나 (상태 무관, dry run 제외, 과정 대시보드에 필요한 칸만)."""
+
+    id: uuid.UUID
+    bot_task_id: int
+    task_type: BotTaskType
+    cohort_id: uuid.UUID
+    status: ExecutionStatus
+    failure_reason: ExecutionFailureReason | None
+    scheduled_at: datetime | None
+    created_at: datetime
+    started_at: datetime | None = None
+    progress_at: datetime | None = None  # 마지막 진행 갱신 (`progress.updated_at`)
+
+    @property
+    def at(self) -> datetime:
+        """실행 시각: 예정 시각(정기) 또는 요청 시각(수동)."""
+        return self.scheduled_at or self.created_at
+
+    @property
+    def day(self) -> date:
+        return self.at.astimezone(KST).date()
+
+    @property
+    def key(self) -> tuple[int, uuid.UUID]:
+        return self.bot_task_id, self.cohort_id
+
+    def is_stale(self, now: datetime) -> bool:
+        """멈춘 실행: 대기가 10분 넘었거나, 진행 중인데 진행 갱신이 10분 없다 (G17)."""
+        if self.status is ExecutionStatus.PENDING:
+            return now - self.created_at >= STALE_AFTER
+        if self.status is ExecutionStatus.IN_PROGRESS:
+            seen = self.progress_at or self.started_at or self.created_at
+            return now - seen >= STALE_AFTER
+        return False
+
+
+def last_finished(runs: Iterable[CohortRun]) -> dict[tuple[int, uuid.UUID], CohortRun]:
+    """(작업, 기수)별 마지막 끝난(완료·실패) 실행. runs는 오래된 순."""
+    latest: dict[tuple[int, uuid.UUID], CohortRun] = {}
+    for run in runs:
+        if run.status in _FINISHED:
+            latest[run.key] = run
+    return latest
+
+
+@dataclass(frozen=True, slots=True)
+class OutcomeDay:
+    date: date
+    completed: int
+    failed: int
+
+
+def outcome_daily(runs: Iterable[CohortRun], days: Sequence[date]) -> list[OutcomeDay]:
+    counts: dict[date, list[int]] = {day: [0, 0] for day in days}
+    for run in runs:
+        bucket = counts.get(run.day)
+        if bucket is None:
+            continue
+        if run.status is _COMPLETED:
+            bucket[0] += 1
+        elif run.status is _FAILED:
+            bucket[1] += 1
+    return [OutcomeDay(day, done, failed) for day, (done, failed) in counts.items()]
+
+
+@dataclass(frozen=True, slots=True)
+class TodayNumbers:
+    completed: int
+    failed: int
+    running: int  # 대기·진행 중
+    scheduled: int  # 아직 실행하지 않은 남은 예정
+
+
+def today_numbers(runs: Iterable[CohortRun], scheduled: int) -> TodayNumbers:
+    completed = failed = running = 0
+    for run in runs:
+        if run.status is _COMPLETED:
+            completed += 1
+        elif run.status is _FAILED:
+            failed += 1
+        elif run.status in _RUNNING:
+            running += 1
+    return TodayNumbers(completed, failed, running, scheduled)

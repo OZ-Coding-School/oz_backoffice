@@ -16463,7 +16463,7 @@
           "admin-discord"
         ],
         "summary": "Get Bootcamp Dashboard",
-        "description": "과정 대시보드 — 요약·기수별 현황·예약 메시지 성공·실패 (섹션별 권한, 없으면 null).",
+        "description": "과정 대시보드 — 종료 전 기수 기준 요약·확인할 문제·오늘 실행·14일 추이·기수별 현황 (G42).\n\n섹션별 권한(G19), 없으면 null.",
         "operationId": "get_bootcamp_dashboard_api_v1_admin_discord_dashboard_bootcamps__bootcamp_id__get",
         "security": [
           {
@@ -16480,20 +16480,6 @@
               "format": "uuid",
               "title": "Bootcamp Id"
             }
-          },
-          {
-            "name": "days",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 90,
-              "minimum": 1,
-              "description": "기간 (오늘 포함 최근 N일, 화면은 7·14·30)",
-              "default": 14,
-              "title": "Days"
-            },
-            "description": "기간 (오늘 포함 최근 N일, 화면은 7·14·30)"
           }
         ],
         "responses": {
@@ -21115,84 +21101,6 @@
         "type": "object",
         "title": "BlockTimeUpdate"
       },
-      "BootcampCohortRowResponse": {
-        "properties": {
-          "cohort": {
-            "$ref": "#/components/schemas/DashboardCohortRef"
-          },
-          "stage": {
-            "$ref": "#/components/schemas/CohortStage"
-          },
-          "start_date": {
-            "type": "string",
-            "format": "date",
-            "title": "Start Date"
-          },
-          "end_date": {
-            "type": "string",
-            "format": "date",
-            "title": "End Date"
-          },
-          "discord_guild_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Discord Guild Id",
-            "description": "discord.guild.read 범위 밖이거나 미연결이면 null"
-          },
-          "role": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RoleStatsNumbers"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "discord.task.read — 기간 안 역할부여 집계 (범위 밖이면 null)"
-          },
-          "next_automation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NextAutomationResponse"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "discord.task.read — 가장 먼저 실행할 켜진 작업 (없으면 null)"
-          },
-          "failed_executions": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Failed Executions",
-            "description": "discord.task.read — 기간 안 실패한 실행 (역할부여 + 예약 메시지)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "cohort",
-          "stage",
-          "start_date",
-          "end_date",
-          "discord_guild_id",
-          "role",
-          "next_automation",
-          "failed_executions"
-        ],
-        "title": "BootcampCohortRowResponse"
-      },
       "BootcampCreate": {
         "properties": {
           "hrd_net_bootcamp_id": {
@@ -21248,48 +21156,68 @@
           "bootcamp": {
             "$ref": "#/components/schemas/DashboardBootcampRef"
           },
-          "period_start": {
-            "type": "string",
-            "format": "date",
-            "title": "Period Start"
-          },
-          "period_end": {
-            "type": "string",
-            "format": "date",
-            "title": "Period End"
-          },
           "summary": {
             "$ref": "#/components/schemas/BootcampSummaryResponse"
           },
-          "cohorts": {
-            "items": {
-              "$ref": "#/components/schemas/BootcampCohortRowResponse"
-            },
-            "type": "array",
-            "title": "Cohorts",
-            "description": "이 과정의 기수 (보관 제외, 최근 기수 먼저). 종료 기수 포함 — 화면에서 거른다"
-          },
-          "messages": {
+          "issues": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MessageStatsResponse"
+                "items": {
+                  "$ref": "#/components/schemas/DashboardIssueResponse"
+                },
+                "type": "array"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "discord.task.read — 기간 안 끝난 예약 메시지 실행"
+            "title": "Issues",
+            "description": "discord.task.read"
+          },
+          "today": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TodayRowResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today",
+            "description": "discord.task.read"
+          },
+          "trend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutcomeTrendResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "discord.task.read — 최근 14일"
+          },
+          "cohorts": {
+            "items": {
+              "$ref": "#/components/schemas/CohortStatusRowResponse"
+            },
+            "type": "array",
+            "title": "Cohorts",
+            "description": "종료 전 기수 (진행 중 → 모집 → 준비)"
           }
         },
         "type": "object",
         "required": [
           "generated_at",
           "bootcamp",
-          "period_start",
-          "period_end",
           "summary",
-          "cohorts",
-          "messages"
+          "issues",
+          "today",
+          "trend",
+          "cohorts"
         ],
         "title": "BootcampDashboardResponse"
       },
@@ -21416,18 +21344,29 @@
       },
       "BootcampSummaryResponse": {
         "properties": {
-          "cohorts": {
+          "bot": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CohortStageCounts"
+                "$ref": "#/components/schemas/BotRegistrationResponse"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "discord.guild.read — 종료 안 된 기수"
+            "description": "discord.guild.read"
           },
-          "unlinked_count": {
+          "today": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayNumbersResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "discord.task.read"
+          },
+          "issue_count": {
             "anyOf": [
               {
                 "type": "integer"
@@ -21436,39 +21375,15 @@
                 "type": "null"
               }
             ],
-            "title": "Unlinked Count",
-            "description": "discord.guild.read — 종료 안 된 기수 중 서버 미연결 수"
-          },
-          "today_executions": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DiscordExecutionStatusCounts"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "discord.task.read — 이 과정 기수 대상 오늘 만든 실행"
-          },
-          "unmatched_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unmatched Count",
-            "description": "discord.task.read — 역할부여 기간 기수의 명단에 없는 멤버 합"
+            "title": "Issue Count",
+            "description": "discord.task.read — 확인할 문제 수"
           }
         },
         "type": "object",
         "required": [
-          "cohorts",
-          "unlinked_count",
-          "today_executions",
-          "unmatched_count"
+          "bot",
+          "today",
+          "issue_count"
         ],
         "title": "BootcampSummaryResponse"
       },
@@ -21588,6 +21503,52 @@
         },
         "type": "object",
         "title": "BootcampUpdate"
+      },
+      "BotRegistrationResponse": {
+        "properties": {
+          "cohorts": {
+            "$ref": "#/components/schemas/CohortStageCounts"
+          },
+          "registered": {
+            "type": "integer",
+            "title": "Registered"
+          },
+          "unlinked": {
+            "type": "integer",
+            "title": "Unlinked",
+            "description": "서버 미연결"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing",
+            "description": "연결한 서버에 봇이 없음"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown",
+            "description": "Discord 조회 실패로 확인할 수 없음"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cohorts",
+          "registered",
+          "unlinked",
+          "missing",
+          "unknown"
+        ],
+        "title": "BotRegistrationResponse",
+        "description": "종료 전 기수의 봇 등록 현황 (봇 등록 = 서버 연결 + 봇 참여)."
+      },
+      "BotState": {
+        "type": "string",
+        "enum": [
+          "REGISTERED",
+          "MISSING",
+          "UNLINKED",
+          "UNKNOWN"
+        ],
+        "title": "BotState"
       },
       "BotTaskExecutionBy": {
         "type": "string",
@@ -22057,6 +22018,54 @@
         ],
         "title": "CohortEventKind"
       },
+      "CohortGuildResponse": {
+        "properties": {
+          "guild_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guild Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "member_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Count"
+          },
+          "bot_state": {
+            "$ref": "#/components/schemas/BotState"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guild_id",
+          "name",
+          "member_count",
+          "bot_state"
+        ],
+        "title": "CohortGuildResponse"
+      },
       "CohortMentorDeactivationReason": {
         "type": "string",
         "enum": [
@@ -22255,6 +22264,106 @@
           "ARCHIVED"
         ],
         "title": "CohortStatus"
+      },
+      "CohortStatusRowResponse": {
+        "properties": {
+          "cohort": {
+            "$ref": "#/components/schemas/DashboardCohortRef"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/CohortStage"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "recruitment_start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recruitment Start Date"
+          },
+          "guild": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CohortGuildResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "discord.guild.read"
+          },
+          "roster_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roster Count",
+            "description": "discord.task.read — 진행 중 기수의 과정-기수 명단 인원 (그 밖은 null)"
+          },
+          "role_readable": {
+            "type": "boolean",
+            "title": "Role Readable",
+            "description": "discord.task.read 범위 안 (아니면 역할부여 칸 숨김)"
+          },
+          "last_role_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastRoleRunResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "application_readable": {
+            "type": "boolean",
+            "title": "Application Readable",
+            "description": "discord.guild_template.read 범위 안"
+          },
+          "last_application": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastApplicationResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "cohort",
+          "stage",
+          "start_date",
+          "end_date",
+          "recruitment_start_date",
+          "guild",
+          "roster_count",
+          "role_readable",
+          "last_role_run",
+          "application_readable",
+          "last_application"
+        ],
+        "title": "CohortStatusRowResponse"
       },
       "CohortStudentCountsResponse": {
         "properties": {
@@ -23697,6 +23806,92 @@
           "cohort_number"
         ],
         "title": "DashboardCohortRef"
+      },
+      "DashboardIssueResponse": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/IssueKind",
+            "description": "FAILED 마지막 끝난 실행 실패 · STALE 멈춘 실행 · NOT_READY 서버 준비 안 됨"
+          },
+          "task": {
+            "$ref": "#/components/schemas/DashboardTaskRef"
+          },
+          "cohort": {
+            "$ref": "#/components/schemas/DashboardCohortRef"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "실패·멈춤은 실행 시각, 준비 안 됨은 다음 실행 시각"
+          },
+          "execution_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionFailureReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failure_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FailureCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bot_state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BotState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "NOT_READY의 사유 (UNLINKED·MISSING)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "task",
+          "cohort",
+          "at",
+          "execution_id",
+          "status",
+          "failure_reason",
+          "failure_category",
+          "bot_state"
+        ],
+        "title": "DashboardIssueResponse"
       },
       "DashboardResponse": {
         "properties": {
@@ -30639,6 +30834,23 @@
         "title": "FailureCategory",
         "description": "실패 사유 분류 — 코드에서 계산한다(저장하지 않음). 대시보드 집계·목록 필터."
       },
+      "FailureCountResponse": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/FailureCategory"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "count"
+        ],
+        "title": "FailureCountResponse"
+      },
       "FileUrlResponse": {
         "properties": {
           "url": {
@@ -31951,6 +32163,116 @@
         ],
         "title": "IntervalResponse"
       },
+      "IssueKind": {
+        "type": "string",
+        "enum": [
+          "FAILED",
+          "STALE",
+          "NOT_READY"
+        ],
+        "title": "IssueKind"
+      },
+      "LastApplicationResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "template_name": {
+            "type": "string",
+            "title": "Template Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GuildTemplateApplicationStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "template_name",
+          "status",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "LastApplicationResponse"
+      },
+      "LastRoleRunResponse": {
+        "properties": {
+          "execution_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Execution Id"
+          },
+          "executed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Executed At"
+          },
+          "target_count": {
+            "type": "integer",
+            "title": "Target Count",
+            "description": "역할이 없는 대상 멤버"
+          },
+          "matched_count": {
+            "type": "integer",
+            "title": "Matched Count",
+            "description": "명단과 일치"
+          },
+          "granted_count": {
+            "type": "integer",
+            "title": "Granted Count"
+          },
+          "grant_failed_count": {
+            "type": "integer",
+            "title": "Grant Failed Count"
+          },
+          "unmatched_count": {
+            "type": "integer",
+            "title": "Unmatched Count",
+            "description": "명단에 없음"
+          },
+          "invalid_nickname_count": {
+            "type": "integer",
+            "title": "Invalid Nickname Count"
+          },
+          "other_cohort_count": {
+            "type": "integer",
+            "title": "Other Cohort Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "execution_id",
+          "executed_at",
+          "target_count",
+          "matched_count",
+          "granted_count",
+          "grant_failed_count",
+          "unmatched_count",
+          "invalid_nickname_count",
+          "other_cohort_count"
+        ],
+        "title": "LastRoleRunResponse",
+        "description": "마지막 완료 역할부여 실행 결과 (원본 실행 결과 형식)."
+      },
       "LinkedProfileResponse": {
         "properties": {
           "name": {
@@ -33241,53 +33563,6 @@
         "title": "MentoringTimeBasis",
         "description": "멘토 계약의 멘토링 정산 시간 기준 (A109④, 배정의 정산 기준과 같은 뜻)."
       },
-      "MessageDayResponse": {
-        "properties": {
-          "date": {
-            "type": "string",
-            "format": "date",
-            "title": "Date"
-          },
-          "completed": {
-            "type": "integer",
-            "title": "Completed"
-          },
-          "failed": {
-            "type": "integer",
-            "title": "Failed"
-          }
-        },
-        "type": "object",
-        "required": [
-          "date",
-          "completed",
-          "failed"
-        ],
-        "title": "MessageDayResponse"
-      },
-      "MessageNumbersResponse": {
-        "properties": {
-          "executions": {
-            "type": "integer",
-            "title": "Executions"
-          },
-          "completed": {
-            "type": "integer",
-            "title": "Completed"
-          },
-          "failed": {
-            "type": "integer",
-            "title": "Failed"
-          }
-        },
-        "type": "object",
-        "required": [
-          "executions",
-          "completed",
-          "failed"
-        ],
-        "title": "MessageNumbersResponse"
-      },
       "MessagePage": {
         "properties": {
           "items": {
@@ -33405,35 +33680,6 @@
         ],
         "title": "MessageResponse"
       },
-      "MessageStatsResponse": {
-        "properties": {
-          "totals": {
-            "$ref": "#/components/schemas/MessageNumbersResponse"
-          },
-          "daily": {
-            "items": {
-              "$ref": "#/components/schemas/MessageDayResponse"
-            },
-            "type": "array",
-            "title": "Daily"
-          },
-          "tasks": {
-            "items": {
-              "$ref": "#/components/schemas/MessageTaskStatsResponse"
-            },
-            "type": "array",
-            "title": "Tasks",
-            "description": "마지막 실행이 최근인 작업 먼저"
-          }
-        },
-        "type": "object",
-        "required": [
-          "totals",
-          "daily",
-          "tasks"
-        ],
-        "title": "MessageStatsResponse"
-      },
       "MessageSummaryResponse": {
         "properties": {
           "next": {
@@ -33453,55 +33699,6 @@
           "next"
         ],
         "title": "MessageSummaryResponse"
-      },
-      "MessageTaskStatsResponse": {
-        "properties": {
-          "executions": {
-            "type": "integer",
-            "title": "Executions"
-          },
-          "completed": {
-            "type": "integer",
-            "title": "Completed"
-          },
-          "failed": {
-            "type": "integer",
-            "title": "Failed"
-          },
-          "task": {
-            "$ref": "#/components/schemas/DashboardTaskRef"
-          },
-          "last_executed_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Last Executed At"
-          },
-          "last_status": {
-            "$ref": "#/components/schemas/ExecutionStatus"
-          },
-          "last_failure_reason": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExecutionFailureReason"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "기간 안 마지막 실패 실행의 사유 (실패가 없으면 null)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "executions",
-          "completed",
-          "failed",
-          "task",
-          "last_executed_at",
-          "last_status",
-          "last_failure_reason"
-        ],
-        "title": "MessageTaskStatsResponse"
       },
       "MessageTemplateCategory": {
         "type": "string",
@@ -33689,24 +33886,6 @@
           "as_mentor"
         ],
         "title": "MyTeamsResponse"
-      },
-      "NextAutomationResponse": {
-        "properties": {
-          "task": {
-            "$ref": "#/components/schemas/DashboardTaskRef"
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "task",
-          "at"
-        ],
-        "title": "NextAutomationResponse"
       },
       "NextMessageResponse": {
         "properties": {
@@ -33979,6 +34158,67 @@
         ],
         "title": "OrgImpactResponse",
         "description": "지우거나 바꿀 때 영향받는 대상 (A93). 종류마다 없으면 빈 목록."
+      },
+      "OutcomeDayResponse": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "completed",
+          "failed"
+        ],
+        "title": "OutcomeDayResponse"
+      },
+      "OutcomeTrendResponse": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/OutcomeDayResponse"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/FailureCountResponse"
+            },
+            "type": "array",
+            "title": "Failures",
+            "description": "실패 사유 분류별 건수 (있는 것만)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "daily",
+          "failures"
+        ],
+        "title": "OutcomeTrendResponse"
       },
       "OwnerTodo": {
         "properties": {
@@ -36159,91 +36399,6 @@
           "unmatched_count"
         ],
         "title": "RoleStatsDay"
-      },
-      "RoleStatsNumbers": {
-        "properties": {
-          "executions": {
-            "type": "integer",
-            "title": "Executions"
-          },
-          "granted": {
-            "type": "integer",
-            "title": "Granted"
-          },
-          "failed_executions": {
-            "type": "integer",
-            "title": "Failed Executions"
-          },
-          "target_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Target Count"
-          },
-          "matched_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Matched Count"
-          },
-          "unmatched_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unmatched Count"
-          },
-          "last_executed_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Executed At"
-          },
-          "last_status": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExecutionStatus"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "마지막 실행 상태 (COMPLETED·FAILED)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "executions",
-          "granted",
-          "failed_executions",
-          "target_count",
-          "matched_count",
-          "unmatched_count",
-          "last_executed_at",
-          "last_status"
-        ],
-        "title": "RoleStatsNumbers",
-        "description": "역할부여 집계 (dry run 제외, 완료·실패한 기수 대상 실행만, 원본 실행 결과 형식).\n\n- executions·granted·failed_executions: 기간 합계\n- target_count·matched_count·unmatched_count: 기수별 마지막 완료 실행 값의 합\n  (완료 실행이 없으면 null)"
       },
       "RoleStatsPhaseRow": {
         "properties": {
@@ -39697,6 +39852,105 @@
           "unread_count"
         ],
         "title": "ThreadResponse"
+      },
+      "TodayNumbersResponse": {
+        "properties": {
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "running": {
+            "type": "integer",
+            "title": "Running",
+            "description": "대기·진행 중"
+          },
+          "scheduled": {
+            "type": "integer",
+            "title": "Scheduled",
+            "description": "오늘 남은 예정"
+          }
+        },
+        "type": "object",
+        "required": [
+          "completed",
+          "failed",
+          "running",
+          "scheduled"
+        ],
+        "title": "TodayNumbersResponse"
+      },
+      "TodayRowResponse": {
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/DashboardTaskRef"
+          },
+          "cohort": {
+            "$ref": "#/components/schemas/DashboardCohortRef"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/TodayRunResponse"
+            },
+            "type": "array",
+            "title": "Runs"
+          },
+          "scheduled": {
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "type": "array",
+            "title": "Scheduled",
+            "description": "아직 실행하지 않은 남은 예정 시각"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task",
+          "cohort",
+          "runs",
+          "scheduled"
+        ],
+        "title": "TodayRowResponse"
+      },
+      "TodayRunResponse": {
+        "properties": {
+          "execution_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Execution Id"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExecutionStatus"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionFailureReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "execution_id",
+          "at",
+          "status",
+          "failure_reason"
+        ],
+        "title": "TodayRunResponse"
       },
       "TodosResponse": {
         "properties": {

@@ -8,31 +8,30 @@ import pytest
 from app.contexts.discord.domain.dashboard import (
     AutomationKind,
     CohortEventKind,
-    MessageRun,
+    CohortRun,
     PeriodState,
     RoleRun,
     cohort_events,
     cohort_view_from,
     cohort_view_start,
-    message_by_task,
-    message_daily,
-    message_numbers,
+    last_finished,
+    outcome_daily,
     phase_rows,
     role_daily,
     role_events,
     role_numbers,
     role_period_end,
     stage_counts,
+    today_numbers,
 )
 from app.contexts.discord.domain.enums import (
     BotTaskScheduleType,
     BotTaskType,
     CohortStage,
-    ExecutionFailureReason,
     ExecutionStatus,
 )
 from app.contexts.discord.domain.schedule import CohortSchedule, RolePhase
-from app.contexts.discord.domain.tasks import BotTask, send_times_between
+from app.contexts.discord.domain.tasks import BotTask, run_times_between, send_times_between
 
 pytestmark = pytest.mark.unit
 
@@ -199,41 +198,83 @@ def test_send_times_between_follows_stages() -> None:
     assert send_times_between(once, SCHEDULE, start=end, end=end + timedelta(days=1)) == []
 
 
-# ------------------------------------------------------------------ 예약 메시지 집계 (G41)
-def _msg(
+# ------------------------------------------------------------------ 과정 대시보드 (G42)
+def _cohort_run(
     task_id: int,
-    at: datetime,
     status: ExecutionStatus,
-    reason: ExecutionFailureReason | None = None,
-) -> MessageRun:
-    return MessageRun(
+    at: datetime,
+    *,
+    cohort: uuid.UUID = A,
+    created: datetime | None = None,
+    progress: datetime | None = None,
+) -> CohortRun:
+    return CohortRun(
         id=uuid.uuid4(),
         bot_task_id=task_id,
-        cohort_id=uuid.uuid4(),
+        task_type=BotTaskType.ROLE_AUTOMATION,
+        cohort_id=cohort,
         status=status,
-        failure_reason=reason,
-        created_at=at,
+        failure_reason=None,
+        scheduled_at=at,
+        created_at=created or at,
+        started_at=created or at,
+        progress_at=progress,
     )
 
 
-def test_message_stats() -> None:
-    ok, fail = ExecutionStatus.COMPLETED, ExecutionStatus.FAILED
-    missing = ExecutionFailureReason.CHANNEL_NOT_FOUND
+def test_last_finished_and_outcomes() -> None:
     runs = [
-        _msg(1, datetime(2026, 11, 3, 1, tzinfo=UTC), fail, missing),
-        # 서울 11/4 0시 30분 = UTC 11/3 15시 30분 → 11/4로 센다
-        _msg(1, datetime(2026, 11, 3, 15, 30, tzinfo=UTC), ok),
-        _msg(2, datetime(2026, 11, 4, 1, tzinfo=UTC), fail),
+        _cohort_run(1, FAILED, _at(3)),
+        _cohort_run(1, DONE, _at(4)),  # 실패 뒤 성공 → 마지막은 성공
+        _cohort_run(2, DONE, _at(3)),
+        _cohort_run(2, FAILED, _at(4)),
+        _cohort_run(2, ExecutionStatus.PENDING, _at(5)),  # 끝나지 않은 실행은 빼고 본다
     ]
-    numbers = message_numbers(runs)
-    assert (numbers.executions, numbers.completed, numbers.failed) == (3, 1, 2)
+    latest = last_finished(runs)
+    assert latest[(1, A)].status is DONE
+    assert latest[(2, A)].status is FAILED
+    days = [date(2026, 12, d) for d in (3, 4, 5)]
+    assert [(d.completed, d.failed) for d in outcome_daily(runs, days)] == [(1, 1), (1, 1), (0, 0)]
+    numbers = today_numbers(runs, scheduled=3)
+    assert (numbers.completed, numbers.failed, numbers.running, numbers.scheduled) == (2, 2, 1, 3)
 
-    days = [date(2026, 11, 3), date(2026, 11, 4), date(2026, 11, 5)]
-    assert [(d.completed, d.failed) for d in message_daily(runs, days)] == [(0, 1), (1, 1), (0, 0)]
 
-    second, first = message_by_task(runs)  # 마지막 실행이 최근인 작업 먼저
-    assert (second.bot_task_id, second.last_status) == (2, fail)
-    assert second.last_failure_reason is None
-    assert (first.bot_task_id, first.last_status) == (1, ok)
-    assert first.last_failure_reason is missing  # 마지막 실행은 성공이어도 마지막 실패 사유
-    assert message_by_task([]) == []
+def test_stale_runs() -> None:
+    now = _at(5, 3)
+    pending = _cohort_run(1, ExecutionStatus.PENDING, now, created=now - timedelta(minutes=10))
+    fresh = _cohort_run(1, ExecutionStatus.PENDING, now, created=now - timedelta(minutes=9))
+    assert pending.is_stale(now)
+    assert not fresh.is_stale(now)
+    started = now - timedelta(minutes=30)
+    running = _cohort_run(1, ExecutionStatus.IN_PROGRESS, started, created=started)
+    assert running.is_stale(now)  # 진행 갱신이 없으면 시작 시각 기준
+    reported = _cohort_run(
+        1,
+        ExecutionStatus.IN_PROGRESS,
+        started,
+        created=started,
+        progress=now - timedelta(minutes=2),
+    )
+    assert not reported.is_stale(now)
+    assert not _cohort_run(1, FAILED, started, created=started).is_stale(now)
+
+
+def test_run_times_between_role_period() -> None:
+    task = _message(
+        task_type=BotTaskType.ROLE_AUTOMATION,
+        cron_expression="0 * * * *",
+        message_body=None,
+        target_channel_name=None,
+        send_stages=None,
+    )
+    # 역할부여 기간: 모집 시작일(12/1)부터 개강 후 14일째(12/23)까지
+    start = datetime(2026, 12, 23, 13, 30, tzinfo=UTC)  # 서울 12/23 22시 30분
+    times = run_times_between(task, SCHEDULE, start=start, end=start + timedelta(hours=3))
+    assert times == [datetime(2026, 12, 23, 14, tzinfo=UTC)]  # 서울 23시만, 24일부터는 기간 밖
+    message = _message()
+    assert run_times_between(
+        message,
+        SCHEDULE,
+        start=datetime(2026, 12, 7, tzinfo=UTC),
+        end=datetime(2026, 12, 8, tzinfo=UTC),
+    ) == [datetime(2026, 12, 8, tzinfo=UTC)]

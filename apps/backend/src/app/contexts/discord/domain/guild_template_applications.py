@@ -122,6 +122,18 @@ def record_outcome(
     result["done"] += 1
 
 
+@dataclass(frozen=True, slots=True)
+class LatestApplication:
+    """기수의 마지막 적용 요청 요약 (과정 대시보드 G42)."""
+
+    id: uuid.UUID
+    cohort_id: uuid.UUID
+    template_name: str
+    status: GuildTemplateApplicationStatus
+    created_at: datetime
+    finished_at: datetime | None
+
+
 class TemplateApplicationRepository(Protocol):
     async def add(self, application: TemplateApplication) -> None: ...
     async def get(self, application_id: uuid.UUID) -> TemplateApplication | None: ...
@@ -129,6 +141,12 @@ class TemplateApplicationRepository(Protocol):
         self, cohort_id: uuid.UUID, *, limit: int, offset: int
     ) -> tuple[list[TemplateApplication], int]:
         """최근 요청 먼저."""
+        ...
+
+    async def latest_by_cohorts(
+        self, cohort_ids: Iterable[uuid.UUID]
+    ) -> dict[uuid.UUID, "LatestApplication"]:
+        """기수별 마지막 적용 요청 (과정 대시보드 G42)."""
         ...
 
     async def has_active_for_guild(self, guild_id: str) -> bool: ...

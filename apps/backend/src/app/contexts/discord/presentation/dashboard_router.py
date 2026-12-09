@@ -40,9 +40,12 @@ from app.contexts.discord.application.alumni_dashboard import (
 from app.contexts.discord.application.bot_tasks import TaskCohort
 from app.contexts.discord.application.dashboard import (
     BootcampDashboard,
+    BotState,
+    CohortStatusRow,
     DashboardBootcamp,
     DashboardCohorts,
     DashboardService,
+    IssueKind,
     RoleStats,
     RoleStatsView,
 )
@@ -50,7 +53,6 @@ from app.contexts.discord.application.guilds import GuildService
 from app.contexts.discord.application.service_dashboard import ServiceDashboardService
 from app.contexts.discord.domain.alumni_dashboard import InactiveReason
 from app.contexts.discord.domain.dashboard import (
-    BOOTCAMP_DASHBOARD_DAYS,
     ROLE_STATS_DAYS,
     UPCOMING_DAYS,
     AutomationKind,
@@ -58,14 +60,16 @@ from app.contexts.discord.domain.dashboard import (
     PeriodState,
     RoleDay,
     RoleNumbers,
+    RoleRun,
 )
 from app.contexts.discord.domain.enums import (
     BotTaskType,
     CohortStage,
     ExecutionFailureReason,
     ExecutionStatus,
+    GuildTemplateApplicationStatus,
 )
-from app.contexts.discord.domain.executions import FailureCategory
+from app.contexts.discord.domain.executions import FailureCategory, failure_category
 from app.contexts.discord.domain.schedule import RolePhase
 from app.contexts.discord.domain.service_dashboard import (
     ERROR_DAYS,
@@ -81,6 +85,9 @@ from app.contexts.discord.domain.tasks import BotTask
 from app.contexts.discord.infrastructure.executions import (
     TortoiseExecutionRepository,
     TortoiseExecutionStatsRepository,
+)
+from app.contexts.discord.infrastructure.guild_template_applications import (
+    TortoiseTemplateApplicationRepository,
 )
 from app.contexts.discord.infrastructure.repositories import TortoiseConnectedGuildRepository
 from app.contexts.discord.infrastructure.service_probes import (
@@ -112,7 +119,9 @@ UsersDep = Annotated[UserQueries, Depends(get_user_queries)]
 
 
 def get_dashboard_service(
-    request: Request, checker: Annotated[PermissionChecker, Depends(get_permission_checker)]
+    request: Request,
+    checker: Annotated[PermissionChecker, Depends(get_permission_checker)],
+    guilds: Annotated[GuildService, Depends(get_guild_service)],
 ) -> DashboardService:
     return DashboardService(
         tasks=TortoiseBotTaskRepository(),
@@ -120,6 +129,8 @@ def get_dashboard_service(
         executions=TortoiseExecutionRepository(),
         cohorts=cast("DashboardCohorts", request.app.state.discord_task_cohorts),
         permissions=checker,
+        applications=TortoiseTemplateApplicationRepository(),
+        bot_guilds=guilds,
     )
 
 
@@ -556,176 +567,274 @@ async def get_upcoming(
     )
 
 
-# ------------------------------------------------------------------ 과정 대시보드 (G41)
-class BootcampSummaryResponse(BaseModel):
-    cohorts: CohortStageCounts | None = Field(description="discord.guild.read — 종료 안 된 기수")
-    unlinked_count: int | None = Field(
-        description="discord.guild.read — 종료 안 된 기수 중 서버 미연결 수"
-    )
-    today_executions: DiscordExecutionStatusCounts | None = Field(
-        description="discord.task.read — 이 과정 기수 대상 오늘 만든 실행"
-    )
-    unmatched_count: int | None = Field(
-        description="discord.task.read — 역할부여 기간 기수의 명단에 없는 멤버 합"
-    )
+# ------------------------------------------------------------------ 과정 대시보드 (G42)
+class BotRegistrationResponse(BaseModel):
+    """종료 전 기수의 봇 등록 현황 (봇 등록 = 서버 연결 + 봇 참여)."""
+
+    cohorts: CohortStageCounts
+    registered: int
+    unlinked: int = Field(description="서버 미연결")
+    missing: int = Field(description="연결한 서버에 봇이 없음")
+    unknown: int = Field(description="Discord 조회 실패로 확인할 수 없음")
 
 
-class NextAutomationResponse(BaseModel):
-    task: DashboardTaskRef
-    at: datetime
-
-
-class BootcampCohortRowResponse(BaseModel):
-    cohort: DashboardCohortRef
-    stage: CohortStage
-    start_date: date
-    end_date: date
-    discord_guild_id: str | None = Field(
-        description="discord.guild.read 범위 밖이거나 미연결이면 null"
-    )
-    role: RoleStatsNumbers | None = Field(
-        description="discord.task.read — 기간 안 역할부여 집계 (범위 밖이면 null)"
-    )
-    next_automation: NextAutomationResponse | None = Field(
-        description="discord.task.read — 가장 먼저 실행할 켜진 작업 (없으면 null)"
-    )
-    failed_executions: int | None = Field(
-        description="discord.task.read — 기간 안 실패한 실행 (역할부여 + 예약 메시지)"
-    )
-
-
-class MessageNumbersResponse(BaseModel):
-    executions: int
+class TodayNumbersResponse(BaseModel):
     completed: int
     failed: int
+    running: int = Field(description="대기·진행 중")
+    scheduled: int = Field(description="오늘 남은 예정")
 
 
-class MessageDayResponse(BaseModel):
+class BootcampSummaryResponse(BaseModel):
+    bot: BotRegistrationResponse | None = Field(description="discord.guild.read")
+    today: TodayNumbersResponse | None = Field(description="discord.task.read")
+    issue_count: int | None = Field(description="discord.task.read — 확인할 문제 수")
+
+
+class DashboardIssueResponse(BaseModel):
+    kind: IssueKind = Field(
+        description="FAILED 마지막 끝난 실행 실패 · STALE 멈춘 실행 · NOT_READY 서버 준비 안 됨"
+    )
+    task: DashboardTaskRef
+    cohort: DashboardCohortRef
+    at: datetime = Field(description="실패·멈춤은 실행 시각, 준비 안 됨은 다음 실행 시각")
+    execution_id: uuid.UUID | None
+    status: ExecutionStatus | None
+    failure_reason: ExecutionFailureReason | None
+    failure_category: FailureCategory | None
+    bot_state: BotState | None = Field(description="NOT_READY의 사유 (UNLINKED·MISSING)")
+
+
+class TodayRunResponse(BaseModel):
+    execution_id: uuid.UUID
+    at: datetime
+    status: ExecutionStatus
+    failure_reason: ExecutionFailureReason | None
+
+
+class TodayRowResponse(BaseModel):
+    task: DashboardTaskRef
+    cohort: DashboardCohortRef
+    runs: list[TodayRunResponse]
+    scheduled: list[datetime] = Field(description="아직 실행하지 않은 남은 예정 시각")
+
+
+class OutcomeDayResponse(BaseModel):
     date: date
     completed: int
     failed: int
 
 
-class MessageTaskStatsResponse(MessageNumbersResponse):
-    task: DashboardTaskRef
-    last_executed_at: datetime
-    last_status: ExecutionStatus
-    last_failure_reason: ExecutionFailureReason | None = Field(
-        description="기간 안 마지막 실패 실행의 사유 (실패가 없으면 null)"
+class FailureCountResponse(BaseModel):
+    category: FailureCategory
+    count: int
+
+
+class OutcomeTrendResponse(BaseModel):
+    start: date
+    end: date
+    daily: list[OutcomeDayResponse]
+    failures: list[FailureCountResponse] = Field(description="실패 사유 분류별 건수 (있는 것만)")
+
+
+class CohortGuildResponse(BaseModel):
+    guild_id: str | None
+    name: str | None
+    member_count: int | None
+    bot_state: BotState
+
+
+class LastRoleRunResponse(BaseModel):
+    """마지막 완료 역할부여 실행 결과 (원본 실행 결과 형식)."""
+
+    execution_id: uuid.UUID
+    executed_at: datetime
+    target_count: int = Field(description="역할이 없는 대상 멤버")
+    matched_count: int = Field(description="명단과 일치")
+    granted_count: int
+    grant_failed_count: int
+    unmatched_count: int = Field(description="명단에 없음")
+    invalid_nickname_count: int
+    other_cohort_count: int
+
+
+class LastApplicationResponse(BaseModel):
+    id: uuid.UUID
+    template_name: str
+    status: GuildTemplateApplicationStatus
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class CohortStatusRowResponse(BaseModel):
+    cohort: DashboardCohortRef
+    stage: CohortStage
+    start_date: date
+    end_date: date
+    recruitment_start_date: date | None
+    guild: CohortGuildResponse | None = Field(description="discord.guild.read")
+    roster_count: int | None = Field(
+        description="discord.task.read — 진행 중 기수의 과정-기수 명단 인원 (그 밖은 null)"
     )
-
-
-class MessageStatsResponse(BaseModel):
-    totals: MessageNumbersResponse
-    daily: list[MessageDayResponse]
-    tasks: list[MessageTaskStatsResponse] = Field(description="마지막 실행이 최근인 작업 먼저")
+    role_readable: bool = Field(description="discord.task.read 범위 안 (아니면 역할부여 칸 숨김)")
+    last_role_run: LastRoleRunResponse | None
+    application_readable: bool = Field(description="discord.guild_template.read 범위 안")
+    last_application: LastApplicationResponse | None
 
 
 class BootcampDashboardResponse(BaseModel):
     generated_at: datetime
     bootcamp: DashboardBootcampRef
-    period_start: date
-    period_end: date
     summary: BootcampSummaryResponse
-    cohorts: list[BootcampCohortRowResponse] = Field(
-        description="이 과정의 기수 (보관 제외, 최근 기수 먼저). 종료 기수 포함 — 화면에서 거른다"
-    )
-    messages: MessageStatsResponse | None = Field(
-        description="discord.task.read — 기간 안 끝난 예약 메시지 실행"
+    issues: list[DashboardIssueResponse] | None = Field(description="discord.task.read")
+    today: list[TodayRowResponse] | None = Field(description="discord.task.read")
+    trend: OutcomeTrendResponse | None = Field(description="discord.task.read — 최근 14일")
+    cohorts: list[CohortStatusRowResponse] = Field(
+        description="종료 전 기수 (진행 중 → 모집 → 준비)"
     )
 
 
-def _status_numbers(counts: dict[ExecutionStatus, int]) -> DiscordExecutionStatusCounts:
-    return DiscordExecutionStatusCounts(
-        total=sum(counts.values()),
-        pending=counts.get(ExecutionStatus.PENDING, 0),
-        in_progress=counts.get(ExecutionStatus.IN_PROGRESS, 0),
-        completed=counts.get(ExecutionStatus.COMPLETED, 0),
-        failed=counts.get(ExecutionStatus.FAILED, 0),
-        canceled=counts.get(ExecutionStatus.CANCELED, 0),
+def _last_role(run: RoleRun) -> LastRoleRunResponse:
+    return LastRoleRunResponse(
+        execution_id=run.id,
+        executed_at=run.created_at,
+        target_count=run.count("target_count"),
+        matched_count=run.count("matched_count"),
+        granted_count=run.count("granted_count"),
+        grant_failed_count=run.count("grant_failed_count"),
+        unmatched_count=run.count("unmatched_count"),
+        invalid_nickname_count=run.count("invalid_nickname_count"),
+        other_cohort_count=run.count("other_cohort_count"),
+    )
+
+
+def _cohort_row(row: CohortStatusRow) -> CohortStatusRowResponse:
+    schedule = row.cohort.schedule
+    guild = row.guild
+    application = row.last_application
+    return CohortStatusRowResponse(
+        cohort=_cohort(row.cohort),
+        stage=row.stage,
+        start_date=schedule.start_date,
+        end_date=schedule.end_date,
+        recruitment_start_date=schedule.recruitment_start_date,
+        guild=CohortGuildResponse(
+            guild_id=guild.guild_id,
+            name=guild.name,
+            member_count=guild.member_count,
+            bot_state=guild.bot_state,
+        )
+        if guild
+        else None,
+        roster_count=row.roster_count,
+        role_readable=row.role_readable,
+        last_role_run=_last_role(row.last_role_run) if row.last_role_run else None,
+        application_readable=row.application_readable,
+        last_application=LastApplicationResponse(
+            id=application.id,
+            template_name=application.template_name,
+            status=application.status,
+            created_at=application.created_at,
+            finished_at=application.finished_at,
+        )
+        if application
+        else None,
     )
 
 
 def _bootcamp_dashboard(board: BootcampDashboard) -> BootcampDashboardResponse:
     summary = board.summary
-    messages = board.messages
+    bot = summary.bot
+    today = summary.today
+    trend = board.trend
     return BootcampDashboardResponse(
         generated_at=board.generated_at,
         bootcamp=_bootcamp(board.bootcamp),
-        period_start=board.period_start,
-        period_end=board.period_end,
         summary=BootcampSummaryResponse(
-            cohorts=CohortStageCounts(
-                total=summary.cohorts.total,
-                preparing=summary.cohorts.preparing,
-                recruiting=summary.cohorts.recruiting,
-                in_progress=summary.cohorts.in_progress,
+            bot=BotRegistrationResponse(
+                cohorts=CohortStageCounts(
+                    total=bot.stages.total,
+                    preparing=bot.stages.preparing,
+                    recruiting=bot.stages.recruiting,
+                    in_progress=bot.stages.in_progress,
+                ),
+                registered=bot.registered,
+                unlinked=bot.unlinked,
+                missing=bot.missing,
+                unknown=bot.unknown,
             )
-            if summary.cohorts
+            if bot
             else None,
-            unlinked_count=summary.unlinked_count,
-            today_executions=_status_numbers(summary.today_executions)
-            if summary.today_executions is not None
+            today=TodayNumbersResponse(
+                completed=today.completed,
+                failed=today.failed,
+                running=today.running,
+                scheduled=today.scheduled,
+            )
+            if today
             else None,
-            unmatched_count=summary.unmatched_count,
+            issue_count=summary.issue_count,
         ),
-        cohorts=[
-            BootcampCohortRowResponse(
-                cohort=_cohort(row.cohort),
-                stage=row.stage,
-                start_date=row.cohort.schedule.start_date,
-                end_date=row.cohort.schedule.end_date,
-                discord_guild_id=row.discord_guild_id,
-                role=RoleStatsNumbers.model_validate(_numbers(row.role)) if row.role else None,
-                next_automation=NextAutomationResponse(
-                    task=_task(row.next_automation.task), at=row.next_automation.at
-                )
-                if row.next_automation
-                else None,
-                failed_executions=row.failed_executions,
+        issues=[
+            DashboardIssueResponse(
+                kind=issue.kind,
+                task=_task(issue.task),
+                cohort=_cohort(issue.cohort),
+                at=issue.at,
+                execution_id=issue.execution_id,
+                status=issue.status,
+                failure_reason=issue.failure_reason,
+                failure_category=failure_category(issue.failure_reason),
+                bot_state=issue.bot_state,
             )
-            for row in board.cohorts
-        ],
-        messages=MessageStatsResponse(
-            totals=MessageNumbersResponse(
-                executions=messages.totals.executions,
-                completed=messages.totals.completed,
-                failed=messages.totals.failed,
-            ),
+            for issue in board.issues
+        ]
+        if board.issues is not None
+        else None,
+        today=[
+            TodayRowResponse(
+                task=_task(row.task),
+                cohort=_cohort(row.cohort),
+                runs=[
+                    TodayRunResponse(
+                        execution_id=run.id,
+                        at=run.at,
+                        status=run.status,
+                        failure_reason=run.failure_reason,
+                    )
+                    for run in row.runs
+                ],
+                scheduled=row.scheduled,
+            )
+            for row in board.today
+        ]
+        if board.today is not None
+        else None,
+        trend=OutcomeTrendResponse(
+            start=trend.start,
+            end=trend.end,
             daily=[
-                MessageDayResponse(date=d.date, completed=d.completed, failed=d.failed)
-                for d in messages.daily
+                OutcomeDayResponse(date=d.date, completed=d.completed, failed=d.failed)
+                for d in trend.daily
             ],
-            tasks=[
-                MessageTaskStatsResponse(
-                    task=_task(t.task),
-                    executions=t.numbers.numbers.executions,
-                    completed=t.numbers.numbers.completed,
-                    failed=t.numbers.numbers.failed,
-                    last_executed_at=t.numbers.last_executed_at,
-                    last_status=t.numbers.last_status,
-                    last_failure_reason=t.numbers.last_failure_reason,
-                )
-                for t in messages.tasks
+            failures=[
+                FailureCountResponse(category=f.category, count=f.count) for f in trend.failures
             ],
         )
-        if messages is not None
+        if trend
         else None,
+        cohorts=[_cohort_row(row) for row in board.cohorts],
     )
 
 
 @router.get("/bootcamps/{bootcamp_id}", response_model=BootcampDashboardResponse)
 async def get_bootcamp_dashboard(
-    bootcamp_id: uuid.UUID,
-    user: ApprovedUser,
-    service: ServiceDep,
-    clock: ClockDep,
-    days: Annotated[
-        int, Query(ge=1, le=90, description="기간 (오늘 포함 최근 N일, 화면은 7·14·30)")
-    ] = BOOTCAMP_DASHBOARD_DAYS,
+    bootcamp_id: uuid.UUID, user: ApprovedUser, service: ServiceDep, clock: ClockDep
 ) -> BootcampDashboardResponse:
-    """과정 대시보드 — 요약·기수별 현황·예약 메시지 성공·실패 (섹션별 권한, 없으면 null)."""
-    board = await service.bootcamp_dashboard(user.id, bootcamp_id, days=days, now=clock.now())
+    """과정 대시보드 — 종료 전 기수 기준 요약·확인할 문제·오늘 실행·14일 추이·기수별 현황 (G42).
+
+    섹션별 권한(G19), 없으면 null."""
+    board = await service.bootcamp_dashboard(user.id, bootcamp_id, now=clock.now())
     return _bootcamp_dashboard(board)
 
 

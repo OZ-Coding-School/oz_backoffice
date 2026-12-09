@@ -4,9 +4,12 @@ import uuid
 from collections.abc import Iterable
 from datetime import date
 
+from tortoise.functions import Count
+
+from app.composition.discord_role_roster import EXCLUDED_ENROLLMENT, EXCLUDED_HRD
 from app.contexts.academy.domain.entities import Bootcamp, Cohort
 from app.contexts.academy.domain.enums import CohortStatus
-from app.contexts.academy.infrastructure.models import CohortModel
+from app.contexts.academy.infrastructure.models import CohortModel, StudentModel
 from app.contexts.academy.infrastructure.repositories import (
     TortoiseBootcampRepository,
     TortoiseCohortRepository,
@@ -49,6 +52,21 @@ class DiscordTaskCohortsComposer:
             for b in await TortoiseBootcampRepository().list_all()
             if b.code in wanted
         }
+
+    async def roster_counts(self, cohort_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """기수별 과정-기수 명단 인원 (역할부여 명단 규칙과 같다, 과정 대시보드 G42)."""
+        ids = list(cohort_ids)
+        if not ids:
+            return {}
+        rows = (
+            await StudentModel.filter(cohort_id__in=ids, is_removed_in_source=False)
+            .exclude(status__in=EXCLUDED_ENROLLMENT)
+            .exclude(hrd_net_status__in=EXCLUDED_HRD)
+            .annotate(count=Count("id"))
+            .group_by("cohort_id")
+            .values("cohort_id", "count")
+        )
+        return {row["cohort_id"]: int(row["count"]) for row in rows}
 
     async def _views(self, cohorts: list[Cohort]) -> list[TaskCohort]:
         if not cohorts:
