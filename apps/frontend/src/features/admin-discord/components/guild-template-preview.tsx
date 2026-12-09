@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { errorText } from "@/features/admin-org/text";
 import type { StaffCohort } from "@/features/staff/api";
@@ -294,11 +294,11 @@ function ExampleDialog({
   };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onCancel())}>
-      <DialogContent className="flex max-h-[85vh] max-w-120 flex-col gap-4 overflow-y-auto p-6">
+      <DialogContent
+        aria-describedby={undefined}
+        className="flex max-h-[85vh] max-w-120 flex-col gap-4 overflow-y-auto p-6"
+      >
         <DialogTitle className="text-h2 text-foreground">예시 값 바꾸기</DialogTitle>
-        <DialogDescription className="text-body text-muted-foreground">
-          미리보기에만 쓰고 템플릿에는 저장하지 않아요. 적용할 때는 기수와 값을 다시 정해요.
-        </DialogDescription>
         <div className="flex flex-col gap-1.5">
           <span className="text-body-strong text-foreground">예시 기수</span>
           <CohortChooser

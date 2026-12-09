@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -106,7 +107,7 @@ function KindPicker({ value, onChange }: { value: TemplateKind; onChange: (kind:
   return (
     <PanelSection
       title="템플릿 유형"
-      actions={<span className="text-caption text-muted-foreground">만든 뒤에는 유형을 바꿀 수 없어요.</span>}
+      actions={<HelpTip label="템플릿 유형">만든 뒤에는 유형을 바꿀 수 없어요.</HelpTip>}
     >
       <div role="radiogroup" aria-label="템플릿 유형" className="flex flex-col gap-3">
         <p className="text-caption font-medium text-muted-foreground">기본 템플릿</p>

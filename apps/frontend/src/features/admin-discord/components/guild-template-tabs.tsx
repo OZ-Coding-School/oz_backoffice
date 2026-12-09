@@ -19,15 +19,10 @@ import {
   type TemplateOverwrite,
   type TemplateRoleStyle,
   groupRoleHelp,
+  groupScopeText,
+  GROUP_SCOPE_HELP,
 } from "../guild-templates";
-import {
-  OverwriteBadge,
-  OverwriteRoleName,
-  RoleDot,
-  TemplateText,
-  TreeGroupDivider,
-  TreeSectionLabel,
-} from "./guild-template-parts";
+import { OverwriteBadge, OverwriteRoleName, RoleDot, TemplateText, TreeSectionLabel } from "./guild-template-parts";
 
 const ICONS: Record<"TEXT" | "VOICE" | "CATEGORY", LucideIcon> = { TEXT: Hash, VOICE: Volume2, CATEGORY: Folder };
 const TYPE_LABELS = { TEXT: "텍스트 채널", VOICE: "음성 채널", CATEGORY: "카테고리" } as const;
@@ -63,7 +58,7 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
     style: g.style,
     roleKind: g.roleKind,
   }));
-  // 만들어질 그룹 역할 (보기만): 예시 그룹마다 그룹 역할 → 역할 구분, 설정은 그룹 역할 설정을 따른다 (G40)
+  // 그룹 역할 미리보기 (보기만): 예시 그룹마다 그룹 역할 → 역할 구분, 설정은 그룹 역할 설정을 따른다 (G40)
   const variable = groupVariable(content);
   const expanded = (content.group?.example_values ?? [])
     .map((v) => v.trim())
@@ -97,7 +92,6 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex w-72 shrink-0 flex-col gap-2 overflow-y-auto border-r border-border p-4">
-        <p className="px-2 text-caption text-muted-foreground">위에 있을수록 높은 역할이에요</p>
         <nav aria-label="역할 목록" className="flex flex-col gap-2">
           {common.length ? <ul className="flex flex-col gap-0.5">{common.map(item)}</ul> : null}
           {grouped.length ? (
@@ -113,9 +107,9 @@ export function TemplateRolesTab({ content }: { content: GuildTemplateContent })
               {expanded.length ? (
                 <>
                   <div className="border-t border-border px-2 pt-2">
-                    <h4 className="text-caption-strong text-muted-foreground">만들어질 그룹 역할</h4>
+                    <h4 className="text-caption-strong text-muted-foreground">그룹 역할 미리보기</h4>
                   </div>
-                  <ul aria-label="만들어질 그룹 역할 목록" className="flex flex-col gap-0.5">
+                  <ul aria-label="그룹 역할 미리보기 목록" className="flex flex-col gap-0.5">
                     {expanded.map((x) => (
                       <li key={x.key} className="flex h-8 min-w-0 items-center gap-2 px-2 text-body text-foreground">
                         <RoleDot color={x.color} />
@@ -156,7 +150,7 @@ function RoleView({ content, entry }: { content: GuildTemplateContent; entry: Ro
       <PanelSection title="기본 정보">
         {isGroup ? (
           <>
-            <PanelRow label="만드는 개수">그룹마다</PanelRow>
+            <PanelRow label="구분">{groupScopeText("역할", "group")}</PanelRow>
             <PanelRow
               label="역할 구분"
               help="같은 그룹 안에서 역할을 나눈 이름이에요. 채널 권한에서 '같은 그룹의 ○○ 역할'로 써요."
@@ -267,11 +261,11 @@ export function TemplateChannelsTab({ content }: { content: GuildTemplateContent
       return next;
     });
 
-  // 공통 다음에 그룹마다 (F149): 공통 목록 안 그룹마다 채널은 구분선 아래
+  // 공통 다음에 그룹마다 (F149), 채널 줄 구분선 없음 (F161)
   const channelItems = (list: TemplateChannel[], cat: TemplateCategory | null) =>
-    list.flatMap((ch, i) => {
+    list.map((ch, i) => {
       const id = pickId(cat?.key ?? null, i);
-      const row = (
+      return (
         <li key={id}>
           <TreeItem
             type={ch.type}
@@ -282,9 +276,6 @@ export function TemplateChannelsTab({ content }: { content: GuildTemplateContent
           />
         </li>
       );
-      return repeated(ch) && !repeated(list[i - 1])
-        ? [<TreeGroupDivider key="divider" content={content} />, row]
-        : [row];
     });
   const commonCats = content.group ? categories.filter((k) => !repeated(k)) : categories;
   const groupCats = content.group ? categories.filter(repeated) : [];
@@ -416,9 +407,11 @@ function PickedView({ content, picked }: { content: GuildTemplateContent; picked
             )}
           </PanelRow>
         ) : null}
-        <PanelRow label="만드는 개수">
-          {repeated(node) ? "그룹마다" : parent ? "카테고리를 따라 그룹마다" : "하나만"}
-        </PanelRow>
+        {content.group ? (
+          <PanelRow label="구분" help={GROUP_SCOPE_HELP}>
+            {groupScopeText(isCategory ? "카테고리" : "채널", repeated(node) ? "group" : parent ? "inherit" : "common")}
+          </PanelRow>
+        ) : null}
       </PanelSection>
       <PanelSection title="역할별 권한">
         {synced ? <p className="text-body text-muted-foreground">카테고리 권한을 그대로 따라요.</p> : null}

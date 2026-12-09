@@ -309,14 +309,16 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     mockSignedIn(ADMIN);
   });
 
-  it("범위 탭 건수와 표: 범위·과정·구성·적용 기수", async () => {
+  it("범위 탭 건수와 표: 유형·적용 가능한 과정·구성·적용 기수 (F162)", async () => {
     mockApi();
     await renderRoute(PATH);
     const table = await screen.findByRole("table", { name: "서버 템플릿" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["기본 서버", "백엔드 서버"]);
-    expect(rows[0]).toHaveTextContent("기본 서버모든 과정 공통공통모든 과정역할 2 · 카테고리 2 · 채널 3—26.12.02");
-    expect(rows[1]).toHaveTextContent("백엔드 서버과정백엔드역할 2 · 카테고리 2 · 채널 32개26.12.02");
+    expect(rows[0]).toHaveTextContent(
+      "기본 서버모든 과정 공통과정별 기본 템플릿모든 과정역할 2 · 카테고리 2 · 채널 3—26.12.02",
+    );
+    expect(rows[1]).toHaveTextContent("백엔드 서버과정별 기본 템플릿백엔드역할 2 · 카테고리 2 · 채널 32개26.12.02");
     const tabs = screen.getByRole("navigation", { name: "범위" });
     expect(within(tabs).getByRole("link", { name: "전체 2" })).toHaveAttribute("aria-current", "page");
     expect(within(tabs).getByRole("link", { name: "공통 1" })).toBeInTheDocument();
@@ -396,8 +398,8 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     await user.click(within(groups).getByRole("button", { name: "프로젝트_팀명_리더" }));
     expect(sheet).toHaveTextContent("역할 구분");
     expect(sheet).toHaveTextContent("만들어질 이름프로젝트_1팀_리더, 프로젝트_2팀_리더");
-    // 만들어질 그룹 역할 (F153): 예시 그룹마다 펼친 역할, 보기만
-    const expanded = within(nav).getByRole("list", { name: "만들어질 그룹 역할 목록" });
+    // 그룹 역할 미리보기 (F153): 예시 그룹마다 펼친 역할, 보기만
+    const expanded = within(nav).getByRole("list", { name: "그룹 역할 미리보기 목록" });
     expect(
       within(expanded)
         .getAllByRole("listitem")
@@ -423,7 +425,8 @@ describe("디스코드 › 서버 템플릿 (FD-6a)", () => {
     await user.click(within(tree).getByRole("button", { name: "운영-회의비공개" }));
     expect(within(sheet).getByText("카테고리 권한을 그대로 따라요.")).toBeInTheDocument();
     await user.click(within(tree).getByRole("button", { name: "팀-음성" }));
-    expect(within(sheet).getByText("하나만")).toBeInTheDocument();
+    // 기본 템플릿에는 구분 줄이 없다 (F160)
+    expect(within(sheet).queryByText("구분")).not.toBeInTheDocument();
     await user.click(within(tree).getByRole("button", { name: "팀 공간" }));
     expect(within(sheet).getByRole("table", { name: "역할별 권한" })).toHaveTextContent("멘토서버 역할허용상속");
   });
@@ -615,9 +618,7 @@ describe("서버 템플릿 등록·수정 위저드 (FD-6d-1)", () => {
       "프로젝트_2팀, 프로젝트_2팀_리더",
       "프로젝트_3팀, 프로젝트_3팀_리더",
     ]);
-    expect(
-      within(form).getByText("기본값으로 총 6개. 적용할 때 목록을 고치면 그 목록으로 만들어요."),
-    ).toBeInTheDocument();
+    expect(within(form).getByText("총 6개")).toBeInTheDocument();
 
     await user.click(within(form).getByRole("button", { name: "다음 · 역할" }));
     await user.click(await within(form).findByRole("button", { name: "다음 · 카테고리·채널" }));
@@ -769,7 +770,9 @@ describe("서버 템플릿 위저드 역할 단계 (FD-6d-1)", () => {
     const { calls, user, form } = await openRoles();
     await user.click(within(form).getByRole("button", { name: "역할 추가" }));
     const editor = within(form).getByRole("region", { name: "역할 편집" });
-    expect(within(editor).getByRole("heading", { name: "새 역할" })).toBeInTheDocument();
+    // 머리 없이 기본 정보부터, [역할 빼기]는 기본 정보 오른쪽 위 (F158)
+    expect(within(editor).getByLabelText("이름")).toHaveValue("");
+    expect(within(editor).getByRole("button", { name: "역할 빼기" })).toBeInTheDocument();
     await insertValue(user, within(editor).getByRole("button", { name: "역할 이름에 값 넣기" }), "{기수} 넣기");
     await user.type(within(editor).getByLabelText("이름"), " 멘토");
     await user.click(within(editor).getByRole("button", { name: /^텍스트/ }));
@@ -1144,14 +1147,14 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     await user.click(within(form).getByRole("button", { name: "카테고리 추가" }));
     await user.click(await screen.findByRole("menuitem", { name: /^그룹마다 만들기/ }));
     let editor = within(form).getByRole("region", { name: "카테고리 편집" });
-    expect(editor).toHaveTextContent("만드는 개수그룹마다");
+    expect(editor).toHaveTextContent("구분그룹 카테고리");
     await user.type(within(editor).getByLabelText("이름"), "{{팀명} 회의");
 
     // 그룹마다 카테고리를 고른 채 [채널 추가]는 메뉴 없이 바로 넣는다
     await user.click(within(form).getByRole("button", { name: "채널 추가" }));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     editor = within(form).getByRole("region", { name: "채널 편집" });
-    expect(editor).toHaveTextContent("만드는 개수카테고리를 따라 그룹마다");
+    expect(editor).toHaveTextContent("구분그룹 채널");
     await user.type(within(editor).getByLabelText("이름"), "회의록");
 
     await saveFromPreview(user, form);
@@ -1174,7 +1177,7 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     );
     await user.click(within(menu).getByRole("menuitem", { name: /^공통 하나/ }));
     const editor = within(form).getByRole("region", { name: "채널 편집" });
-    expect(editor).toHaveTextContent("만드는 개수공통 하나");
+    expect(editor).toHaveTextContent("구분공통 채널");
     await user.type(within(editor).getByLabelText("이름"), "자료실");
     await user.click(within(editor).getByRole("combobox", { name: "카테고리" }));
     expect(await screen.findByRole("option", { name: "{팀명} 공간" })).toHaveAttribute("aria-disabled", "true");
@@ -1194,7 +1197,7 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     await user.click(within(form).getByRole("button", { name: "채널 추가" }));
     await user.click(await screen.findByRole("menuitem", { name: /^그룹마다 만들기/ }));
     const editor = within(form).getByRole("region", { name: "채널 편집" });
-    expect(editor).toHaveTextContent("만드는 개수그룹마다");
+    expect(editor).toHaveTextContent("구분그룹 채널");
     await user.type(within(editor).getByLabelText("이름"), "회고");
     await user.click(within(form).getByRole("button", { name: "다음 · 미리보기" }));
     expect(within(form).getByRole("list", { name: "구성 오류" })).toHaveTextContent(
@@ -1211,7 +1214,6 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     await user.click(within(first).getByRole("button", { name: /프로젝트-팀명/ }));
     const editor = within(form).getByRole("region", { name: "카테고리 편집" });
     expect(within(editor).queryByRole("button", { name: "카테고리 빼기" })).not.toBeInTheDocument();
-    expect(editor).toHaveTextContent("기본 그룹 카테고리예요. 뺄 수 없고");
     expect(within(editor).getByRole("listitem", { name: "같은 그룹의 그룹 역할" })).toBeInTheDocument();
     await user.type(within(editor).getByLabelText("이름"), " 팀방");
     await saveFromPreview(user, form);
@@ -1227,7 +1229,7 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     ]);
   });
 
-  it("트리는 공통 · 그룹마다 섹션으로 나누고, 끌기는 섹션 안에서만, 공통 카테고리의 그룹마다 채널은 구분선 아래 (F149)", async () => {
+  it("트리는 공통 · 그룹마다 섹션으로 나누고, 끌기는 섹션 안에서만, 공통 카테고리의 그룹마다 채널은 아래, 구분선 없음 (F149·F161)", async () => {
     const { calls, user, form } = await openGroup("channels");
     const nav = tree(form);
     const navEl = within(form).getByRole("navigation", { name: "채널 목록" });
@@ -1245,7 +1247,8 @@ describe("서버 템플릿 위저드 그룹 역할·그룹마다 카테고리·�
     await user.click(await screen.findByRole("menuitem", { name: /^공통 하나/ }));
     await user.type(within(within(form).getByRole("region", { name: "채널 편집" })).getByLabelText("이름"), "자료실");
     const notice = nav.getByRole("list", { name: "안내 채널" });
-    expect(notice).toHaveTextContent(/공지.*자료실.*팀명마다.*팀명-회고/);
+    expect(notice).toHaveTextContent(/공지.*자료실.*팀명-회고/);
+    expect(notice).not.toHaveTextContent("팀명마다");
     const groupGrip = nav.getAllByRole("button", { name: /^프로젝트-\{팀명\} 순서 옮기기/ })[0]!;
     groupGrip.focus();
     await user.keyboard("{ArrowUp}");

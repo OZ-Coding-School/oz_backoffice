@@ -11,9 +11,10 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { useId, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -44,10 +45,12 @@ import {
   type TemplateCategory,
   type TemplateChannel,
   type TemplateOverwrite,
+  groupScopeText,
+  GROUP_SCOPE_HELP,
 } from "../guild-templates";
 import { useTemplateEditing } from "../guild-template-wizard";
 import { AddCard, NameField } from "./guild-template-fields";
-import { OverwriteRoleName, TemplateText, TreeGroupDivider, TreeSectionLabel } from "./guild-template-parts";
+import { OverwriteRoleName, TemplateText, TreeSectionLabel } from "./guild-template-parts";
 
 const OVERWRITE_OPTIONS = OVERWRITE_ORDER.map((v) => ({ value: v, label: OVERWRITE_LABELS[v] }));
 const TYPE_OPTIONS = [
@@ -56,6 +59,9 @@ const TYPE_OPTIONS = [
 ] as const;
 const NONE = "__none";
 const OVERWRITE_HELP = "상속은 카테고리·서버 기본 권한을 따라요. @everyone은 서버의 모든 멤버예요.";
+const SERVER_ROLE_HELP = "서버 역할은 적용할 때 서버에서 같은 이름의 역할을 찾고, 없으면 그 권한만 건너뛰어요.";
+const PRIVATE_HELP =
+  "@everyone의 채널 보기를 거부해요. 볼 역할에 '허용'을 주세요. 봇 역할은 적용할 때 자동으로 허용돼요.";
 
 /** 고른 항목: 카테고리(키) 또는 채널(카테고리 키 | 없음, 순번) */
 type Sel = { kind: "category"; key: string } | { kind: "channel"; cat: string | null; index: number };
@@ -280,14 +286,9 @@ export function ChannelsEditor() {
     );
   };
 
-  // 목록의 채널 줄: 공통 묶음에서 그룹마다 채널이 시작되면 구분선 (F149)
+  // 목록의 채널 줄 (구분선 없음, F161 — 구분은 편집의 '구분' 줄로 안다)
   const channelItems = (list: TemplateChannel[], cat: TemplateCategory | null) =>
-    list.flatMap((ch, i) => {
-      const row = channelRow(ch, cat, i, list);
-      return ch.per_group && !list[i - 1]?.per_group
-        ? [<TreeGroupDivider key="divider" content={content} />, row]
-        : [row];
-    });
+    list.map((ch, i) => channelRow(ch, cat, i, list));
   // 공통 다음에 그룹마다 (F149). 그룹형이 아니면 모두 공통
   const commonCats = content.group ? categories.filter((k) => !k.per_group) : categories;
   const groupCats = content.group ? categories.filter((k) => k.per_group) : [];
@@ -466,7 +467,7 @@ function AddChoice({
 /** 그룹형 템플릿에서 만드는 개수 줄 (F145: 추가할 때 정하고 바꾸지 않는다) */
 function CountRow({ text }: { text: string }) {
   return (
-    <PanelRow label="만드는 개수" help="추가할 때 정하고 바꿀 수 없어요. 바꾸려면 빼고 다시 추가하세요.">
+    <PanelRow label="구분" help={GROUP_SCOPE_HELP}>
       <span className="font-normal">{text}</span>
     </PanelRow>
   );
@@ -514,16 +515,6 @@ function TreeButton({
   );
 }
 
-function FieldsHead({ icon, title, action }: { icon: ReactNode; title: ReactNode; action: ReactNode }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      {icon}
-      <h3 className="min-w-0 flex-1 truncate text-h3 text-foreground">{title}</h3>
-      {action}
-    </div>
-  );
-}
-
 function CategoryFields({
   content,
   category: k,
@@ -540,10 +531,9 @@ function CategoryFields({
   const fixed = !!content.group && isGroupCategory(k);
   return (
     <section aria-label="카테고리 편집" className="flex flex-col gap-4">
-      <FieldsHead
-        icon={<Folder aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
-        title={k.name.trim() ? <TemplateText text={k.name} /> : "새 카테고리"}
-        action={
+      <PanelSection
+        title="기본 정보"
+        actions={
           fixed ? null : (
             <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
               <Trash2 />
@@ -551,14 +541,7 @@ function CategoryFields({
             </Button>
           )
         }
-      />
-      {fixed ? (
-        <p className="flex items-center gap-1.5 text-caption text-muted-foreground">
-          <Pin aria-hidden className="size-3.5" />
-          그룹형 템플릿의 기본 그룹 카테고리예요. 뺄 수 없고 이름·권한·채널은 고칠 수 있어요.
-        </p>
-      ) : null}
-      <PanelSection title="기본 정보">
+      >
         <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
           <NameField
             id={`${id}-name`}
@@ -569,7 +552,7 @@ function CategoryFields({
             placeholder={perGroup ? `예: {${groupVariable(content) ?? ""}} 공간` : "예: {기수} 공지"}
           />
         </PanelRow>
-        {content.group ? <CountRow text={perGroup ? "그룹마다" : "공통 하나"} /> : null}
+        {content.group ? <CountRow text={groupScopeText("카테고리", perGroup ? "group" : "common")} /> : null}
         <PanelRow label="채널">{`${(k.channels ?? []).length}개`}</PanelRow>
       </PanelSection>
       <OverwritesField
@@ -598,12 +581,19 @@ function ChannelFields({
   onRemove: () => void;
 }) {
   const id = useId();
-  const Icon = ICONS[ch.type];
   // 그룹마다 만드는 카테고리 안 채널은 카테고리를 따라 만들어진다
   const perGroup = perGroupOf(content, category) || perGroupOf(content, ch);
   const synced = !!category && ch.sync_permissions;
   const basic = (
-    <PanelSection title="기본 정보">
+    <PanelSection
+      title="기본 정보"
+      actions={
+        <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+          <Trash2 />
+          채널 빼기
+        </Button>
+      }
+    >
       <PanelRow label="종류">
         <Segmented
           label="채널 종류"
@@ -625,7 +615,7 @@ function ChannelFields({
       </PanelRow>
       {content.group ? (
         <CountRow
-          text={perGroupOf(content, category) ? "카테고리를 따라 그룹마다" : perGroup ? "그룹마다" : "공통 하나"}
+          text={groupScopeText("채널", perGroupOf(content, category) ? "inherit" : perGroup ? "group" : "common")}
         />
       ) : null}
       <PanelRow label="카테고리" htmlFor={`${id}-cat`}>
@@ -677,7 +667,6 @@ function ChannelFields({
               카테고리 권한을 그대로 따르기
             </label>
           </div>
-          {synced ? <p className="text-body text-muted-foreground">카테고리 권한을 그대로 따라요.</p> : null}
         </PanelSection>
       ) : null}
       {synced ? null : (
@@ -692,16 +681,6 @@ function ChannelFields({
   );
   return (
     <section aria-label="채널 편집" className="flex flex-col gap-4">
-      <FieldsHead
-        icon={<Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
-        title={ch.name.trim() ? <TemplateText text={ch.name} /> : "새 채널"}
-        action={
-          <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
-            <Trash2 />
-            채널 빼기
-          </Button>
-        }
-      />
       {basic}
       {rest}
     </section>
@@ -768,19 +747,17 @@ function OverwritesField({
     : [];
 
   return (
-    <PanelSection title={`역할별 권한 ${overwrites.length}/${MAX_OVERWRITES}`}>
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2.5">
-          <Switch id={`${id}-private`} checked={privateOn} onCheckedChange={setPrivate} />
-          <label htmlFor={`${id}-private`} className="text-body whitespace-nowrap text-foreground">
-            비공개로 만들기
-          </label>
-        </div>
-        <span className="text-caption text-muted-foreground">
-          @everyone 보기 거부 — 볼 역할에 '허용'을 주세요. 봇 역할은 적용할 때 자동으로 허용돼요.
-        </span>
+    <PanelSection
+      title={`역할별 권한 ${overwrites.length}/${MAX_OVERWRITES}`}
+      actions={<HelpTip label="역할별 권한">{`${OVERWRITE_HELP} ${SERVER_ROLE_HELP}`}</HelpTip>}
+    >
+      <div className="flex items-center gap-2.5">
+        <Switch id={`${id}-private`} checked={privateOn} onCheckedChange={setPrivate} />
+        <label htmlFor={`${id}-private`} className="text-body whitespace-nowrap text-foreground">
+          비공개로 만들기
+        </label>
+        <HelpTip label="비공개로 만들기">{PRIVATE_HELP}</HelpTip>
       </div>
-      <p className="text-caption text-muted-foreground">{OVERWRITE_HELP}</p>
       {overwrites.length ? (
         <ul aria-label="역할별 권한" className="flex flex-col gap-2">
           {overwrites.map((o) => {
@@ -882,9 +859,6 @@ function OverwritesField({
           title="서버 역할 이름에는 변수를 쓸 수 없어요. 변수가 들어간 역할은 역할 탭에서 만들고 템플릿 역할에서 고르세요."
         />
       ) : null}
-      <p className="text-caption text-muted-foreground">
-        서버 역할은 적용할 때 서버에서 같은 이름의 역할을 찾고, 없으면 그 권한만 건너뛰어요.
-      </p>
     </PanelSection>
   );
 }

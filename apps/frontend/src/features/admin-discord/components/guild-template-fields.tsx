@@ -3,7 +3,7 @@ import { useId, useRef, useState, type ComponentProps, type ReactNode } from "re
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { HelpTip } from "@/components/ui/help-tip";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -169,11 +169,11 @@ function ValuePicker({
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="flex max-h-[85vh] max-w-130 flex-col gap-4 overflow-y-auto p-6">
+      <DialogContent
+        aria-describedby={undefined}
+        className="flex max-h-[85vh] max-w-130 flex-col gap-4 overflow-y-auto p-6"
+      >
         <DialogTitle className="text-h2 text-foreground">값 넣기</DialogTitle>
-        <DialogDescription className="text-body text-muted-foreground">
-          고른 값은 적용할 때 실제 값으로 바뀌어요.
-        </DialogDescription>
         {mode.kind === "new-variable" ? (
           <VariableForm
             submitLabel="만들고 넣기"

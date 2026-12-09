@@ -160,7 +160,6 @@ export function GroupStep() {
         <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
           <span>반복 생성 변수</span>
           <Badge variant="info">{`{${label}}`}</Badge>
-          <span>— 카테고리·채널 이름에 넣으면 그룹마다 이 값으로 바뀌어요.</span>
         </div>
         {shown.length ? (
           <>
@@ -174,7 +173,7 @@ export function GroupStep() {
               ))}
             </ul>
             <p className="text-caption text-muted-foreground">
-              {`${shown.length > SHOWN_GROUPS ? "… " : ""}기본값으로 총 ${total}개. 적용할 때 목록을 고치면 그 목록으로 만들어요.`}
+              {`${shown.length > SHOWN_GROUPS ? "… " : ""}총 ${total}개`}
             </p>
           </>
         ) : (

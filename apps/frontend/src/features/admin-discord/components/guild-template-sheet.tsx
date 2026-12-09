@@ -316,7 +316,7 @@ function InfoTab({ template: t }: { template: GuildTemplate }) {
                   ))}
                 </ul>
                 <span className="text-caption text-muted-foreground">
-                  {`${exampleValues.length > SHOWN_GROUPS ? "… " : ""}기본값으로 총 ${exampleValues.length * groupRoleEntries(c).length}개. 적용할 때 목록을 고치면 그 목록으로 만들어요.`}
+                  {`${exampleValues.length > SHOWN_GROUPS ? "… " : ""}총 ${exampleValues.length * groupRoleEntries(c).length}개`}
                 </span>
               </span>
             ) : (
