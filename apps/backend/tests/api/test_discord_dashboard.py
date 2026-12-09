@@ -220,3 +220,151 @@ async def test_upcoming(client: AsyncClient, settings: Settings, admin: dict[str
     assert body["until"] != scoped["until"]
     assert {a["cohort"]["id"] for a in scoped["automations"]} == {str(soon.id)}
     assert scoped["cohort_events"] is None
+
+
+# ------------------------------------------------------------------ 과정 대시보드 (DB-10d, G41)
+async def test_bootcamp_dashboard(
+    client: AsyncClient, settings: Settings, admin: dict[str, str]
+) -> None:
+    # 같은 과정의 1기(진행 중, 서버 연결) · 2기(모집, 미연결) · 3기(종료), 다른 과정 기수 하나
+    first, second, ended, elsewhere = (
+        await create_cohort(),
+        await create_cohort(),
+        await create_cohort(),
+        await create_cohort(),
+    )
+    bootcamp_id = first.bootcamp_id
+    await _schedule(first, discord_guild_id="900")
+    await _schedule(
+        second,
+        bootcamp_id=bootcamp_id,
+        cohort_number=2,
+        recruitment_start_date=date(2026, 11, 1),
+        start_date=date(2026, 11, 20),
+        end_date=date(2027, 6, 30),
+    )
+    await _schedule(
+        ended,
+        bootcamp_id=bootcamp_id,
+        cohort_number=3,
+        start_date=date(2026, 3, 1),
+        end_date=date(2026, 9, 30),
+    )
+    targets = [{"cohort_id": str(c.id)} for c in (first, second, elsewhere)]
+    role = await _task(client, admin, _role(targets=targets))
+    message = await _task(client, admin, _message(targets=targets[:1]))
+    await _run(role, first, NOW - timedelta(days=2), ExecutionStatus.COMPLETED, granted_count=4)
+    await _run(
+        role,
+        first,
+        NOW - timedelta(hours=1),
+        ExecutionStatus.COMPLETED,
+        granted_count=1,
+        target_count=10,
+        matched_count=8,
+        unmatched_count=2,
+    )
+    await _run(role, second, NOW - timedelta(hours=2), ExecutionStatus.FAILED)
+    await _run(role, elsewhere, NOW - timedelta(hours=2), ExecutionStatus.FAILED)
+    await _run(role, first, NOW - timedelta(days=20), ExecutionStatus.COMPLETED, granted_count=9)
+    sent = await _run(message, first, NOW - timedelta(days=1), ExecutionStatus.COMPLETED)
+    failed = await _run(message, first, NOW - timedelta(hours=3), ExecutionStatus.FAILED)
+    await DiscordBotExecutionModel.filter(id=failed.id).update(failure_reason="CHANNEL_NOT_FOUND")
+
+    response = await client.get(f"{DASH}/bootcamps/{bootcamp_id}", headers=admin)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["period_start"], body["period_end"]) == ("2026-10-23", "2026-11-05")
+    summary = body["summary"]
+    assert summary["cohorts"] == {"total": 2, "preparing": 0, "recruiting": 1, "in_progress": 1}
+    assert summary["unlinked_count"] == 1
+    assert summary["today_executions"]["total"] == 3  # 다른 과정 실행은 빼고 오늘(서울) 만든 것만
+    assert summary["unmatched_count"] == 2
+
+    rows = {r["cohort"]["cohort_number"]: r for r in body["cohorts"]}
+    assert [r["cohort"]["cohort_number"] for r in body["cohorts"]] == [3, 2, 1]
+    assert rows[1]["stage"] == "IN_PROGRESS"
+    assert rows[1]["discord_guild_id"] == "900"
+    assert rows[1]["role"]["granted"] == 5  # 20일 전 실행은 기간 밖
+    assert rows[1]["role"]["unmatched_count"] == 2
+    assert rows[1]["failed_executions"] == 1
+    assert rows[1]["next_automation"]["at"] == "2026-11-05T01:00:00Z"  # 오늘 10시 역할부여
+    assert rows[2]["stage"] == "RECRUITING"
+    assert rows[2]["failed_executions"] == 1
+    assert rows[3]["stage"] == "FINISHED"
+    assert rows[3]["next_automation"] is None
+
+    messages = body["messages"]
+    assert messages["totals"] == {"executions": 2, "completed": 1, "failed": 1}
+    assert len(messages["daily"]) == 14
+    assert messages["daily"][-1] == {"date": "2026-11-05", "completed": 0, "failed": 1}
+    [task] = messages["tasks"]
+    assert task["task"]["id"] == message["id"]
+    assert (task["completed"], task["failed"], task["last_status"]) == (1, 1, "FAILED")
+    assert task["last_failure_reason"] == "CHANNEL_NOT_FOUND"
+    assert sent.id  # 성공 실행도 합계에 들어갔다
+
+    week = (
+        await client.get(f"{DASH}/bootcamps/{bootcamp_id}", params={"days": 7}, headers=admin)
+    ).json()
+    assert len(week["messages"]["daily"]) == 7
+
+
+async def test_bootcamp_dashboard_permissions(
+    client: AsyncClient, settings: Settings, admin: dict[str, str]
+) -> None:
+    mine, other = await create_cohort(), await create_cohort()
+    url = f"{DASH}/bootcamps/{mine.bootcamp_id}"
+
+    guild_only = await _staff(settings, {GUILD_READ}, cohort_ids=(mine.id,))
+    body = (await client.get(url, headers=guild_only)).json()
+    assert body["summary"]["cohorts"]["total"] == 1
+    assert body["summary"]["today_executions"] is None
+    assert body["messages"] is None
+    [row] = body["cohorts"]
+    assert row["role"] is None
+    assert row["failed_executions"] is None
+
+    task_only = await _staff(settings, {TASK_READ}, bootcamp_ids=(mine.bootcamp_id,))
+    body = (await client.get(url, headers=task_only)).json()
+    assert body["summary"]["cohorts"] is None
+    assert body["messages"] is not None
+    assert body["cohorts"][0]["discord_guild_id"] is None
+
+    outsider = await _staff(settings, {TASK_READ}, cohort_ids=(other.id,))
+    assert (await client.get(url, headers=outsider)).status_code == 403
+    nobody = await _staff(settings, {"member.user.read"}, all_data=True)
+    assert (await client.get(url, headers=nobody)).status_code == 403
+
+    missing = await client.get(f"{DASH}/bootcamps/{uuid.uuid4()}", headers=admin)
+    assert missing.json()["error"]["code"] == "bootcamp_not_found"
+    too_long = await client.get(url, params={"days": 91}, headers=admin)
+    assert too_long.status_code == 422
+
+
+async def test_upcoming_filters(client: AsyncClient, admin: dict[str, str]) -> None:
+    first, second, elsewhere = await create_cohort(), await create_cohort(), await create_cohort()
+    await _schedule(
+        second,
+        bootcamp_id=first.bootcamp_id,
+        cohort_number=2,
+        start_date=date(2026, 11, 10),
+        end_date=date(2027, 5, 31),
+    )
+    targets = [{"cohort_id": str(c.id)} for c in (first, second, elsewhere)]
+    await _task(client, admin, _role(targets=targets))
+
+    by_bootcamp = (
+        await client.get(
+            f"{DASH}/upcoming", params={"bootcamp_id": str(first.bootcamp_id)}, headers=admin
+        )
+    ).json()
+    cohorts = {a["cohort"]["id"] for a in by_bootcamp["automations"]}
+    assert cohorts == {str(first.id), str(second.id)}
+    assert {e["cohort"]["id"] for e in by_bootcamp["cohort_events"]} == {str(second.id)}
+
+    by_cohort = (
+        await client.get(f"{DASH}/upcoming", params={"cohort_id": str(first.id)}, headers=admin)
+    ).json()
+    assert {a["cohort"]["id"] for a in by_cohort["automations"]} == {str(first.id)}
+    assert by_cohort["cohort_events"] == []

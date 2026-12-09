@@ -12,7 +12,7 @@ from enum import StrEnum
 from typing import Any, Protocol
 
 from app.contexts.discord.domain.alumni_dashboard import GuildRun
-from app.contexts.discord.domain.dashboard import RoleRun
+from app.contexts.discord.domain.dashboard import MessageRun, RoleRun
 from app.contexts.discord.domain.enums import (
     BotTaskExecutionBy,
     BotTaskType,
@@ -170,6 +170,12 @@ class ExecutionRepository(Protocol):
 
     async def role_runs(self, where: ExecutionFilter) -> list[RoleRun]:
         """대시보드: 끝난(완료·실패) 기수 대상 역할부여 실행, dry run 제외, 오래된 순.
+
+        where의 기수·과정·생성 시각·보이는 범위만 쓴다."""
+        ...
+
+    async def message_runs(self, where: ExecutionFilter) -> list[MessageRun]:
+        """대시보드: 끝난(완료·실패) 기수 대상 예약 메시지 실행, 오래된 순 (G41).
 
         where의 기수·과정·생성 시각·보이는 범위만 쓴다."""
         ...

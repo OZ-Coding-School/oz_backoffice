@@ -29,6 +29,10 @@ from app.contexts.discord.domain.dashboard import (
     AutomationKind,
     CohortEvent,
     CohortEventKind,
+    MessageDay,
+    MessageNumbers,
+    MessageRun,
+    MessageTaskNumbers,
     PhaseRow,
     RoleDay,
     RoleNumbers,
@@ -40,6 +44,9 @@ from app.contexts.discord.domain.dashboard import (
     day_start,
     days_between,
     latest_completed,
+    message_by_task,
+    message_daily,
+    message_numbers,
     phase_rows,
     role_daily,
     role_events,
@@ -85,6 +92,9 @@ class DashboardCohorts(Protocol):
         ...
 
     async def get_bootcamp(self, bootcamp_id: uuid.UUID) -> DashboardBootcamp | None: ...
+    async def list_by_bootcamp(self, bootcamp_id: uuid.UUID) -> list[TaskCohort]:
+        """이 과정의 기수 전체 (보관 제외, 과정 대시보드 G41)."""
+        ...
 
 
 # ------------------------------------------------------------------ 결과
@@ -206,6 +216,55 @@ class Upcoming:
     cohort_events: list[UpcomingCohortEvent] | None
 
 
+# ------------------------------------------------------------------ 과정 대시보드 (G41)
+@dataclass(frozen=True, slots=True)
+class NextAutomation:
+    task: BotTask
+    at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class BootcampSummary:
+    cohorts: StageCounts | None  # discord.guild.read
+    unlinked_count: int | None  # discord.guild.read — 종료 안 된 기수 중 서버 미연결
+    today_executions: dict[ExecutionStatus, int] | None  # discord.task.read
+    unmatched_count: int | None  # discord.task.read — 역할부여 기간 기수의 명단에 없는 멤버 합
+
+
+@dataclass(frozen=True, slots=True)
+class BootcampCohortRow:
+    cohort: TaskCohort
+    stage: CohortStage
+    discord_guild_id: str | None  # discord.guild.read 범위 밖이면 None
+    role: RoleNumbers | None  # discord.task.read 범위 밖이면 None (이하 같음)
+    next_automation: NextAutomation | None
+    failed_executions: int | None  # 기간 안 실패한 실행 (역할부여 + 예약 메시지)
+
+
+@dataclass(frozen=True, slots=True)
+class MessageTaskStats:
+    task: BotTask
+    numbers: MessageTaskNumbers
+
+
+@dataclass(frozen=True, slots=True)
+class MessageStats:
+    totals: MessageNumbers
+    daily: list[MessageDay]
+    tasks: list[MessageTaskStats]
+
+
+@dataclass(frozen=True, slots=True)
+class BootcampDashboard:
+    generated_at: datetime
+    bootcamp: DashboardBootcamp
+    period_start: date
+    period_end: date
+    summary: BootcampSummary
+    cohorts: list[BootcampCohortRow]
+    messages: MessageStats | None  # discord.task.read
+
+
 @dataclass(frozen=True, slots=True)
 class _Target:
     task: BotTask
@@ -313,6 +372,119 @@ class DashboardService:
             if at is not None and (best is None or at < best.send_at):
                 best = NextMessage(target.task, target.cohort, at)
         return best
+
+    # ------------------------------------------------------------------ 과정 대시보드 (G41)
+    async def bootcamp_dashboard(
+        self, user_id: uuid.UUID, bootcamp_id: uuid.UUID, *, days: int, now: datetime
+    ) -> BootcampDashboard:
+        guild_scope, task_scope = await self._scopes(user_id)
+        bootcamp = await self._cohorts.get_bootcamp(bootcamp_id)
+        if bootcamp is None:
+            raise NotFoundError("과정을 찾을 수 없습니다.", code="bootcamp_not_found")
+        cohorts = await self._cohorts.list_by_bootcamp(bootcamp_id)
+        guild_cohorts = [c for c in cohorts if _visible(guild_scope, c)]
+        task_cohorts = [c for c in cohorts if _visible(task_scope, c)]
+        covered = bootcamp_id in guild_scope.bootcamp_ids or bootcamp_id in task_scope.bootcamp_ids
+        visible = guild_scope.is_global or task_scope.is_global or covered
+        if not (visible or guild_cohorts or task_cohorts):  # 이 과정에 볼 수 있는 기수가 없다
+            raise _denied()
+        today = business_date(now)
+        start = today - timedelta(days=days - 1)
+
+        stage_numbers: StageCounts | None = None
+        unlinked: int | None = None
+        if not guild_scope.is_empty:
+            unfinished = [
+                c
+                for c in guild_cohorts
+                if cohort_stage(c.schedule, today) is not CohortStage.FINISHED
+            ]
+            stage_numbers = stage_counts((c.schedule for c in unfinished), today)
+            unlinked = sum(1 for c in unfinished if c.discord_guild_id is None)
+
+        today_counts: dict[ExecutionStatus, int] | None = None
+        unmatched: int | None = None
+        messages: MessageStats | None = None
+        role_by: dict[uuid.UUID, list[RoleRun]] = defaultdict(list)
+        message_by: dict[uuid.UUID, list[MessageRun]] = defaultdict(list)
+        next_by: dict[uuid.UUID, NextAutomation] = {}
+        if not task_scope.is_empty:
+            scoped = _scoped(ExecutionFilter(bootcamp_id=bootcamp_id), task_scope)
+            today_counts = await self._executions.count_by_status(
+                replace(scoped, created_from=day_start(today))
+            )
+            unmatched = sum(
+                u.unmatched_count for u in await self._unmatched(scoped, now=now, today=today)
+            )
+            period = replace(scoped, created_from=day_start(start))
+            for role_run in await self._executions.role_runs(period):
+                role_by[role_run.cohort_id].append(role_run)
+            message_runs = await self._executions.message_runs(period)
+            for message_run in message_runs:
+                message_by[message_run.cohort_id].append(message_run)
+            next_by = await self._next_automations(task_scope, bootcamp_id, now=now)
+            messages = await self._message_stats(message_runs, start=start, today=today)
+
+        task_ids = {c.id for c in task_cohorts}
+        rows: list[BootcampCohortRow] = []
+        for cohort in sorted(
+            {c.id: c for c in [*guild_cohorts, *task_cohorts]}.values(),
+            key=lambda c: (-c.cohort_number, str(c.id)),
+        ):
+            readable = cohort.id in task_ids
+            role_runs = role_by.get(cohort.id, [])
+            failed = sum(1 for r in role_runs if r.status is ExecutionStatus.FAILED) + sum(
+                1 for m in message_by.get(cohort.id, []) if m.status is ExecutionStatus.FAILED
+            )
+            rows.append(
+                BootcampCohortRow(
+                    cohort=cohort,
+                    stage=cohort_stage(cohort.schedule, today),
+                    discord_guild_id=cohort.discord_guild_id
+                    if _visible(guild_scope, cohort)
+                    else None,
+                    role=role_numbers(role_runs) if readable else None,
+                    next_automation=next_by.get(cohort.id) if readable else None,
+                    failed_executions=failed if readable else None,
+                )
+            )
+        return BootcampDashboard(
+            generated_at=now,
+            bootcamp=bootcamp,
+            period_start=start,
+            period_end=today,
+            summary=BootcampSummary(stage_numbers, unlinked, today_counts, unmatched),
+            cohorts=rows,
+            messages=messages,
+        )
+
+    async def _next_automations(
+        self, scope: PermissionScope, bootcamp_id: uuid.UUID, *, now: datetime
+    ) -> dict[uuid.UUID, NextAutomation]:
+        """기수마다 가장 먼저 실행할 켜진 작업 (즉시 발송 메시지는 뺀다)."""
+        types = (BotTaskType.RESERVATION_MESSAGE, BotTaskType.ROLE_AUTOMATION)
+        best: dict[uuid.UUID, NextAutomation] = {}
+        for target in await self._targets_of(scope, types):
+            if target.cohort.bootcamp_id != bootcamp_id or target.task.send_immediately:
+                continue
+            at = next_send_at(target.task, target.cohort.schedule, now=now)
+            current = best.get(target.cohort.id)
+            if at is not None and (current is None or at < current.at):
+                best[target.cohort.id] = NextAutomation(target.task, at)
+        return best
+
+    async def _message_stats(
+        self, runs: list[MessageRun], *, start: date, today: date
+    ) -> MessageStats:
+        by_task = message_by_task(runs)
+        tasks = {t.id: t for t in await self._tasks.list_by_ids([n.bot_task_id for n in by_task])}
+        return MessageStats(
+            totals=message_numbers(runs),
+            daily=message_daily(runs, days_between(start, today)),
+            tasks=[
+                MessageTaskStats(tasks[n.bot_task_id], n) for n in by_task if n.bot_task_id in tasks
+            ],
+        )
 
     # ------------------------------------------------------------------ 역할부여 현황
     async def role_stats_all(self, user_id: uuid.UUID, *, days: int, now: datetime) -> RoleStats:
@@ -468,19 +640,38 @@ class DashboardService:
         return sorted(seen.values(), key=lambda item: _cohort_order(item.cohort))
 
     # ------------------------------------------------------------------ 일정
-    async def upcoming(self, user_id: uuid.UUID, *, days: int, now: datetime) -> Upcoming:
+    async def upcoming(
+        self,
+        user_id: uuid.UUID,
+        *,
+        days: int,
+        now: datetime,
+        bootcamp_id: uuid.UUID | None = None,
+        cohort_id: uuid.UUID | None = None,
+    ) -> Upcoming:
+        """bootcamp_id·cohort_id가 있으면 그 과정·기수의 일정만 (G41)."""
         guild_scope, task_scope = await self._scopes(user_id)
+
+        def wanted(cohort: TaskCohort) -> bool:
+            if bootcamp_id is not None and cohort.bootcamp_id != bootcamp_id:
+                return False
+            return cohort_id is None or cohort.id == cohort_id
+
         today = business_date(now)
         until = today + timedelta(days=days)
         automations: list[UpcomingAutomation] | None = None
         events: list[UpcomingCohortEvent] | None = None
         if not task_scope.is_empty:
-            automations = await self._automations(task_scope, now=now, today=today, until=until)
+            automations = [
+                a
+                for a in await self._automations(task_scope, now=now, today=today, until=until)
+                if wanted(a.cohort)
+            ]
         if not guild_scope.is_empty:
             visible = {
                 c.id: c
                 for c in await self._cohorts.list_unfinished(today)
-                if _visible(guild_scope, c)
+                if _visible(guild_scope, c) and wanted(c)
             }
             events = _events(
                 cohort_events(((c.id, c.schedule) for c in visible.values()), today, until),

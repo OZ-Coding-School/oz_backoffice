@@ -8,11 +8,15 @@ import pytest
 from app.contexts.discord.domain.dashboard import (
     AutomationKind,
     CohortEventKind,
+    MessageRun,
     PeriodState,
     RoleRun,
     cohort_events,
     cohort_view_from,
     cohort_view_start,
+    message_by_task,
+    message_daily,
+    message_numbers,
     phase_rows,
     role_daily,
     role_events,
@@ -24,6 +28,7 @@ from app.contexts.discord.domain.enums import (
     BotTaskScheduleType,
     BotTaskType,
     CohortStage,
+    ExecutionFailureReason,
     ExecutionStatus,
 )
 from app.contexts.discord.domain.schedule import CohortSchedule, RolePhase
@@ -192,3 +197,43 @@ def test_send_times_between_follows_stages() -> None:
     )
     assert send_times_between(once, SCHEDULE, start=start, end=end) == [start + timedelta(hours=1)]
     assert send_times_between(once, SCHEDULE, start=end, end=end + timedelta(days=1)) == []
+
+
+# ------------------------------------------------------------------ 예약 메시지 집계 (G41)
+def _msg(
+    task_id: int,
+    at: datetime,
+    status: ExecutionStatus,
+    reason: ExecutionFailureReason | None = None,
+) -> MessageRun:
+    return MessageRun(
+        id=uuid.uuid4(),
+        bot_task_id=task_id,
+        cohort_id=uuid.uuid4(),
+        status=status,
+        failure_reason=reason,
+        created_at=at,
+    )
+
+
+def test_message_stats() -> None:
+    ok, fail = ExecutionStatus.COMPLETED, ExecutionStatus.FAILED
+    missing = ExecutionFailureReason.CHANNEL_NOT_FOUND
+    runs = [
+        _msg(1, datetime(2026, 11, 3, 1, tzinfo=UTC), fail, missing),
+        # 서울 11/4 0시 30분 = UTC 11/3 15시 30분 → 11/4로 센다
+        _msg(1, datetime(2026, 11, 3, 15, 30, tzinfo=UTC), ok),
+        _msg(2, datetime(2026, 11, 4, 1, tzinfo=UTC), fail),
+    ]
+    numbers = message_numbers(runs)
+    assert (numbers.executions, numbers.completed, numbers.failed) == (3, 1, 2)
+
+    days = [date(2026, 11, 3), date(2026, 11, 4), date(2026, 11, 5)]
+    assert [(d.completed, d.failed) for d in message_daily(runs, days)] == [(0, 1), (1, 1), (0, 0)]
+
+    second, first = message_by_task(runs)  # 마지막 실행이 최근인 작업 먼저
+    assert (second.bot_task_id, second.last_status) == (2, fail)
+    assert second.last_failure_reason is None
+    assert (first.bot_task_id, first.last_status) == (1, ok)
+    assert first.last_failure_reason is missing  # 마지막 실행은 성공이어도 마지막 실패 사유
+    assert message_by_task([]) == []
