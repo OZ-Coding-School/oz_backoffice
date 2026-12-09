@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 
 import { hasPermission, staffAccessQuery } from "../api";
 import { roleLines } from "../labels";
-import { AdminScopePicker, CohortPicker } from "./cohort-picker";
+import { AdminScopePicker, CohortPicker, DiscordScopePicker } from "./cohort-picker";
 import { currentStaffNav, staffModules, type StaffModule, type StaffNavItem } from "../nav";
 
 /**
@@ -111,6 +111,7 @@ export function StaffShell({ me, children }: { me: Me; children: ReactNode }) {
           <CohortPicker />
           {/* 행정 업무면 과정·기수 선택기 (F96) */}
           <AdminScopePicker />
+          <DiscordScopePicker />
           <nav aria-label="위치" className="flex items-center gap-1.5 text-body-sm text-muted-foreground">
             {current ? (
               <>

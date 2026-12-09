@@ -10,6 +10,8 @@ import type { CohortStatus } from "@/features/admin-academy/api";
 import { COHORT_STATUS } from "@/features/admin-academy/labels";
 import { cn } from "@/lib/utils";
 
+import { rememberDashboardScope } from "@/features/admin-discord/dashboard";
+
 import { staffAccessQuery, type StaffCohort } from "../api";
 import {
   cohortIdOf,
@@ -56,6 +58,7 @@ export function CohortChooser({
   bootcampValue,
   onPickBootcamp,
   remember = true,
+  bootcampCaption = "과정 공통 + 모든 기수",
   className,
 }: {
   cohorts: readonly StaffCohort[];
@@ -67,6 +70,8 @@ export function CohortChooser({
   bootcampValue?: string;
   onPickBootcamp?: (bootcamp: { id: string; name: string }) => void;
   remember?: boolean;
+  /** '과정 전체' 줄 아래 설명 */
+  bootcampCaption?: string;
   /** field 모양의 폭 바꾸기 (기본 w-64) */
   className?: string;
 }) {
@@ -257,7 +262,7 @@ export function CohortChooser({
                   >
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="text-body-strong">과정 전체</span>
-                      <span className="text-caption text-muted-foreground">과정 공통 + 모든 기수</span>
+                      <span className="text-caption text-muted-foreground">{bootcampCaption}</span>
                     </span>
                     {!value && bootcampValue === selectedBootcamp.id ? <Check aria-hidden className="size-4" /> : null}
                   </button>
@@ -316,6 +321,42 @@ export function CohortPicker() {
         onPick={(c) => {
           if (c) void navigate({ to: cohortSwitchPath(location.pathname), search: { cohort: c.id } });
         }}
+      />
+      <span aria-hidden className="mx-2 h-6 w-px bg-border" />
+    </>
+  );
+}
+
+/**
+ * 디스코드 대시보드의 과정-기수 선택기 (F164): '과정 전체'면 과정 대시보드, 기수면 기수 대시보드.
+ * 멘토링 현재 기수·행정 업무와 따로 기억한다.
+ */
+export function DiscordScopePicker() {
+  const location = useRouterState({ select: (s) => s.location });
+  const navigate = useNavigate();
+  const access = useQuery(staffAccessQuery);
+  if (location.pathname !== "/admin/discord/dashboard") return null;
+  const search = location.search as Record<string, unknown>;
+  const cohort = typeof search.cohort === "string" ? search.cohort : undefined;
+  const bootcamp = typeof search.bootcamp === "string" ? search.bootcamp : undefined;
+  const go = (next: { bootcamp?: string; cohort?: string }) => {
+    rememberDashboardScope(next);
+    void navigate({ to: "/admin/discord/dashboard", search: next });
+  };
+  return (
+    <>
+      <CohortChooser
+        variant="bar"
+        label="과정 / 기수"
+        cohorts={access.data?.cohorts ?? []}
+        value={cohort}
+        bootcampValue={bootcamp}
+        bootcampCaption="과정 대시보드"
+        remember={false}
+        onPick={(c) => {
+          if (c) go({ cohort: c.id });
+        }}
+        onPickBootcamp={(b) => go({ bootcamp: b.id })}
       />
       <span aria-hidden className="mx-2 h-6 w-px bg-border" />
     </>
