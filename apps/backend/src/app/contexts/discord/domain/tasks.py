@@ -279,47 +279,6 @@ def next_send_at(task: BotTask, schedule: CohortSchedule, *, now: datetime) -> d
     return None
 
 
-def send_times_between(
-    task: BotTask, schedule: CohortSchedule, *, start: datetime, end: datetime, limit: int = 500
-) -> list[datetime]:
-    """예약 메시지를 이 기수에 보낼 시각 중 start 초과 ~ end 이하 (발송 단계·종료일 반영)."""
-    if task.schedule_type is BotTaskScheduleType.ONCE:
-        at = task.once_scheduled_at
-        return [at] if at is not None and start < at <= end else []
-    if not task.cron_expression:
-        return []
-    found: list[datetime] = []
-    times = cron_times(task.cron_expression, start)
-    for _ in range(limit):
-        at = next(times)
-        if at > end:
-            break
-        if scheduled_status(task, schedule, business_date(at)) is TargetStatus.IN_PROGRESS:
-            found.append(at)
-    return found
-
-
-def run_times_between(
-    task: BotTask, schedule: CohortSchedule, *, start: datetime, end: datetime, limit: int = 500
-) -> list[datetime]:
-    """이 기수에 실행할 시각 중 start 초과 ~ end 이하 (과정 대시보드 G42).
-
-    예약 메시지는 `send_times_between`, 역할부여는 역할부여 기간 안의 cron 시각."""
-    if task.is_message:
-        return send_times_between(task, schedule, start=start, end=end, limit=limit)
-    if not task.cron_expression:
-        return []
-    found: list[datetime] = []
-    times = cron_times(task.cron_expression, start)
-    for _ in range(limit):
-        at = next(times)
-        if at > end:
-            break
-        if role_phase(schedule, business_date(at)) is not None:
-            found.append(at)
-    return found
-
-
 # ------------------------------------------------------------------ 저장소
 @dataclass(frozen=True, slots=True)
 class TaskFilter:
@@ -352,10 +311,6 @@ class BotTaskRepository(Protocol):
 
     async def has_running_executions(self, task_id: int) -> bool: ...
     async def list_active(self) -> list[BotTask]: ...
-    async def list_guild_tasks(self, target_type: DiscordGuildType) -> list[BotTask]:
-        """이 서버 종류를 대상으로 하는 작업 (꺼진 작업 포함)."""
-        ...
-
     async def deactivate(self, task_ids: list[int]) -> None: ...
     async def latest_guild_executions(self, task_ids: list[int]) -> dict[int, LastExecution]:
         """서버 대상 작업별 마지막 실행 (대상 기수가 없는 실행)."""

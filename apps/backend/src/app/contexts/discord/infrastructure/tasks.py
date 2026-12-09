@@ -175,10 +175,6 @@ class TortoiseBotTaskRepository:
     async def list_active(self) -> list[BotTask]:
         return [_task(row) for row in await DiscordBotTaskModel.filter(is_active=True)]
 
-    async def list_guild_tasks(self, target_type: DiscordGuildType) -> list[BotTask]:
-        rows = await DiscordBotTaskModel.filter(target_type=target_type).order_by("id")
-        return [_task(row) for row in rows]
-
     async def deactivate(self, task_ids: list[int]) -> None:
         if task_ids:
             await DiscordBotTaskModel.filter(id__in=task_ids).update(is_active=False)

@@ -37,10 +37,6 @@ class TortoiseConnectedGuildRepository:
         rows = await DiscordGuildModel.filter(discord_guild_id__in=discord_guild_ids)
         return [_to_entity(row) for row in rows]
 
-    async def list_by_type(self, guild_type: DiscordGuildType) -> list[ConnectedGuild]:
-        rows = await DiscordGuildModel.filter(guild_type=guild_type).order_by("created_at", "id")
-        return [_to_entity(row) for row in rows]
-
     async def add(self, guild: ConnectedGuild) -> None:
         await DiscordGuildModel.create(
             id=guild.id, discord_guild_id=guild.discord_guild_id, guild_type=guild.guild_type

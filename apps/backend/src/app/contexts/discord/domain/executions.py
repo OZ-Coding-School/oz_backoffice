@@ -6,14 +6,11 @@
 """
 
 import uuid
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any, Protocol
 
-from app.contexts.discord.domain.alumni_dashboard import GuildRun
-from app.contexts.discord.domain.dashboard import CohortRun, RoleRun
 from app.contexts.discord.domain.enums import (
     BotTaskExecutionBy,
     BotTaskType,
@@ -123,7 +120,6 @@ class ExecutionFilter:
     target_type: DiscordGuildType | None = None
     bot_task_id: int | None = None
     cohort_id: uuid.UUID | None = None
-    bootcamp_id: uuid.UUID | None = None  # 이 과정 기수의 실행
     status: ExecutionStatus | None = None
     failure_reasons: tuple[ExecutionFailureReason, ...] | None = None
     execution_by: BotTaskExecutionBy | None = None
@@ -167,30 +163,4 @@ class ExecutionRepository(Protocol):
 
     async def has_running(self, bot_task_id: int, target_id: int | None) -> bool:
         """대기·진행 중 실행이 있는지 (target_id None이면 서버 대상 실행)."""
-        ...
-
-    async def role_runs(self, where: ExecutionFilter) -> list[RoleRun]:
-        """대시보드: 끝난(완료·실패) 기수 대상 역할부여 실행, dry run 제외, 오래된 순.
-
-        where의 기수·과정·생성 시각·보이는 범위만 쓴다."""
-        ...
-
-    async def cohort_runs(self, where: ExecutionFilter) -> list[CohortRun]:
-        """과정 대시보드: 기수 대상 실행(상태 무관), dry run 제외, 오래된 순 (G42).
-
-        where의 기수·과정·생성 시각·보이는 범위만 쓴다."""
-        ...
-
-    async def latest_role_runs(self, cohort_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, RoleRun]:
-        """기수별 마지막 완료 역할부여 실행 (dry run 제외, 과정 대시보드 G42)."""
-        ...
-
-    async def guild_role_runs(
-        self, target_type: DiscordGuildType, *, created_from: datetime
-    ) -> list[GuildRun]:
-        """대시보드: 이 서버 종류의 끝난(완료·실패) 역할부여 실행, dry run 제외, 오래된 순."""
-        ...
-
-    async def latest_role_count_runs(self, target_type: DiscordGuildType) -> list[GuildRun]:
-        """서버별로 역할별 인원(`result.role_counts`)을 보고한 마지막 완료 실행 (dry run 제외)."""
         ...
