@@ -1,6 +1,6 @@
 # 171. 과정 대시보드 다시 설계 (DB-10e)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #308
 - 관련 결정: `docs/decisions.md` G42 (G41 과정 대시보드 응답 교체), F165
 - 관련 계획: `docs/implement_plans/discord_backend.md` DB-10e, `docs/implement_plans/discord_frontend.md` FD-7
