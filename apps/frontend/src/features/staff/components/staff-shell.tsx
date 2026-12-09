@@ -17,12 +17,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { Me } from "@/features/auth/api";
 import { approvalCountQuery } from "@/features/admin-approvals/api";
+import { DiscordBootcampPicker } from "@/features/admin-discord/components/dashboard-picker";
 import { pendingRegistrationsQuery } from "@/features/admin-staff-registrations/api";
 import { useLogout } from "@/features/member/logout";
 import { cn } from "@/lib/utils";
 
 import { hasPermission, staffAccessQuery } from "../api";
 import { roleLines } from "../labels";
+
 import { AdminScopePicker, CohortPicker } from "./cohort-picker";
 import { currentStaffNav, staffModules, type StaffModule, type StaffNavItem } from "../nav";
 
@@ -111,6 +113,8 @@ export function StaffShell({ me, children }: { me: Me; children: ReactNode }) {
           <CohortPicker />
           {/* 행정 업무면 과정·기수 선택기 (F96) */}
           <AdminScopePicker />
+          {/* 디스코드 대시보드면 과정 선택기 (F165) */}
+          <DiscordBootcampPicker />
           <nav aria-label="위치" className="flex items-center gap-1.5 text-body-sm text-muted-foreground">
             {current ? (
               <>

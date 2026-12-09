@@ -174,10 +174,16 @@ const MODULES: StaffModule[] = [
   {
     key: "discord",
     label: "디스코드",
-    description: "서버·봇 작업·템플릿",
+    description: "대시보드·서버·봇 작업·템플릿",
     icon: DiscordIcon,
-    // G8·F118·F131: 서버·봇 작업·메시지 템플릿·서버 템플릿 (대시보드는 FD-7에서 더한다)
+    // G8·F118·F131·F164: 대시보드(첫 화면)·서버·봇 작업·메시지 템플릿·서버 템플릿
     items: [
+      {
+        to: "/admin/discord/dashboard",
+        label: "대시보드",
+        icon: LayoutDashboard,
+        permissions: ["discord.guild.read", "discord.task.read"],
+      },
       {
         to: "/admin/discord/guilds",
         label: "서버",
