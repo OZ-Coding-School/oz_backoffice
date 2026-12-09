@@ -1,7 +1,7 @@
 # 170. 과정별 디스코드 대시보드 API (DB-10d)
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 상태: 완료
+- 관련 PR: #306
 - 관련 결정: `docs/decisions.md` G41 (G19 보완), F164
 - 관련 계획: `docs/implement_plans/discord_backend.md` DB-10d, `docs/implement_plans/discord_frontend.md` FD-7
 - 이전 기록: [146. 디스코드 대시보드 과정 운영 (DB-10a)](146_discord_dashboard_course.md)
