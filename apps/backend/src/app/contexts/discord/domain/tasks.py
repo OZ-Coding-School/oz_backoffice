@@ -299,6 +299,27 @@ def send_times_between(
     return found
 
 
+def run_times_between(
+    task: BotTask, schedule: CohortSchedule, *, start: datetime, end: datetime, limit: int = 500
+) -> list[datetime]:
+    """이 기수에 실행할 시각 중 start 초과 ~ end 이하 (과정 대시보드 G42).
+
+    예약 메시지는 `send_times_between`, 역할부여는 역할부여 기간 안의 cron 시각."""
+    if task.is_message:
+        return send_times_between(task, schedule, start=start, end=end, limit=limit)
+    if not task.cron_expression:
+        return []
+    found: list[datetime] = []
+    times = cron_times(task.cron_expression, start)
+    for _ in range(limit):
+        at = next(times)
+        if at > end:
+            break
+        if role_phase(schedule, business_date(at)) is not None:
+            found.append(at)
+    return found
+
+
 # ------------------------------------------------------------------ 저장소
 @dataclass(frozen=True, slots=True)
 class TaskFilter:

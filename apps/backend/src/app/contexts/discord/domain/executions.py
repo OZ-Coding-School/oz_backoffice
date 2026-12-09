@@ -6,13 +6,14 @@
 """
 
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Any, Protocol
 
 from app.contexts.discord.domain.alumni_dashboard import GuildRun
-from app.contexts.discord.domain.dashboard import MessageRun, RoleRun
+from app.contexts.discord.domain.dashboard import CohortRun, RoleRun
 from app.contexts.discord.domain.enums import (
     BotTaskExecutionBy,
     BotTaskType,
@@ -174,10 +175,14 @@ class ExecutionRepository(Protocol):
         where의 기수·과정·생성 시각·보이는 범위만 쓴다."""
         ...
 
-    async def message_runs(self, where: ExecutionFilter) -> list[MessageRun]:
-        """대시보드: 끝난(완료·실패) 기수 대상 예약 메시지 실행, 오래된 순 (G41).
+    async def cohort_runs(self, where: ExecutionFilter) -> list[CohortRun]:
+        """과정 대시보드: 기수 대상 실행(상태 무관), dry run 제외, 오래된 순 (G42).
 
         where의 기수·과정·생성 시각·보이는 범위만 쓴다."""
+        ...
+
+    async def latest_role_runs(self, cohort_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, RoleRun]:
+        """기수별 마지막 완료 역할부여 실행 (dry run 제외, 과정 대시보드 G42)."""
         ...
 
     async def guild_role_runs(

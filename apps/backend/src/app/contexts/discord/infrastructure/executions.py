@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
@@ -12,7 +13,7 @@ from tortoise.functions import Count
 from tortoise.queryset import QuerySet
 
 from app.contexts.discord.domain.alumni_dashboard import GuildRun
-from app.contexts.discord.domain.dashboard import MessageRun, RoleRun
+from app.contexts.discord.domain.dashboard import CohortRun, RoleRun
 from app.contexts.discord.domain.enums import (
     BotTaskExecutionBy,
     BotTaskType,
@@ -71,6 +72,21 @@ WHERE e.target_id IS NULL
   AND NOT e.dry_run
   AND e.result ? 'role_counts'
 ORDER BY t.guild_id, e.created_at DESC, e.id DESC
+"""
+
+
+# 기수별 마지막 완료 역할부여 실행 (DISTINCT ON, 인덱스: 기수·생성 시각, 과정 대시보드 G42)
+_LATEST_COHORT_ROLE_SQL = """
+SELECT DISTINCT ON (e.cohort_id)
+    e.id, e.cohort_id, e.status, e.result, e.created_at
+FROM discord_bot_executions e
+JOIN discord_bot_tasks t ON t.id = e.bot_task_id
+WHERE e.cohort_id = ANY($1::uuid[])
+  AND e.target_id IS NOT NULL
+  AND t.task_type = $2
+  AND e.status = $3
+  AND NOT e.dry_run
+ORDER BY e.cohort_id, e.created_at DESC, e.id DESC
 """
 
 
@@ -334,38 +350,6 @@ class TortoiseExecutionRepository:
             if row["cohort_id"] is not None
         ]
 
-    async def message_runs(self, where: ExecutionFilter) -> list[MessageRun]:
-        scoped = ExecutionFilter(
-            task_type=BotTaskType.RESERVATION_MESSAGE,
-            target_type=DiscordGuildType.COHORT,
-            cohort_id=where.cohort_id,
-            bootcamp_id=where.bootcamp_id,
-            created_from=where.created_from,
-            created_before=where.created_before,
-            visible_cohort_ids=where.visible_cohort_ids,
-            visible_bootcamp_ids=where.visible_bootcamp_ids,
-        )
-        rows = (
-            await _filtered(scoped)
-            .filter(status__in=[ExecutionStatus.COMPLETED, ExecutionStatus.FAILED])
-            .order_by("created_at", "id")
-            .values("id", "bot_task_id", "cohort_id", "status", "failure_reason", "created_at")
-        )
-        return [
-            MessageRun(
-                id=row["id"],
-                bot_task_id=row["bot_task_id"],
-                cohort_id=row["cohort_id"],
-                status=ExecutionStatus(row["status"]),
-                failure_reason=ExecutionFailureReason(row["failure_reason"])
-                if row["failure_reason"]
-                else None,
-                created_at=row["created_at"],
-            )
-            for row in rows
-            if row["cohort_id"] is not None
-        ]
-
     async def guild_role_runs(
         self, target_type: DiscordGuildType, *, created_from: datetime
     ) -> list[GuildRun]:
@@ -392,6 +376,59 @@ class TortoiseExecutionRepository:
         )
         return [_guild_run(row) for row in rows]
 
+    async def cohort_runs(self, where: ExecutionFilter) -> list[CohortRun]:
+        scoped = ExecutionFilter(
+            target_type=DiscordGuildType.COHORT,
+            cohort_id=where.cohort_id,
+            bootcamp_id=where.bootcamp_id,
+            created_from=where.created_from,
+            created_before=where.created_before,
+            visible_cohort_ids=where.visible_cohort_ids,
+            visible_bootcamp_ids=where.visible_bootcamp_ids,
+        )
+        rows = (
+            await _filtered(scoped)
+            .filter(dry_run=False)
+            .order_by("created_at", "id")
+            .values(
+                "id",
+                "bot_task_id",
+                "bot_task__task_type",
+                "cohort_id",
+                "status",
+                "failure_reason",
+                "scheduled_at",
+                "created_at",
+                "started_at",
+                "progress",
+            )
+        )
+        return [_cohort_run(row) for row in rows if row["cohort_id"] is not None]
+
+    async def latest_role_runs(self, cohort_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, RoleRun]:
+        ids = [str(i) for i in cohort_ids]
+        if not ids:
+            return {}
+        conn = connections.get("default")
+        rows = await conn.execute_query_dict(
+            _LATEST_COHORT_ROLE_SQL,
+            [ids, BotTaskType.ROLE_AUTOMATION.value, ExecutionStatus.COMPLETED.value],
+        )
+        runs: dict[uuid.UUID, RoleRun] = {}
+        for row in rows:
+            result = row["result"]
+            if isinstance(result, str):
+                result = json.loads(result)
+            cohort_id = uuid.UUID(str(row["cohort_id"]))
+            runs[cohort_id] = RoleRun(
+                id=uuid.UUID(str(row["id"])),
+                cohort_id=cohort_id,
+                status=ExecutionStatus(row["status"]),
+                result=result if isinstance(result, dict) else {},
+                created_at=row["created_at"],
+            )
+        return runs
+
     async def has_running(self, bot_task_id: int, target_id: int | None) -> bool:
         query = DiscordBotExecutionModel.filter(bot_task_id=bot_task_id, status__in=_RUNNING)
         query = (
@@ -406,3 +443,33 @@ class TortoiseExecutionRepository:
             id=execution_id, status=ExecutionStatus.IN_PROGRESS
         ).update(progress=progress)
         return bool(updated)
+
+
+def _progress_at(progress: object) -> datetime | None:
+    updated = progress.get("updated_at") if isinstance(progress, dict) else None
+    if not isinstance(updated, str):
+        return None
+    try:
+        return datetime.fromisoformat(updated)
+    except ValueError:
+        return None
+
+
+def _cohort_run(row: dict[str, Any]) -> CohortRun:
+    progress = row["progress"]
+    if isinstance(progress, str):
+        progress = json.loads(progress)
+    return CohortRun(
+        id=row["id"],
+        bot_task_id=row["bot_task_id"],
+        task_type=BotTaskType(row["bot_task__task_type"]),
+        cohort_id=row["cohort_id"],
+        status=ExecutionStatus(row["status"]),
+        failure_reason=ExecutionFailureReason(row["failure_reason"])
+        if row["failure_reason"]
+        else None,
+        scheduled_at=row["scheduled_at"],
+        created_at=row["created_at"],
+        started_at=row["started_at"],
+        progress_at=_progress_at(progress),
+    )

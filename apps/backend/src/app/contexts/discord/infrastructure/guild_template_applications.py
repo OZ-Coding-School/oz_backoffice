@@ -1,13 +1,17 @@
 """서버 템플릿 적용 이력 리포지토리 (계획 DB-9c)."""
 
 import uuid
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
+
+from tortoise import connections
 
 from app.contexts.discord.domain.enums import GuildTemplateApplicationStatus
 from app.contexts.discord.domain.guild_template_applications import (
     ACTIVE_STATUSES,
     STALE_MESSAGE,
+    LatestApplication,
     TemplateApplication,
 )
 from app.contexts.discord.infrastructure.models import DiscordGuildTemplateApplicationModel
@@ -32,6 +36,15 @@ def _entity(row: DiscordGuildTemplateApplicationModel) -> TemplateApplication:
         started_at=row.started_at,
         finished_at=row.finished_at,
     )
+
+
+# 기수별 마지막 적용 요청 (DISTINCT ON, 인덱스: 기수·생성 시각, 과정 대시보드 G42)
+_LATEST_BY_COHORT_SQL = """
+SELECT DISTINCT ON (cohort_id) id, cohort_id, template_name, status, created_at, finished_at
+FROM discord_guild_template_applications
+WHERE cohort_id = ANY($1::uuid[])
+ORDER BY cohort_id, created_at DESC, id DESC
+"""
 
 
 class TortoiseTemplateApplicationRepository:
@@ -61,6 +74,25 @@ class TortoiseTemplateApplicationRepository:
         total = await query.count()
         rows = await query.order_by("-created_at", "-id").offset(offset).limit(limit)
         return [_entity(row) for row in rows], total
+
+    async def latest_by_cohorts(
+        self, cohort_ids: Iterable[uuid.UUID]
+    ) -> dict[uuid.UUID, LatestApplication]:
+        ids = [str(i) for i in cohort_ids]
+        if not ids:
+            return {}
+        rows = await connections.get("default").execute_query_dict(_LATEST_BY_COHORT_SQL, [ids])
+        return {
+            uuid.UUID(str(row["cohort_id"])): LatestApplication(
+                id=uuid.UUID(str(row["id"])),
+                cohort_id=uuid.UUID(str(row["cohort_id"])),
+                template_name=row["template_name"],
+                status=Status(row["status"]),
+                created_at=row["created_at"],
+                finished_at=row["finished_at"],
+            )
+            for row in rows
+        }
 
     async def has_active_for_guild(self, guild_id: str) -> bool:
         return await DiscordGuildTemplateApplicationModel.filter(
