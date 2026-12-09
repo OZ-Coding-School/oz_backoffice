@@ -1,7 +1,7 @@
 # 113. 디스코드 대시보드 — 과정·기수 대시보드 (FD-7a)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #307
 - 관련 결정: `docs/decisions.md` F164, G41 (G19)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` FD-7a
 - 백엔드 기록: [backend/170](../backend/170_discord_bootcamp_dashboard.md)
