@@ -4272,6 +4272,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/discord/dashboard/bootcamps/{bootcamp_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Bootcamp Dashboard
+         * @description 과정 대시보드 — 요약·기수별 현황·예약 메시지 성공·실패 (섹션별 권한, 없으면 null).
+         */
+        get: operations["get_bootcamp_dashboard_api_v1_admin_discord_dashboard_bootcamps__bootcamp_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/dashboard/alumni/summary": {
         parameters: {
             query?: never;
@@ -5992,6 +6012,35 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** BootcampCohortRowResponse */
+        BootcampCohortRowResponse: {
+            cohort: components["schemas"]["DashboardCohortRef"];
+            stage: components["schemas"]["CohortStage"];
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /**
+             * Discord Guild Id
+             * @description discord.guild.read 범위 밖이거나 미연결이면 null
+             */
+            discord_guild_id: string | null;
+            /** @description discord.task.read — 기간 안 역할부여 집계 (범위 밖이면 null) */
+            role: components["schemas"]["RoleStatsNumbers"] | null;
+            /** @description discord.task.read — 가장 먼저 실행할 켜진 작업 (없으면 null) */
+            next_automation: components["schemas"]["NextAutomationResponse"] | null;
+            /**
+             * Failed Executions
+             * @description discord.task.read — 기간 안 실패한 실행 (역할부여 + 예약 메시지)
+             */
+            failed_executions: number | null;
+        };
         /** BootcampCreate */
         BootcampCreate: {
             /**
@@ -6010,6 +6059,33 @@ export interface components {
             is_active: boolean;
             /** Airtable Cohort Prefix */
             airtable_cohort_prefix?: string | null;
+        };
+        /** BootcampDashboardResponse */
+        BootcampDashboardResponse: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            bootcamp: components["schemas"]["DashboardBootcampRef"];
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            summary: components["schemas"]["BootcampSummaryResponse"];
+            /**
+             * Cohorts
+             * @description 이 과정의 기수 (보관 제외, 최근 기수 먼저). 종료 기수 포함 — 화면에서 거른다
+             */
+            cohorts: components["schemas"]["BootcampCohortRowResponse"][];
+            /** @description discord.task.read — 기간 안 끝난 예약 메시지 실행 */
+            messages: components["schemas"]["MessageStatsResponse"] | null;
         };
         /** BootcampOption */
         BootcampOption: {
@@ -6063,6 +6139,23 @@ export interface components {
              * @description HRD 과정 이름 (A97)
              */
             hrd_bootcamp_name?: string | null;
+        };
+        /** BootcampSummaryResponse */
+        BootcampSummaryResponse: {
+            /** @description discord.guild.read — 종료 안 된 기수 */
+            cohorts: components["schemas"]["CohortStageCounts"] | null;
+            /**
+             * Unlinked Count
+             * @description discord.guild.read — 종료 안 된 기수 중 서버 미연결 수
+             */
+            unlinked_count: number | null;
+            /** @description discord.task.read — 이 과정 기수 대상 오늘 만든 실행 */
+            today_executions: components["schemas"]["DiscordExecutionStatusCounts"] | null;
+            /**
+             * Unmatched Count
+             * @description discord.task.read — 역할부여 기간 기수의 명단에 없는 멤버 합
+             */
+            unmatched_count: number | null;
         };
         /** BootcampTeamRequest */
         BootcampTeamRequest: {
@@ -10461,6 +10554,27 @@ export interface components {
          * @enum {string}
          */
         MentoringTimeBasis: "STUDENT_REQUEST" | "ACTUAL_DURATION";
+        /** MessageDayResponse */
+        MessageDayResponse: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Completed */
+            completed: number;
+            /** Failed */
+            failed: number;
+        };
+        /** MessageNumbersResponse */
+        MessageNumbersResponse: {
+            /** Executions */
+            executions: number;
+            /** Completed */
+            completed: number;
+            /** Failed */
+            failed: number;
+        };
         /** MessagePage */
         MessagePage: {
             /**
@@ -10512,10 +10626,39 @@ export interface components {
             /** @description 멘토링 안내면 안내 정보 (A128). 예전 안내는 null */
             notice?: components["schemas"]["NoticeResponse"] | null;
         };
+        /** MessageStatsResponse */
+        MessageStatsResponse: {
+            totals: components["schemas"]["MessageNumbersResponse"];
+            /** Daily */
+            daily: components["schemas"]["MessageDayResponse"][];
+            /**
+             * Tasks
+             * @description 마지막 실행이 최근인 작업 먼저
+             */
+            tasks: components["schemas"]["MessageTaskStatsResponse"][];
+        };
         /** MessageSummaryResponse */
         MessageSummaryResponse: {
             /** @description 가장 먼저 보낼 예약 메시지 (없으면 null) */
             next: components["schemas"]["NextMessageResponse"] | null;
+        };
+        /** MessageTaskStatsResponse */
+        MessageTaskStatsResponse: {
+            /** Executions */
+            executions: number;
+            /** Completed */
+            completed: number;
+            /** Failed */
+            failed: number;
+            task: components["schemas"]["DashboardTaskRef"];
+            /**
+             * Last Executed At
+             * Format: date-time
+             */
+            last_executed_at: string;
+            last_status: components["schemas"]["ExecutionStatus"];
+            /** @description 기간 안 마지막 실패 실행의 사유 (실패가 없으면 null) */
+            last_failure_reason: components["schemas"]["ExecutionFailureReason"] | null;
         };
         /**
          * MessageTemplateCategory
@@ -10586,6 +10729,15 @@ export interface components {
             as_student: components["schemas"]["StudentTeamResponse"][];
             /** As Mentor */
             as_mentor: components["schemas"]["app__contexts__mentoring__presentation__team_router__TeamResponse"][];
+        };
+        /** NextAutomationResponse */
+        NextAutomationResponse: {
+            task: components["schemas"]["DashboardTaskRef"];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
         };
         /** NextMessageResponse */
         NextMessageResponse: {
@@ -11516,6 +11668,32 @@ export interface components {
              * @description 그날 기수별 마지막 완료 실행의 명단에 없는 멤버 합 (없으면 null)
              */
             unmatched_count: number | null;
+        };
+        /**
+         * RoleStatsNumbers
+         * @description 역할부여 집계 (dry run 제외, 완료·실패한 기수 대상 실행만, 원본 실행 결과 형식).
+         *
+         *     - executions·granted·failed_executions: 기간 합계
+         *     - target_count·matched_count·unmatched_count: 기수별 마지막 완료 실행 값의 합
+         *       (완료 실행이 없으면 null)
+         */
+        RoleStatsNumbers: {
+            /** Executions */
+            executions: number;
+            /** Granted */
+            granted: number;
+            /** Failed Executions */
+            failed_executions: number;
+            /** Target Count */
+            target_count: number | null;
+            /** Matched Count */
+            matched_count: number | null;
+            /** Unmatched Count */
+            unmatched_count: number | null;
+            /** Last Executed At */
+            last_executed_at: string | null;
+            /** @description 마지막 실행 상태 (COMPLETED·FAILED) */
+            last_status: components["schemas"]["ExecutionStatus"] | null;
         };
         /** RoleStatsPhaseRow */
         RoleStatsPhaseRow: {
@@ -22446,6 +22624,10 @@ export interface operations {
             query?: {
                 /** @description 오늘 다음 날부터 며칠 앞까지 볼지 */
                 days?: number;
+                /** @description 이 과정의 일정만 (G41) */
+                bootcamp_id?: string | null;
+                /** @description 이 기수의 일정만 (G41) */
+                cohort_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -22460,6 +22642,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardUpcomingResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_bootcamp_dashboard_api_v1_admin_discord_dashboard_bootcamps__bootcamp_id__get: {
+        parameters: {
+            query?: {
+                /** @description 기간 (오늘 포함 최근 N일, 화면은 7·14·30) */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                bootcamp_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BootcampDashboardResponse"];
                 };
             };
             /** @description Validation Error */

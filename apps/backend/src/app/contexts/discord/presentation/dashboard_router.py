@@ -11,6 +11,7 @@ GET /admin/discord/dashboard/service/status                              서비�
 GET /admin/discord/dashboard/service/execution-stats            실행 처리 현황 (최고 관리자)
 GET /admin/discord/dashboard/service/errors                              최근 오류 (최고 관리자)
 GET /admin/discord/dashboard/upcoming                                    다가오는 일정
+GET /admin/discord/dashboard/bootcamps/{id}                              과정 대시보드 (G41)
 
 섹션마다 필요한 권한이 없으면 그 섹션은 null이다(G19). 숫자는 모두 담당 범위 안에서만 센다.
 """
@@ -38,6 +39,7 @@ from app.contexts.discord.application.alumni_dashboard import (
 )
 from app.contexts.discord.application.bot_tasks import TaskCohort
 from app.contexts.discord.application.dashboard import (
+    BootcampDashboard,
     DashboardBootcamp,
     DashboardCohorts,
     DashboardService,
@@ -48,6 +50,7 @@ from app.contexts.discord.application.guilds import GuildService
 from app.contexts.discord.application.service_dashboard import ServiceDashboardService
 from app.contexts.discord.domain.alumni_dashboard import InactiveReason
 from app.contexts.discord.domain.dashboard import (
+    BOOTCAMP_DASHBOARD_DAYS,
     ROLE_STATS_DAYS,
     UPCOMING_DAYS,
     AutomationKind,
@@ -522,8 +525,12 @@ async def get_upcoming(
     days: Annotated[
         int, Query(ge=1, le=14, description="오늘 다음 날부터 며칠 앞까지 볼지")
     ] = UPCOMING_DAYS,
+    bootcamp_id: Annotated[uuid.UUID | None, Query(description="이 과정의 일정만 (G41)")] = None,
+    cohort_id: Annotated[uuid.UUID | None, Query(description="이 기수의 일정만 (G41)")] = None,
 ) -> DashboardUpcomingResponse:
-    upcoming = await service.upcoming(user.id, days=days, now=clock.now())
+    upcoming = await service.upcoming(
+        user.id, days=days, now=clock.now(), bootcamp_id=bootcamp_id, cohort_id=cohort_id
+    )
     return DashboardUpcomingResponse(
         today=upcoming.today,
         until=upcoming.until,
@@ -547,6 +554,179 @@ async def get_upcoming(
         if upcoming.cohort_events is not None
         else None,
     )
+
+
+# ------------------------------------------------------------------ 과정 대시보드 (G41)
+class BootcampSummaryResponse(BaseModel):
+    cohorts: CohortStageCounts | None = Field(description="discord.guild.read — 종료 안 된 기수")
+    unlinked_count: int | None = Field(
+        description="discord.guild.read — 종료 안 된 기수 중 서버 미연결 수"
+    )
+    today_executions: DiscordExecutionStatusCounts | None = Field(
+        description="discord.task.read — 이 과정 기수 대상 오늘 만든 실행"
+    )
+    unmatched_count: int | None = Field(
+        description="discord.task.read — 역할부여 기간 기수의 명단에 없는 멤버 합"
+    )
+
+
+class NextAutomationResponse(BaseModel):
+    task: DashboardTaskRef
+    at: datetime
+
+
+class BootcampCohortRowResponse(BaseModel):
+    cohort: DashboardCohortRef
+    stage: CohortStage
+    start_date: date
+    end_date: date
+    discord_guild_id: str | None = Field(
+        description="discord.guild.read 범위 밖이거나 미연결이면 null"
+    )
+    role: RoleStatsNumbers | None = Field(
+        description="discord.task.read — 기간 안 역할부여 집계 (범위 밖이면 null)"
+    )
+    next_automation: NextAutomationResponse | None = Field(
+        description="discord.task.read — 가장 먼저 실행할 켜진 작업 (없으면 null)"
+    )
+    failed_executions: int | None = Field(
+        description="discord.task.read — 기간 안 실패한 실행 (역할부여 + 예약 메시지)"
+    )
+
+
+class MessageNumbersResponse(BaseModel):
+    executions: int
+    completed: int
+    failed: int
+
+
+class MessageDayResponse(BaseModel):
+    date: date
+    completed: int
+    failed: int
+
+
+class MessageTaskStatsResponse(MessageNumbersResponse):
+    task: DashboardTaskRef
+    last_executed_at: datetime
+    last_status: ExecutionStatus
+    last_failure_reason: ExecutionFailureReason | None = Field(
+        description="기간 안 마지막 실패 실행의 사유 (실패가 없으면 null)"
+    )
+
+
+class MessageStatsResponse(BaseModel):
+    totals: MessageNumbersResponse
+    daily: list[MessageDayResponse]
+    tasks: list[MessageTaskStatsResponse] = Field(description="마지막 실행이 최근인 작업 먼저")
+
+
+class BootcampDashboardResponse(BaseModel):
+    generated_at: datetime
+    bootcamp: DashboardBootcampRef
+    period_start: date
+    period_end: date
+    summary: BootcampSummaryResponse
+    cohorts: list[BootcampCohortRowResponse] = Field(
+        description="이 과정의 기수 (보관 제외, 최근 기수 먼저). 종료 기수 포함 — 화면에서 거른다"
+    )
+    messages: MessageStatsResponse | None = Field(
+        description="discord.task.read — 기간 안 끝난 예약 메시지 실행"
+    )
+
+
+def _status_numbers(counts: dict[ExecutionStatus, int]) -> DiscordExecutionStatusCounts:
+    return DiscordExecutionStatusCounts(
+        total=sum(counts.values()),
+        pending=counts.get(ExecutionStatus.PENDING, 0),
+        in_progress=counts.get(ExecutionStatus.IN_PROGRESS, 0),
+        completed=counts.get(ExecutionStatus.COMPLETED, 0),
+        failed=counts.get(ExecutionStatus.FAILED, 0),
+        canceled=counts.get(ExecutionStatus.CANCELED, 0),
+    )
+
+
+def _bootcamp_dashboard(board: BootcampDashboard) -> BootcampDashboardResponse:
+    summary = board.summary
+    messages = board.messages
+    return BootcampDashboardResponse(
+        generated_at=board.generated_at,
+        bootcamp=_bootcamp(board.bootcamp),
+        period_start=board.period_start,
+        period_end=board.period_end,
+        summary=BootcampSummaryResponse(
+            cohorts=CohortStageCounts(
+                total=summary.cohorts.total,
+                preparing=summary.cohorts.preparing,
+                recruiting=summary.cohorts.recruiting,
+                in_progress=summary.cohorts.in_progress,
+            )
+            if summary.cohorts
+            else None,
+            unlinked_count=summary.unlinked_count,
+            today_executions=_status_numbers(summary.today_executions)
+            if summary.today_executions is not None
+            else None,
+            unmatched_count=summary.unmatched_count,
+        ),
+        cohorts=[
+            BootcampCohortRowResponse(
+                cohort=_cohort(row.cohort),
+                stage=row.stage,
+                start_date=row.cohort.schedule.start_date,
+                end_date=row.cohort.schedule.end_date,
+                discord_guild_id=row.discord_guild_id,
+                role=RoleStatsNumbers.model_validate(_numbers(row.role)) if row.role else None,
+                next_automation=NextAutomationResponse(
+                    task=_task(row.next_automation.task), at=row.next_automation.at
+                )
+                if row.next_automation
+                else None,
+                failed_executions=row.failed_executions,
+            )
+            for row in board.cohorts
+        ],
+        messages=MessageStatsResponse(
+            totals=MessageNumbersResponse(
+                executions=messages.totals.executions,
+                completed=messages.totals.completed,
+                failed=messages.totals.failed,
+            ),
+            daily=[
+                MessageDayResponse(date=d.date, completed=d.completed, failed=d.failed)
+                for d in messages.daily
+            ],
+            tasks=[
+                MessageTaskStatsResponse(
+                    task=_task(t.task),
+                    executions=t.numbers.numbers.executions,
+                    completed=t.numbers.numbers.completed,
+                    failed=t.numbers.numbers.failed,
+                    last_executed_at=t.numbers.last_executed_at,
+                    last_status=t.numbers.last_status,
+                    last_failure_reason=t.numbers.last_failure_reason,
+                )
+                for t in messages.tasks
+            ],
+        )
+        if messages is not None
+        else None,
+    )
+
+
+@router.get("/bootcamps/{bootcamp_id}", response_model=BootcampDashboardResponse)
+async def get_bootcamp_dashboard(
+    bootcamp_id: uuid.UUID,
+    user: ApprovedUser,
+    service: ServiceDep,
+    clock: ClockDep,
+    days: Annotated[
+        int, Query(ge=1, le=90, description="기간 (오늘 포함 최근 N일, 화면은 7·14·30)")
+    ] = BOOTCAMP_DASHBOARD_DAYS,
+) -> BootcampDashboardResponse:
+    """과정 대시보드 — 요약·기수별 현황·예약 메시지 성공·실패 (섹션별 권한, 없으면 null)."""
+    board = await service.bootcamp_dashboard(user.id, bootcamp_id, days=days, now=clock.now())
+    return _bootcamp_dashboard(board)
 
 
 # ------------------------------------------------------------------ 수료생·취업지원 (DB-10b)

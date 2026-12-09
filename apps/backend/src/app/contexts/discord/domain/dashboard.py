@@ -14,7 +14,7 @@ from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 from typing import Any
 
-from app.contexts.discord.domain.enums import CohortStage, ExecutionStatus
+from app.contexts.discord.domain.enums import CohortStage, ExecutionFailureReason, ExecutionStatus
 from app.contexts.discord.domain.schedule import (
     COURSE_PHASE_DAYS,
     CohortSchedule,
@@ -30,6 +30,7 @@ UNMATCHED_LOOKBACK_HOURS = 48  # 명단에 없는 멤버: 이 시간 안의 마�
 COHORT_VIEW_FALLBACK_DAYS = 60  # 기수별 보기: 모집 시작일이 없으면 개강 전 이 일수부터 읽는다
 ROLE_STATS_DAYS = 30  # 전체·과정별 보기 기본 기간 (1~90일)
 UPCOMING_DAYS = 7  # 일정 기본 범위 (1~14일)
+BOOTCAMP_DASHBOARD_DAYS = 14  # 과정 대시보드 기본 기간 (1~90일, G41)
 
 _COMPLETED, _FAILED = ExecutionStatus.COMPLETED, ExecutionStatus.FAILED
 
@@ -135,6 +136,88 @@ def role_daily(runs: Sequence[RoleRun], days: Sequence[date]) -> list[RoleDay]:
             )
         )
     return result
+
+
+# ------------------------------------------------------------------ 예약 메시지 집계 (G41)
+@dataclass(frozen=True, slots=True)
+class MessageRun:
+    """끝난(완료·실패) 기수 대상 예약 메시지 실행 하나 (집계에 필요한 칸만)."""
+
+    id: uuid.UUID
+    bot_task_id: int
+    cohort_id: uuid.UUID
+    status: ExecutionStatus
+    failure_reason: ExecutionFailureReason | None
+    created_at: datetime
+
+    @property
+    def day(self) -> date:
+        return self.created_at.astimezone(KST).date()
+
+
+@dataclass(frozen=True, slots=True)
+class MessageNumbers:
+    executions: int
+    completed: int
+    failed: int
+
+
+@dataclass(frozen=True, slots=True)
+class MessageDay:
+    date: date
+    completed: int
+    failed: int
+
+
+@dataclass(frozen=True, slots=True)
+class MessageTaskNumbers:
+    bot_task_id: int
+    numbers: MessageNumbers
+    last_executed_at: datetime
+    last_status: ExecutionStatus
+    last_failure_reason: ExecutionFailureReason | None  # 마지막 실패 실행의 사유
+
+
+def message_numbers(runs: Iterable[MessageRun]) -> MessageNumbers:
+    completed = failed = 0
+    for run in runs:
+        if run.status is _COMPLETED:
+            completed += 1
+        elif run.status is _FAILED:
+            failed += 1
+    return MessageNumbers(executions=completed + failed, completed=completed, failed=failed)
+
+
+def message_daily(runs: Sequence[MessageRun], days: Sequence[date]) -> list[MessageDay]:
+    by_day: dict[date, list[MessageRun]] = defaultdict(list)
+    for run in runs:
+        by_day[run.day].append(run)
+    result: list[MessageDay] = []
+    for day in days:
+        numbers = message_numbers(by_day.get(day, []))
+        result.append(MessageDay(date=day, completed=numbers.completed, failed=numbers.failed))
+    return result
+
+
+def message_by_task(runs: Sequence[MessageRun]) -> list[MessageTaskNumbers]:
+    """작업별 집계. runs는 오래된 순, 결과는 마지막 실행이 최근인 작업 먼저."""
+    by_task: dict[int, list[MessageRun]] = defaultdict(list)
+    for run in runs:
+        by_task[run.bot_task_id].append(run)
+    items: list[MessageTaskNumbers] = []
+    for task_id, task_runs in by_task.items():
+        last = task_runs[-1]
+        last_failed = next((r for r in reversed(task_runs) if r.status is _FAILED), None)
+        items.append(
+            MessageTaskNumbers(
+                bot_task_id=task_id,
+                numbers=message_numbers(task_runs),
+                last_executed_at=last.created_at,
+                last_status=last.status,
+                last_failure_reason=last_failed.failure_reason if last_failed else None,
+            )
+        )
+    return sorted(items, key=lambda item: (item.last_executed_at, item.bot_task_id), reverse=True)
 
 
 class PeriodState(StrEnum):

@@ -27,6 +27,14 @@ class DiscordTaskCohortsComposer:
         rows = await CohortModel.filter(end_date__gte=today).exclude(status=CohortStatus.ARCHIVED)
         return await self._views([repository.to_entity(row) for row in rows])
 
+    async def list_by_bootcamp(self, bootcamp_id: uuid.UUID) -> list[TaskCohort]:
+        """이 과정의 기수 전체 (보관 제외, 과정 대시보드 G41)."""
+        repository = TortoiseCohortRepository()
+        rows = await CohortModel.filter(bootcamp_id=bootcamp_id).exclude(
+            status=CohortStatus.ARCHIVED
+        )
+        return await self._views([repository.to_entity(row) for row in rows])
+
     async def get_bootcamp(self, bootcamp_id: uuid.UUID) -> DashboardBootcamp | None:
         bootcamp = await TortoiseBootcampRepository().get(bootcamp_id)
         return _bootcamp(bootcamp) if bootcamp else None

@@ -12,7 +12,7 @@ from tortoise.functions import Count
 from tortoise.queryset import QuerySet
 
 from app.contexts.discord.domain.alumni_dashboard import GuildRun
-from app.contexts.discord.domain.dashboard import RoleRun
+from app.contexts.discord.domain.dashboard import MessageRun, RoleRun
 from app.contexts.discord.domain.enums import (
     BotTaskExecutionBy,
     BotTaskType,
@@ -328,6 +328,38 @@ class TortoiseExecutionRepository:
                 cohort_id=row["cohort_id"],
                 status=ExecutionStatus(row["status"]),
                 result=row["result"] if isinstance(row["result"], dict) else {},
+                created_at=row["created_at"],
+            )
+            for row in rows
+            if row["cohort_id"] is not None
+        ]
+
+    async def message_runs(self, where: ExecutionFilter) -> list[MessageRun]:
+        scoped = ExecutionFilter(
+            task_type=BotTaskType.RESERVATION_MESSAGE,
+            target_type=DiscordGuildType.COHORT,
+            cohort_id=where.cohort_id,
+            bootcamp_id=where.bootcamp_id,
+            created_from=where.created_from,
+            created_before=where.created_before,
+            visible_cohort_ids=where.visible_cohort_ids,
+            visible_bootcamp_ids=where.visible_bootcamp_ids,
+        )
+        rows = (
+            await _filtered(scoped)
+            .filter(status__in=[ExecutionStatus.COMPLETED, ExecutionStatus.FAILED])
+            .order_by("created_at", "id")
+            .values("id", "bot_task_id", "cohort_id", "status", "failure_reason", "created_at")
+        )
+        return [
+            MessageRun(
+                id=row["id"],
+                bot_task_id=row["bot_task_id"],
+                cohort_id=row["cohort_id"],
+                status=ExecutionStatus(row["status"]),
+                failure_reason=ExecutionFailureReason(row["failure_reason"])
+                if row["failure_reason"]
+                else None,
                 created_at=row["created_at"],
             )
             for row in rows
