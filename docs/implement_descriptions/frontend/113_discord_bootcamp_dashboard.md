@@ -1,7 +1,7 @@
 # 113. 디스코드 과정 대시보드 (FD-7a)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호 기록 예정)
+- 관련 PR: #309
 - 관련 결정: `docs/decisions.md` F164·F165, G41·G42
 - 이전 기록: 백엔드 [171. 과정 대시보드 API 다시 설계 (DB-10e)](../backend/171_discord_bootcamp_dashboard_redesign.md)
 
