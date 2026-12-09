@@ -1,7 +1,7 @@
 # 111. 서버 템플릿 최종 Figma (F116)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호는 PR을 만든 뒤 적는다)
+- 관련 PR: #304
 - 관련 결정: `docs/decisions.md` F116(먼저 구현 → 피드백 → 최종 Figma), F115(라이트·다크·이전 화면 Section), F58(운영진은 데스크톱 1440만)
 - 관련 계획: `docs/implement_plans/discord_frontend.md` §5 선행 준비물
 - 이전 기록: [110. FD-6j [예시 값 바꾸기] 창의 기수·그룹 입력, 그룹 목록은 기본값](110_discord_guild_template_example_dialog.md)
