@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { ErrorState } from "@/components/error-state";
 import { LoadMore } from "@/components/load-more";
 import { PanelRow, PanelSection } from "@/components/panel";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -95,11 +96,16 @@ function TabHome({
   const runningOne = items.find((a) => isRunning(a.status));
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
-      <PanelSection title="템플릿 적용" icon={LayoutTemplate}>
-        <p className="text-body text-muted-foreground">
-          서버 템플릿의 역할·카테고리·채널을 이 기수 서버에 만들거나 템플릿대로 맞춰요. 서버에 있는 다른 역할·채널은
-          지우지 않아요.
-        </p>
+      <PanelSection
+        title="템플릿 적용"
+        icon={LayoutTemplate}
+        actions={
+          <HelpTip label="템플릿 적용">
+            서버 템플릿의 역할·카테고리·채널을 이 기수 서버에 만들거나 템플릿대로 맞춰요. 서버에 있는 다른 역할·채널은
+            지우지 않아요.
+          </HelpTip>
+        }
+      >
         {runningOne ? (
           <Alert
             variant="info"

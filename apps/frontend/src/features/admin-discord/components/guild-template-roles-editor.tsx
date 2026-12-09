@@ -2,6 +2,7 @@ import { GripVertical, Trash2, Users } from "lucide-react";
 import { useId, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { PanelRow, PanelSection } from "@/components/panel";
+import { HelpTip } from "@/components/ui/help-tip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Segmented } from "@/components/ui/segmented";
@@ -10,7 +11,7 @@ import { move } from "@/features/admin-positions/order";
 import { cn } from "@/lib/utils";
 
 import { PERMISSION_GROUPS, type DiscordPermission } from "../api";
-import { MAX_ROLES, NEW_ROLE_PERMISSIONS, newKey, removeRole, roleUsage } from "../guild-template-draft";
+import { NEW_ROLE_PERMISSIONS, newKey, removeRole, roleUsage } from "../guild-template-draft";
 import {
   EVERYONE,
   fillGroupValue,
@@ -21,6 +22,7 @@ import {
   type GroupRoleEntry,
   type TemplateRole,
   type TemplateRoleStyle,
+  groupRoleHelp,
 } from "../guild-templates";
 import { useTemplateEditing } from "../guild-template-wizard";
 import { AddCard, NameField } from "./guild-template-fields";
@@ -44,7 +46,7 @@ const EVERYONE_OPTIONS = [
 /**
  * 위저드 역할 단계 (F137·F138·F145): 왼쪽 맨 위 점선 [역할 추가] + 끌기·↑↓로 순서(위가 높은 역할),
  * 맨 아래 고정 줄 @everyone. 그룹형은 공통 역할·@everyone 없이 그룹 역할 설정(모든 그룹이 따름) ·
- * 만들어질 그룹 역할(보기만) (G39·G40·F153).
+ * 그룹 역할 미리보기(보기만) (G39·G40·F153).
  * 오른쪽은 고른 역할을 바로 고친다. 쓰는 곳이 있는 역할을 지우면 권한 줄도 함께 지운다는 확인(F133).
  */
 export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
@@ -53,7 +55,7 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
   const group = content.group ?? null;
   const groupRoles = groupRoleEntries(content);
   const variable = groupVariable(content);
-  // 만들어질 그룹 역할: 예시 그룹마다 그룹 역할 → 역할 구분 (서버가 만드는 순서)
+  // 그룹 역할 미리보기: 예시 그룹마다 그룹 역할 → 역할 구분 (서버가 만드는 순서)
   const expanded = (group?.example_values ?? [])
     .map((v) => v.trim())
     .filter(Boolean)
@@ -147,19 +149,7 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-4">
-        <p className="px-2 text-caption text-muted-foreground">
-          {group
-            ? "역할은 그룹마다 만들어져요. 서버에 이미 있는 역할(운영진 등)은 채널 권한에서 이름으로 골라요."
-            : "운영진·멘토·수강생처럼 서버에 하나씩 두는 역할을 만들어요."}
-        </p>
-        {group ? null : (
-          <>
-            {roles.length < MAX_ROLES ? <AddCard label="역할 추가" onClick={add} /> : null}
-            <p className="px-2 text-caption text-muted-foreground">
-              위에 있을수록 높은 역할이에요 · {roles.length}/{MAX_ROLES}
-            </p>
-          </>
-        )}
+        {group ? null : <AddCard label="역할 추가" onClick={add} />}
         {group ? null : (
           <ul aria-label="역할 목록" className="flex flex-col gap-0.5">
             {roles.map((r, i) => (
@@ -206,11 +196,9 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
         )}
         {group ? (
           <>
-            <div className="flex flex-col gap-0.5 px-2">
+            <div className="flex items-center gap-1 px-2">
               <h4 className="text-caption-strong text-muted-foreground">그룹 역할 설정</h4>
-              <span className="text-caption text-muted-foreground">
-                이름 규칙과 설정 · 모든 {variable ?? "그룹"}의 역할이 따라요 (적용할 때 더한 {variable ?? "그룹"}도)
-              </span>
+              <HelpTip label="그룹 역할">{groupRoleHelp(variable)}</HelpTip>
             </div>
             <ul aria-label="그룹 역할 설정 목록" className="flex flex-col gap-0.5">
               {groupRoles.map((g) => (
@@ -232,15 +220,15 @@ export function RolesEditor({ superAdmin }: { superAdmin: boolean }) {
               ))}
             </ul>
             <div className="flex flex-col gap-0.5 border-t border-border px-2 pt-3">
-              <h4 className="text-caption-strong text-muted-foreground">만들어질 그룹 역할</h4>
-              <span className="text-caption text-muted-foreground">
-                {expanded.length
-                  ? `예시 ${variable ?? "그룹"}로 만들어지는 역할 · 보기만`
-                  : `그룹 정보 단계에서 예시 ${variable ?? "그룹"}을 넣으면 보여요.`}
-              </span>
+              <h4 className="text-caption-strong text-muted-foreground">그룹 역할 미리보기</h4>
+              {expanded.length ? null : (
+                <span className="text-caption text-muted-foreground">
+                  {`그룹 정보 단계에서 기본 ${variable ?? "그룹"}을 넣으면 보여요.`}
+                </span>
+              )}
             </div>
             {expanded.length ? (
-              <ul aria-label="만들어질 그룹 역할 목록" className="flex flex-col gap-0.5">
+              <ul aria-label="그룹 역할 미리보기 목록" className="flex flex-col gap-0.5">
                 {expanded.map((x) => (
                   <li key={x.id} className="flex h-8 min-w-0 items-center gap-2 px-2 pl-9 text-body text-foreground">
                     <RoleDot color={x.entry.style.color ?? null} />
@@ -331,17 +319,15 @@ function RoleFields({
   const id = useId();
   return (
     <section aria-label="역할 편집" className="flex flex-col gap-4">
-      <div className="flex min-w-0 items-center gap-2">
-        <RoleDot color={r.color ?? null} />
-        <h3 className="min-w-0 flex-1 truncate text-h3 text-foreground">
-          {r.name.trim() ? <TemplateText text={r.name} /> : "새 역할"}
-        </h3>
-        <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
-          <Trash2 />
-          역할 빼기
-        </Button>
-      </div>
-      <PanelSection title="기본 정보">
+      <PanelSection
+        title="기본 정보"
+        actions={
+          <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+            <Trash2 />
+            역할 빼기
+          </Button>
+        }
+      >
         <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
           <NameField
             id={`${id}-name`}
@@ -362,6 +348,8 @@ function RoleFields({
   );
 }
 
+const DANGER_HELP = "'위험' 표시가 붙은 권한은 최고 관리자만 바꿀 수 있어요.";
+
 type GroupRolePatch = Partial<TemplateRoleStyle> & { role_name?: string };
 
 /** 그룹 역할 (F145·F148): 이름(그룹 변수 필수)·색·따로 표시·멘션·권한. 역할 구분 이름은 그룹 정보 단계에서 */
@@ -379,15 +367,6 @@ function GroupRoleFields({
   const variable = groupVariable(useTemplateEditing().content);
   return (
     <section aria-label="그룹 역할 편집" className="flex flex-col gap-4">
-      <div className="flex min-w-0 items-center gap-2">
-        <RoleDot color={look.color ?? null} />
-        <h3 className="min-w-0 flex-1 truncate text-h3 text-foreground">
-          {entry.name.trim() ? <TemplateText text={entry.name} /> : "그룹 역할"}
-        </h3>
-      </div>
-      <p className="text-caption text-muted-foreground">
-        {`그룹마다 하나씩 만들어요. 이름에 {${variable ?? "그룹"}}을 넣으면 그룹마다 그 값으로 바뀌어요.`}
-      </p>
       <PanelSection title="기본 정보">
         <PanelRow label="이름" htmlFor={`${id}-name`} top="text">
           <NameField
@@ -437,8 +416,6 @@ function EveryoneFields({
   };
   return (
     <section aria-label="@everyone 편집" className="flex flex-col gap-4">
-      <h3 className="text-h3 text-foreground">@everyone</h3>
-      <p className="text-body text-muted-foreground">서버의 모든 멤버가 기본으로 가지는 권한이에요.</p>
       <Segmented
         label="@everyone 권한"
         value={permissions ? "set" : "keep"}
@@ -447,10 +424,10 @@ function EveryoneFields({
         className="w-80"
       />
       {permissions ? (
-        <PanelSection title={`권한 ${perms.size}개`}>
-          <p className="text-caption text-muted-foreground">
-            {`켠 권한만 남기고 나머지는 꺼요.${superAdmin ? "" : " '위험' 표시가 붙은 권한은 최고 관리자만 바꿀 수 있어요."}`}
-          </p>
+        <PanelSection
+          title={`권한 ${perms.size}개`}
+          actions={superAdmin ? null : <HelpTip label="위험 권한">{DANGER_HELP}</HelpTip>}
+        >
           {PERMISSION_GROUPS.map((g) => (
             <PermissionGroup
               key={g.title}
@@ -528,10 +505,10 @@ export function RolePermissions({
     onChange(PERMISSION_GROUPS.flatMap((g) => g.items).filter((x) => next.has(x)));
   };
   return (
-    <PanelSection title={`${title} ${perms.size}개`}>
-      {superAdmin ? null : (
-        <p className="text-caption text-muted-foreground">'위험' 표시가 붙은 권한은 최고 관리자만 바꿀 수 있어요.</p>
-      )}
+    <PanelSection
+      title={`${title} ${perms.size}개`}
+      actions={superAdmin ? null : <HelpTip label="위험 권한">{DANGER_HELP}</HelpTip>}
+    >
       {PERMISSION_GROUPS.map((g) => (
         <PermissionGroup
           key={g.title}

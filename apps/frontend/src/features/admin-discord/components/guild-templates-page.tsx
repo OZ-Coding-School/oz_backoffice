@@ -29,7 +29,7 @@ import {
   type GuildTemplateScopeCounts,
   type GuildTemplateSummary,
 } from "../guild-templates";
-import { GuildTemplateScopeBadge } from "./guild-template-parts";
+import { GuildTemplateKindBadge } from "./guild-template-parts";
 import { GuildTemplateSheet } from "./guild-template-sheet";
 import type { TemplateStep } from "../guild-template-wizard";
 
@@ -48,7 +48,7 @@ export interface GuildTemplatesSearch extends GuildTemplateFilter {
 
 const ALL = "all";
 // 칸 폭을 고정하고 남는 폭은 템플릿 이름 칸이 받는다
-const COLUMNS = "grid grid-cols-[minmax(0,1fr)_72px_180px_200px_80px_88px] items-center gap-4";
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)_136px_180px_200px_80px_88px] items-center gap-4";
 
 /** 디스코드 › 서버 템플릿 (FD-6a·F131): 범위 탭 + 건수 · 과정 · 검색, 표 → 넓은 패널 */
 export function GuildTemplatesPage({ search }: { search: GuildTemplatesSearch }) {
@@ -160,7 +160,7 @@ export function GuildTemplatesPage({ search }: { search: GuildTemplatesSearch })
             className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
           >
             <div role="row" className={cn(COLUMNS, "bg-muted px-4 py-2.5 text-caption text-muted-foreground")}>
-              {["템플릿", "범위", "과정", "구성", "적용 기수", "수정일"].map((h) => (
+              {["템플릿", "유형", "적용 가능한 과정", "구성", "적용 기수", "수정일"].map((h) => (
                 <span key={h} role="columnheader">
                   {h}
                 </span>
@@ -249,12 +249,9 @@ function TemplateRow({
         {t.description ? <span className="truncate text-caption text-muted-foreground">{t.description}</span> : null}
       </span>
       <span role="cell">
-        <GuildTemplateScopeBadge bootcampId={t.bootcamp_id} />
+        <GuildTemplateKindBadge kind={t.kind} />
       </span>
-      <span
-        role="cell"
-        className={cn("truncate text-body", t.bootcamp_name ? "text-foreground" : "text-muted-foreground")}
-      >
+      <span role="cell" className="truncate text-body text-foreground">
         {t.bootcamp_name ?? "모든 과정"}
       </span>
       <span role="cell" className="truncate text-body text-foreground tabular-nums">

@@ -45,19 +45,19 @@ export function GroupStep() {
   return (
     <div className="flex flex-col gap-4">
       <PanelSection
-        title={`예시 ${label} 목록 ${values.length}/${MAX_GROUPS}`}
+        title={`${label} 목록 ${values.length}/${MAX_GROUPS}`}
         actions={
-          <HelpTip label="예시 그룹 목록">
-            {`미리보기에 쓰는 예시예요. 실제 ${label} 목록은 기수에 적용할 때 넣어요.`}
+          <HelpTip label="기본 그룹 목록">
+            {`기수에 적용할 때 이 목록이 미리 채워지고, 그때 더하거나 빼거나 고칠 수 있어요. 미리보기에도 이 값을 써요.`}
           </HelpTip>
         }
       >
-        <ol aria-label={`예시 ${label} 목록`} className="flex flex-col gap-2">
+        <ol aria-label={`기본 ${label} 목록`} className="flex flex-col gap-2">
           {values.map((value, i) => (
             <li key={i} className="flex items-center gap-2">
               <span className="w-6 shrink-0 text-right text-caption text-muted-foreground tabular-nums">{i + 1}</span>
               <Input
-                aria-label={`예시 ${label} ${i + 1}번째 값`}
+                aria-label={`기본 ${label} ${i + 1}번째 값`}
                 value={value}
                 maxLength={VALUE_LIMIT}
                 placeholder={label}
@@ -160,7 +160,6 @@ export function GroupStep() {
         <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
           <span>반복 생성 변수</span>
           <Badge variant="info">{`{${label}}`}</Badge>
-          <span>— 카테고리·채널 이름에 넣으면 그룹마다 이 값으로 바뀌어요.</span>
         </div>
         {shown.length ? (
           <>
@@ -174,11 +173,11 @@ export function GroupStep() {
               ))}
             </ul>
             <p className="text-caption text-muted-foreground">
-              {`${shown.length > SHOWN_GROUPS ? "… " : ""}예시 값으로 총 ${total}개. 실제로는 적용할 때 넣은 목록으로 만들어요.`}
+              {`${shown.length > SHOWN_GROUPS ? "… " : ""}총 ${total}개`}
             </p>
           </>
         ) : (
-          <p className="text-body text-muted-foreground">{`예시 ${label}을 넣으면 만들어질 역할 이름을 보여 줘요.`}</p>
+          <p className="text-body text-muted-foreground">{`기본 ${label}을 넣으면 만들어질 역할 이름을 보여 줘요.`}</p>
         )}
       </PanelSection>
 

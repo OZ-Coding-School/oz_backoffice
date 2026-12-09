@@ -278,7 +278,6 @@ function TemplateStep({
 }) {
   return (
     <div role="radiogroup" aria-label="적용할 템플릿" className="flex flex-col gap-2">
-      <p className="text-caption text-muted-foreground">이 기수 과정의 템플릿과 공통 템플릿만 적용할 수 있어요.</p>
       {items.map((t) => {
         const on = t.id === selected;
         return (
@@ -341,7 +340,6 @@ function InputsStep({
       <PanelSection title="시스템 변수" actions={<HelpTip label="시스템 변수">{SYSTEM_VARIABLE_HELP}</HelpTip>}>
         <PanelRow label="과정명">{cohort.bootcamp_name}</PanelRow>
         <PanelRow label="기수">{cohort.cohort_number}기</PanelRow>
-        <p className="text-caption text-muted-foreground">{"{과정 코드}는 학사 과정 코드로 채워요."}</p>
       </PanelSection>
       {!hasInputs(template) ? (
         <Alert variant="info" title="이 템플릿은 입력할 값이 없어요." description="[다음]으로 미리보기를 받아요." />
@@ -369,11 +367,14 @@ function InputsStep({
         </PanelSection>
       ) : null}
       {label ? (
-        <PanelSection title={`그룹 목록 · ${label}`}>
-          <p className="text-caption text-muted-foreground">
-            줄마다 그룹 하나. 그룹마다 역할·카테고리·채널을 만들고 {`{${label}}`}를 그 값으로 채워요. 최대 {MAX_ROWS}
-            개.
-          </p>
+        <PanelSection
+          title={`그룹 목록 · ${label}`}
+          actions={
+            <HelpTip label="그룹 목록">
+              {`템플릿의 기본값으로 채워 두었어요. 더하거나 빼거나 고칠 수 있어요. ${label}마다 역할·카테고리·채널을 만들어요. 최대 ${MAX_ROWS}개.`}
+            </HelpTip>
+          }
+        >
           <ol aria-label={`${label} 목록`} className="flex flex-col gap-2">
             {inputs.groups.map((value, i) => (
               <li key={i} className="flex items-center gap-2">

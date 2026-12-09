@@ -8030,7 +8030,7 @@ export interface components {
             };
             /**
              * Groups
-             * @description 그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)
+             * @description 그룹 목록 (그룹형만, 없으면 템플릿의 기본 그룹 목록)
              */
             groups?: string[] | null;
             /** @description 저장 전 구성 전체 */
@@ -8850,7 +8850,7 @@ export interface components {
             };
             /**
              * Groups
-             * @description 그룹 목록 (그룹형만, 없으면 템플릿의 예시 그룹 목록)
+             * @description 그룹 목록 (그룹형만, 없으면 템플릿의 기본 그룹 목록)
              */
             groups?: string[] | null;
             /**
@@ -8914,7 +8914,7 @@ export interface components {
             role_name: string;
             /**
              * Example Values
-             * @description 미리보기용 예시 그룹 목록
+             * @description 기본 그룹 목록 (적용할 때 미리 채움)
              */
             example_values?: string[];
             /** @description 그룹 역할의 색·권한 */

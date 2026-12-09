@@ -450,7 +450,7 @@ class _Validator:
             self.errors.append("그룹형 템플릿에는 그룹 정보가 있어야 합니다.")
             return
         self._group_role_name(group.role_name, "그룹 역할")
-        self.errors.extend(group_value_errors(group.example_values, "예시 그룹 목록"))
+        self.errors.extend(group_value_errors(group.example_values, "기본 그룹 목록"))
         self._style(group.role, "그룹 역할")
         self._limit("역할 구분", len(group.role_kinds), MAX_ROLE_KINDS)
         self._duplicates("역할 구분", [k.name for k in group.role_kinds])

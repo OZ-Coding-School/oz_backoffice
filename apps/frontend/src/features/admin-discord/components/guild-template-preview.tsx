@@ -1,16 +1,15 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Hash, Lock, Users, Volume2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Hash, Lock, Plus, Trash2, Users, Volume2 } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { errorText } from "@/features/admin-org/text";
 import type { StaffCohort } from "@/features/staff/api";
+import { CohortChooser } from "@/features/staff/components/cohort-picker";
 import { cn } from "@/lib/utils";
 
 import { OVERWRITE_LABELS } from "../api";
@@ -26,10 +25,10 @@ import {
   type Expansion,
   type PreviewExample,
 } from "../guild-template-preview";
+import { MAX_GROUPS, VALUE_LIMIT } from "../guild-template-draft";
 import { groupVariable, type GuildTemplateContent } from "../guild-templates";
 import { RoleDot } from "./guild-template-parts";
 
-const NO_COHORT = "__none";
 const NO_COHORT_LABEL = "기수 없이 (OZ · 오즈 과정 · 1기)";
 
 /**
@@ -270,7 +269,7 @@ function ServerView({ expansion, grouped }: { expansion: Expansion; grouped: boo
   );
 }
 
-/** [예시 값 바꾸기] 창 (F140): 예시 기수 · 물어볼 값 · 숫자 범위 시작 ~ 끝 · 값 목록(줄마다 하나) */
+/** [예시 값 바꾸기] 창 (F140·F154): 예시 기수(과정 | 기수 두 칸 선택기) · 물어볼 값 · 그룹 목록(줄마다 입력 + [값 추가]) */
 function ExampleDialog({
   content,
   example,
@@ -288,39 +287,30 @@ function ExampleDialog({
   const [cohortId, setCohortId] = useState(example.cohortId);
   const [variables, setVariables] = useState(example.variables);
   const label = groupVariable(content);
-  // 입력 중에는 글자로 두고 [펼쳐 보기]에서 줄마다 값으로 바꾼다
-  const [groups, setGroups] = useState(() => (example.groups ?? content.group?.example_values ?? []).join("\n"));
+  const [groups, setGroups] = useState(() => [...(example.groups ?? content.group?.example_values ?? [])]);
   const apply = () => {
-    const values = groups
-      .split("\n")
-      .map((v) => v.trim())
-      .filter(Boolean);
+    const values = groups.map((v) => v.trim()).filter(Boolean);
     onApply({ cohortId, variables, groups: label ? values : null });
   };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onCancel())}>
-      <DialogContent className="flex max-h-[85vh] max-w-120 flex-col gap-4 overflow-y-auto p-6">
+      <DialogContent
+        aria-describedby={undefined}
+        className="flex max-h-[85vh] max-w-120 flex-col gap-4 overflow-y-auto p-6"
+      >
         <DialogTitle className="text-h2 text-foreground">예시 값 바꾸기</DialogTitle>
-        <DialogDescription className="text-body text-muted-foreground">
-          미리보기에만 쓰고 템플릿에는 저장하지 않아요. 적용할 때는 기수와 값을 다시 정해요.
-        </DialogDescription>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-cohort`} className="text-body-strong text-foreground">
-            예시 기수
-          </label>
-          <Select value={cohortId ?? NO_COHORT} onValueChange={(v) => setCohortId(v === NO_COHORT ? null : v)}>
-            <SelectTrigger id={`${id}-cohort`} className="font-normal">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NO_COHORT}>{NO_COHORT_LABEL}</SelectItem>
-              {cohorts.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {cohortLabel(c)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <span className="text-body-strong text-foreground">예시 기수</span>
+          <CohortChooser
+            variant="field"
+            label="예시 기수"
+            allLabel={NO_COHORT_LABEL}
+            remember={false}
+            cohorts={cohorts}
+            value={cohortId ?? undefined}
+            onPick={(c) => setCohortId(c?.id ?? null)}
+            className="w-full"
+          />
         </div>
         {Object.keys(variables).length ? (
           <div className="flex flex-col gap-2">
@@ -341,18 +331,46 @@ function ExampleDialog({
           </div>
         ) : null}
         {label ? (
-          <div className="grid grid-cols-[120px_minmax(0,1fr)] items-start gap-3">
-            <label htmlFor={`${id}-groups`} className="truncate pt-2 text-body text-muted-foreground">
-              {label}
-            </label>
-            <Textarea
-              id={`${id}-groups`}
-              rows={3}
-              value={groups}
-              placeholder="줄마다 값 하나"
-              onChange={(e) => setGroups(e.target.value)}
-              className="font-normal"
-            />
+          <div className="flex flex-col gap-2">
+            <span className="text-body-strong text-foreground">
+              {label} 목록 {groups.length}/{MAX_GROUPS}
+            </span>
+            <ol aria-label={`${label} 목록`} className="flex flex-col gap-2">
+              {groups.map((value, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <span className="w-6 shrink-0 text-right text-caption text-muted-foreground tabular-nums">
+                    {i + 1}
+                  </span>
+                  <Input
+                    aria-label={`${label} ${i + 1}번째 값`}
+                    value={value}
+                    maxLength={VALUE_LIMIT}
+                    placeholder={label}
+                    onChange={(e) => setGroups(groups.map((x, j) => (j === i ? e.target.value : x)))}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`${i + 1}번째 값 빼기`}
+                    onClick={() => setGroups(groups.filter((_, j) => j !== i))}
+                  >
+                    <Trash2 />
+                  </Button>
+                </li>
+              ))}
+            </ol>
+            {groups.length < MAX_GROUPS ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="self-start"
+                onClick={() => setGroups([...groups, ""])}
+              >
+                <Plus />값 추가
+              </Button>
+            ) : null}
           </div>
         ) : null}
         <div className="flex justify-end gap-2">

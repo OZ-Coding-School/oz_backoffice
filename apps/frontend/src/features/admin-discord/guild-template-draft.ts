@@ -37,10 +37,6 @@ export const MAX_GROUPS = 20;
 export const VARIABLE_NAME_LIMIT = 20;
 export const VALUE_LIMIT = 100;
 export const ITEM_NAME_LIMIT = 100;
-export const MAX_ROLES = 50;
-export const MAX_CATEGORIES = 20;
-export const MAX_CHANNELS = 100;
-export const MAX_CHANNELS_PER_CATEGORY = 50;
 export const MAX_OVERWRITES = 20;
 export const TOPIC_LIMIT = 1024;
 /** 적용할 때 기수 값으로 바뀌는 시스템 변수 */
@@ -350,15 +346,15 @@ export function groupProblems(content: GuildTemplateContent): string[] {
   const label = groupVariable(content) ?? "그룹";
   const problems: string[] = [];
   const values = (g.example_values ?? []).map((v) => v.trim());
-  if (!values.length) problems.push(`예시 ${label}을 하나 이상 넣으세요.`);
-  if (values.length > MAX_GROUPS) problems.push(`예시 ${label}은 ${MAX_GROUPS}개까지예요.`);
+  if (!values.length) problems.push(`기본 ${label}을 하나 이상 넣으세요.`);
+  if (values.length > MAX_GROUPS) problems.push(`기본 ${label}은 ${MAX_GROUPS}개까지예요.`);
   values.forEach((v, i) => {
-    if (!v) problems.push(`예시 ${label} ${i + 1}번째 값을 입력하세요.`);
-    else if (v.length > VALUE_LIMIT) problems.push(`예시 ${label} ${i + 1}번째 값은 ${VALUE_LIMIT}자까지예요.`);
+    if (!v) problems.push(`기본 ${label} ${i + 1}번째 값을 입력하세요.`);
+    else if (v.length > VALUE_LIMIT) problems.push(`기본 ${label} ${i + 1}번째 값은 ${VALUE_LIMIT}자까지예요.`);
   });
   const seen = new Set<string>();
   for (const v of values.filter(Boolean)) {
-    if (seen.has(v)) problems.push(`예시 ${label} 값 '${v}'이 겹쳐요.`);
+    if (seen.has(v)) problems.push(`기본 ${label} 값 '${v}'이 겹쳐요.`);
     seen.add(v);
   }
   const kinds = (g.role_kinds ?? []).map((k) => k.name.trim());

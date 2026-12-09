@@ -170,7 +170,7 @@ export function groupVariable(content: GuildTemplateContent): string | null {
 export function groupRepeatLabel(content: GuildTemplateContent): string {
   const variable = groupVariable(content) ?? "그룹";
   const count = (content.group?.example_values ?? []).filter((v) => v.trim()).length;
-  return `${variable}마다${count ? ` · 예시 ${count}개` : ""}`;
+  return `${variable}마다${count ? ` · 기본 ${count}개` : ""}`;
 }
 
 /** 그룹 역할 이름 기본값 (G37): 유형별 앞말 + 그룹 변수 (+ `_역할 구분`) */
@@ -291,3 +291,18 @@ export function templateErrors(error: unknown, fallback: (e: unknown) => string)
   }
   return [fallback(error)];
 }
+
+/** 그룹 역할 도움말 (F157): 그룹 역할 설정 옆 `?` */
+export function groupRoleHelp(variable: string | null): string {
+  const v = variable ?? "그룹";
+  return `그룹 역할은 ${v}마다 하나씩 만드는 역할이에요. 역할 구분(예: 강사)이 있으면 구분마다 역할을 하나 더 만들어요. 여기서 정한 이름 규칙과 색·표시·멘션·권한을 모든 ${v}의 역할이 그대로 따라요 — 적용할 때 더한 ${v}도 같아요.`;
+}
+
+/** 그룹형 템플릿 항목의 구분 (F160): 그룹 카테고리 / 공통 채널 … (채널이 그룹 카테고리 안이면 그룹 채널) */
+export function groupScopeText(noun: "카테고리" | "채널" | "역할", mode: "group" | "inherit" | "common"): string {
+  return `${mode === "common" ? "공통" : "그룹"} ${noun}`;
+}
+
+/** 구분 줄의 `?` 도움말 (F160) */
+export const GROUP_SCOPE_HELP =
+  "그룹 카테고리/채널은 그룹마다 생성되고, 공통 카테고리/채널은 모든 그룹이 함께 써요. 수정에서 변경할 수 없어요.";
