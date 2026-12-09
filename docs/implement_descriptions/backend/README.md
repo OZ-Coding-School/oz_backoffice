@@ -173,4 +173,4 @@
 | 169 | [서버 템플릿 그룹별 역할 설정 폐기 (DB-9m)](169_discord_guild_template_remove_group_overrides.md) | 완료 (#302) |
 | 170 | [과정별 디스코드 대시보드 API (DB-10d)](170_discord_bootcamp_dashboard.md) | 완료 (#306) |
 | 171 | [과정 대시보드 다시 설계 (DB-10e)](171_discord_bootcamp_dashboard_redesign.md) | 완료 (#308) |
-| 172 | [디스코드 대시보드 API 삭제 (DB-10f)](172_discord_dashboard_removal.md) | PR 진행 중 |
+| 172 | [디스코드 대시보드 API 삭제 (DB-10f)](172_discord_dashboard_removal.md) | 완료 (#310) |

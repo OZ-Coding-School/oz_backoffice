@@ -1,6 +1,6 @@
 # 172. 디스코드 대시보드 API 삭제 (DB-10f)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #310
 - 관련 결정: `docs/decisions.md` G43·F166 (G19·G41·G42·F164·F165 폐기)
 - 이전 기록: [146](146_discord_dashboard_course.md) · [147](147_discord_dashboard_alumni.md) · [148](148_discord_dashboard_service.md) · [170](170_discord_bootcamp_dashboard.md) · [171](171_discord_bootcamp_dashboard_redesign.md)
