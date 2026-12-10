@@ -206,10 +206,10 @@ gcloud pubsub subscriptions create oz-meet-events-pull \
 
 ### 9-1. Slack 앱
 1. [api.slack.com/apps](https://api.slack.com/apps)에서 앱을 만든다(기존 Auto_monitor 앱을 그대로 써도 된다. 예전 예시 파일에 토큰이 들어간 이력이 있어 **토큰 재발급을 권장**한다). Slack CLI로 만드는 워크플로우용 앱(Deno 함수)이 아니라 일반 앱이어야 Request URL을 넣을 수 있다. **Request URL은 앱마다 하나**라 개발용(터널 주소)과 운영용 앱을 따로 만든다.
-2. **OAuth & Permissions → Bot Token Scopes**: `channels:history`, `groups:history`(로그 채널 메시지 이벤트를 받는 데 필요. 채널을 읽어 오지는 않는다), `channels:read`, `groups:read`, `users:read`, `chat:write`. 워크스페이스에 설치하고 **Bot User OAuth Token**(`xoxb-…`)을 복사한다.
+2. **OAuth & Permissions → Bot Token Scopes**: `channels:history`, `groups:history`(로그 채널 메시지 이벤트를 받는 데 필요. 채널을 읽어 오지는 않는다), `channels:read`, `groups:read`, `users:read`, `chat:write`, `groups:write`(화면에서 비공개 알림·ZEP 로그 채널 만들기, T27). 워크스페이스에 설치하고 **Bot User OAuth Token**(`xoxb-…`)을 복사한다.
 3. **Basic Information → Signing Secret**을 복사한다. 워크스페이스 ID(`T…`)는 연결 상태 화면(`GET /api/v1/admin/attendance/connection`)의 `team_id`로도 확인할 수 있다.
 4. **Event Subscriptions**: 켜고 Request URL `https://<백엔드>/api/v1/integrations/slack/events`(Slack이 `url_verification`으로 확인하므로 AT-6 배포 뒤에 넣는다), **Subscribe to bot events**에 `message.channels`·`message.groups`. **Interactivity**: Request URL `https://<백엔드>/api/v1/integrations/slack/interactions`(AT-9 뒤). 바꾸면 앱을 다시 설치한다.
-5. **ZEP 로그 채널**과 **과정별 Slack 알림 채널**에 봇을 초대한다(`/invite @봇`). 봇은 들어간 채널의 새 메시지만 받는다. 채널 ID(`C…`)는 채널 정보 맨 아래에서 복사해 기수 감시 설정·과정 알림 채널에 넣는다.
+5. **ZEP 로그 채널**과 **과정별 Slack 알림 채널**에 봇을 초대한다(`/invite @봇`). 출결 설정 화면의 [채널 만들기]로 만든 채널에는 봇이 이미 들어가 있다. 봇은 들어간 채널의 새 메시지만 받는다. 채널 ID(`C…`)는 채널 정보 맨 아래에서 복사해 기수 감시 설정·과정 알림 채널에 넣는다.
 6. 환경 변수: `SLACK_DRIVER=slack`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID`.
 
 ### 9-2. Discord 봇 (디스코드 관리와 공유, T10)
