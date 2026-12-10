@@ -86,3 +86,26 @@ def test_reach() -> None:
     assert day.reach(kst(12, 10), m(20), limit) == kst(12, 50)  # 이미 닿음 → 다음 구간 시작
     assert day.reach(kst(18, 30), m(0), limit) is None  # 오늘 안에 닿지 않음
     assert day.reach(kst(19, 0), m(30), limit) is None
+
+
+@pytest.mark.parametrize(
+    ("exited", "deadline"),
+    [
+        (kst(10, 30), kst(10, 40)),  # 수업 중: 시계 그대로
+        (kst(11, 45), kst(12, 55)),  # 점심 전 5분 + 점심 뒤 5분 (T34)
+        (kst(11, 40), kst(11, 50)),  # 점심 시작에 딱 닿음
+        (kst(12, 0), kst(13, 0)),  # 점심 중에 나가면 점심 끝부터
+        (kst(9, 30), kst(10, 20)),  # 입실 시간 전이면 입실 시간(10:10)부터
+        (kst(18, 35), kst(18, 45)),  # 퇴실 시간 이후는 시계 그대로
+        (kst(19, 0), kst(19, 10)),
+    ],
+)
+def test_reentry_deadline_skips_before_entry_and_lunch(
+    exited: datetime, deadline: datetime
+) -> None:
+    assert DaySchedule.of(settings(), DAY).reentry_deadline(exited) == deadline
+
+
+def test_reentry_deadline_when_lunch_is_before_entry() -> None:
+    s = settings(entry_minute=13 * 60, exit_minute=18 * 60)  # 점심(11:50~12:50)이 입실 전
+    assert DaySchedule.of(s, DAY).reentry_deadline(kst(12, 0)) == kst(13, 10)

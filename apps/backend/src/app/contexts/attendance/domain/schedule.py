@@ -3,6 +3,7 @@
 - 감시일: 수업 요일(ISO 1=월~7=일)이고 공휴일·휴강일이 아닌 날.
 - 수강생 감시 제외: 수강 중이 아니거나 일시 제외 기간(시작일~끝날, 끝날이 없으면 계속) 안.
 - 감시 구간: `입실 시간 + 지각 유예` ~ `퇴실 시간`에서 점심을 뺀 시간. 휴식은 이 안의 시간만 센다.
+- 조기 퇴실의 재입실 대기: 입실 시간 전과 점심을 빼고 센다. 퇴실 시간 이후는 시계 그대로(T34).
 
 하루 중 시각은 한국 시각의 '자정부터 지난 분'으로 설정에 있고, 여기서 그날의 UTC 시각으로 바꾼다.
 """
@@ -101,3 +102,25 @@ class DaySchedule:
                 return lo + need
             need -= e - lo
         return None
+
+    def reentry_deadline(self, exited_at: datetime) -> datetime:
+        """`exited_at`에 나간 수강생이 이 시각까지 돌아오면 조기 퇴실이 아니다(T34).
+
+        입실 시간 전과 점심시간은 대기 시간에 넣지 않는다. 예: 11:45 퇴장, 점심 11:50~12:50,
+        대기 10분 → 11:50까지 5분 + 12:50부터 5분 = 12:55. 퇴실 시간 이후는 시계 그대로.
+        """
+        lunch_start, lunch_end = max(self.lunch_start, self.entry), max(self.lunch_end, self.entry)
+        counting: list[tuple[datetime, datetime | None]] = []
+        if lunch_start < lunch_end:
+            counting.append((self.entry, lunch_start))
+            counting.append((lunch_end, None))
+        else:
+            counting.append((self.entry, None))
+        need = self.reentry_wait
+        for start, end in counting:
+            lo = max(start, exited_at)
+            if end is None or lo + need <= end:
+                return lo + need
+            if lo < end:
+                need -= end - lo
+        raise AssertionError("마지막 조각은 끝이 없다")  # pragma: no cover
