@@ -28,6 +28,8 @@ import { NO_TEAM_LABEL } from "../groups";
 const SCOPE_TITLES = { COURSE: "담당 과정", COHORT: "담당 기수" } as const;
 const DISCORD_HELP =
   "디스코드 메시지의 {운영 매니저}·{조교} 태그가 이 사용자를 멘션해요. 디스코드 개발자 모드에서 프로필을 우클릭해 'ID 복사'로 얻어요.";
+const SLACK_HELP =
+  "출결 알림에서 이 직원을 태그하고, 출결 Slack 채널을 만들 때 초대해요. Slack에서 프로필을 열고 ⋯ → '멤버 ID 복사'로 얻어요.";
 const SUPER_ADMIN_HELP = "직위와 상관없이 모든 권한과 모든 데이터를 볼 수 있어요. 최고 관리자만 바꿀 수 있어요.";
 const DATA_SCOPE_HELP =
   "직위에 따라 정해져요. '담당 과정·기수만'이면 담당한 과정·기수의 데이터만, '모든 과정·기수'면 전체를 볼 수 있어요.";
@@ -139,6 +141,9 @@ function EmployeeView({ employee, options }: { employee: Employee; options: Staf
         <Row label="디스코드 ID" help={DISCORD_HELP}>
           <span className="break-all">{employee.discord_user_id ?? "—"}</span>
         </Row>
+        <Row label="Slack 멤버 ID" help={SLACK_HELP}>
+          <span className="break-all">{employee.slack_member_id ?? "—"}</span>
+        </Row>
       </Section>
     </>
   );
@@ -146,6 +151,7 @@ function EmployeeView({ employee, options }: { employee: Employee; options: Staf
 
 function errorText(e: unknown): string {
   if (e instanceof ApiError && e.code === "employee_discord_id_taken") return "다른 직원이 이미 쓰는 디스코드 ID예요.";
+  if (e instanceof ApiError && e.code === "employee_slack_id_taken") return "다른 직원이 이미 쓰는 Slack 멤버 ID예요.";
   return e instanceof ApiError ? e.message : "저장하지 못했어요. 잠시 후 다시 시도해 주세요.";
 }
 
@@ -181,6 +187,7 @@ function EmployeeForm({
       }),
       is_super_admin: employee.is_super_admin,
       discord_user_id: employee.discord_user_id ?? "",
+      slack_member_id: employee.slack_member_id ?? "",
     }),
     [options, employee],
   );
@@ -417,6 +424,26 @@ function FormSections({
             </>
           ) : (
             <span className="break-all">{employee.discord_user_id ?? "—"}</span>
+          )}
+        </Row>
+        <Row label="Slack 멤버 ID" htmlFor={`${id}-slack`} help={SLACK_HELP}>
+          {editable.org ? (
+            <>
+              <Input
+                id={`${id}-slack`}
+                maxLength={32}
+                autoCapitalize="characters"
+                placeholder="멤버 ID (예: U012AB3CD)"
+                aria-invalid={!!errors.slack_member_id}
+                className="font-normal"
+                {...form.register("slack_member_id")}
+              />
+              {errors.slack_member_id ? (
+                <p className="mt-1 text-caption font-normal text-destructive-text">{errors.slack_member_id.message}</p>
+              ) : null}
+            </>
+          ) : (
+            <span className="break-all">{employee.slack_member_id ?? "—"}</span>
           )}
         </Row>
       </Section>
