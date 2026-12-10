@@ -72,6 +72,8 @@ class BootcampModel(models.Model):
     airtable_cohort_prefix = fields.CharField(max_length=50, null=True, unique=True)
     # 디스코드 역할부여 연동 값 (decisions G6). 동기화가 덮어쓰지 않는다
     crm_base_id = fields.CharField(max_length=100, null=True)  # 베이스캠프 CRM 모집 Base ID
+    # 출결 감시 과정 Slack 알림 채널 (decisions T19)
+    attendance_slack_channel_id = fields.CharField(max_length=32, null=True)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 

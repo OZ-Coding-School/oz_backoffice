@@ -449,6 +449,7 @@ Table bootcamps {
   code varchar(20) [not null, unique, note: "AH, AL, GM, PD, ..."]
   airtable_cohort_prefix varchar(50) [null, unique, note: "Airtable 수강생 명단 기수 값의 과정 별칭 ('헬스케어 3기'의 '헬스케어'). null이면 명단 동기화 대상 아님 (decisions A18)"]
   crm_base_id varchar(100) [null, note: "디스코드 베이스캠프 역할부여용 CRM 모집 Base ID (G6, 동기화가 덮어쓰지 않음)"]
+  attendance_slack_channel_id varchar(32) [null, note: "출결 감시 과정 Slack 알림 채널 (T19, 동기화가 덮어쓰지 않음)"]
   is_active bool [not null, default: true, note: "과정 활성화 여부"]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
@@ -1030,114 +1031,93 @@ Table mentoring_chat_reads {
 // TODO(보류): 신청/승인/반려/취소 알림 — 알림 방식 확정 후 발송 아웃박스(중복 방지) 테이블 추가
 
 // ==============================================
-// 출결 감시 (Auto_monitor 이전, decisions T1~T14)
-// 수강생 ZEP·Discord·일시 감시 제외는 students, Slack ID는 employees 칸.
+// 출결 감시 (Auto_monitor 이전, decisions T1~T28)
+// 수강생 ZEP·Discord·일시 감시 제외는 students, Slack ID는 employees, 과정 알림 채널은 bootcamps 칸.
 // 알림 담당(조교 = cohort_staffs, 매니저 = bootcamp_staffs 중 '운영 매니저')은 계산한다 (T4).
-// 변경 이력·발송 확인은 audit_logs, 처리 영수증·수정 기록·일일 마커·워커 상태는 Redis (T14)
+// 변경 이력·발송 확인은 audit_logs, 수강생 감시 상태·워커 상태는 Redis (T24)
 // ==============================================
 Table attendance_settings {
-  note: "기수 출결 설정 1행 (T1·T7·T14). 시각은 한국 시각 자정부터 지난 분. 기준 시간 20분은 고정이라 칸이 없다"
+  note: "기수 출결 감시 설정 1행 (T15·T19·T24). 시각은 한국 시각 자정부터 지난 분"
 
   id uuid [pk, note: "default=uuid7 사용"]
   cohort_id uuid [not null, unique, ref: - cohorts.id]
   status AttendanceStatus [not null, default: 'DRAFT', note: "운영 상태"]
   monitoring_enabled bool [not null, default: false, note: "감시"]
-  notifications_enabled bool [not null, default: false, note: "발송"]
-  notify_slack bool [not null, default: true]
-  notify_discord bool [not null, default: false]
-  activated_at timestamptz [null, note: "감시 시작 시각. 이전 메시지는 수집하지 않는다"]
-  zep_channel_ids "text[]" [not null, default: '{}', note: "ZEP 로그 Slack 채널 (5개까지, 한 채널은 한 기수만 — 저장 때 검사, GIN 인덱스)"]
-  notice_channel_ids "text[]" [not null, default: '{}', note: "사전 공유 Slack 채널 (5개까지, 기수끼리 공유 가능, GIN 인덱스)"]
+  notifications_enabled bool [not null, default: false, note: "발송 (감시 중일 때만)"]
+  notify_slack bool [not null, default: true, note: "과정 Slack 알림 채널"]
+  notify_discord bool [not null, default: false, note: "수강생 Discord DM"]
+  activated_at timestamptz [null, note: "마지막 감시 시작 시각"]
+  zep_log_channel_id varchar(32) [null, note: "ZEP 로그 Slack 채널 (여러 기수가 같은 채널 가능, 수신 때 찾는 인덱스)"]
   class_days "smallint[]" [not null, default: '{1,2,3,4,5}', note: "수업 요일 (ISO 1~7)"]
-  class_start_minute smallint [not null, default: 600]
-  class_end_minute smallint [not null, default: 1130]
+  entry_minute smallint [not null, default: 610, note: "입실 시간 (정규 일정 시작) 10:10"]
+  exit_minute smallint [not null, default: 1120, note: "퇴실 시간 (정규 일정 종료) 18:40"]
+  late_grace_minutes smallint [not null, default: 10, note: "지각 유예"]
   lunch_start_minute smallint [not null, default: 710]
   lunch_end_minute smallint [not null, default: 770]
-  tracking_delay_minutes smallint [not null, default: 0, note: "수업 시작 뒤 감시를 시작하기까지"]
-  camera_on_confirm_minutes smallint [not null, default: 3, note: "카메라 ON을 이만큼 유지해야 누적 초기화"]
-  closed_days "date[]" [not null, default: '{}', note: "출결 휴강일 (T7). 법정공휴일은 public_holidays"]
-  ignored_zep_nicknames "text[]" [not null, default: '{}', note: "감시 제외 ZEP 닉네임 (강사·조교·녹화 계정, 300개까지)"]
-  discord_mode DiscordMode [not null, default: 'OFF']
-  discord_channel_id varchar(32) [null, note: "채널 안내·DM 실패 시 채널 (서버는 cohorts.discord_guild_id, T10)"]
-  fallback_to_channel bool [not null, default: false]
-  cooldown_minutes smallint [not null, default: 60, note: "Discord 재발송 간격"]
-  notify_absence bool [not null, default: true]
-  notify_camera_off bool [not null, default: true]
-  absence_message text [not null, note: "치환 {이름} {시간} {기준} {시작}"]
-  camera_off_message text [not null]
+  closed_days "date[]" [not null, default: '{}', note: "출결 휴강일 (T7, 366개까지). 법정공휴일은 public_holidays"]
+  break_limit_minutes smallint [not null, default: 20, note: "회당 휴식 제한"]
+  daily_break_limit_minutes smallint [not null, default: 60, note: "하루 휴식 총량"]
+  admin_basis AttendanceAdminBasis [not null, default: 'DAILY_TOTAL', note: "행정 처리 기준. 고른 쪽 초과가 조치 필요"]
+  reentry_wait_minutes smallint [not null, default: 10, note: "조기 퇴실로 보기 전 재입실 대기"]
+  dm_messages jsonb [not null, note: "구분 5개(LATE_ENTRY·NO_ENTRY·EARLY_EXIT·BREAK_OVER_LIMIT·DAILY_BREAK_OVER_LIMIT) → Discord DM 문구"]
   revision int [not null, default: 0, note: "저장마다 +1 (낙관적 잠금)"]
   delivery_revision int [not null, default: 0, note: "발송 조건이 바뀔 때만 +1 (발송 유효성)"]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
+  indexes {
+    zep_log_channel_id
+  }
   checks {
-    `cardinality(zep_channel_ids) <= 5 AND cardinality(notice_channel_ids) <= 5` [name: "check_attendance_channels"]
-    `cardinality(ignored_zep_nicknames) <= 300` [name: "check_attendance_ignored_nicknames"]
     `cardinality(class_days) BETWEEN 1 AND 7 AND class_days <@ ARRAY[1,2,3,4,5,6,7]::smallint[]` [name: "check_attendance_class_days"]
-    `class_start_minute >= 0 AND class_start_minute < class_end_minute AND class_end_minute <= 1440` [name: "check_attendance_class_time"]
+    `entry_minute >= 0 AND late_grace_minutes >= 0 AND entry_minute + late_grace_minutes < exit_minute AND exit_minute <= 1440` [name: "check_attendance_class_time"]
     `lunch_start_minute >= 0 AND lunch_start_minute < lunch_end_minute AND lunch_end_minute <= 1440` [name: "check_attendance_lunch_time"]
-    `tracking_delay_minutes >= 0 AND camera_on_confirm_minutes >= 0 AND cooldown_minutes >= 0` [name: "check_attendance_minutes"]
+    `break_limit_minutes >= 1 AND daily_break_limit_minutes >= 1 AND reentry_wait_minutes >= 0` [name: "check_attendance_break_limits"]
+    `cardinality(closed_days) <= 366` [name: "check_attendance_closed_days"]
+    `jsonb_typeof(dm_messages) = 'object' AND dm_messages ?& ARRAY['LATE_ENTRY','NO_ENTRY','EARLY_EXIT','BREAK_OVER_LIMIT','DAILY_BREAK_OVER_LIMIT'] AND dm_messages - ARRAY['LATE_ENTRY','NO_ENTRY','EARLY_EXIT','BREAK_OVER_LIMIT','DAILY_BREAK_OVER_LIMIT'] = '{}'::jsonb` [name: "check_attendance_dm_messages"]
     `revision >= 0 AND delivery_revision >= 0` [name: "check_attendance_revisions"]
   }
 }
 
-Table attendance_inbox_events {
-  note: "Slack 웹훅이 저장한 처리 대기 이벤트. 1분 작업이 엔진 상태와 같은 트랜잭션에서 처리하고 지운다 (T14). 남은 행은 7일 뒤 정리"
-
-  event_key varchar(64) [pk, note: "sha256(generation:channel:ts:version:text|deleted)"]
-  cohort_id uuid [not null, ref: > cohorts.id, note: "ON DELETE CASCADE"]
-  generation varchar(36) [not null, note: "당일 재생 세대"]
-  channel_id varchar(32) [not null]
-  ts varchar(32) [not null, note: "Slack 메시지 ts"]
-  text text [not null]
-  is_notice bool [not null, default: false, note: "사전 공유 채널 메시지"]
-  deleted bool [not null, default: false]
-  version int [not null, default: 0]
-  order_key varchar(120) [not null, note: "발생시각13자리:ts:channel:id"]
-  received_at timestamptz [not null]
-
-  indexes {
-    (cohort_id, generation, order_key)
-    received_at
-  }
-}
-
-Table attendance_cohort_states {
-  note: "기수 엔진 상태 1행. 원본 state·history·events 문서를 합쳤다. 매분 덮어쓴다 (T14)"
-
-  id uuid [pk, note: "default=uuid7 사용"]
-  cohort_id uuid [not null, unique, ref: - cohorts.id, note: "ON DELETE CASCADE"]
-  generation varchar(36) [not null]
-  log_version int [not null, default: 0]
-  processed_at timestamptz [null]
-  caught_up bool [not null, default: false]
-  checkpoint jsonb [null, note: "엔진 체크포인트 (타이머·공지·버전)"]
-  dashboard jsonb [null, note: "현황 스냅샷 (닉네임 변경 확인 후보 포함)"]
-  pending_alerts jsonb [not null, default: '[]']
-  cooldowns jsonb [not null, default: '{}']
-  daily_counters jsonb [not null, default: '{}']
-  observed_names jsonb [not null, default: '[]']
-  unregistered_names jsonb [not null, default: '[]']
-  alert_audit jsonb [null]
-  summary_snapshot jsonb [null]
-  history jsonb [not null, default: '{}', note: "Slack 이력 복구 진행 (mode·complete·channels·cursor·next_at·last_synced_at·error)"]
-  updated_at timestamptz [not null, default: `now()`]
-}
-
-Table attendance_daily_reports {
-  note: "수업 종료 집계 (영구, T6)"
+Table zep_daily_logs {
+  note: "일별 ZEP 판정 기록 (T23). 판정 한 건 = 한 행, 휴식 한 번은 한 행이고 구분은 진행에 따라 올라간다. 영구 보관"
 
   id uuid [pk, note: "default=uuid7 사용"]
   cohort_id uuid [not null, ref: > cohorts.id]
-  report_date date [not null, note: "한국 날짜"]
-  report jsonb [not null]
-  generation varchar(36) [not null]
-  revision int [not null]
-  log_version int [not null]
+  student_id uuid [not null, ref: > students.id]
+  log_date date [not null, note: "한국 날짜"]
+  event_type ZepEventType [not null, note: "ATTENDANCE(입/퇴실) | CAMERA(휴식)"]
+  category ZepLogCategory [not null]
+  status ZepLogStatus [not null]
+  judged_status ZepLogStatus [not null, note: "판정 때 상태 (처리 완료 뒤에도 남김, RESOLVED 아님)"]
+  started_at timestamptz [not null, note: "입실·퇴실 시각, 휴식은 꺼진 때"]
+  ended_at timestamptz [null, note: "휴식은 켠 때, 조기 퇴실은 다시 들어온 때"]
+  break_minutes smallint [null, note: "휴식 분 (감시 구간 안, 점심 제외)"]
+  daily_break_minutes smallint [null, note: "이 휴식까지 하루 누계"]
+  ongoing bool [not null, default: false, note: "진행 중인 휴식·조기 퇴실"]
+  start_message_ts varchar(32) [null, note: "시작 근거 Slack 메시지 ts (T28, 채널은 기수 ZEP 로그 채널)"]
+  start_message_text text [null, note: "시작 근거 메시지 원문"]
+  end_message_ts varchar(32) [null, note: "끝 근거 Slack 메시지 ts"]
+  end_message_text text [null]
+  resolution_reason ZepResolutionReason [null, note: "사유 처리 (T22)"]
+  resolution_memo text [null, note: "OTHER면 필수"]
+  resolved_by uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
+  resolved_at timestamptz [null]
   created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (cohort_id, report_date) [unique]
+    (cohort_id, log_date, status)
+    (student_id, log_date)
+    (student_id, log_date) [unique, name: "uid_zep_daily_logs_entry", note: "raw SQL 부분 유니크: WHERE category IN ('NORMAL_ENTRY','LATE_ENTRY')"]
+    (student_id, log_date) [unique, name: "uid_zep_daily_logs_no_entry", note: "raw SQL 부분 유니크: WHERE category = 'NO_ENTRY'"]
+    (student_id, log_date) [unique, name: "uid_zep_daily_logs_exit", note: "raw SQL 부분 유니크: WHERE category = 'NORMAL_EXIT'"]
+  }
+  checks {
+    `(event_type = 'ATTENDANCE' AND category IN ('NORMAL_ENTRY','LATE_ENTRY','NO_ENTRY','NORMAL_EXIT','EARLY_EXIT')) OR (event_type = 'CAMERA' AND category IN ('NORMAL_BREAK','BREAK_OVER_LIMIT','DAILY_BREAK_OVER_LIMIT'))` [name: "check_zep_daily_logs_category"]
+    `status IN ('NORMAL','CHECK_REQUIRED','ACTION_REQUIRED','RESOLVED') AND judged_status IN ('NORMAL','CHECK_REQUIRED','ACTION_REQUIRED')` [name: "check_zep_daily_logs_status"]
+    `(status = 'RESOLVED') = (resolution_reason IS NOT NULL AND resolved_at IS NOT NULL) AND (resolution_reason IS DISTINCT FROM 'OTHER' OR length(btrim(resolution_memo)) > 0)` [name: "check_zep_daily_logs_resolution"]
+    `(ended_at IS NULL OR ended_at >= started_at) AND (break_minutes IS NULL OR break_minutes >= 0) AND (daily_break_minutes IS NULL OR daily_break_minutes >= 0)` [name: "check_zep_daily_logs_time"]
   }
 }
 
@@ -1147,6 +1127,7 @@ Table attendance_deliveries {
   id varchar(64) [pk, note: "결정적 해시 (중복 발송 방지)"]
   cohort_id uuid [not null, ref: > cohorts.id]
   kind DeliveryKind [not null]
+  zep_daily_log_id uuid [null, ref: > zep_daily_logs.id, note: "판정 알림의 기록 (요약은 null)"]
   channel DeliveryChannel [not null]
   delivery_revision int [not null, note: "만들 때의 발송 조건 버전"]
   message jsonb [not null]
@@ -1160,10 +1141,7 @@ Table attendance_deliveries {
   provider_channel_id varchar(32) [null]
   message_url varchar(500) [null]
   transitions jsonb [not null, default: '[]', note: "상태 이력 [{at, status, reason}]"]
-  slack_confirmation jsonb [null]
-  recovery_confirmation jsonb [null]
-  guidance_completion jsonb [null, note: "안내 완료 버튼 {user_id, at, label}"]
-  guidance_update jsonb [null]
+  resolution_update jsonb [null, note: "사유 처리(T22) 뒤 Slack 메시지 표시 수정 예약"]
   edit_lease_until timestamptz [null]
   manual_retries smallint [not null, default: 0, note: "운영진 다시 보내기 (3회까지)"]
   reviewed_by uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
@@ -1176,6 +1154,7 @@ Table attendance_deliveries {
     (status, lease_until)
     (cohort_id, created_at)
     (cohort_id, status, created_at)
+    zep_daily_log_id
   }
   checks {
     `review_decision IS NULL OR review_decision IN ('DELIVERED', 'NOT_DELIVERED')` [name: "check_attendance_delivery_review"]
@@ -1439,15 +1418,45 @@ Enum AttendanceStatus {
   ARCHIVED [note: "보관"]
 }
 
-Enum DiscordMode {
-  OFF
-  DM
-  CHANNEL
+Enum AttendanceAdminBasis {
+  PER_BREAK [note: "회당 휴식시간 초과"]
+  DAILY_TOTAL [note: "휴식시간 총량 초과"]
+}
+
+Enum ZepEventType {
+  ATTENDANCE [note: "입실·퇴실"]
+  CAMERA [note: "카메라 (휴식)"]
+}
+
+Enum ZepLogCategory {
+  NORMAL_ENTRY [note: "정상 입실"]
+  LATE_ENTRY [note: "지각 입실"]
+  NO_ENTRY [note: "미입실"]
+  NORMAL_EXIT [note: "정상 퇴실"]
+  EARLY_EXIT [note: "조기 퇴실"]
+  NORMAL_BREAK [note: "정상 휴식"]
+  BREAK_OVER_LIMIT [note: "회당 휴식시간 초과"]
+  DAILY_BREAK_OVER_LIMIT [note: "휴식시간 총량 초과"]
+}
+
+Enum ZepLogStatus {
+  NORMAL [note: "정상"]
+  CHECK_REQUIRED [note: "확인 필요"]
+  ACTION_REQUIRED [note: "조치 필요"]
+  RESOLVED [note: "처리 완료"]
+}
+
+Enum ZepResolutionReason {
+  NETWORK [note: "네트워크 장애(재접속)"]
+  PRE_APPROVED [note: "사전 승인(지각·외출·조퇴)"]
+  OUTING_ADMIN [note: "외출 처리(행정)"]
+  BREAK_HANDLED [note: "휴식 시간 처리"]
+  OTHER [note: "기타 (메모 필수)"]
 }
 
 Enum DeliveryKind {
-  ALERT [note: "20·25·30분 알림과 복귀 알림"]
-  DAILY_SUMMARY [note: "수업 종료 집계 요약"]
+  LOG_ALERT [note: "정상이 아닌 판정 알림"]
+  DAILY_SUMMARY [note: "수업 종료 요약"]
 }
 
 Enum DeliveryChannel {
