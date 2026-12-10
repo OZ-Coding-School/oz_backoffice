@@ -61,3 +61,12 @@ class DiscordDirectory(Protocol):
     async def guild_name(self, guild_id: str) -> str | None:
         """봇이 들어간 서버 이름. 봇이 없거나 없는 서버면 None."""
         ...
+
+    async def guild_members(self, guild_id: str) -> list[DirectoryMember]:
+        """서버 멤버(봇 제외). `name`은 서버 별명 > 표시 이름 > 사용자 이름,
+        `real_name`은 사용자 이름."""
+        ...
+
+    async def send_direct_message(self, user_id: str, content: str) -> None:
+        """DM을 보낸다. 실패는 `MessagingError`(`dm_blocked`·`unknown_user`·`http_*`)."""
+        ...

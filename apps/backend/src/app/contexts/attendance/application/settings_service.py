@@ -31,6 +31,7 @@ class AlertStaffMember:
     employee_id: uuid.UUID
     name: str
     slack_member_id: str | None
+    discord_user_id: str | None = None  # 시험 DM 받을 곳 (T31)
 
 
 @dataclass(frozen=True, slots=True)

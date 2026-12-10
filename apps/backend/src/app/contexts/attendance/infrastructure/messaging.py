@@ -94,6 +94,25 @@ class DiscordGateway:
             raise MessagingError(_reason(e)) from e
         return guild.name if guild else None
 
+    async def guild_members(self, guild_id: str) -> list[DirectoryMember]:
+        try:
+            rows = await self._client.list_members(guild_id)
+        except DiscordApiError as e:
+            raise MessagingError(_reason(e)) from e
+        return [DirectoryMember(id=m.id, name=m.name, real_name=m.username) for m in rows]
+
+    async def send_direct_message(self, user_id: str, content: str) -> None:
+        try:
+            await self._client.send_direct_message(user_id, content)
+        except DiscordApiError as e:
+            raise MessagingError(_reason(e)) from e
+
+
+# Discord 오류 코드 → 이유 (DM 실패를 나눠 보여 준다)
+_DISCORD_CODES = {50007: "dm_blocked", 10013: "unknown_user", 50035: "unknown_user"}
+
 
 def _reason(error: DiscordApiError) -> str:
-    return "network_error" if error.status == 0 else f"http_{error.status}"
+    if error.status == 0:
+        return "network_error"
+    return _DISCORD_CODES.get(error.code or 0) or f"http_{error.status}"

@@ -14316,6 +14316,114 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/discord/members": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Get Discord Members",
+        "description": "기수 디스코드 서버의 멤버(봇 제외, 이름순). 서버가 연결되지 않았으면 422\n`discord_guild_not_linked`, 봇이 서버에 없으면 422 `discord_bot_not_in_guild`,\nDiscord 설정이 없거나 호출이 실패하면 503. console이면 빈 목록.",
+        "operationId": "get_discord_members_api_v1_admin_cohorts__cohort_id__attendance_discord_members_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceDiscordMembersResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/discord/test": {
+      "post": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Send Discord Test",
+        "description": "저장된 설정의 그 구분 DM 문구로 **요청한 운영진 본인**에게 `[시험]` DM을 보낸다(T31).\n직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`, DM이 막혔으면 422\n`discord_dm_blocked`, DM 구분이 아니면 422 `invalid_dm_category`.",
+        "operationId": "send_discord_test_api_v1_admin_cohorts__cohort_id__attendance_discord_test_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceDiscordTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceDiscordTestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/discord/guilds": {
       "get": {
         "tags": [
@@ -20369,6 +20477,73 @@
         ],
         "title": "AttendanceCreatedChannelResponse"
       },
+      "AttendanceDiscordMemberResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Discord 사용자 ID"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "서버 별명 > 표시 이름 > 사용자 이름"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "student_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Id",
+            "description": "이 ID로 연결된 이 기수 수강생 (없으면 null)"
+          },
+          "student_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "username",
+          "student_id",
+          "student_name"
+        ],
+        "title": "AttendanceDiscordMemberResponse"
+      },
+      "AttendanceDiscordMembersResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceDiscordMemberResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AttendanceDiscordMembersResponse"
+      },
       "AttendanceDiscordStatusResponse": {
         "properties": {
           "state": {
@@ -20422,6 +20597,52 @@
           "state"
         ],
         "title": "AttendanceDiscordStatusResponse"
+      },
+      "AttendanceDiscordTestRequest": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/LogCategory",
+            "description": "DM 문구 구분 (LATE_ENTRY·NO_ENTRY·EARLY_EXIT·BREAK_OVER_LIMIT·DAILY_BREAK_OVER_LIMIT)"
+          },
+          "student_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Id",
+            "description": "문구의 `{이름}`에 넣을 수강생 (없으면 운영진 이름)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category"
+        ],
+        "title": "AttendanceDiscordTestRequest"
+      },
+      "AttendanceDiscordTestResponse": {
+        "properties": {
+          "sent": {
+            "type": "boolean",
+            "title": "Sent",
+            "description": "실제로 보냈는지 (Discord가 console이면 false)"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "보낸 문구"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sent",
+          "content"
+        ],
+        "title": "AttendanceDiscordTestResponse"
       },
       "AttendanceFieldChangeResponse": {
         "properties": {
@@ -31764,6 +31985,21 @@
         },
         "type": "object",
         "title": "LivenessResponse"
+      },
+      "LogCategory": {
+        "type": "string",
+        "enum": [
+          "NORMAL_ENTRY",
+          "LATE_ENTRY",
+          "NO_ENTRY",
+          "NORMAL_EXIT",
+          "EARLY_EXIT",
+          "NORMAL_BREAK",
+          "BREAK_OVER_LIMIT",
+          "DAILY_BREAK_OVER_LIMIT"
+        ],
+        "title": "LogCategory",
+        "description": "판정 구분 (T20·T23)."
       },
       "LoginRequest": {
         "properties": {
