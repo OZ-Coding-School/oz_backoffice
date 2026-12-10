@@ -1,7 +1,7 @@
 # 113. 직원 패널 Slack 멤버 ID (출결 T4)
 
 - 상태: PR 진행 중
-- 관련 PR: (생성 후 기록)
+- 관련 PR: #315
 - 관련 결정: `docs/decisions.md` T4·T27, 계획 `docs/implement_plans/attendance_frontend.md` §1(직원 패널 Slack 멤버 ID 줄)
 - 백엔드: [backend/173](../backend/173_attendance_settings.md)(직원 Slack 멤버 ID API, #313)
 - 이전 기록: [79. 학사·직원 패널의 디스코드 칸 (FD-0)](79_discord_admin_fields.md)
