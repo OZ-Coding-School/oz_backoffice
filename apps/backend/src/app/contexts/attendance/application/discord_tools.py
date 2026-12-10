@@ -14,6 +14,7 @@ from typing import Protocol
 from app.contexts.attendance.application.roster import RosterDirectory
 from app.contexts.attendance.application.settings_service import AlertStaffMember
 from app.contexts.attendance.domain.enums import DM_CATEGORIES, LogCategory
+from app.contexts.attendance.domain.messages import render_dm
 from app.contexts.attendance.domain.messaging import DiscordDirectory, MessagingError
 from app.contexts.attendance.domain.repositories import AttendanceSettingsRepository
 from app.contexts.attendance.domain.settings import AttendanceSettings
@@ -24,7 +25,6 @@ from app.shared.errors import (
 )
 
 TEST_PREFIX = "[시험] "
-NAME_VARIABLE = "{이름}"
 
 
 class DiscordAccess(Protocol):
@@ -130,7 +130,7 @@ class AttendanceDiscordService:
         settings = await self._settings.get_by_cohort(cohort_id) or AttendanceSettings(
             cohort_id=cohort_id
         )
-        content = TEST_PREFIX + settings.dm_messages[str(category)].replace(NAME_VARIABLE, name)
+        content = TEST_PREFIX + render_dm(settings.dm_messages, category, name)
         discord = self._access.discord_for_use()
         if discord is None:
             return TestMessage(sent=False, content=content)
