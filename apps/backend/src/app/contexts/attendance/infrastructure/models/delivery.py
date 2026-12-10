@@ -1,4 +1,4 @@
-"""발송 큐 겸 이력 (decisions T6·T14, 원본 outbox).
+"""발송 큐 겸 이력 (decisions T6·T21·T24, 원본 outbox).
 
 상태 머신 pending → sending → sent | failed | uncertain | cancelled.
 uncertain은 자동 재발송하지 않는다.
@@ -13,13 +13,15 @@ from app.contexts.attendance.domain.enums import DeliveryChannel, DeliveryKind, 
 
 
 class AttendanceDeliveryModel(models.Model):
-    # 일반 알림 sha256(cohort:delivery:[recovered:]stage:alertKey)
-    # 요약 sha256(cohort:slack:daily_summary:date:part)
+    # 판정 알림 sha256(cohort:log_id:category:channel), 요약 sha256(cohort:daily_summary:date:part)
     id = fields.CharField(max_length=64, primary_key=True)
     cohort: fields.ForeignKeyRelation[Any] = fields.ForeignKeyField(
         "models.CohortModel", related_name=False, on_delete=fields.RESTRICT
     )
     kind = fields.CharEnumField(DeliveryKind, max_length=20)
+    zep_daily_log: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
+        "models.ZepDailyLogModel", related_name=False, null=True, on_delete=fields.RESTRICT
+    )
     channel = fields.CharEnumField(DeliveryChannel, max_length=10)
     delivery_revision = fields.IntField()
     message = fields.JSONField[dict[str, Any]]()
@@ -33,10 +35,8 @@ class AttendanceDeliveryModel(models.Model):
     provider_channel_id = fields.CharField(max_length=32, null=True)
     message_url = fields.CharField(max_length=500, null=True)
     transitions = fields.JSONField[list[Any]](default=list)
-    slack_confirmation = fields.JSONField[dict[str, Any] | None](null=True)
-    recovery_confirmation = fields.JSONField[dict[str, Any] | None](null=True)
-    guidance_completion = fields.JSONField[dict[str, Any] | None](null=True)
-    guidance_update = fields.JSONField[dict[str, Any] | None](null=True)
+    # 사유 처리(T22) 뒤 Slack 메시지 표시 수정 예약
+    resolution_update = fields.JSONField[dict[str, Any] | None](null=True)
     edit_lease_until = fields.DatetimeField(null=True)
     manual_retries = fields.SmallIntField(default=0)
     reviewed_by: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
@@ -53,4 +53,5 @@ class AttendanceDeliveryModel(models.Model):
             ("status", "lease_until"),
             ("cohort", "created_at"),
             ("cohort", "status", "created_at"),
+            ("zep_daily_log",),
         )

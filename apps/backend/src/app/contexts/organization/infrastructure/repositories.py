@@ -157,6 +157,7 @@ class TortoiseEmployeeRepository(TortoiseRepository[Employee, EmployeeModel]):
         "position_id",
         "employment_type",
         "discord_user_id",
+        "slack_member_id",
     )
 
     async def get_by_user(self, user_id: uuid.UUID) -> Employee | None:
@@ -165,6 +166,10 @@ class TortoiseEmployeeRepository(TortoiseRepository[Employee, EmployeeModel]):
 
     async def get_by_discord_user_id(self, discord_user_id: str) -> Employee | None:
         row = await EmployeeModel.get_or_none(discord_user_id=discord_user_id)
+        return self.to_entity(row) if row else None
+
+    async def get_by_slack_member_id(self, slack_member_id: str) -> Employee | None:
+        row = await EmployeeModel.get_or_none(slack_member_id=slack_member_id)
         return self.to_entity(row) if row else None
 
     async def search(

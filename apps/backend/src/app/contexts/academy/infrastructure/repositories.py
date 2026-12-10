@@ -96,6 +96,7 @@ class TortoiseBootcampRepository(TortoiseRepository[Bootcamp, BootcampModel]):
         "is_active",
         "airtable_cohort_prefix",
         "crm_base_id",
+        "attendance_slack_channel_id",
     )
 
     async def get_by_code(self, code: str) -> Bootcamp | None:

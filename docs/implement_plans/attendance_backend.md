@@ -1,7 +1,7 @@
 # 출결 감시(Auto_monitor 이전) 백엔드 상세 구현계획
 
 > 상태: **재개** (2026-12-10): ZEP 로그는 Slack Events API로 실시간 수신하고(T17, 채널 이력 읽기 없음), 원본 감시 엔진 대신 새 판정 규칙(T20)으로 `zep_daily_logs`에 기록한다. AT-1·AT-2 완료(그대로 둠), 남은 작업은 AT-3a~AT-10(T26·T27)
-> 결정: `docs/decisions.md` §2-2 **T1~T27** (다르면 decisions가 우선. T2·T8·T16은 T17~T25로 바뀜)
+> 결정: `docs/decisions.md` §2-2 **T1~T28** (다르면 decisions가 우선. T2·T8·T16은 T17~T25로 바뀜)
 > 원본: `prev_tools/Auto_monitor-main` 클라우드판(발송·Slack·Discord 부분만 참고), 분석 `docs/analysis/Auto_monitor.md`(로컬 전용)
 > 화면 계획: `docs/implement_plans/attendance_frontend.md`
 > 이전 계획(2026-12-02, Slack Events·이력 복구·엔진 포팅)은 git 이력에 있다
@@ -69,7 +69,7 @@
 ### 2.3 외부 연동 (T5·T10, AT-2에서 만든 것)
 | 연동 | 위치 | 환경 변수 |
 | --- | --- | --- |
-| Slack Web API (`chat.postMessage`·`chat.update`·`chat.getPermalink`·`conversations.info`·`conversations.create`·`conversations.invite`·`users.info`) | `integrations/slack/client.py` | `SLACK_DRIVER`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID` |
+| Slack Web API (`chat.postMessage`·`chat.update`·`chat.getPermalink`·`conversations.info`·`conversations.create`·`conversations.invite`·`users.info`) | `integrations/slack/client.py` | `SLACK_DRIVER`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_WORKSPACE_ID` |
 | Slack 서명 검증(이벤트·인터랙션) | `integrations/slack/signature.py` | `SLACK_SIGNING_SECRET` |
 | Discord REST v10 (DM) | `integrations/discord/client.py` | `DISCORD_DRIVER`, `DISCORD_BOT_TOKEN` |
 - Slack 앱 하나가 **ZEP 로그 이벤트 수신 + 과정 알림 채널 발송 + 사유 버튼**을 맡는다. 스코프: `channels:history`(비공개 로그 채널이면 `groups:history`) — 채널을 읽어 오려는 게 아니라 메시지 이벤트를 받는 데 필요, `chat:write`, `channels:read`, `groups:read`, `users:read`, `groups:write`(비공개 채널 만들기·초대, T27). Event Subscriptions(봇 이벤트 `message.channels`·`message.groups`)와 Interactivity의 Request URL. 봇은 ZEP 로그 채널과 과정 알림 채널에 초대한다. 앱마다 URL이 하나라 개발(터널)·운영은 Slack 앱을 나눈다.
@@ -137,6 +137,8 @@
 | `break_minutes` | 휴식 분(감시 시간 안, 점심 제외). 진행 중이면 그때까지 |
 | `daily_break_minutes` | 이 휴식까지 하루 누계 |
 | `ongoing` | 진행 중인 휴식·조기 퇴실 |
+| `start_message_ts`, `start_message_text` | 시작 근거 Slack 메시지 ts·원문 (T28): 입실은 입장·카메라 ON, 퇴실은 퇴장, 휴식은 카메라 OFF. 미입실은 없음 |
+| `end_message_ts`, `end_message_text` | 끝 근거 메시지 ts·원문: 휴식은 카메라 ON, 조기 퇴실·미입실은 다시 들어온 입장. 채널은 기수 ZEP 로그 채널, 링크는 채널 ID + ts로 만든다 |
 | `resolution_reason` | `NETWORK` · `PRE_APPROVED` · `OUTING_ADMIN` · `BREAK_HANDLED` · `OTHER` (T22) |
 | `resolution_memo`, `resolved_by`(FK users), `resolved_at` | `OTHER`면 메모 필수(CHECK) |
 | `created_at`, `updated_at` | |
@@ -267,7 +269,7 @@
 ## 8. 진행 체크리스트
 - [x] AT-1 출결 모델·마이그레이션·권한 코드 (#229, 구현 기록 backend/130 — 테이블 일부는 AT-3a에서 정리)
 - [x] AT-2 Slack·Discord 어댑터와 연결 상태 (#230, 구현 기록 backend/131)
-- [ ] AT-3a 테이블 정리·감시 설정·시작/중지·알림 담당·과정 알림 채널
+- [x] AT-3a 테이블 정리·감시 설정·시작/중지·알림 담당·과정 알림 채널 (#313, 구현 기록 backend/173)
 - [ ] AT-3b 변경 이력·복원·설정 점검
 - [ ] AT-3c Slack 채널 만들기 🔒
 - [ ] AT-4 수강생 연결

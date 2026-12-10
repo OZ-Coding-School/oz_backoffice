@@ -220,3 +220,4 @@ gcloud pubsub subscriptions create oz-meet-events-pull \
 
 ### 9-3. 확인
 - 설정 > 외부 연결 화면(FA-2) 또는 `GET /api/v1/admin/attendance/connection`: Slack `connected`·`team_matches: true`, Discord `connected`이면 된다. 실패하면 `state: error`와 오류 코드(`invalid_auth`, `http_401` 등)가 나온다.
+- 기수 [감시 시작]은 Slack이 `connected`이고 워크스페이스가 `SLACK_WORKSPACE_ID`와 같을 때만 된다(console·토큰 없음·다른 워크스페이스면 422 `attendance_slack_not_connected`, T15).

@@ -131,6 +131,7 @@ class Employee(AggregateRoot):
     employment_type: EmploymentType
     team_id: uuid.UUID | None = None  # 팀 없이 부서 직속일 수 있다 (A62)
     discord_user_id: str | None = None  # 메시지 담당자 태그용 (G13)
+    slack_member_id: str | None = None  # 출결 알림 담당자 태그용 (T4)
 
     def transfer(
         self, *, department_id: uuid.UUID, team_id: uuid.UUID | None, position_id: uuid.UUID
@@ -144,6 +145,9 @@ class Employee(AggregateRoot):
 
     def change_discord_user_id(self, discord_user_id: str | None) -> None:
         self.discord_user_id = (discord_user_id or "").strip() or None
+
+    def change_slack_member_id(self, slack_member_id: str | None) -> None:
+        self.slack_member_id = (slack_member_id or "").strip() or None
 
 
 @dataclass(kw_only=True, eq=False)

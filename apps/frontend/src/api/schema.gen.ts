@@ -3702,6 +3702,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Settings
+         * @description 저장 전이면 기본값(준비 중, `configured=false`, `revision=0`)을 준다.
+         */
+        get: operations["get_settings_api_v1_admin_cohorts__cohort_id__attendance_settings_get"];
+        /**
+         * Save Settings
+         * @description 설정 한 문서를 저장한다(처음이면 만든다). revision이 다르면 409
+         *     `attendance_settings_conflict`. 발송은 감시 중일 때만 켤 수 있다(422
+         *     `attendance_not_monitoring`).
+         */
+        put: operations["save_settings_api_v1_admin_cohorts__cohort_id__attendance_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Monitoring
+         * @description 감시 시작(운영 상태 '감시 중'). 조건이 안 되면 422: 종료·보관 `attendance_closed`,
+         *     ZEP 로그 채널 `attendance_zep_channel_missing`, 과정 알림 채널
+         *     `attendance_alert_channel_missing`, Slack 봇 `attendance_slack_not_connected`.
+         */
+        post: operations["start_monitoring_api_v1_admin_cohorts__cohort_id__attendance_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Monitoring
+         * @description 감시·발송을 모두 끄고 운영 상태를 '중지'로 바꾼다(종료·보관이면 상태는 그대로).
+         */
+        post: operations["stop_monitoring_api_v1_admin_cohorts__cohort_id__attendance_stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Status
+         * @description 운영 상태를 준비 중·종료·보관으로 바꾼다. 감시·발송은 모두 꺼진다(T15).
+         */
+        post: operations["change_status_api_v1_admin_cohorts__cohort_id__attendance_status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/bootcamps/{bootcamp_id}/attendance/slack-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Bootcamp Channel
+         * @description 그 과정 담당이거나 과정에 속한 기수 하나라도 담당이면 본다.
+         */
+        get: operations["get_bootcamp_channel_api_v1_admin_bootcamps__bootcamp_id__attendance_slack_channel_get"];
+        /**
+         * Set Bootcamp Channel
+         * @description 과정 Slack 알림 채널을 바꾼다 (데이터 범위 전체 또는 그 과정 담당).
+         */
+        put: operations["set_bootcamp_channel_api_v1_admin_bootcamps__bootcamp_id__attendance_slack_channel_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/guilds": {
         parameters: {
             query?: never;
@@ -4437,6 +4549,12 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /**
+         * AdminBasis
+         * @description 행정 처리(외출 처리) 기준 (T19). 고른 쪽 초과가 '조치 필요', 다른 쪽은 '확인 필요'.
+         * @enum {string}
+         */
+        AdminBasis: "PER_BREAK" | "DAILY_TOTAL";
         /** AdminHomeResponse */
         AdminHomeResponse: {
             approvals: components["schemas"]["HomeApprovalsResponse"] | null;
@@ -5319,6 +5437,34 @@ export interface components {
             /** End Date */
             end_date?: string | null;
         };
+        /** AttendanceAlertStaffMemberResponse */
+        AttendanceAlertStaffMemberResponse: {
+            /**
+             * Employee Id
+             * Format: uuid
+             */
+            employee_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Slack Member Id
+             * @description 없으면 Slack에서 태그할 수 없다
+             */
+            slack_member_id: string | null;
+        };
+        /** AttendanceAlertStaffResponse */
+        AttendanceAlertStaffResponse: {
+            /**
+             * Assistants
+             * @description 조교 = 기수 담당자
+             */
+            assistants: components["schemas"]["AttendanceAlertStaffMemberResponse"][];
+            /**
+             * Managers
+             * @description 매니저 = 과정 담당자 중 직위 '운영 매니저'
+             */
+            managers: components["schemas"]["AttendanceAlertStaffMemberResponse"][];
+        };
         /** AttendanceChannelListResponse */
         AttendanceChannelListResponse: {
             /** Items */
@@ -5380,6 +5526,224 @@ export interface components {
             /** Real Name */
             real_name: string;
         };
+        /** AttendanceRevisionRequest */
+        AttendanceRevisionRequest: {
+            /**
+             * Revision
+             * @description 조회한 설정의 revision (다르면 409)
+             */
+            revision: number;
+        };
+        /** AttendanceSettingsResponse */
+        AttendanceSettingsResponse: {
+            /**
+             * Notifications Enabled
+             * @description 발송 (감시 중일 때만 켤 수 있다, T15)
+             */
+            notifications_enabled: boolean;
+            /**
+             * Notify Slack
+             * @description 과정 Slack 알림 채널로 운영진 알림
+             */
+            notify_slack: boolean;
+            /**
+             * Notify Discord
+             * @description 수강생 Discord DM
+             */
+            notify_discord: boolean;
+            /**
+             * Zep Log Channel Id
+             * @description ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)
+             */
+            zep_log_channel_id: string | null;
+            /**
+             * Class Days
+             * @description 수업 요일 ISO 1~7
+             */
+            class_days: number[];
+            /**
+             * Entry Time
+             * @description 입실 시간 (정규 일정 시작)
+             */
+            entry_time: string;
+            /**
+             * Exit Time
+             * @description 퇴실 시간 (정규 일정 종료)
+             */
+            exit_time: string;
+            /**
+             * Late Grace Minutes
+             * @description 지각 유예(분)
+             */
+            late_grace_minutes: number;
+            /** Lunch Start Time */
+            lunch_start_time: string;
+            /** Lunch End Time */
+            lunch_end_time: string;
+            /**
+             * Closed Days
+             * @description 출결 휴강일 (T7)
+             */
+            closed_days: string[];
+            /**
+             * Break Limit Minutes
+             * @description 회당 휴식 제한(분)
+             */
+            break_limit_minutes: number;
+            /**
+             * Daily Break Limit Minutes
+             * @description 하루 휴식 총량(분)
+             */
+            daily_break_limit_minutes: number;
+            /** @description 행정 처리 기준: 고른 쪽 초과가 '조치 필요' */
+            admin_basis: components["schemas"]["AdminBasis"];
+            /**
+             * Reentry Wait Minutes
+             * @description 재입실 대기(분)
+             */
+            reentry_wait_minutes: number;
+            /**
+             * Dm Messages
+             * @description 구분 5개 → 수강생 Discord DM 문구 (1,000자까지)
+             */
+            dm_messages: {
+                [key: string]: string;
+            };
+            /**
+             * Cohort Id
+             * Format: uuid
+             */
+            cohort_id: string;
+            /**
+             * Configured
+             * @description 저장된 설정이 있는지 (없으면 기본값)
+             */
+            configured: boolean;
+            /** @description 운영 상태 */
+            status: components["schemas"]["AttendanceStatus"];
+            /** Monitoring Enabled */
+            monitoring_enabled: boolean;
+            /**
+             * Activated At
+             * @description 마지막 감시 시작 시각
+             */
+            activated_at: string | null;
+            /** Revision */
+            revision: number;
+            /** Updated At */
+            updated_at: string | null;
+            /**
+             * Bootcamp Id
+             * Format: uuid
+             */
+            bootcamp_id: string;
+            /**
+             * Bootcamp Slack Channel Id
+             * @description 과정 Slack 알림 채널 (과정별)
+             */
+            bootcamp_slack_channel_id: string | null;
+            /** @description 알림 담당 (담당 배정에서 계산, T4) */
+            alert_staff: components["schemas"]["AttendanceAlertStaffResponse"];
+        };
+        /** AttendanceSettingsUpdateRequest */
+        AttendanceSettingsUpdateRequest: {
+            /**
+             * Notifications Enabled
+             * @description 발송 (감시 중일 때만 켤 수 있다, T15)
+             */
+            notifications_enabled: boolean;
+            /**
+             * Notify Slack
+             * @description 과정 Slack 알림 채널로 운영진 알림
+             */
+            notify_slack: boolean;
+            /**
+             * Notify Discord
+             * @description 수강생 Discord DM
+             */
+            notify_discord: boolean;
+            /**
+             * Zep Log Channel Id
+             * @description ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)
+             */
+            zep_log_channel_id: string | null;
+            /**
+             * Class Days
+             * @description 수업 요일 ISO 1~7
+             */
+            class_days: number[];
+            /**
+             * Entry Time
+             * @description 입실 시간 (정규 일정 시작)
+             */
+            entry_time: string;
+            /**
+             * Exit Time
+             * @description 퇴실 시간 (정규 일정 종료)
+             */
+            exit_time: string;
+            /**
+             * Late Grace Minutes
+             * @description 지각 유예(분)
+             */
+            late_grace_minutes: number;
+            /** Lunch Start Time */
+            lunch_start_time: string;
+            /** Lunch End Time */
+            lunch_end_time: string;
+            /**
+             * Closed Days
+             * @description 출결 휴강일 (T7)
+             */
+            closed_days: string[];
+            /**
+             * Break Limit Minutes
+             * @description 회당 휴식 제한(분)
+             */
+            break_limit_minutes: number;
+            /**
+             * Daily Break Limit Minutes
+             * @description 하루 휴식 총량(분)
+             */
+            daily_break_limit_minutes: number;
+            /** @description 행정 처리 기준: 고른 쪽 초과가 '조치 필요' */
+            admin_basis: components["schemas"]["AdminBasis"];
+            /**
+             * Reentry Wait Minutes
+             * @description 재입실 대기(분)
+             */
+            reentry_wait_minutes: number;
+            /**
+             * Dm Messages
+             * @description 구분 5개 → 수강생 Discord DM 문구 (1,000자까지)
+             */
+            dm_messages: {
+                [key: string]: string;
+            };
+            /**
+             * Revision
+             * @description 조회한 설정의 revision (다르면 409)
+             */
+            revision: number;
+        };
+        /** AttendanceSlackChannelRequest */
+        AttendanceSlackChannelRequest: {
+            /**
+             * Slack Channel Id
+             * @description 과정 Slack 알림 채널 ID (null이면 비움)
+             */
+            slack_channel_id: string | null;
+        };
+        /** AttendanceSlackChannelResponse */
+        AttendanceSlackChannelResponse: {
+            /**
+             * Bootcamp Id
+             * Format: uuid
+             */
+            bootcamp_id: string;
+            /** Slack Channel Id */
+            slack_channel_id: string | null;
+        };
         /** AttendanceSlackStatusResponse */
         AttendanceSlackStatusResponse: {
             /**
@@ -5404,6 +5768,25 @@ export interface components {
              * @description Slack 오류 코드 (예: invalid_auth)
              */
             error?: string | null;
+        };
+        /**
+         * AttendanceStatus
+         * @description 기수 출결 운영 상태 (원본 lifecycle).
+         * @enum {string}
+         */
+        AttendanceStatus: "DRAFT" | "RUNNING" | "PAUSED" | "COMPLETED" | "ARCHIVED";
+        /** AttendanceStatusRequest */
+        AttendanceStatusRequest: {
+            /**
+             * Revision
+             * @description 조회한 설정의 revision (다르면 409)
+             */
+            revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "DRAFT" | "COMPLETED" | "ARCHIVED";
         };
         /** AvailableTimesResponse */
         AvailableTimesResponse: {
@@ -8527,6 +8910,11 @@ export interface components {
              */
             discord_user_id?: string | null;
             /**
+             * Slack Member Id
+             * @description 출결 알림에서 태그할 Slack 멤버 ID (T4)
+             */
+            slack_member_id?: string | null;
+            /**
              * Assignments
              * @description 담당 과정·기수 (A83)
              */
@@ -8557,6 +8945,11 @@ export interface components {
              * @description 디스코드 사용자 ID (null이면 비움, 다른 직원과 같으면 409, G13)
              */
             discord_user_id?: string | null;
+            /**
+             * Slack Member Id
+             * @description Slack 멤버 ID (null이면 비움, 다른 직원과 같으면 409, T4)
+             */
+            slack_member_id?: string | null;
             /**
              * Bootcamp Ids
              * @description 담당 과정 (보내면 통째로 교체, 직위가 과정 담당일 때, A89)
@@ -19931,6 +20324,243 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceChannelListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_api_v1_admin_cohorts__cohort_id__attendance_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_settings_api_v1_admin_cohorts__cohort_id__attendance_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceSettingsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_monitoring_api_v1_admin_cohorts__cohort_id__attendance_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_monitoring_api_v1_admin_cohorts__cohort_id__attendance_stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_status_api_v1_admin_cohorts__cohort_id__attendance_status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_bootcamp_channel_api_v1_admin_bootcamps__bootcamp_id__attendance_slack_channel_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bootcamp_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceSlackChannelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_bootcamp_channel_api_v1_admin_bootcamps__bootcamp_id__attendance_slack_channel_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bootcamp_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceSlackChannelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceSlackChannelResponse"];
                 };
             };
             /** @description Validation Error */

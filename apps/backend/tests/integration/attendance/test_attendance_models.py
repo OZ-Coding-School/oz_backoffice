@@ -1,4 +1,4 @@
-"""출결 감시 테이블과 기존 테이블 칸 추가의 DB 제약 (decisions T3·T4·T14, 마이그레이션 43)."""
+"""출결 감시 테이블과 기존 테이블 칸의 DB 제약 (decisions T3·T4·T19·T23·T24, 마이그레이션 43·55)."""
 
 from datetime import UTC, date, datetime
 from typing import Any
@@ -7,22 +7,24 @@ import pytest
 from tortoise import connections
 from tortoise.exceptions import IntegrityError
 
-from app.contexts.academy.infrastructure.models import StudentModel
+from app.contexts.academy.infrastructure.models import BootcampModel, StudentModel
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.attendance.domain.enums import (
-    DEFAULT_ABSENCE_MESSAGE,
+    DEFAULT_DM_MESSAGES,
+    AdminBasis,
     AttendanceStatus,
     DeliveryChannel,
     DeliveryKind,
     DeliveryStatus,
-    DiscordMode,
+    LogCategory,
+    LogStatus,
+    ResolutionReason,
+    ZepEventType,
 )
 from app.contexts.attendance.infrastructure.models import (
-    AttendanceCohortStateModel,
-    AttendanceDailyReportModel,
     AttendanceDeliveryModel,
-    AttendanceInboxEventModel,
     AttendanceSettingsModel,
+    ZepDailyLogModel,
 )
 from app.contexts.organization.infrastructure.models import EmployeeModel
 from tests.factories.academy import create_cohort, make_student
@@ -38,57 +40,48 @@ async def _settings(**overrides: Any) -> AttendanceSettingsModel:
     return await AttendanceSettingsModel.create(cohort_id=cohort_id, **overrides)
 
 
-async def test_settings_defaults_follow_original() -> None:
+async def test_settings_defaults() -> None:
     row = await _settings()
     await row.refresh_from_db()
     assert row.status == AttendanceStatus.DRAFT
     assert (row.monitoring_enabled, row.notifications_enabled) == (False, False)
     assert row.class_days == [1, 2, 3, 4, 5]
-    assert (row.class_start_minute, row.class_end_minute) == (600, 1130)
+    assert (row.entry_minute, row.exit_minute, row.late_grace_minutes) == (610, 1120, 10)
     assert (row.lunch_start_minute, row.lunch_end_minute) == (710, 770)
-    assert row.camera_on_confirm_minutes == 3
-    assert row.zep_channel_ids == row.notice_channel_ids == row.closed_days == []
-    assert row.discord_mode == DiscordMode.OFF
-    assert row.cooldown_minutes == 60
-    assert row.absence_message == DEFAULT_ABSENCE_MESSAGE
+    assert (row.break_limit_minutes, row.daily_break_limit_minutes) == (20, 60)
+    assert row.admin_basis == AdminBasis.DAILY_TOTAL
+    assert row.reentry_wait_minutes == 10
+    assert row.zep_log_channel_id is None
+    assert row.closed_days == []
+    assert row.dm_messages == {str(k): v for k, v in DEFAULT_DM_MESSAGES.items()}
     assert (row.revision, row.delivery_revision) == (0, 0)
 
 
-async def test_settings_arrays_round_trip_and_gin_lookup() -> None:
-    row = await _settings(
-        zep_channel_ids=["C1", "C2"],
-        notice_channel_ids=["N1"],
-        closed_days=[date(2026, 12, 24)],
-        ignored_zep_nicknames=["강사", "녹화"],
-    )
-    await row.refresh_from_db()
-    assert row.closed_days == [date(2026, 12, 24)]
-    found = await connections.get("default").execute_query_dict(
-        "SELECT cohort_id FROM attendance_settings WHERE zep_channel_ids @> ARRAY[$1]::text[]",
-        ["C2"],
-    )
-    assert [r["cohort_id"] for r in found] == [row.cohort_id]  # type: ignore[attr-defined]
-
-
-async def test_settings_one_per_cohort() -> None:
-    row = await _settings()
+async def test_settings_one_per_cohort_and_shared_zep_channel() -> None:
+    row = await _settings(zep_log_channel_id="C0ZEPLOG1")
     with pytest.raises(IntegrityError):
         await _settings(cohort_id=row.cohort_id)  # type: ignore[attr-defined]
+    await _settings(zep_log_channel_id="C0ZEPLOG1")  # 여러 기수가 같은 채널을 쓴다 (T18)
 
 
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"zep_channel_ids": [f"C{i}" for i in range(6)]},
-        {"notice_channel_ids": [f"N{i}" for i in range(6)]},
-        {"ignored_zep_nicknames": [f"n{i}" for i in range(301)]},
         {"class_days": [1, 8]},
         {"class_days": []},
-        {"class_start_minute": 1130, "class_end_minute": 600},
-        {"class_end_minute": 1441},
+        {"entry_minute": 1120, "exit_minute": 610},
+        {"entry_minute": 1100, "late_grace_minutes": 20, "exit_minute": 1120},
+        {"exit_minute": 1441},
+        {"late_grace_minutes": -1},
         {"lunch_start_minute": 770, "lunch_end_minute": 770},
-        {"camera_on_confirm_minutes": -1},
+        {"break_limit_minutes": 0},
+        {"daily_break_limit_minutes": 0},
+        {"reentry_wait_minutes": -1},
+        {"closed_days": [date(2026, 1, 1)] * 367},
         {"revision": -1},
+        {"dm_messages": {"LATE_ENTRY": "a"}},
+        {"dm_messages": {**{str(k): v for k, v in DEFAULT_DM_MESSAGES.items()}, "X": "a"}},
+        {"dm_messages": []},
     ],
 )
 async def test_settings_checks(overrides: dict[str, Any]) -> None:
@@ -96,10 +89,7 @@ async def test_settings_checks(overrides: dict[str, Any]) -> None:
         await _settings(**overrides)
 
 
-@pytest.mark.parametrize(
-    ("column", "value"),
-    [("status", "RUNNNING"), ("discord_mode", "SMS")],
-)
+@pytest.mark.parametrize(("column", "value"), [("status", "RUNNNING"), ("admin_basis", "WEEKLY")])
 async def test_settings_enum_checks(column: str, value: str) -> None:
     row = await _settings()
     with pytest.raises(IntegrityError):
@@ -108,34 +98,176 @@ async def test_settings_enum_checks(column: str, value: str) -> None:
         )
 
 
+async def test_bootcamp_attendance_channel_column() -> None:
+    cohort = await create_cohort()
+    await BootcampModel.filter(id=cohort.bootcamp_id).update(attendance_slack_channel_id="C0ALERT1")
+    row = await BootcampModel.get(id=cohort.bootcamp_id)
+    assert row.attendance_slack_channel_id == "C0ALERT1"
+
+
+async def _log(**overrides: Any) -> ZepDailyLogModel:
+    cohort_id = overrides.pop("cohort_id", None) or (await create_cohort()).id
+    if "student_id" not in overrides:
+        student = make_student(cohort_id=cohort_id)
+        await TortoiseStudentRepository().add(student)
+        overrides["student_id"] = student.id
+    values: dict[str, Any] = {
+        "cohort_id": cohort_id,
+        "log_date": date(2026, 12, 2),
+        "event_type": ZepEventType.CAMERA,
+        "category": LogCategory.NORMAL_BREAK,
+        "status": LogStatus.NORMAL,
+        "judged_status": LogStatus.NORMAL,
+        "started_at": NOW,
+    }
+    values.update(overrides)
+    return await ZepDailyLogModel.create(**values)
+
+
+async def test_zep_log_round_trip_with_source_messages() -> None:
+    row = await _log(
+        ended_at=NOW.replace(minute=25),
+        break_minutes=25,
+        daily_break_minutes=25,
+        category=LogCategory.BREAK_OVER_LIMIT,
+        status=LogStatus.CHECK_REQUIRED,
+        judged_status=LogStatus.CHECK_REQUIRED,
+        start_message_ts="1764637200.000100",
+        start_message_text="[10:00] :camera: *AH_7_김오즈* 님이 카메라를 껐습니다.",
+        end_message_ts="1764638700.000200",
+        end_message_text="[10:25] :camera: *AH_7_김오즈* 님이 카메라를 켰습니다.",
+    )
+    await row.refresh_from_db()
+    assert row.ongoing is False
+    assert row.start_message_ts == "1764637200.000100"
+    assert row.end_message_text is not None
+    assert "켰습니다" in row.end_message_text
+
+
+async def test_zep_log_daily_uniques() -> None:
+    first = await _log(event_type=ZepEventType.ATTENDANCE, category=LogCategory.NORMAL_ENTRY)
+    same = {
+        "cohort_id": first.cohort_id,  # type: ignore[attr-defined]
+        "student_id": first.student_id,  # type: ignore[attr-defined]
+        "event_type": ZepEventType.ATTENDANCE,
+    }
+    # 입실은 정상·지각 합쳐 하루 하나, 미입실 하나, 정상 퇴실 하나
+    with pytest.raises(IntegrityError):
+        await _log(
+            **same,
+            category=LogCategory.LATE_ENTRY,
+            status=LogStatus.CHECK_REQUIRED,
+            judged_status=LogStatus.CHECK_REQUIRED,
+        )
+    await _log(
+        **same,
+        category=LogCategory.NO_ENTRY,
+        status=LogStatus.CHECK_REQUIRED,
+        judged_status=LogStatus.CHECK_REQUIRED,
+    )
+    with pytest.raises(IntegrityError):
+        await _log(
+            **same,
+            category=LogCategory.NO_ENTRY,
+            status=LogStatus.CHECK_REQUIRED,
+            judged_status=LogStatus.CHECK_REQUIRED,
+        )
+    await _log(**same, category=LogCategory.NORMAL_EXIT)
+    with pytest.raises(IntegrityError):
+        await _log(**same, category=LogCategory.NORMAL_EXIT)
+    # 조기 퇴실·휴식은 여러 번
+    for _ in range(2):
+        await _log(
+            **same,
+            category=LogCategory.EARLY_EXIT,
+            status=LogStatus.CHECK_REQUIRED,
+            judged_status=LogStatus.CHECK_REQUIRED,
+        )
+        await _log(**{**same, "event_type": ZepEventType.CAMERA})
+    # 다른 날은 따로
+    await _log(**same, category=LogCategory.NORMAL_ENTRY, log_date=date(2026, 12, 3))
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"event_type": ZepEventType.ATTENDANCE, "category": LogCategory.NORMAL_BREAK},
+        {"event_type": ZepEventType.CAMERA, "category": LogCategory.NORMAL_ENTRY},
+        {"judged_status": LogStatus.RESOLVED},
+        {"status": LogStatus.RESOLVED},  # 사유 없이 처리 완료
+        {"resolution_reason": ResolutionReason.NETWORK, "resolved_at": NOW},  # 사유만
+        {
+            "status": LogStatus.RESOLVED,
+            "resolution_reason": ResolutionReason.OTHER,
+            "resolution_memo": "  ",
+            "resolved_at": NOW,
+        },
+        {"ended_at": NOW.replace(hour=0)},
+        {"break_minutes": -1},
+        {"daily_break_minutes": -1},
+    ],
+)
+async def test_zep_log_checks(overrides: dict[str, Any]) -> None:
+    with pytest.raises(IntegrityError):
+        await _log(**overrides)
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [("category", "AWAY"), ("status", "DONE"), ("resolution_reason", "SICK")],
+)
+async def test_zep_log_enum_checks(column: str, value: str) -> None:
+    row = await _log()
+    with pytest.raises(IntegrityError):
+        await connections.get("default").execute_query(
+            f'UPDATE zep_daily_logs SET "{column}" = $1 WHERE id = $2', [value, row.id]
+        )
+
+
+async def test_zep_log_resolved_with_other_memo() -> None:
+    row = await _log(
+        status=LogStatus.RESOLVED,
+        judged_status=LogStatus.ACTION_REQUIRED,
+        category=LogCategory.DAILY_BREAK_OVER_LIMIT,
+        resolution_reason=ResolutionReason.OTHER,
+        resolution_memo="병원 진료",
+        resolved_at=NOW,
+    )
+    assert row.status == LogStatus.RESOLVED
+
+
 async def _delivery(**overrides: Any) -> AttendanceDeliveryModel:
     values: dict[str, Any] = {
         "id": "a" * 64,
         "cohort_id": overrides.pop("cohort_id", None) or (await create_cohort()).id,
-        "kind": DeliveryKind.ALERT,
+        "kind": DeliveryKind.LOG_ALERT,
         "channel": DeliveryChannel.SLACK,
         "delivery_revision": 1,
-        "message": {"stage": "assistant"},
+        "message": {"text": "알림"},
         "due_at": NOW,
     }
     values.update(overrides)
     return await AttendanceDeliveryModel.create(**values)
 
 
-async def test_delivery_defaults_and_idempotent_key() -> None:
-    row = await _delivery()
+async def test_delivery_defaults_idempotent_key_and_log_link() -> None:
+    log = await _log()
+    row = await _delivery(cohort_id=log.cohort_id, zep_daily_log_id=log.id)  # type: ignore[attr-defined]
     await row.refresh_from_db()
     assert row.status == DeliveryStatus.PENDING
     assert (row.attempts, row.manual_retries, row.transitions) == (0, 0, [])
+    assert row.resolution_update is None
     with pytest.raises(IntegrityError):
         await _delivery(cohort_id=row.cohort_id)  # type: ignore[attr-defined]
+    with pytest.raises(IntegrityError):  # 알림이 걸린 판정 기록은 지울 수 없다
+        await ZepDailyLogModel.filter(id=log.id).delete()
 
 
 @pytest.mark.parametrize(
     ("column", "value"),
     [
         ("status", "RETRY"),
-        ("kind", "SMS"),
+        ("kind", "ALERT"),  # 원본 구분은 없앴다
         ("channel", "EMAIL"),
         ("review_decision", "MAYBE"),
         ("manual_retries", 4),
@@ -150,47 +282,12 @@ async def test_delivery_checks(column: str, value: object) -> None:
         )
 
 
-async def test_pipeline_rows() -> None:
-    cohort = await create_cohort()
-    await AttendanceInboxEventModel.create(
-        event_key="e" * 64,
-        cohort_id=cohort.id,
-        generation="g1",
-        channel_id="C1",
-        ts="1764637200.000100",
-        text="[10:00] 수강생1 님이 입장했습니다.",
-        order_key="1764637200000:1764637200.000100:C1:e",
-        received_at=NOW,
+async def test_removed_tables_are_gone() -> None:
+    rows = await connections.get("default").execute_query_dict(
+        "SELECT table_name FROM information_schema.tables WHERE table_name = ANY($1)",
+        [["attendance_inbox_events", "attendance_cohort_states", "attendance_daily_reports"]],
     )
-    with pytest.raises(IntegrityError):  # 같은 이벤트는 한 번만 쌓인다
-        await AttendanceInboxEventModel.create(
-            event_key="e" * 64,
-            cohort_id=cohort.id,
-            generation="g1",
-            channel_id="C1",
-            ts="1",
-            text="",
-            order_key="x",
-            received_at=NOW,
-        )
-    state = await AttendanceCohortStateModel.create(cohort_id=cohort.id, generation="g1")
-    await state.refresh_from_db()
-    assert (state.pending_alerts, state.cooldowns, state.history) == ([], {}, {})
-    with pytest.raises(IntegrityError):
-        await AttendanceCohortStateModel.create(cohort_id=cohort.id, generation="g2")
-    report: dict[str, Any] = {
-        "generation": "g1",
-        "revision": 1,
-        "log_version": 3,
-        "report": {"users": []},
-    }
-    await AttendanceDailyReportModel.create(
-        cohort_id=cohort.id, report_date=date(2026, 12, 2), **report
-    )
-    with pytest.raises(IntegrityError):  # 기수·날짜당 하나
-        await AttendanceDailyReportModel.create(
-            cohort_id=cohort.id, report_date=date(2026, 12, 2), **report
-        )
+    assert rows == []
 
 
 async def test_student_zep_and_discord_unique_within_cohort() -> None:

@@ -113,6 +113,8 @@ class Bootcamp(AggregateRoot):
     is_active: bool = True
     airtable_cohort_prefix: str | None = None
     crm_base_id: str | None = None  # 베이스캠프 역할부여용 CRM 모집 Base ID (app + 14자)
+    # 출결 감시 과정 Slack 알림 채널 (decisions T19). 출결 설정 API로만 바꾼다
+    attendance_slack_channel_id: str | None = None
 
     def __post_init__(self) -> None:
         self.name = self.name.strip()

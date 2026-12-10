@@ -233,6 +233,9 @@ class EmployeeResponse(BaseModel):
     discord_user_id: str | None = Field(
         default=None, description="메시지 담당자 변수에서 태그할 디스코드 사용자 ID (G13)"
     )
+    slack_member_id: str | None = Field(
+        default=None, description="출결 알림에서 태그할 Slack 멤버 ID (T4)"
+    )
     assignments: list[EmployeeAssignmentResponse] = Field(
         default_factory=list, description="담당 과정·기수 (A83)"
     )
@@ -288,6 +291,11 @@ class EmployeeUpdateRequest(BaseModel):
         default=None,
         pattern=r"^\d{17,20}$",
         description="디스코드 사용자 ID (null이면 비움, 다른 직원과 같으면 409, G13)",
+    )
+    slack_member_id: str | None = Field(
+        default=None,
+        pattern=r"^[UW][A-Z0-9]{2,31}$",
+        description="Slack 멤버 ID (null이면 비움, 다른 직원과 같으면 409, T4)",
     )
     bootcamp_ids: list[uuid.UUID] | None = Field(
         default=None, description="담당 과정 (보내면 통째로 교체, 직위가 과정 담당일 때, A89)"
@@ -370,6 +378,7 @@ async def _employees(
                 position_id=e.position_id,
                 employment_type=e.employment_type,
                 discord_user_id=e.discord_user_id,
+                slack_member_id=e.slack_member_id,
                 assignments=assignments.get(e.id, []),
                 is_super_admin=bool(user and user.is_super_admin),
                 data_scope=scopes.get(e.position_id, DataScope.ASSIGNED),
@@ -674,7 +683,14 @@ async def update_employee(
     `invalid_staff_assignment`). 마지막 최고 관리자는 끌 수 없다(409 `last_super_admin`). 직원
     생성은 가입 승인으로만 한다."""
     sent = body.model_fields_set
-    org_fields = {"department_id", "team_id", "position_id", "employment_type", "discord_user_id"}
+    org_fields = {
+        "department_id",
+        "team_id",
+        "position_id",
+        "employment_type",
+        "discord_user_id",
+        "slack_member_id",
+    }
     if sent & org_fields:
         await checker.require(admin.id, "org.employee.manage", PermissionTarget.global_())
     if sent & {"bootcamp_ids", "cohort_ids"}:
@@ -682,7 +698,7 @@ async def update_employee(
     super_admin = body.is_super_admin if "is_super_admin" in sent else None
     if super_admin is not None and not admin.is_super_admin:
         raise PermissionDeniedError("최고 관리자만 할 수 있습니다.", code="super_admin_only")
-    changes = _sent(body, ("team_id", "discord_user_id"))
+    changes = _sent(body, ("team_id", "discord_user_id", "slack_member_id"))
     changes.pop("is_super_admin", None)
     async with UnitOfWork():
         employee = (

@@ -102,6 +102,7 @@ class EmployeeChanges:
     position_id: uuid.UUID = _UNSET
     employment_type: EmploymentType = _UNSET
     discord_user_id: str | None = _UNSET  # None이면 비운다 (G13)
+    slack_member_id: str | None = _UNSET  # None이면 비운다 (T4)
     bootcamp_ids: list[uuid.UUID] = _UNSET  # 보내면 담당 과정을 통째로 바꾼다 (A89)
     cohort_ids: list[uuid.UUID] = _UNSET  # 보내면 담당 기수를 통째로 바꾼다
 
@@ -425,6 +426,15 @@ class OrganizationAdminService:
                         raise ConflictError(
                             "다른 직원이 쓰는 디스코드 ID입니다.",
                             code="employee_discord_id_taken",
+                        )
+            if changes.slack_member_id is not _UNSET:
+                employee.change_slack_member_id(changes.slack_member_id)
+                if employee.slack_member_id is not None:
+                    other = await self._employees.get_by_slack_member_id(employee.slack_member_id)
+                    if other is not None and other.id != employee.id:
+                        raise ConflictError(
+                            "다른 직원이 쓰는 Slack 멤버 ID입니다.",
+                            code="employee_slack_id_taken",
                         )
             await self._employees.save(employee)
             await self._record(
