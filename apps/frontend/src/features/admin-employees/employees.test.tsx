@@ -75,7 +75,7 @@ function access(codes: string[], superAdmin = false): StaffAccess {
 
 const MANAGE = ["org.employee.read", "org.employee.manage", "staff.assignment.read", "staff.assignment.manage"];
 
-function mockApi({ codes = MANAGE, superAdmin = true, fail = false, discordTaken = false } = {}) {
+function mockApi({ codes = MANAGE, superAdmin = true, fail = false, discordTaken = false, slackTaken = false } = {}) {
   const calls: unknown[] = [];
   server.use(
     http.get(apiUrl("/api/v1/me/staff-access"), () => HttpResponse.json(access(codes, superAdmin))),
@@ -87,6 +87,12 @@ function mockApi({ codes = MANAGE, superAdmin = true, fail = false, discordTaken
       if (discordTaken) {
         return HttpResponse.json(
           { error: { code: "employee_discord_id_taken", message: "다른 직원이 쓰는 디스코드 ID입니다." } },
+          { status: 409 },
+        );
+      }
+      if (slackTaken) {
+        return HttpResponse.json(
+          { error: { code: "employee_slack_id_taken", message: "다른 직원이 쓰는 Slack 멤버 ID입니다." } },
           { status: 409 },
         );
       }
@@ -203,6 +209,26 @@ describe("조직 설정 > 직원 (FE-15f)", () => {
     await user.click(within(form).getByRole("button", { name: "저장" }));
     expect(await within(form).findByText("다른 직원이 이미 쓰는 디스코드 ID예요.")).toBeInTheDocument();
     expect(calls).toEqual([{ discord_user_id: "123456789012345678" }]);
+  });
+
+  it("Slack 멤버 ID: 형식 확인·대문자로 보내고, 다른 직원과 겹치면 안내 (T4)", async () => {
+    const calls = mockApi({ slackTaken: true });
+    await renderRoute("/admin/org/employees?employee=e1");
+    const sheet = await screen.findByRole("dialog", { name: "김운영" });
+    expect(within(sheet).getByText("Slack 멤버 ID")).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(within(sheet).getByRole("button", { name: "수정" }));
+    const form = within(sheet).getByRole("form", { name: "직원 수정" });
+    const slack = within(form).getByRole("textbox", { name: "Slack 멤버 ID" });
+    await user.type(slack, "C0123");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(await within(form).findByText("U 또는 W로 시작하는 영문·숫자로 적어 주세요.")).toBeInTheDocument();
+    expect(calls).toEqual([]);
+    await user.clear(slack);
+    await user.type(slack, "u012ab3cd");
+    await user.click(within(form).getByRole("button", { name: "저장" }));
+    expect(await within(form).findByText("다른 직원이 이미 쓰는 Slack 멤버 ID예요.")).toBeInTheDocument();
+    expect(calls).toEqual([{ slack_member_id: "U012AB3CD" }]);
   });
 
   it("저장 오류는 패널 안에 보여 준다", async () => {

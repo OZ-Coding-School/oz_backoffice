@@ -79,6 +79,7 @@ describe("직원 수정 본문 (A89·A90)", () => {
     cohort_id: "",
     is_super_admin: false,
     discord_user_id: "",
+    slack_member_id: "",
   };
   const all = { org: true, assign: true, superAdmin: true };
 
@@ -105,6 +106,16 @@ describe("직원 수정 본문 (A89·A90)", () => {
       discord_user_id: "123456789012345678",
     });
     expect(payload(OPTIONS, withId, { ...withId, discord_user_id: "" }, all)).toEqual({ discord_user_id: null });
+  });
+
+  it("Slack 멤버 ID는 대문자로 보내고, 대소문자만 다르면 보내지 않고, 비우면 null (T4)", () => {
+    const withId = { ...initial, slack_member_id: "U012AB3CD" };
+    expect(payload(OPTIONS, initial, { ...initial, slack_member_id: " u012ab3cd " }, all)).toEqual({
+      slack_member_id: "U012AB3CD",
+    });
+    expect(payload(OPTIONS, withId, { ...withId, slack_member_id: "u012ab3cd" }, all)).toEqual({});
+    expect(payload(OPTIONS, withId, { ...withId, slack_member_id: "" }, all)).toEqual({ slack_member_id: null });
+    expect(payload(OPTIONS, initial, { ...initial, slack_member_id: "U1X" }, { ...all, org: false })).toEqual({});
   });
 
   it("권한이 없는 항목은 바뀌어도 보내지 않는다", () => {

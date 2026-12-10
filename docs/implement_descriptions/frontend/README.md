@@ -114,3 +114,4 @@
 | 110 | [FD-6j [예시 값 바꾸기] 창의 기수·그룹 입력, 그룹 목록은 기본값](110_discord_guild_template_example_dialog.md) | 완료 (#303) |
 | 111 | [서버 템플릿 최종 Figma (F116)](111_discord_guild_template_final_figma.md) | 완료 (#304) |
 | 112 | [적용 위저드 템플릿 카드 유형 배지 (F163)](112_discord_guild_template_apply_kind_badge.md) | 완료 (#305) |
+| 113 | [직원 패널 Slack 멤버 ID (출결 T4)](113_employee_slack_member_id.md) | 완료 (#315) |

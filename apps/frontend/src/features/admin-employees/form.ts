@@ -5,19 +5,23 @@ import { staffFormSchema } from "@/features/auth/staff-form";
 
 import type { Employee, EmployeeUpdate } from "./api";
 
-/** 직원 수정 폼: 운영진 신청 폼(F26)에 최고 관리자(A90)·디스코드 ID(G13)를 더한다 */
+/** 직원 수정 폼: 운영진 신청 폼(F26)에 최고 관리자(A90)·디스코드 ID(G13)·Slack 멤버 ID(T4)를 더한다 */
 export const employeeFormSchema = staffFormSchema.extend({
   is_super_admin: z.boolean(),
   discord_user_id: z
     .string()
     .trim()
     .refine((v) => !v || /^\d{17,20}$/.test(v), "숫자 17~20자리로 적어 주세요."),
+  slack_member_id: z
+    .string()
+    .trim()
+    .refine((v) => !v || /^[UW][A-Z0-9]{2,31}$/i.test(v), "U 또는 W로 시작하는 영문·숫자로 적어 주세요."),
 });
 export type EmployeeFormValues = z.infer<typeof employeeFormSchema>;
 
 /** 보는 사람이 고칠 수 있는 항목 (A89·A90) */
 export interface Editable {
-  /** 부서·팀·직위·고용 형태·디스코드 ID (org.employee.manage) */
+  /** 부서·팀·직위·고용 형태·디스코드 ID·Slack 멤버 ID (org.employee.manage) */
   org: boolean;
   /** 담당 (staff.assignment.manage) */
   assign: boolean;
@@ -41,6 +45,8 @@ export function payload(
       body.employment_type = v.employment_type as Employee["employment_type"];
     if (v.discord_user_id.trim() !== initial.discord_user_id.trim())
       body.discord_user_id = v.discord_user_id.trim() || null;
+    const slack = v.slack_member_id.trim().toUpperCase();
+    if (slack !== initial.slack_member_id.trim().toUpperCase()) body.slack_member_id = slack || null;
   }
   const assignmentsChanged =
     v.position_id !== initial.position_id ||
