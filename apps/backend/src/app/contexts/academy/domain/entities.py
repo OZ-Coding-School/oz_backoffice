@@ -344,3 +344,54 @@ class RosterSyncRun(AggregateRoot):
             "roster_sync_not_running",
         )
         self.finished_at = now
+
+
+DISCORD_USER_ID = re.compile(r"^\d{17,20}$")
+ZEP_NICKNAME_MAX = 100
+PAUSE_REASON_MAX = 200
+
+
+@dataclass(frozen=True, slots=True)
+class StudentAttendanceLink:
+    """수강생의 출결 감시 연결 (`students` 칸, decisions T3·T18). 명단 동기화는 덮어쓰지 않는다.
+
+    - `zep_nickname`: 기본값(`과정코드_기수_이름`)과 다를 때만 저장한다(출결 서비스가 판단).
+    - 일시 감시 제외: 시작일과 사유가 함께 있어야 하고, 끝일은 비울 수 있다(끝 없음).
+    """
+
+    zep_nickname: str | None = None
+    discord_user_id: str | None = None
+    paused_from: date | None = None
+    paused_until: date | None = None
+    pause_reason: str | None = None
+
+    def __post_init__(self) -> None:
+        code = "invalid_student_attendance"
+        _require(
+            self.zep_nickname is None or 0 < len(self.zep_nickname.strip()) <= ZEP_NICKNAME_MAX,
+            f"ZEP 닉네임은 {ZEP_NICKNAME_MAX}자까지입니다.",
+            code,
+        )
+        _require(
+            self.discord_user_id is None or bool(DISCORD_USER_ID.match(self.discord_user_id)),
+            "Discord 사용자 ID는 숫자 17~20자리입니다.",
+            code,
+        )
+        if self.paused_from is None:
+            _require(
+                self.paused_until is None and self.pause_reason is None,
+                "일시 감시 제외는 시작일이 필요합니다.",
+                code,
+            )
+        else:
+            _require(
+                self.paused_until is None or self.paused_until >= self.paused_from,
+                "일시 감시 제외 끝일이 시작일보다 빠릅니다.",
+                code,
+            )
+            _require(
+                self.pause_reason is not None
+                and 0 < len(self.pause_reason.strip()) <= PAUSE_REASON_MAX,
+                f"일시 감시 제외 사유를 {PAUSE_REASON_MAX}자 안으로 적어 주세요.",
+                code,
+            )

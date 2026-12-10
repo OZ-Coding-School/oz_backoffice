@@ -1,0 +1,80 @@
+"""수강생 출결 연결 칸 조회·저장 (다른 컨텍스트용 공개 서비스, decisions T3·T18).
+
+출결 감시(수강생 연결 화면)가 쓴다. 기본 닉네임·유일성 같은 출결 규칙은 출결 서비스가 보고,
+여기서는 칸 값의 형식만 검증하고 저장·감사 로그를 남긴다.
+"""
+
+import dataclasses
+import uuid
+from typing import Any, Protocol
+
+from app.contexts.academy.domain.entities import Student, StudentAttendanceLink
+from app.contexts.audit.application.recorder import AuditRecorder
+from app.core.uow import UnitOfWork
+from app.shared.errors import NotFoundError
+
+
+class StudentAttendanceStore(Protocol):
+    """`TortoiseStudentRepository`가 구현한다."""
+
+    async def get(self, entity_id: uuid.UUID) -> Student | None: ...
+
+    async def list_by_cohort(
+        self, cohort_id: uuid.UUID, *, claimed: bool | None, include_removed: bool
+    ) -> list[Student]: ...
+
+    async def attendance_links(
+        self, student_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, StudentAttendanceLink]: ...
+
+    async def save_attendance_link(
+        self, student_id: uuid.UUID, link: StudentAttendanceLink
+    ) -> None: ...
+
+
+def _snapshot(link: StudentAttendanceLink) -> dict[str, Any]:
+    return {
+        k: (v.isoformat() if hasattr(v, "isoformat") else v)
+        for k, v in dataclasses.asdict(link).items()
+    }
+
+
+class StudentAttendanceService:
+    def __init__(
+        self, *, students: StudentAttendanceStore, audit: AuditRecorder, uow: UnitOfWork
+    ) -> None:
+        self._students = students
+        self._audit = audit
+        self._uow = uow
+
+    async def cohort_roster(
+        self, cohort_id: uuid.UUID
+    ) -> list[tuple[Student, StudentAttendanceLink]]:
+        """기수 수강생(원천에서 삭제된 행 제외, 이름순)과 출결 연결."""
+        students = await self._students.list_by_cohort(
+            cohort_id, claimed=None, include_removed=False
+        )
+        links = await self._students.attendance_links([s.id for s in students])
+        return [(s, links.get(s.id, StudentAttendanceLink())) for s in students]
+
+    async def save_link(
+        self, student_id: uuid.UUID, link: StudentAttendanceLink, *, actor_id: uuid.UUID
+    ) -> None:
+        async with self._uow:
+            student = await self._students.get(student_id)
+            if student is None:
+                raise NotFoundError("수강생을 찾을 수 없습니다.", code="student_not_found")
+            before = (await self._students.attendance_links([student_id])).get(
+                student_id, StudentAttendanceLink()
+            )
+            if before == link:
+                return
+            await self._students.save_attendance_link(student_id, link)
+            await self._audit.record(
+                actor_user_id=actor_id,
+                action="academy.student.attendance",
+                target_type="student",
+                target_id=student_id,
+                before=_snapshot(before),
+                after=_snapshot(link),
+            )
