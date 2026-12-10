@@ -1,7 +1,7 @@
 # 174. 출결 설정 변경 이력·설정 점검 (AT-3b)
 
-- 상태: PR 진행 중
-- 관련 PR: (생성 후 기록)
+- 상태: 완료
+- 관련 PR: #314
 - 관련 결정: `docs/decisions.md` T15·T19·**T29**(새로 추가)
 - 계획: `docs/implement_plans/attendance_backend.md` §5 AT-3b
 - 이전 기록: [173](173_attendance_settings.md)
@@ -63,6 +63,7 @@ AT-3a에서 설정 저장·감시 시작/중지·운영 상태 전환과 과정 
   - 새 테스트: 여러 대상 감사 조회·커서(통합), Slack `conversations.info`(단위, respx), 이력 요약·합치기·커서, 점검 항목별 결과(단위, 가짜 Slack·Discord), 이력·점검 API·권한(API).
   - 기존 테스트는 가짜 디렉터리에 새 포트 메서드만 더했다.
 - 프론트 `typecheck` 통과.
+- CI(Backend·Frontend) 통과 후 병합.
 - 쿼리: 이력은 기수·과정·설정 조회 + 감사 기록 1번 + 처리자 이름 1번. 감사 기록 조건은 `(target_type, target_id, created_at)` 인덱스를 쓴다.
 
 ## 남은 작업
