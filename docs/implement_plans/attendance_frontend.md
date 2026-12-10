@@ -1,6 +1,6 @@
 # 출결 감시(Auto_monitor 이전) 프론트엔드 상세 구현계획
 
-> 상태: **재개** (2026-12-10, T17~T26): Slack 워크플로우 수집과 새 판정 규칙(`zep_daily_logs`)에 맞춰 화면 내용을 고쳤다. 화면마다 세부 구성은 그 PR에서 묻고 확정한다
+> 상태: **재개** (2026-12-10, T17~T26): Slack Events API 수집과 새 판정 규칙(`zep_daily_logs`)에 맞춰 화면 내용을 고쳤다. 화면마다 세부 구성은 그 PR에서 묻고 확정한다
 > 결정: `docs/decisions.md` §2-2 **T1~T26**, 운영진 화면 규칙 F3·F58·F68·F85·F86·F90·F92·F93·F97·F108·F110·F113 (다르면 decisions가 우선)
 > 백엔드: `docs/implement_plans/attendance_backend.md` (T12: 백엔드 PR AT-1~AT-10을 마친 뒤 화면 PR)
 > 작업 절차: `apps/frontend/CLAUDE.md` 작업 하네스 (결정이 필요하면 묻고 확정한 뒤 구현)

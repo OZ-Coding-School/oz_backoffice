@@ -1,6 +1,6 @@
 # 출결 감시(Auto_monitor 이전) 백엔드 상세 구현계획
 
-> 상태: **재개** (2026-12-10): ZEP 로그는 Slack 워크플로우가 보내는 요청으로 받고(T17), 원본 감시 엔진 대신 새 판정 규칙(T20)으로 `zep_daily_logs`에 기록한다. AT-1·AT-2 완료(그대로 둠), 남은 작업은 AT-3a~AT-10(T26)
+> 상태: **재개** (2026-12-10): ZEP 로그는 Slack Events API로 실시간 수신하고(T17, 채널 이력 읽기 없음), 원본 감시 엔진 대신 새 판정 규칙(T20)으로 `zep_daily_logs`에 기록한다. AT-1·AT-2 완료(그대로 둠), 남은 작업은 AT-3a~AT-10(T26)
 > 결정: `docs/decisions.md` §2-2 **T1~T26** (다르면 decisions가 우선. T2·T8·T16은 T17~T25로 바뀜)
 > 원본: `prev_tools/Auto_monitor-main` 클라우드판(발송·Slack·Discord 부분만 참고), 분석 `docs/analysis/Auto_monitor.md`(로컬 전용)
 > 화면 계획: `docs/implement_plans/attendance_frontend.md`
@@ -11,7 +11,7 @@
 ## 0. 범위
 
 ### 포함
-- **수집**: Slack 워크플로우 → `POST /integrations/zep/logs` (T17). 원본 이벤트는 저장하지 않는다
+- **수집**: Slack Events API → `POST /integrations/slack/events` (T17). 원본 이벤트는 저장하지 않는다
 - **수강생 연결**: ZEP 닉네임(저장값 또는 기본값 `과정코드_기수_이름`) → 수강생, 확인 필요 닉네임(동명이인) (T18)
 - **기수 감시 설정**: 입실·퇴실 시간, 지각 유예, 회당·하루 휴식 제한, 행정 처리 기준, 점심, 재입실 대기, ZEP 로그 채널, 수업 요일·휴강일, Discord DM 문구 5개. 과정별 Slack 알림 채널 (T19)
 - **판정**: 정상/지각 입실·미입실, 정상/조기 퇴실, 정상 휴식·회당 초과·총량 초과 → `zep_daily_logs` (T20·T23)
@@ -20,7 +20,8 @@
 - 감시 시작·중지·운영 상태, 설정 변경 이력·복원, 설정 점검, 현황·기록 조회, 운영 경고, 정리 작업, 전환 절차 문서
 
 ### 제외
-- Slack 채널 이력 복구·1분 보정 동기화·당일 재생·메시지 수정/삭제 반영 (T17)
+- Slack 채널 이력 읽기(`conversations.history`)·1분 보정 동기화·당일 재생·메시지 수정/삭제 반영 (T17)
+- Slack 워크플로우·커스텀 앱 함수 수집(처음 결정, 같은 날 Events API로 바꿈)
 - 원본 감시 엔진 포팅·골든 테스트, 미접속·카메라 OFF 누적 타이머, 20/25/30분 단계, 카메라 ON 확인, 복귀 알림 (T20)
 - 사전 공유(출결 공지) 채널 읽기·반영 (T20)
 - 제외 닉네임, 닉네임 변경 확인 후보 (T18), Discord 채널 대체 발송·재발송 간격 (T21)
@@ -51,7 +52,7 @@
 - 기수 단위: `/api/v1/admin/cohorts/{cohort_id}/attendance/...`
 - 과정 단위: `/api/v1/admin/bootcamps/{bootcamp_id}/attendance/...` (과정 알림 채널)
 - 기수 무관: `/api/v1/admin/attendance/...` (연결 상태·Slack/Discord 디렉터리, AT-2)
-- 외부: `POST /api/v1/integrations/zep/logs`(워크플로우, 비밀 헤더 T17), `POST /api/v1/integrations/slack/interactions`(사유 버튼, Slack 서명 검증 ±300초)
+- 외부(인증 없음, Slack 서명 ±300초 + 팀 ID): `POST /api/v1/integrations/slack/events`(ZEP 로그, T17), `POST /api/v1/integrations/slack/interactions`(사유 버튼, T22)
 - 응답·오류·페이지는 기존 규약. 외부 ID(Slack·Discord)는 문자열. 시각은 `timestamptz`, 날짜는 KST `date`, 하루 중 시각은 자정부터 지난 분(`smallint`).
 
 ### 2.2 권한 (T9, 코드 그대로)
@@ -68,11 +69,11 @@
 | 연동 | 위치 | 환경 변수 |
 | --- | --- | --- |
 | Slack Web API (`chat.postMessage`·`chat.update`·`chat.getPermalink`·`conversations.info`·`users.info`) | `integrations/slack/client.py` | `SLACK_DRIVER`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID` |
-| Slack 서명 검증(인터랙션) | `integrations/slack/signature.py` | `SLACK_SIGNING_SECRET` |
+| Slack 서명 검증(이벤트·인터랙션) | `integrations/slack/signature.py` | `SLACK_SIGNING_SECRET` |
 | Discord REST v10 (DM) | `integrations/discord/client.py` | `DISCORD_DRIVER`, `DISCORD_BOT_TOKEN` |
-| **워크플로우 수신 비밀** (새로) | `core/config.py` | `ATTENDANCE_INGEST_SECRET` (`SecretStr`, 비면 수신 503) |
-- Slack 봇은 **과정 알림 채널에 보내고 버튼을 받는 데만** 쓴다. ZEP 로그 채널을 읽지 않으므로 `channels:history`·Event Subscriptions는 필요 없다(`external_setup.md` §9를 AT-3a에서 고친다). 필요한 스코프: `chat:write`, `channels:read`, `groups:read`, `users:read`, Interactivity URL.
-- Slack 워크플로우 함수 설정(커스텀 앱 환경 변수 `ATTENDANCE_INGEST_SECRET`, 요청 본문 `{"message": 메시지 텍스트, "message_ts": "…", "channel_id": "…", "user_id": "…"}` — 메시지 변수는 따옴표 없이)은 `external_setup.md`에 새 절로 적는다(AT-6).
+- Slack 앱 하나가 **ZEP 로그 이벤트 수신 + 과정 알림 채널 발송 + 사유 버튼**을 맡는다. 스코프: `channels:history`(비공개 로그 채널이면 `groups:history`) — 채널을 읽어 오려는 게 아니라 메시지 이벤트를 받는 데 필요, `chat:write`, `channels:read`, `groups:read`, `users:read`. Event Subscriptions(봇 이벤트 `message.channels`·`message.groups`)와 Interactivity의 Request URL. 봇은 ZEP 로그 채널과 과정 알림 채널에 초대한다. 앱마다 URL이 하나라 개발(터널)·운영은 Slack 앱을 나눈다.
+- 봇은 자기가 들어간 모든 채널의 메시지를 이벤트로 받으므로 **채널 필터(등록된 ZEP 로그 채널만)와 자기 `bot_id` 필터**가 반드시 필요하다.
+- Slack 앱 설정 방법은 `external_setup.md` §9를 이 내용으로 고친다(AT-6).
 
 ### 2.4 Redis (T24)
 | 키 | 내용 | 수명 |
@@ -90,7 +91,7 @@
 | --- | --- | --- |
 | `attendance.tick` | 1분 | 단일 실행 락. ① `due`에서 시각이 된 수강생 처리(휴식 초과 기록·알림, 조기 퇴실 확정) ② 감시 중 기수의 `입실 시간 + 유예` 미입실 판정 ③ 수업 종료 요약 후보 ④ 만료된 `sending` → `uncertain` ⑤ 대기 발송 ⑥ Slack 사유 처리 표시 수정 |
 | `attendance.cleanup` | 매일 04:30 KST | 기수 종료 + 90일 지난 발송 이력 삭제(T6). `zep_daily_logs`는 영구(T23) |
-- 수신 API는 판정까지 바로 하고 200을 준다(수강생 하나 잠금 + 행 1~2개라 짧다). 알림은 발송 큐에 넣고 tick이 보낸다.
+- 이벤트 수신은 판정까지 바로 하고 200을 준다(Slack 3초 제한. 수강생 하나 잠금 + 행 1~2개라 짧다). 커밋에 실패하면 5xx를 줘 Slack 재시도(즉시·1분·5분)를 받는다. 알림은 발송 큐에 넣고 tick이 보낸다.
 
 ### 2.6 멱등·동시성
 - 같은 수강생 이벤트는 잠금 안에서 하나씩. 마지막 반영 `message_ts`보다 이르거나 같으면 버린다(중복 수신 포함, T20 ⑥).
@@ -150,7 +151,7 @@
 
 | 모듈 | 내용 |
 | --- | --- |
-| `zep_log.py` | 메시지 블록 → 텍스트(`[].text.text`), 네 종류 파서(한국어 형식 + 원본의 영어 형식). 퇴장과 카메라 OFF는 이모지가 같아 문구로 가른다 |
+| `zep_log.py` | Slack 메시지 이벤트(`event.text`·`event.ts`·`channel`·`subtype`) 정규화, 네 종류 파서(한국어 형식 + 원본의 영어 형식). 퇴장과 카메라 OFF는 이모지가 같아 문구로 가른다 |
 | `nickname.py` | `과정코드_기수_이름` 해석·기본값 만들기, 저장값 우선, 동명이인 판정 |
 | `schedule.py` | 그날이 감시일인지(수업 요일·공휴일·휴강일·일시 제외), 감시 구간 `[입실 + 유예, 퇴실]` − 점심, 구간 길이 계산 |
 | `state.py` | 수강생 상태 값 객체와 이벤트별 전이 |
@@ -210,10 +211,10 @@
 ### AT-5. 판정 도메인
 - §4의 순수 모듈과 단위 테스트(상태 전이표 전 경로, 지각 유예·재입실 대기·회당·총량 경계값, 점심·구간 밖 걸침, 상태를 모를 때, 순서·중복)
 
-### AT-6. 수신 API·Redis 상태·`zep_daily_logs` 기록 🔒
-- `POST /integrations/zep/logs`: 비밀 헤더 → 블록 텍스트 → 파서 → 닉네임 해석(기수·수강생) → 그 기수 감시 중·감시일·`channel_id` 일치 확인 → 수강생 잠금 → 상태 전이·판정 → `zep_daily_logs` 저장(한 트랜잭션) → Redis 상태·`due` 갱신(커밋 후) → 정상이 아니면 발송 후보. 버린 사유는 `oz:attendance:ingest`에 센다
-- `ATTENDANCE_INGEST_SECRET` 설정, `.env.example`, `external_setup.md` 워크플로우 설정 절
-- 테스트: 인증 401·503, 형식 아닌 닉네임·다른 채널·감시 꺼짐 무시, 동명이인 확인 필요, 순서 뒤바뀜·중복, 이벤트별 행 생성(실제 요청 본문 고정값 사용)
+### AT-6. Slack 이벤트 수신·Redis 상태·`zep_daily_logs` 기록 🔒
+- `POST /integrations/slack/events`: 원문으로 서명 확인(AT-2) → `url_verification`이면 challenge → 팀 ID → 채널·`bot_id`·subtype 필터 → 파서 → 닉네임 해석(기수·수강생) → 그 기수 감시 중·감시일·`channel_id` 일치 확인 → 수강생 잠금 → 상태 전이·판정 → `zep_daily_logs` 저장(한 트랜잭션) → Redis 상태·`due` 갱신(커밋 후) → 정상이 아니면 발송 후보. 버린 사유는 `oz:attendance:ingest`에 센다
+- `external_setup.md` §9 Slack 앱 설정(스코프·Event Subscriptions·Interactivity·채널 초대·개발/운영 앱 분리)
+- 테스트: 서명 401·팀 403·`url_verification`, 재시도 헤더(`X-Slack-Retry-Num`) 중복, 다른 채널·우리 봇·수정/삭제 subtype 무시, 형식 아닌 닉네임·다른 채널·감시 꺼짐 무시, 동명이인 확인 필요, 순서 뒤바뀜·중복, 이벤트별 행 생성(원본 `cloudCore` 테스트의 Slack 이벤트 본문 형식 사용)
 
 ### AT-7. 1분 작업
 - `attendance.tick` ①~③(§2.5): 휴식 초과·총량 초과, 조기 퇴실 확정, 미입실, 수업 종료 요약 후보
@@ -237,26 +238,24 @@
 - `GET …/attendance/logs?date=&status=&category=&student_id=&cursor=`: 판정 기록 목록·건수, `GET …/attendance/daily-summaries/{date}`(요약 발송 상태)
 - `GET …/attendance/operations`: 운영 경고 — 오늘 수신 없음(수업 중 N분), 버린 이벤트 급증, 확인 필요 닉네임, 담당자·Slack ID·알림 채널 없음, 발송 대기·불확실·실패, 1분 작업 지연, 공휴일 데이터 없음
 - `attendance.cleanup`
-- `docs/operations/attendance_cutover.md`: 원본 Firebase 감시·발송 끄기 → 감시 설정·알림 채널·Discord ID·Slack ID 등록 → 워크플로우 연결 확인 → 감시 시작(같은 대상 동시 발송 금지)
+- `docs/operations/attendance_cutover.md`: 원본 Firebase 감시·발송 끄기 → 감시 설정·알림 채널·Discord ID·Slack ID 등록 → Slack 앱 Request URL 교체·로그 채널 수신 확인 → 감시 시작(같은 대상 동시 발송 금지)
 - 테스트: 담당 범위, 경고 조건, 보관 기간 삭제
 
 ---
 
 ## 6. 선행 준비물 (외부)
-- [x] Slack 워크플로우 + 커스텀 앱 함수가 우리 서버로 요청 보내기 (2026-12-10 테스트 수신기로 확인, 테스트 브랜치는 병합하지 않음)
-- [ ] 운영 수신 주소와 `ATTENDANCE_INGEST_SECRET`을 Slack 앱 환경 변수에 등록
-- [ ] Slack 봇(알림·버튼): 토큰·Signing Secret·팀 ID, Interactivity URL, 과정 알림 채널 초대
+- [ ] Slack 앱(개발용·운영용): 스코프(`channels:history`·`groups:history`·`chat:write`·`channels:read`·`groups:read`·`users:read`), 봇 토큰·Signing Secret·팀 ID, Event Subscriptions(`message.channels`·`message.groups`)·Interactivity Request URL(개발은 터널), ZEP 로그 채널·과정 알림 채널에 봇 초대
 - [ ] Discord 봇(T10 공유), SERVER MEMBERS INTENT, 기수 서버 초대
 - [ ] 수강생 ZEP 닉네임을 `과정코드_기수_이름` 형식으로 쓰도록 안내
 - [ ] 전환 일정(기존 Firebase 중지 시점)
 
 ## 7. 리스크
-- **워크플로우가 빠뜨린 메시지는 다시 받을 수 없다** → 운영 경고(수업 중 수신 없음), 판정은 받은 것만 하고 상태를 모르면 보류(T20 ⑦)
-- 순서 뒤바뀜(동시 실행) → 수강생별 잠금 + 이른 것 버림. 퇴장·카메라 OFF처럼 같은 상태로 가는 쌍은 결과가 같다
+- **Slack 재시도(최대 5분)를 넘겨 빠진 메시지는 다시 받을 수 없다**(이력 읽기 없음) → 운영 경고(수업 중 수신 없음), 실패가 오래 이어지면 Slack이 이벤트 전달을 잠시 끄므로 같은 경고로 알아챈다, 판정은 받은 것만 하고 상태를 모르면 보류(T20 ⑦)
+- 순서 뒤바뀜(동시 전달·재시도) → 수강생별 잠금 + 이른 것 버림. 퇴장·카메라 OFF처럼 같은 상태로 가는 쌍은 결과가 같다
 - 닉네임 형식을 지키지 않는 수강생 → 이벤트가 버려지므로 운영 경고의 '버린 이벤트'와 수강생 연결 화면의 '오늘 관측 없음'으로 찾게 한다
 - 동명이인 → 자동 연결하지 않고 확인 필요
 - 매니저 판별이 직위 이름 '운영 매니저'에 묶임(T4) → 상수 하나, 없으면 운영 경고
-- 공개 수신 주소 → 비밀 헤더(상수 시간 비교), 레이트 리밋
+- 공개 수신 주소 → Slack 서명·팀 ID·타임스탬프 검증
 
 ## 8. 진행 체크리스트
 - [x] AT-1 출결 모델·마이그레이션·권한 코드 (#229, 구현 기록 backend/130 — 테이블 일부는 AT-3a에서 정리)
