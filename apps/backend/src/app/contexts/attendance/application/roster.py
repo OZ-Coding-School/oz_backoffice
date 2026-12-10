@@ -16,6 +16,7 @@ from datetime import date, datetime
 from typing import Literal, Protocol
 
 from app.contexts.attendance.application.settings_service import AttendanceCohort
+from app.contexts.attendance.domain.schedule import is_paused
 from app.core.clock import Clock
 from app.shared.errors import BusinessRuleViolation, ConflictError, NotFoundError
 from app.shared.time import business_date
@@ -81,12 +82,6 @@ class RosterDirectory(Protocol):
     ) -> None:
         """닉네임이 None이면 학사가 자동 닉네임을 다시 채운다."""
         ...
-
-
-def is_paused(paused_from: date | None, paused_until: date | None, day: date) -> bool:
-    if paused_from is None or day < paused_from:
-        return False
-    return paused_until is None or day <= paused_until
 
 
 def build_entries(students: list[RosterStudent], today: date) -> tuple[RosterEntry, ...]:
