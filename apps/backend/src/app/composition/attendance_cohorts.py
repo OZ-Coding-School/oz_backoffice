@@ -96,6 +96,7 @@ class AttendanceCohortsComposer:
                 employee_id=by_id[i].id,
                 name=names.get(by_id[i].user_id, ""),
                 slack_member_id=by_id[i].slack_member_id,
+                discord_user_id=by_id[i].discord_user_id,
             )
             for i in employee_ids
             if i in by_id

@@ -3929,6 +3929,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/discord/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Discord Members
+         * @description 기수 디스코드 서버의 멤버(봇 제외, 이름순). 서버가 연결되지 않았으면 422
+         *     `discord_guild_not_linked`, 봇이 서버에 없으면 422 `discord_bot_not_in_guild`,
+         *     Discord 설정이 없거나 호출이 실패하면 503. console이면 빈 목록.
+         */
+        get: operations["get_discord_members_api_v1_admin_cohorts__cohort_id__attendance_discord_members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/discord/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Discord Test
+         * @description 저장된 설정의 그 구분 DM 문구로 **요청한 운영진 본인**에게 `[시험]` DM을 보낸다(T31).
+         *     직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`, DM이 막혔으면 422
+         *     `discord_dm_blocked`, DM 구분이 아니면 422 `invalid_dm_category`.
+         */
+        post: operations["send_discord_test_api_v1_admin_cohorts__cohort_id__attendance_discord_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/guilds": {
         parameters: {
             query?: never;
@@ -5670,6 +5714,33 @@ export interface components {
              */
             revision?: number | null;
         };
+        /** AttendanceDiscordMemberResponse */
+        AttendanceDiscordMemberResponse: {
+            /**
+             * Id
+             * @description Discord 사용자 ID
+             */
+            id: string;
+            /**
+             * Name
+             * @description 서버 별명 > 표시 이름 > 사용자 이름
+             */
+            name: string;
+            /** Username */
+            username: string;
+            /**
+             * Student Id
+             * @description 이 ID로 연결된 이 기수 수강생 (없으면 null)
+             */
+            student_id: string | null;
+            /** Student Name */
+            student_name: string | null;
+        };
+        /** AttendanceDiscordMembersResponse */
+        AttendanceDiscordMembersResponse: {
+            /** Items */
+            items: components["schemas"]["AttendanceDiscordMemberResponse"][];
+        };
         /** AttendanceDiscordStatusResponse */
         AttendanceDiscordStatusResponse: {
             /**
@@ -5689,6 +5760,29 @@ export interface components {
              * @description 실패 사유 (예: http_401)
              */
             error?: string | null;
+        };
+        /** AttendanceDiscordTestRequest */
+        AttendanceDiscordTestRequest: {
+            /** @description DM 문구 구분 (LATE_ENTRY·NO_ENTRY·EARLY_EXIT·BREAK_OVER_LIMIT·DAILY_BREAK_OVER_LIMIT) */
+            category: components["schemas"]["LogCategory"];
+            /**
+             * Student Id
+             * @description 문구의 `{이름}`에 넣을 수강생 (없으면 운영진 이름)
+             */
+            student_id?: string | null;
+        };
+        /** AttendanceDiscordTestResponse */
+        AttendanceDiscordTestResponse: {
+            /**
+             * Sent
+             * @description 실제로 보냈는지 (Discord가 console이면 false)
+             */
+            sent: boolean;
+            /**
+             * Content
+             * @description 보낸 문구
+             */
+            content: string;
         };
         /** AttendanceFieldChangeResponse */
         AttendanceFieldChangeResponse: {
@@ -9910,6 +10004,12 @@ export interface components {
              */
             status: "ok";
         };
+        /**
+         * LogCategory
+         * @description 판정 구분 (T20·T23).
+         * @enum {string}
+         */
+        LogCategory: "NORMAL_ENTRY" | "LATE_ENTRY" | "NO_ENTRY" | "NORMAL_EXIT" | "EARLY_EXIT" | "NORMAL_BREAK" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER_LIMIT";
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -21104,6 +21204,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceRosterEntryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_discord_members_api_v1_admin_cohorts__cohort_id__attendance_discord_members_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceDiscordMembersResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_discord_test_api_v1_admin_cohorts__cohort_id__attendance_discord_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceDiscordTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceDiscordTestResponse"];
                 };
             };
             /** @description Validation Error */

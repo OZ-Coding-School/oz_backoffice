@@ -3,6 +3,10 @@
 GET /admin/cohorts/{cohort_id}/attendance/roster                 수강생 연결 목록 (roster.read)
 PUT /admin/cohorts/{cohort_id}/attendance/roster/{student_id}    ZEP 닉네임·Discord·일시 제외
                                                                  (roster.manage)
+GET  /admin/cohorts/{cohort_id}/attendance/discord/members        기수 디스코드 서버 멤버
+                                                                 (roster.read, AT-4b)
+POST /admin/cohorts/{cohort_id}/attendance/discord/test           시험 DM — 운영진 본인에게만
+                                                                 (roster.manage, T31)
 """
 
 import uuid
@@ -13,6 +17,11 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from app.contexts.access.presentation.dependencies import require_permission
+from app.contexts.attendance.application.connection import AttendanceConnectionService
+from app.contexts.attendance.application.discord_tools import (
+    AttendanceDiscordService,
+    DiscordToolsDirectory,
+)
 from app.contexts.attendance.application.roster import (
     AttendanceRosterService,
     ExcludedReason,
@@ -21,6 +30,11 @@ from app.contexts.attendance.application.roster import (
     RosterEntry,
     RosterLink,
 )
+from app.contexts.attendance.domain.enums import LogCategory
+from app.contexts.attendance.infrastructure.repositories import (
+    TortoiseAttendanceSettingsRepository,
+)
+from app.contexts.attendance.presentation.connection_router import get_connection_service
 from app.contexts.identity.domain.entities import User
 from app.core.clock import Clock
 from app.core.dependencies import get_clock
@@ -44,6 +58,20 @@ def get_roster_service(
 
 
 ServiceDep = Annotated[AttendanceRosterService, Depends(get_roster_service)]
+
+
+def get_discord_service(
+    request: Request,
+    connection: Annotated[AttendanceConnectionService, Depends(get_connection_service)],
+) -> AttendanceDiscordService:
+    return AttendanceDiscordService(
+        directory=cast("DiscordToolsDirectory", request.app.state.attendance_cohorts),
+        settings=TortoiseAttendanceSettingsRepository(),
+        access=connection,
+    )
+
+
+DiscordDep = Annotated[AttendanceDiscordService, Depends(get_discord_service)]
 
 
 class AttendanceRosterLinkFields(BaseModel):
@@ -154,3 +182,74 @@ async def update_roster_link(
         actor_id=admin.id,
     )
     return AttendanceRosterEntryResponse.of(entry)
+
+
+class AttendanceDiscordMemberResponse(BaseModel):
+    id: str = Field(description="Discord 사용자 ID")
+    name: str = Field(description="서버 별명 > 표시 이름 > 사용자 이름")
+    username: str
+    student_id: uuid.UUID | None = Field(description="이 ID로 연결된 이 기수 수강생 (없으면 null)")
+    student_name: str | None
+
+
+class AttendanceDiscordMembersResponse(BaseModel):
+    items: list[AttendanceDiscordMemberResponse]
+
+
+@router.get(
+    "/cohorts/{cohort_id}/attendance/discord/members",
+    response_model=AttendanceDiscordMembersResponse,
+)
+async def get_discord_members(
+    cohort_id: uuid.UUID, _: RosterReader, service: DiscordDep
+) -> AttendanceDiscordMembersResponse:
+    """기수 디스코드 서버의 멤버(봇 제외, 이름순). 서버가 연결되지 않았으면 422
+    `discord_guild_not_linked`, 봇이 서버에 없으면 422 `discord_bot_not_in_guild`,
+    Discord 설정이 없거나 호출이 실패하면 503. console이면 빈 목록."""
+    members = await service.members(cohort_id)
+    return AttendanceDiscordMembersResponse(
+        items=[
+            AttendanceDiscordMemberResponse(
+                id=m.id,
+                name=m.name,
+                username=m.username,
+                student_id=m.student_id,
+                student_name=m.student_name,
+            )
+            for m in members
+        ]
+    )
+
+
+class AttendanceDiscordTestRequest(BaseModel):
+    category: LogCategory = Field(
+        description="DM 문구 구분 (LATE_ENTRY·NO_ENTRY·EARLY_EXIT·BREAK_OVER_LIMIT·"
+        "DAILY_BREAK_OVER_LIMIT)"
+    )
+    student_id: uuid.UUID | None = Field(
+        default=None, description="문구의 `{이름}`에 넣을 수강생 (없으면 운영진 이름)"
+    )
+
+
+class AttendanceDiscordTestResponse(BaseModel):
+    sent: bool = Field(description="실제로 보냈는지 (Discord가 console이면 false)")
+    content: str = Field(description="보낸 문구")
+
+
+@router.post(
+    "/cohorts/{cohort_id}/attendance/discord/test",
+    response_model=AttendanceDiscordTestResponse,
+)
+async def send_discord_test(
+    cohort_id: uuid.UUID,
+    body: AttendanceDiscordTestRequest,
+    admin: RosterManager,
+    service: DiscordDep,
+) -> AttendanceDiscordTestResponse:
+    """저장된 설정의 그 구분 DM 문구로 **요청한 운영진 본인**에게 `[시험]` DM을 보낸다(T31).
+    직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`, DM이 막혔으면 422
+    `discord_dm_blocked`, DM 구분이 아니면 422 `invalid_dm_category`."""
+    result = await service.send_test(
+        cohort_id, category=body.category, student_id=body.student_id, actor_id=admin.id
+    )
+    return AttendanceDiscordTestResponse(sent=result.sent, content=result.content)

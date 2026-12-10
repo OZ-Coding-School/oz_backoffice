@@ -115,6 +115,12 @@ class _Discord:
     async def guild_name(self, guild_id: str) -> str | None:
         return None
 
+    async def guild_members(self, guild_id: str) -> list[DirectoryMember]:
+        return []
+
+    async def send_direct_message(self, user_id: str, content: str) -> None:
+        return None
+
 
 async def test_connected_and_directories(
     client: AsyncClient, app: FastAPI, admin: dict[str, str]
