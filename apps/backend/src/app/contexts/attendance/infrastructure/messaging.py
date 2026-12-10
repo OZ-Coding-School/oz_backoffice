@@ -53,6 +53,16 @@ class SlackGateway:
             id=c.id, name=c.name, is_private=c.is_private, is_member=c.is_member
         )
 
+    async def create_private_channel(self, name: str) -> DirectoryChannel:
+        try:
+            c = await self._client.create_private_channel(name)
+        except SlackApiError as e:
+            raise MessagingError(e.error) from e
+        return DirectoryChannel(id=c.id, name=c.name, is_private=True, is_member=True)
+
+    async def invite(self, channel_id: str, user_ids: list[str]) -> dict[str, str]:
+        return await self._client.invite(channel_id, user_ids)
+
 
 class DiscordGateway:
     def __init__(self, client: DiscordClient) -> None:

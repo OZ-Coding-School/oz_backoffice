@@ -47,6 +47,15 @@ class AttendanceCohort:
     bootcamp_id: uuid.UUID
     slack_channel_id: str | None  # 과정 알림 채널
     discord_guild_id: str | None = None  # 기수 디스코드 서버
+    bootcamp_code: str = ""
+    cohort_number: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class AttendanceBootcamp:
+    bootcamp_id: uuid.UUID
+    code: str
+    slack_channel_id: str | None  # 과정 알림 채널
 
 
 @dataclass(frozen=True, slots=True)

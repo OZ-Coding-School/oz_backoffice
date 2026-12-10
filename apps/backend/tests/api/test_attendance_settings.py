@@ -13,10 +13,12 @@ from httpx import AsyncClient
 from app.cli import create_super_admin
 from app.contexts.academy.domain.entities import Cohort
 from app.contexts.academy.infrastructure.models import BootcampModel
+from app.contexts.academy.infrastructure.repositories import TortoiseCohortRepository
 from app.contexts.attendance.application.connection import AttendanceConnectionService
 from app.contexts.attendance.domain.messaging import (
     DirectoryChannel,
     DirectoryMember,
+    MessagingError,
     SlackIdentity,
 )
 from app.contexts.attendance.presentation.connection_router import get_connection_service
@@ -33,6 +35,7 @@ from app.core.config import Settings
 from app.core.security import JWTService
 from tests.factories.academy import create_cohort
 from tests.factories.access import give_permissions
+from tests.factories.identity import make_user
 from tests.factories.organization import create_employee, create_position
 from tests.factories.staff_review import create_applicant
 
@@ -71,6 +74,10 @@ async def admin(settings: Settings) -> dict[str, str]:
 class _Slack:
     def __init__(self, team_id: str) -> None:
         self.team_id = team_id
+        self.created: list[str] = []
+        self.invited: list[tuple[str, list[str]]] = []
+        self.create_error: str | None = None
+        self.invite_failures: dict[str, str] = {}
 
     async def identity(self) -> SlackIdentity:
         return SlackIdentity(team_id=self.team_id, team_name="오즈", bot_name="zep-bot")
@@ -84,15 +91,27 @@ class _Slack:
     async def channel(self, channel_id: str) -> DirectoryChannel | None:
         return None
 
+    async def create_private_channel(self, name: str) -> DirectoryChannel:
+        if self.create_error:
+            raise MessagingError(self.create_error)
+        self.created.append(name)
+        return DirectoryChannel(id=f"C0NEW0000{len(self.created)}", name=name, is_private=True)
 
-def connect_slack(app: FastAPI, team_id: str = "T1") -> None:
+    async def invite(self, channel_id: str, user_ids: list[str]) -> dict[str, str]:
+        self.invited.append((channel_id, user_ids))
+        return {u: e for u, e in self.invite_failures.items() if u in user_ids}
+
+
+def connect_slack(app: FastAPI, team_id: str = "T1") -> _Slack:
+    slack = _Slack(team_id)
     app.dependency_overrides[get_connection_service] = lambda: AttendanceConnectionService(
         slack_state="ready",
-        slack=_Slack(team_id),
+        slack=slack,
         expected_team_id="T1",
         discord_state="console",
         discord=None,
     )
+    return slack
 
 
 async def _staff(
@@ -509,3 +528,147 @@ async def test_setup_check_uses_saved_settings(
     assert (await client.post(check_url, headers=reader)).status_code == 403
     missing = f"/api/v1/admin/cohorts/{uuid.uuid4()}/attendance/setup-check"
     assert (await client.post(missing, headers=admin)).status_code == 404
+
+
+# ---------------------------------------------------------------- 채널 만들기 (AT-3c, T27)
+async def _team_member(
+    name: str,
+    slack: str | None,
+    *,
+    cohort: Cohort | None = None,
+    bootcamp_id: uuid.UUID | None = None,
+) -> None:
+    user = make_user(name=name, email=f"emp{uuid.uuid4().hex[:12]}@nextrunners.co.kr")
+    await TortoiseUserRepository().add(user)
+    employee = await create_employee(user)
+    if slack:
+        await EmployeeModel.filter(id=employee.id).update(slack_member_id=slack)
+    if cohort is not None:
+        await TortoiseCohortStaffRepository().add(
+            CohortStaff(employee_id=employee.id, cohort_id=cohort.id)
+        )
+    if bootcamp_id is not None:
+        await TortoiseBootcampStaffRepository().add(
+            BootcampStaff(employee_id=employee.id, bootcamp_id=bootcamp_id)
+        )
+
+
+@pytest.mark.usefixtures("http_client")
+async def test_create_alert_channel_invites_course_team(
+    client: AsyncClient, app: FastAPI, admin: dict[str, str]
+) -> None:
+    cohort = await create_cohort("AL", cohort_number=7)
+    sibling = Cohort(  # 같은 과정 다른 기수
+        hrd_net_cohort_id=cohort.hrd_net_cohort_id,
+        bootcamp_id=cohort.bootcamp_id,
+        cohort_number=8,
+        start_date=cohort.start_date,
+        end_date=cohort.end_date,
+    )
+    await TortoiseCohortRepository().add(sibling)
+    await _team_member("과정담당", "U0COURSE01", bootcamp_id=cohort.bootcamp_id)
+    await _team_member("칠기조교", "U0ASSIST07", cohort=cohort)
+    await _team_member("팔기조교", "U0ASSIST08", cohort=sibling)
+    await _team_member("아이디없음", None, cohort=cohort)
+    other = await create_cohort("GM")
+    await _team_member("다른과정", "U0OTHER001", cohort=other)
+    slack = connect_slack(app)
+    slack.invite_failures = {"U0ASSIST08": "user_is_restricted"}
+
+    created = await client.post(channel_url(cohort.bootcamp_id), headers=admin)
+    assert created.status_code == 201, created.text
+    data = created.json()
+    assert slack.created == ["al-출결알림"]
+    assert data["channel_name"] == "al-출결알림"
+    invited = {i["name"]: i["error"] for i in data["invitees"]}
+    assert invited == {
+        "과정담당": None,
+        "칠기조교": None,
+        "팔기조교": "user_is_restricted",
+        "아이디없음": "no_slack_id",
+    }
+    assert sorted(slack.invited[0][1]) == ["U0ASSIST07", "U0ASSIST08", "U0COURSE01"]
+    row = await BootcampModel.get(id=cohort.bootcamp_id)
+    assert row.attendance_slack_channel_id == data["channel_id"]
+    assert await AuditLogModel.filter(action="academy.bootcamp.attendance_channel").count() == 1
+
+    # 이미 있으면 만들지 않는다
+    again = await client.post(channel_url(cohort.bootcamp_id), headers=admin)
+    assert again.status_code == 409
+    assert again.json()["error"]["code"] == "attendance_channel_already_set"
+    assert slack.created == ["al-출결알림"]
+
+
+@pytest.mark.usefixtures("http_client")
+async def test_create_zep_log_channel_saves_settings(
+    client: AsyncClient, app: FastAPI, admin: dict[str, str]
+) -> None:
+    cohort = await create_cohort("AH", cohort_number=3)
+    slack = connect_slack(app)
+    path = url(cohort, "zep-log-channel")
+
+    stale = await client.post(path, json={"revision": 5}, headers=admin)
+    assert stale.status_code == 409
+    assert stale.json()["error"]["code"] == "attendance_settings_conflict"
+    assert slack.created == []
+
+    created = await client.post(path, json={"revision": 0}, headers=admin)
+    assert created.status_code == 201, created.text
+    data = created.json()
+    assert slack.created == ["ah-3기-zep-monitoring"]
+    assert data["revision"] == 1
+    assert data["invitees"] == []  # 만든 최고 관리자는 직원이 아니고 담당도 없다
+    settings = (await client.get(url(cohort), headers=admin)).json()
+    assert settings["zep_log_channel_id"] == data["channel_id"]
+    changes = (await client.get(url(cohort, "changes"), headers=admin)).json()["items"]
+    assert [c["field"] for c in changes[0]["changes"]] == ["zep_log_channel_id"]
+
+    again = await client.post(path, json={"revision": 1}, headers=admin)
+    assert again.json()["error"]["code"] == "attendance_channel_already_set"
+
+
+@pytest.mark.usefixtures("http_client")
+@pytest.mark.parametrize(
+    ("error", "status", "code"),
+    [
+        ("name_taken", 409, "slack_channel_name_taken"),
+        ("restricted_action", 422, "slack_restricted_action"),
+        ("missing_scope", 422, "slack_missing_scope"),
+        ("invalid_name_specials", 422, "slack_channel_name_invalid"),
+        ("internal_error", 503, "slack_unavailable"),
+    ],
+)
+async def test_create_channel_slack_errors(
+    client: AsyncClient, app: FastAPI, admin: dict[str, str], error: str, status: int, code: str
+) -> None:
+    cohort = await create_cohort()
+    slack = connect_slack(app)
+    slack.create_error = error
+    response = await client.post(channel_url(cohort.bootcamp_id), headers=admin)
+    assert response.status_code == status
+    assert response.json()["error"]["code"] == code
+    row = await BootcampModel.get(id=cohort.bootcamp_id)
+    assert row.attendance_slack_channel_id is None
+
+
+@pytest.mark.usefixtures("http_client")
+async def test_create_channel_needs_slack_and_permission(
+    client: AsyncClient, admin: dict[str, str], settings: Settings
+) -> None:
+    cohort = await create_cohort()
+    console = await client.post(
+        channel_url(cohort.bootcamp_id), headers=admin
+    )  # 테스트 설정은 console
+    assert console.status_code == 503
+    assert console.json()["error"]["code"] == "slack_not_configured"
+
+    cohort_manager = await _staff(settings, {"attendance.settings.manage"}, cohort_ids=(cohort.id,))
+    assert (
+        await client.post(channel_url(cohort.bootcamp_id), headers=cohort_manager)
+    ).status_code == 403
+    reader = await _staff(settings, {"attendance.settings.read"}, cohort_ids=(cohort.id,))
+    zep = url(cohort, "zep-log-channel")
+    assert (await client.post(zep, json={"revision": 0}, headers=reader)).status_code == 403
+    assert (await client.post(zep, json={"revision": 0})).status_code == 401
+    missing = f"/api/v1/admin/cohorts/{uuid.uuid4()}/attendance/zep-log-channel"
+    assert (await client.post(missing, json={"revision": 0}, headers=admin)).status_code == 404

@@ -136,6 +136,45 @@ class SlackWebClient:
             is_member=bool(row.get("is_member")),
         )
 
+    async def create_private_channel(self, name: str) -> SlackChannel:
+        """비공개 채널을 만든다. 봇은 만든 채널에 들어가 있다 (`groups:write`, T27).
+
+        같은 이름이 있으면 `name_taken`, 막힌 워크스페이스면 `restricted_action`.
+        """
+        data = await self.call("conversations.create", name=name, is_private="true")
+        row = data.get("channel") or {}
+        return SlackChannel(
+            id=str(row.get("id", "")),
+            name=str(row.get("name", name)),
+            is_private=True,
+            is_member=True,
+        )
+
+    async def invite(self, channel_id: str, user_ids: list[str]) -> dict[str, str]:
+        """여러 명을 한 번에 초대하고 초대하지 못한 사람 → 오류 코드를 돌려준다.
+
+        `force`로 잘못된 사람을 건너뛰고 나머지를 초대한다. 이미 들어가 있으면 성공으로 본다.
+        호출 자체가 실패하면 모두 그 오류다.
+        """
+        if not user_ids:
+            return {}
+        try:
+            data = await self.call(
+                "conversations.invite", channel=channel_id, users=",".join(user_ids), force="true"
+            )
+        except SlackApiError as e:
+            if e.error == "already_in_channel":
+                return {}
+            return dict.fromkeys(user_ids, e.error)
+        failed: dict[str, str] = {}
+        for row in data.get("errors") or []:
+            if not isinstance(row, dict):
+                continue
+            error = str(row.get("error") or "unknown_error")
+            if error != "already_in_channel" and row.get("user"):
+                failed[str(row["user"])] = error
+        return failed
+
     async def list_members(self) -> list[SlackMember]:
         """사람 멤버만 (봇·삭제된 계정·Slackbot 제외)."""
         rows = await self._paginate("users.list", "members")

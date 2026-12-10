@@ -154,6 +154,14 @@ class AttendanceConnectionService:
                 code="discord_unavailable",
             ) from e
 
+    def slack_for_write(self) -> SlackDirectory:
+        """채널 만들기용. 실제 Slack이 없으면(console·설정 없음) 503."""
+        if self._slack is None:
+            raise ServiceUnavailableError(
+                "Slack 봇 연결이 설정되지 않았습니다.", code="slack_not_configured"
+            )
+        return self._slack
+
     def _require_slack(self) -> SlackDirectory | None:
         """console이면 None(빈 목록), 설정이 없으면 503."""
         if self._slack is None and self._slack_state != "console":

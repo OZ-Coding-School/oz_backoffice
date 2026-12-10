@@ -20,6 +20,7 @@ from app.contexts.academy.infrastructure.repositories import (
 from app.contexts.attendance.application.settings_service import (
     AlertStaff,
     AlertStaffMember,
+    AttendanceBootcamp,
     AttendanceCohort,
 )
 from app.contexts.attendance.domain.enums import MANAGER_POSITION_NAME
@@ -50,6 +51,50 @@ class AttendanceCohortsComposer:
             bootcamp_id=cohort.bootcamp_id,
             slack_channel_id=bootcamp.attendance_slack_channel_id if bootcamp else None,
             discord_guild_id=cohort.discord_guild_id,
+            bootcamp_code=bootcamp.code if bootcamp else "",
+            cohort_number=cohort.cohort_number,
+        )
+
+    async def bootcamp(self, bootcamp_id: uuid.UUID) -> AttendanceBootcamp | None:
+        bootcamp = await TortoiseBootcampRepository().get(bootcamp_id)
+        if bootcamp is None:
+            return None
+        return AttendanceBootcamp(
+            bootcamp_id=bootcamp.id,
+            code=bootcamp.code,
+            slack_channel_id=bootcamp.attendance_slack_channel_id,
+        )
+
+    async def bootcamp_team(self, bootcamp_id: uuid.UUID) -> tuple[AlertStaffMember, ...]:
+        """과정 운영진 전체: 과정 담당자 + 그 과정 모든 기수의 기수 담당자 (T27)."""
+        cohort_ids = [c.id for c in await TortoiseCohortRepository().list_by_bootcamp(bootcamp_id)]
+        employee_ids = [
+            s.employee_id
+            for s in await TortoiseBootcampStaffRepository().list_by_bootcamp(bootcamp_id)
+        ] + [
+            s.employee_id for s in await TortoiseCohortStaffRepository().list_by_cohorts(cohort_ids)
+        ]
+        return await self._members(list(dict.fromkeys(employee_ids)))
+
+    async def staff_member(self, user_id: uuid.UUID) -> AlertStaffMember | None:
+        employee = await TortoiseEmployeeRepository().get_by_user(user_id)
+        if employee is None:
+            return None
+        return (await self._members([employee.id]))[0]
+
+    async def _members(self, employee_ids: list[uuid.UUID]) -> tuple[AlertStaffMember, ...]:
+        employees = await TortoiseEmployeeRepository().list_by_ids(employee_ids)
+        by_id = {e.id: e for e in employees}
+        users = await TortoiseUserRepository().list_by_ids(list({e.user_id for e in employees}))
+        names = {u.id: u.name for u in users}
+        return tuple(
+            AlertStaffMember(
+                employee_id=by_id[i].id,
+                name=names.get(by_id[i].user_id, ""),
+                slack_member_id=by_id[i].slack_member_id,
+            )
+            for i in employee_ids
+            if i in by_id
         )
 
     async def alert_staff(self, cohort_id: uuid.UUID) -> AlertStaff:

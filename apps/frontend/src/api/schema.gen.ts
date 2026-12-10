@@ -3832,6 +3832,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/zep-log-channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Zep Log Channel
+         * @description 비공개 채널 `{과정코드}-{기수}기-zep-monitoring`을 만들어 이 기수의 ZEP 로그 채널로
+         *     저장하고(revision +1), 만든 사람과 과정 운영진을 초대한다(T27).
+         *
+         *     채널이 이미 지정돼 있으면 409 `attendance_channel_already_set`, 같은 이름의 Slack 채널이
+         *     있으면 409 `slack_channel_name_taken`, 워크스페이스·봇 권한 문제는 422
+         *     `slack_restricted_action`·`slack_missing_scope`, Slack 연결이 없으면 503
+         *     `slack_not_configured`. 과정 알림 채널 만들기도 같다.
+         */
+        post: operations["create_zep_log_channel_api_v1_admin_cohorts__cohort_id__attendance_zep_log_channel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/bootcamps/{bootcamp_id}/attendance/slack-channel": {
         parameters: {
             query?: never;
@@ -3849,7 +3875,12 @@ export interface paths {
          * @description 과정 Slack 알림 채널을 바꾼다 (데이터 범위 전체 또는 그 과정 담당).
          */
         put: operations["set_bootcamp_channel_api_v1_admin_bootcamps__bootcamp_id__attendance_slack_channel_put"];
-        post?: never;
+        /**
+         * Create Bootcamp Channel
+         * @description 비공개 채널 `{과정코드}-출결알림`을 만들어 과정 알림 채널로 저장하고, 만든 사람과 과정
+         *     운영진을 초대한다(T27).
+         */
+        post: operations["create_bootcamp_channel_api_v1_admin_bootcamps__bootcamp_id__attendance_slack_channel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5577,6 +5608,26 @@ export interface components {
             slack: components["schemas"]["AttendanceSlackStatusResponse"];
             discord: components["schemas"]["AttendanceDiscordStatusResponse"];
         };
+        /** AttendanceCreatedChannelResponse */
+        AttendanceCreatedChannelResponse: {
+            /** Channel Id */
+            channel_id: string;
+            /**
+             * Channel Name
+             * @description Slack이 정한 채널 이름 (소문자)
+             */
+            channel_name: string;
+            /**
+             * Invitees
+             * @description 만든 사람 + 과정 운영진 전체와 초대 결과
+             */
+            invitees: components["schemas"]["AttendanceInviteeResponse"][];
+            /**
+             * Revision
+             * @description ZEP 로그 채널이면 저장 후 기수 설정 revision
+             */
+            revision?: number | null;
+        };
         /** AttendanceDiscordStatusResponse */
         AttendanceDiscordStatusResponse: {
             /**
@@ -5616,6 +5667,18 @@ export interface components {
             before: string | null;
             /** After */
             after: string | null;
+        };
+        /** AttendanceInviteeResponse */
+        AttendanceInviteeResponse: {
+            /** Name */
+            name: string;
+            /** Slack Member Id */
+            slack_member_id: string | null;
+            /**
+             * Error
+             * @description null이면 초대함. `no_slack_id`(Slack 멤버 ID 없음) 또는 Slack 오류 코드
+             */
+            error: string | null;
         };
         /** AttendanceMemberListResponse */
         AttendanceMemberListResponse: {
@@ -20710,6 +20773,41 @@ export interface operations {
             };
         };
     };
+    create_zep_log_channel_api_v1_admin_cohorts__cohort_id__attendance_zep_log_channel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCreatedChannelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_bootcamp_channel_api_v1_admin_bootcamps__bootcamp_id__attendance_slack_channel_get: {
         parameters: {
             query?: never;
@@ -20763,6 +20861,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceSlackChannelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_bootcamp_channel_api_v1_admin_bootcamps__bootcamp_id__attendance_slack_channel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bootcamp_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCreatedChannelResponse"];
                 };
             };
             /** @description Validation Error */
