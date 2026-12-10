@@ -3887,6 +3887,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Roster
+         * @description 기수 수강생(원천에서 삭제된 행 제외, 이름순) 전체와 출결 연결. 한 기수라 페이지 없이 준다.
+         */
+        get: operations["get_roster_api_v1_admin_cohorts__cohort_id__attendance_roster_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/roster/{student_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Roster Link
+         * @description 수강생 한 명의 연결을 통째로 저장한다. 닉네임·Discord ID가 같은 기수 다른 수강생과
+         *     겹치면 409 `attendance_nickname_taken`·`attendance_discord_taken`, 기간·사유가 맞지 않으면
+         *     422 `invalid_student_attendance`. 다른 기수 수강생이면 404.
+         */
+        put: operations["update_roster_link_api_v1_admin_cohorts__cohort_id__attendance_roster__student_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/guilds": {
         parameters: {
             query?: never;
@@ -5704,6 +5746,109 @@ export interface components {
              * @description 조회한 설정의 revision (다르면 409)
              */
             revision: number;
+        };
+        /** AttendanceRosterCounts */
+        AttendanceRosterCounts: {
+            /** Total */
+            total: number;
+            /**
+             * Monitored
+             * @description 오늘 감시 대상
+             */
+            monitored: number;
+            /**
+             * Needs Nickname
+             * @description 동명이인 - ZEP 닉네임 구분 필요
+             */
+            needs_nickname: number;
+        };
+        /** AttendanceRosterEntryResponse */
+        AttendanceRosterEntryResponse: {
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @description 수강 상태 (ENROLLED·COMPLETED·DROPPED…)
+             */
+            status: string;
+            /**
+             * Zep Nickname
+             * @description 판정에 쓰는 닉네임 (저장값 또는 기본값)
+             */
+            zep_nickname: string;
+            /**
+             * Zep Nickname Source
+             * @description saved 저장값 · default 기본값
+             * @enum {string}
+             */
+            zep_nickname_source: "saved" | "default";
+            /**
+             * Default Zep Nickname
+             * @description 기본값 `과정코드_기수_이름`
+             */
+            default_zep_nickname: string;
+            /**
+             * Needs Nickname
+             * @description 동명이인 - ZEP 닉네임 구분 필요 (닉네임을 저장하면 false)
+             */
+            needs_nickname: boolean;
+            /** Discord User Id */
+            discord_user_id: string | null;
+            /** Paused From */
+            paused_from: string | null;
+            /** Paused Until */
+            paused_until: string | null;
+            /** Pause Reason */
+            pause_reason: string | null;
+            /**
+             * Monitored
+             * @description 오늘 감시 대상인지
+             */
+            monitored: boolean;
+            /**
+             * Excluded Reason
+             * @description not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간
+             */
+            excluded_reason: ("not_enrolled" | "paused") | null;
+        };
+        /** AttendanceRosterLinkFields */
+        AttendanceRosterLinkFields: {
+            /**
+             * Zep Nickname
+             * @description ZEP 닉네임. 비우거나 기본값(`과정코드_기수_이름`)과 같으면 기본값을 쓴다
+             */
+            zep_nickname: string | null;
+            /**
+             * Discord User Id
+             * @description 수강생 Discord 사용자 ID (숫자 17~20자리)
+             */
+            discord_user_id: string | null;
+            /**
+             * Paused From
+             * @description 일시 감시 제외 시작일 (null이면 제외 없음)
+             */
+            paused_from: string | null;
+            /**
+             * Paused Until
+             * @description 일시 감시 제외 끝일 (null이면 끝 없음)
+             */
+            paused_until: string | null;
+            /**
+             * Pause Reason
+             * @description 일시 감시 제외 사유 (시작일이 있으면 필수)
+             */
+            pause_reason: string | null;
+        };
+        /** AttendanceRosterResponse */
+        AttendanceRosterResponse: {
+            /** Items */
+            items: components["schemas"]["AttendanceRosterEntryResponse"][];
+            counts: components["schemas"]["AttendanceRosterCounts"];
         };
         /** AttendanceSettingsResponse */
         AttendanceSettingsResponse: {
@@ -20892,6 +21037,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceCreatedChannelResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_roster_api_v1_admin_cohorts__cohort_id__attendance_roster_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceRosterResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_roster_link_api_v1_admin_cohorts__cohort_id__attendance_roster__student_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                student_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceRosterLinkFields"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceRosterEntryResponse"];
                 };
             };
             /** @description Validation Error */
