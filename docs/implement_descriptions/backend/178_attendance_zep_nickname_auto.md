@@ -1,7 +1,7 @@
 # 178. 수강생 ZEP 닉네임 자동 채우기 (AT-4c)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #319
 - 관련 결정: `docs/decisions.md` **T32·T33**(새로 추가, T18·T31 일부 변경)
 - 계획: `docs/implement_plans/attendance_backend.md` AT-4c
 - 이전 기록: [176](176_attendance_roster.md) · [177](177_attendance_discord_tools.md)
