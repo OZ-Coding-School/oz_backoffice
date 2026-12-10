@@ -1,7 +1,7 @@
 # 180. 출결 판정 도메인 ② 상태 전이·판정·DM 문구 (AT-5b)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #321
 - 관련 결정: `docs/decisions.md` T20·T21·T23·T24·T28·**T34**
 - 계획: `docs/implement_plans/attendance_backend.md` §4.1·§4.2, AT-5b
 - 이전 기록: [179](179_attendance_zep_log_parser.md)
