@@ -40,6 +40,12 @@ class FakeSlack:
     async def channel(self, channel_id: str) -> DirectoryChannel | None:
         return None
 
+    async def create_private_channel(self, name: str) -> DirectoryChannel:
+        return DirectoryChannel(id="C0NEW00001", name=name, is_private=True)
+
+    async def invite(self, channel_id: str, user_ids: list[str]) -> dict[str, str]:
+        return {}
+
 
 @dataclass
 class FakeDiscord:

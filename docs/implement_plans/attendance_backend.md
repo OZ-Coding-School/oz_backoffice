@@ -1,7 +1,7 @@
 # 출결 감시(Auto_monitor 이전) 백엔드 상세 구현계획
 
 > 상태: **재개** (2026-12-10): ZEP 로그는 Slack Events API로 실시간 수신하고(T17, 채널 이력 읽기 없음), 원본 감시 엔진 대신 새 판정 규칙(T20)으로 `zep_daily_logs`에 기록한다. AT-1·AT-2 완료(그대로 둠), 남은 작업은 AT-3a~AT-10(T26·T27)
-> 결정: `docs/decisions.md` §2-2 **T1~T29** (다르면 decisions가 우선. T2·T8·T16은 T17~T25로 바뀜)
+> 결정: `docs/decisions.md` §2-2 **T1~T30** (다르면 decisions가 우선. T2·T8·T16은 T17~T25로 바뀜)
 > 원본: `prev_tools/Auto_monitor-main` 클라우드판(발송·Slack·Discord 부분만 참고), 분석 `docs/analysis/Auto_monitor.md`(로컬 전용)
 > 화면 계획: `docs/implement_plans/attendance_frontend.md`
 > 이전 계획(2026-12-02, Slack Events·이력 복구·엔진 포팅)은 git 이력에 있다
@@ -207,7 +207,8 @@
 ### AT-3c. Slack 채널 만들기 (T27) 🔒
 - `POST /admin/bootcamps/{id}/attendance/slack-channel`: 비공개 채널 `{과정코드}-출결알림` 만들기 → 만든 사람 + 과정 운영진 전체(과정 담당자 + 그 과정 모든 기수의 기수 담당자, Slack ID 있는 사람) 초대 → `bootcamps.attendance_slack_channel_id` 저장 (`attendance.settings.manage`)
 - `POST /admin/cohorts/{id}/attendance/zep-log-channel`: 비공개 채널 `{과정코드}-{기수}기-zep-monitoring` 만들기 → 같은 초대 → 기수 감시 설정 `zep_log_channel_id` 저장(`revision` +1, 변경 이력). 응답에 채널 이름·ID·초대 결과(초대 못 한 사람과 사유) — 화면이 ZEP 연결 안내를 보여 준다
-- 같은 이름이 있으면(`name_taken`) 409, 채널 만들기가 막힌 워크스페이스(`restricted_action`)·스코프 없음은 그 오류 코드로 응답. 한글 채널 이름이 되는지 개발 앱으로 먼저 확인
+- 지정된 채널이 이미 있으면 만들지 않는다(409 `attendance_channel_already_set`, T30). ZEP 로그 채널은 요청에 `revision`을 받아 채널을 만들기 전에 확인한다
+- 같은 이름이 있으면(`name_taken`) 409 `slack_channel_name_taken`, 채널 만들기가 막힌 워크스페이스(`restricted_action`)·스코프 없음은 422 `slack_restricted_action`·`slack_missing_scope`, console·설정 없음은 503. 한글 채널 이름이 되는지 개발 앱으로 먼저 확인
 - 테스트: 가짜 Slack으로 만들기·초대·저장, 초대 일부 실패, 이름 중복, 권한·담당 범위
 
 ### AT-4. 수강생 연결

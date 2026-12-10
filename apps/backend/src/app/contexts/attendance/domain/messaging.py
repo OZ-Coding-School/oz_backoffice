@@ -45,6 +45,14 @@ class SlackDirectory(Protocol):
         """없거나 봇이 볼 수 없으면 None."""
         ...
 
+    async def create_private_channel(self, name: str) -> DirectoryChannel:
+        """비공개 채널을 만든다(봇은 들어가 있음). 실패는 `MessagingError`(`name_taken` 등)."""
+        ...
+
+    async def invite(self, channel_id: str, user_ids: list[str]) -> dict[str, str]:
+        """초대하지 못한 사람 → Slack 오류 코드."""
+        ...
+
 
 class DiscordDirectory(Protocol):
     async def bot_name(self) -> str: ...

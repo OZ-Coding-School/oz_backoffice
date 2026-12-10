@@ -282,6 +282,12 @@ class TortoiseCohortStaffRepository(TortoiseRepository[CohortStaff, CohortStaffM
         rows = await CohortStaffModel.filter(employee_id__in=employee_ids).order_by("id")
         return [self.to_entity(row) for row in rows]
 
+    async def list_by_cohorts(self, cohort_ids: list[uuid.UUID]) -> list[CohortStaff]:
+        if not cohort_ids:
+            return []
+        rows = await CohortStaffModel.filter(cohort_id__in=cohort_ids).order_by("id")
+        return [self.to_entity(row) for row in rows]
+
     async def staffed_cohort_ids(self) -> set[uuid.UUID]:
         ids = await CohortStaffModel.all().distinct().values_list("cohort_id", flat=True)
         return {uuid.UUID(str(i)) for i in ids}

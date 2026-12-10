@@ -9,6 +9,8 @@ GET  /admin/cohorts/{cohort_id}/attendance/changes      설정 변경 이력 (se
 POST /admin/cohorts/{cohort_id}/attendance/setup-check  저장된 설정 점검 (settings.read, T29)
 GET  /admin/bootcamps/{bootcamp_id}/attendance/slack-channel   과정 알림 채널 (settings.read)
 PUT  /admin/bootcamps/{bootcamp_id}/attendance/slack-channel   (settings.manage, 과정 범위)
+POST /admin/bootcamps/{bootcamp_id}/attendance/slack-channel   알림 채널 만들기 (T27)
+POST /admin/cohorts/{cohort_id}/attendance/zep-log-channel      ZEP 로그 채널 만들기 (T27)
 
 하루 중 시각은 한국 시각 "HH:MM"(24:00까지)으로 주고받는다.
 """
@@ -23,6 +25,11 @@ from pydantic import BaseModel, Field
 from app.contexts.access.presentation.dependencies import (
     PermissionCheckerDep,
     require_permission,
+)
+from app.contexts.attendance.application.channel_setup import (
+    AttendanceChannelService,
+    ChannelDirectory,
+    CreatedChannel,
 )
 from app.contexts.attendance.application.connection import AttendanceConnectionService
 from app.contexts.attendance.application.history import (
@@ -108,6 +115,22 @@ def get_setup_checker(
         directory=cast("AttendanceDirectory", request.app.state.attendance_cohorts),
         probe=connection,
     )
+
+
+def get_channel_service(
+    request: Request,
+    connection: Annotated[AttendanceConnectionService, Depends(get_connection_service)],
+    settings_service: ServiceDep,
+) -> AttendanceChannelService:
+    return AttendanceChannelService(
+        settings=TortoiseAttendanceSettingsRepository(),
+        settings_service=settings_service,
+        directory=cast("ChannelDirectory", request.app.state.attendance_cohorts),
+        slack=connection,
+    )
+
+
+ChannelServiceDep = Annotated[AttendanceChannelService, Depends(get_channel_service)]
 
 
 def get_user_queries(request: Request) -> UserQueries:
@@ -329,6 +352,39 @@ class AttendanceSetupCheckResponse(BaseModel):
     checks: list[AttendanceSetupCheckItemResponse]
 
 
+class AttendanceInviteeResponse(BaseModel):
+    name: str
+    slack_member_id: str | None
+    error: str | None = Field(
+        description="null이면 초대함. `no_slack_id`(Slack 멤버 ID 없음) 또는 Slack 오류 코드"
+    )
+
+
+class AttendanceCreatedChannelResponse(BaseModel):
+    channel_id: str
+    channel_name: str = Field(description="Slack이 정한 채널 이름 (소문자)")
+    invitees: list[AttendanceInviteeResponse] = Field(
+        description="만든 사람 + 과정 운영진 전체와 초대 결과"
+    )
+    revision: int | None = Field(
+        default=None, description="ZEP 로그 채널이면 저장 후 기수 설정 revision"
+    )
+
+    @classmethod
+    def of(cls, created: CreatedChannel) -> "AttendanceCreatedChannelResponse":
+        return cls(
+            channel_id=created.channel_id,
+            channel_name=created.channel_name,
+            invitees=[
+                AttendanceInviteeResponse(
+                    name=i.name, slack_member_id=i.slack_member_id, error=i.error
+                )
+                for i in created.invitees
+            ],
+            revision=created.revision,
+        )
+
+
 # ---------------------------------------------------------------- 기수 설정
 @router.get("/cohorts/{cohort_id}/attendance/settings", response_model=AttendanceSettingsResponse)
 async def get_settings(
@@ -437,6 +493,29 @@ async def setup_check(
     )
 
 
+@router.post(
+    "/cohorts/{cohort_id}/attendance/zep-log-channel",
+    response_model=AttendanceCreatedChannelResponse,
+    status_code=201,
+)
+async def create_zep_log_channel(
+    cohort_id: uuid.UUID,
+    body: AttendanceRevisionRequest,
+    admin: CohortManager,
+    service: ChannelServiceDep,
+) -> AttendanceCreatedChannelResponse:
+    """비공개 채널 `{과정코드}-{기수}기-zep-monitoring`을 만들어 이 기수의 ZEP 로그 채널로
+    저장하고(revision +1), 만든 사람과 과정 운영진을 초대한다(T27).
+
+    채널이 이미 지정돼 있으면 409 `attendance_channel_already_set`, 같은 이름의 Slack 채널이
+    있으면 409 `slack_channel_name_taken`, 워크스페이스·봇 권한 문제는 422
+    `slack_restricted_action`·`slack_missing_scope`, Slack 연결이 없으면 503
+    `slack_not_configured`. 과정 알림 채널 만들기도 같다."""
+    return AttendanceCreatedChannelResponse.of(
+        await service.create_zep_log_channel(cohort_id, revision=body.revision, actor_id=admin.id)
+    )
+
+
 # ---------------------------------------------------------------- 과정 알림 채널
 @router.get(
     "/bootcamps/{bootcamp_id}/attendance/slack-channel",
@@ -473,3 +552,18 @@ async def set_bootcamp_channel(
         bootcamp_id, body.slack_channel_id, actor_id=admin.id
     )
     return AttendanceSlackChannelResponse(bootcamp_id=bootcamp_id, slack_channel_id=channel)
+
+
+@router.post(
+    "/bootcamps/{bootcamp_id}/attendance/slack-channel",
+    response_model=AttendanceCreatedChannelResponse,
+    status_code=201,
+)
+async def create_bootcamp_channel(
+    bootcamp_id: uuid.UUID, admin: BootcampManager, service: ChannelServiceDep
+) -> AttendanceCreatedChannelResponse:
+    """비공개 채널 `{과정코드}-출결알림`을 만들어 과정 알림 채널로 저장하고, 만든 사람과 과정
+    운영진을 초대한다(T27)."""
+    return AttendanceCreatedChannelResponse.of(
+        await service.create_alert_channel(bootcamp_id, actor_id=admin.id)
+    )
