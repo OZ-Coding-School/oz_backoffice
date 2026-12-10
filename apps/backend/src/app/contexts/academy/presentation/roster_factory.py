@@ -4,6 +4,7 @@ from redis.asyncio import Redis
 
 from app.contexts.academy.application.cohort_master_sync import CohortMasterSync
 from app.contexts.academy.application.roster_sync import RosterSyncService
+from app.contexts.academy.application.zep_nicknames import ZepNicknameRefresher
 from app.contexts.academy.domain.cohort_source import CohortFieldMap
 from app.contexts.academy.domain.roster import RosterFieldMap
 from app.contexts.academy.infrastructure.airtable_source import AirtableRosterSource
@@ -32,6 +33,7 @@ def build_roster_sync_service(
     cohort_fields = CohortFieldMap()
     bootcamps = TortoiseBootcampRepository()
     cohorts = TortoiseCohortRepository()
+    students = TortoiseStudentRepository()
     return RosterSyncService(
         source=AirtableRosterSource(client, table=settings.airtable_student_table_id),
         field_map=RosterFieldMap(),
@@ -46,7 +48,10 @@ def build_roster_sync_service(
         cohort_field_map=cohort_fields,
         bootcamps=bootcamps,
         cohorts=cohorts,
-        students=TortoiseStudentRepository(),
+        students=students,
+        nicknames=ZepNicknameRefresher(
+            students=students, cohorts=cohorts, bootcamps=bootcamps, audit=audit, clock=clock
+        ),
         runs=TortoiseRosterSyncRunRepository(),
         lock=RedisRosterSyncLock(redis),
         audit=audit,

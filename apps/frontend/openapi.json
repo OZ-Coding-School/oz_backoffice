@@ -20793,17 +20793,23 @@
             "title": "Monitored",
             "description": "오늘 감시 대상"
           },
-          "needs_nickname": {
+          "duplicate_name": {
             "type": "integer",
-            "title": "Needs Nickname",
-            "description": "동명이인 - ZEP 닉네임 구분 필요"
+            "title": "Duplicate Name",
+            "description": "동명이인 (자동 닉네임에 구분자)"
+          },
+          "no_nickname": {
+            "type": "integer",
+            "title": "No Nickname",
+            "description": "닉네임 없음"
           }
         },
         "type": "object",
         "required": [
           "total",
           "monitored",
-          "needs_nickname"
+          "duplicate_name",
+          "no_nickname"
         ],
         "title": "AttendanceRosterCounts"
       },
@@ -20824,28 +20830,50 @@
             "description": "수강 상태 (ENROLLED·COMPLETED·DROPPED…)"
           },
           "zep_nickname": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Zep Nickname",
-            "description": "판정에 쓰는 닉네임 (저장값 또는 기본값)"
+            "description": "판정에 쓰는 ZEP 닉네임 (없으면 null — 자동 값이 다른 수강생의 직접 지정 값과 겹침)"
           },
           "zep_nickname_source": {
-            "type": "string",
-            "enum": [
-              "saved",
-              "default"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "manual"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Zep Nickname Source",
-            "description": "saved 저장값 · default 기본값"
+            "description": "auto 자동 · manual 운영진 지정"
           },
-          "default_zep_nickname": {
-            "type": "string",
-            "title": "Default Zep Nickname",
-            "description": "기본값 `과정코드_기수_이름`"
+          "zep_nickname_changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zep Nickname Changed At",
+            "description": "자동 닉네임이 처음 채운 뒤 바뀐 시각 (동명이인 추가·이름 변경). 수강생이 ZEP 닉네임을 바꿔야 한다는 뜻"
           },
-          "needs_nickname": {
+          "duplicate_name": {
             "type": "boolean",
-            "title": "Needs Nickname",
-            "description": "동명이인 - ZEP 닉네임 구분 필요 (닉네임을 저장하면 false)"
+            "title": "Duplicate Name",
+            "description": "같은 기수에 같은 이름이 있어 자동 닉네임에 A·B·C 구분자를 붙임"
           },
           "discord_user_id": {
             "anyOf": [
@@ -20922,8 +20950,8 @@
           "status",
           "zep_nickname",
           "zep_nickname_source",
-          "default_zep_nickname",
-          "needs_nickname",
+          "zep_nickname_changed_at",
+          "duplicate_name",
           "discord_user_id",
           "paused_from",
           "paused_until",
@@ -20946,7 +20974,7 @@
               }
             ],
             "title": "Zep Nickname",
-            "description": "ZEP 닉네임. 비우거나 기본값(`과정코드_기수_이름`)과 같으면 기본값을 쓴다"
+            "description": "ZEP 닉네임. 비우면 자동(`과정코드_기수(2자리)_이름` + 동명이인 A·B·C)으로 되돌리고, 지금 값과 다르면 직접 지정(manual)"
           },
           "discord_user_id": {
             "anyOf": [

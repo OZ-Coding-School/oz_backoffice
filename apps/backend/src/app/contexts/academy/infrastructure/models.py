@@ -19,6 +19,7 @@ from app.contexts.academy.domain.enums import (
     RosterSyncTrigger,
     StudentStatus,
     WeekendSeType,
+    ZepNicknameSource,
 )
 from app.shared.ids import new_id
 
@@ -135,6 +136,8 @@ class StudentModel(models.Model):
     end_reason = fields.CharField(max_length=200, null=True)
     # 출결 감시가 관리하는 필드 (decisions T3·T14). 명단 동기화는 덮어쓰지 않는다
     zep_nickname = fields.CharField(max_length=100, null=True)
+    zep_nickname_source = fields.CharEnumField(ZepNicknameSource, max_length=10, null=True)
+    zep_nickname_changed_at = fields.DatetimeField(null=True)  # 자동 닉네임이 바뀐 시각 (T33)
     discord_user_id = fields.CharField(max_length=32, null=True)
     attendance_paused_from = fields.DateField(null=True)
     attendance_paused_until = fields.DateField(null=True)

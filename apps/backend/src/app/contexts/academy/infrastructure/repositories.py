@@ -22,7 +22,9 @@ from app.contexts.academy.domain.enums import (
     EnrollmentStatus,
     RosterSyncScope,
     RosterSyncStatus,
+    ZepNicknameSource,
 )
+from app.contexts.academy.domain.zep_nickname import NicknameState
 from app.contexts.academy.infrastructure.models import (
     BootcampModel,
     CohortModel,
@@ -164,6 +166,8 @@ class TortoiseCohortRepository(TortoiseRepository[Cohort, CohortModel]):
 
 ATTENDANCE_LINK_COLUMNS = {
     "zep_nickname": "zep_nickname",
+    "zep_nickname_source": "zep_nickname_source",
+    "zep_nickname_changed_at": "zep_nickname_changed_at",
     "discord_user_id": "discord_user_id",
     "paused_from": "attendance_paused_from",
     "paused_until": "attendance_paused_until",
@@ -273,6 +277,57 @@ class TortoiseStudentRepository(TortoiseRepository[Student, StudentModel]):
             raise ConflictError(
                 "같은 기수에 같은 Discord 사용자 ID가 있습니다.", code="attendance_discord_taken"
             ) from exc
+
+    async def nickname_states(
+        self, cohort_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, list[NicknameState]]:
+        """기수별 닉네임 상태 (원천 삭제 포함, ID순)."""
+        states: dict[uuid.UUID, list[NicknameState]] = {c: [] for c in cohort_ids}
+        if not cohort_ids:
+            return states
+        rows = (
+            await StudentModel.filter(cohort_id__in=cohort_ids)
+            .order_by("id")
+            .values(
+                "id",
+                "cohort_id",
+                "name",
+                "is_removed_in_source",
+                "zep_nickname",
+                "zep_nickname_source",
+            )
+        )
+        for row in rows:
+            source = row["zep_nickname_source"]
+            states[uuid.UUID(str(row["cohort_id"]))].append(
+                NicknameState(
+                    student_id=uuid.UUID(str(row["id"])),
+                    name=row["name"],
+                    is_removed=row["is_removed_in_source"],
+                    nickname=row["zep_nickname"],
+                    source=ZepNicknameSource(source) if source else None,
+                )
+            )
+        return states
+
+    async def apply_auto_nicknames(
+        self, values: dict[uuid.UUID, str | None], *, changed: set[uuid.UUID], now: datetime
+    ) -> None:
+        """자동 닉네임 반영. 값을 서로 바꾸는 경우(A↔B)에도 유니크가 깨지지 않도록 먼저 모두
+        비운 뒤 채운다. `changed`는 이전 값이 있던 수강생(자동 변경 시각을 남긴다)."""
+        if not values:
+            return
+        await StudentModel.filter(id__in=list(values)).update(
+            zep_nickname=None, zep_nickname_source=None, zep_nickname_changed_at=None
+        )
+        for student_id, value in values.items():
+            if value is None:
+                continue
+            await StudentModel.filter(id=student_id).update(
+                zep_nickname=value,
+                zep_nickname_source=ZepNicknameSource.AUTO,
+                zep_nickname_changed_at=now if student_id in changed else None,
+            )
 
     async def search_claimable(
         self,

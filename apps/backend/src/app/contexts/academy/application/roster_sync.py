@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from app.contexts.academy.application.cohort_master_sync import CohortMasterSync
+from app.contexts.academy.application.zep_nicknames import ZepNicknameRefresher
 from app.contexts.academy.domain.cohort_source import CohortFieldMap, code_formula
 from app.contexts.academy.domain.entities import Bootcamp, Cohort, RosterSyncRun, Student
 from app.contexts.academy.domain.enums import RosterSyncScope, RosterSyncStatus, RosterSyncTrigger
@@ -98,6 +99,7 @@ class RosterSyncService:
         bootcamps: BootcampRepository,
         cohorts: CohortRepository,
         students: StudentRepository,
+        nicknames: ZepNicknameRefresher,
         runs: RosterSyncRunRepository,
         lock: RosterSyncLock,
         audit: AuditRecorder,
@@ -112,6 +114,7 @@ class RosterSyncService:
         self._bootcamps = bootcamps
         self._cohorts = cohorts
         self._students = students
+        self._nicknames = nicknames
         self._runs = runs
         self._lock = lock
         self._audit = audit
@@ -368,6 +371,10 @@ class RosterSyncService:
 
         await self._students.add_many(created)
         await self._students.save_many([*changed, *removed], now=now)
+        # ZEP 닉네임 자동 계산 (T33): 범위의 기수 + 새 수강생이 들어간 기수
+        await self._nicknames.refresh(
+            {c.id for c in scope.cohorts} | {s.cohort_id for s in created}
+        )
         run.succeed(
             now=now,
             fetched=len(fetched),

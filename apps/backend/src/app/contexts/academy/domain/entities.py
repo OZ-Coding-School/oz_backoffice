@@ -16,6 +16,7 @@ from app.contexts.academy.domain.enums import (
     RosterSyncTrigger,
     StudentStatus,
     WeekendSeType,
+    ZepNicknameSource,
 )
 from app.shared.domain import AggregateRoot
 from app.shared.errors import BusinessRuleViolation
@@ -355,11 +356,15 @@ PAUSE_REASON_MAX = 200
 class StudentAttendanceLink:
     """수강생의 출결 감시 연결 (`students` 칸, decisions T3·T18). 명단 동기화는 덮어쓰지 않는다.
 
-    - `zep_nickname`: 기본값(`과정코드_기수_이름`)과 다를 때만 저장한다(출결 서비스가 판단).
+    - `zep_nickname`: 자동(`AUTO`, 명단에 맞춰 다시 계산) 또는 운영진이 정한 값(`MANUAL`), T33.
+      닉네임과 출처는 함께 있거나 함께 없다.
+      `zep_nickname_changed_at`은 자동 값이 바뀐 시각(읽기용).
     - 일시 감시 제외: 시작일과 사유가 함께 있어야 하고, 끝일은 비울 수 있다(끝 없음).
     """
 
     zep_nickname: str | None = None
+    zep_nickname_source: ZepNicknameSource | None = None
+    zep_nickname_changed_at: datetime | None = None
     discord_user_id: str | None = None
     paused_from: date | None = None
     paused_until: date | None = None
@@ -370,6 +375,11 @@ class StudentAttendanceLink:
         _require(
             self.zep_nickname is None or 0 < len(self.zep_nickname.strip()) <= ZEP_NICKNAME_MAX,
             f"ZEP 닉네임은 {ZEP_NICKNAME_MAX}자까지입니다.",
+            code,
+        )
+        _require(
+            (self.zep_nickname is None) == (self.zep_nickname_source is None),
+            "ZEP 닉네임과 출처는 함께 있어야 합니다.",
             code,
         )
         _require(

@@ -1,13 +1,15 @@
-"""수강생 출결 연결 칸 조회·저장 (다른 컨텍스트용 공개 서비스, decisions T3·T18).
+"""수강생 출결 연결 칸 조회·저장 (다른 컨텍스트용 공개 서비스, decisions T3·T18·T33).
 
-출결 감시(수강생 연결 화면)가 쓴다. 기본 닉네임·유일성 같은 출결 규칙은 출결 서비스가 보고,
-여기서는 칸 값의 형식만 검증하고 저장·감사 로그를 남긴다.
+출결 감시(수강생 연결 화면)가 쓴다. 유일성 같은 출결 규칙은 출결 서비스가 보고, 여기서는 칸 값의
+형식만 검증하고 저장·감사 로그를 남긴다. 닉네임을 자동으로 되돌리면(닉네임·출처를 비워 저장)
+그 기수의 자동 닉네임을 바로 다시 계산한다.
 """
 
 import dataclasses
 import uuid
 from typing import Any, Protocol
 
+from app.contexts.academy.application.zep_nicknames import ZepNicknameRefresher
 from app.contexts.academy.domain.entities import Student, StudentAttendanceLink
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.core.uow import UnitOfWork
@@ -36,14 +38,21 @@ def _snapshot(link: StudentAttendanceLink) -> dict[str, Any]:
     return {
         k: (v.isoformat() if hasattr(v, "isoformat") else v)
         for k, v in dataclasses.asdict(link).items()
+        if k != "zep_nickname_changed_at"
     }
 
 
 class StudentAttendanceService:
     def __init__(
-        self, *, students: StudentAttendanceStore, audit: AuditRecorder, uow: UnitOfWork
+        self,
+        *,
+        students: StudentAttendanceStore,
+        nicknames: ZepNicknameRefresher,
+        audit: AuditRecorder,
+        uow: UnitOfWork,
     ) -> None:
         self._students = students
+        self._nicknames = nicknames
         self._audit = audit
         self._uow = uow
 
@@ -67,9 +76,13 @@ class StudentAttendanceService:
             before = (await self._students.attendance_links([student_id])).get(
                 student_id, StudentAttendanceLink()
             )
-            if before == link:
+            # 자동 변경 시각은 자동 계산만 쓴다. 운영진 저장은 지우고(자동으로 되돌리면 다시 채움)
+            link = dataclasses.replace(link, zep_nickname_changed_at=None)
+            if dataclasses.replace(before, zep_nickname_changed_at=None) == link:
                 return
             await self._students.save_attendance_link(student_id, link)
+            if link.zep_nickname is None:
+                await self._nicknames.refresh([student.cohort_id])
             await self._audit.record(
                 actor_user_id=actor_id,
                 action="academy.student.attendance",

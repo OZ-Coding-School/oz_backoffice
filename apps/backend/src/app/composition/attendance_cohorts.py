@@ -12,7 +12,9 @@ from collections.abc import Iterable
 
 from app.contexts.academy.application.academy_admin import AcademyAdminService
 from app.contexts.academy.application.student_attendance import StudentAttendanceService
+from app.contexts.academy.application.zep_nicknames import ZepNicknameRefresher
 from app.contexts.academy.domain.entities import StudentAttendanceLink
+from app.contexts.academy.domain.enums import ZepNicknameSource
 from app.contexts.academy.infrastructure.repositories import (
     TortoiseBootcampRepository,
     TortoiseCohortRepository,
@@ -37,13 +39,15 @@ from app.contexts.organization.infrastructure.repositories import (
     TortoiseEmployeePositionRepository,
     TortoiseEmployeeRepository,
 )
+from app.core.clock import Clock
 from app.core.uow import UnitOfWork
 from app.shared.errors import NotFoundError
 
 
 class AttendanceCohortsComposer:
-    def __init__(self, audit: AuditRecorder) -> None:
+    def __init__(self, audit: AuditRecorder, clock: Clock) -> None:
         self._audit = audit
+        self._clock = clock
 
     async def cohort(self, cohort_id: uuid.UUID) -> AttendanceCohort | None:
         cohort = await TortoiseCohortRepository().get(cohort_id)
@@ -164,8 +168,18 @@ class AttendanceCohortsComposer:
 
     # ------------------------------------------------------------------ 수강생 연결 (AT-4a)
     def _student_attendance(self) -> StudentAttendanceService:
+        students = TortoiseStudentRepository()
         return StudentAttendanceService(
-            students=TortoiseStudentRepository(), audit=self._audit, uow=UnitOfWork()
+            students=students,
+            nicknames=ZepNicknameRefresher(
+                students=students,
+                cohorts=TortoiseCohortRepository(),
+                bootcamps=TortoiseBootcampRepository(),
+                audit=self._audit,
+                clock=self._clock,
+            ),
+            audit=self._audit,
+            uow=UnitOfWork(),
         )
 
     async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]:
@@ -177,6 +191,14 @@ class AttendanceCohortsComposer:
                 status=str(student.status),
                 link=RosterLink(
                     zep_nickname=link.zep_nickname,
+                    zep_nickname_source=(
+                        "auto"
+                        if link.zep_nickname_source is ZepNicknameSource.AUTO
+                        else "manual"
+                        if link.zep_nickname_source is ZepNicknameSource.MANUAL
+                        else None
+                    ),
+                    zep_nickname_changed_at=link.zep_nickname_changed_at,
                     discord_user_id=link.discord_user_id,
                     paused_from=link.paused_from,
                     paused_until=link.paused_until,
@@ -193,6 +215,11 @@ class AttendanceCohortsComposer:
             student_id,
             StudentAttendanceLink(
                 zep_nickname=link.zep_nickname,
+                zep_nickname_source=(
+                    ZepNicknameSource(link.zep_nickname_source.upper())
+                    if link.zep_nickname_source
+                    else None
+                ),
                 discord_user_id=link.discord_user_id,
                 paused_from=link.paused_from,
                 paused_until=link.paused_until,

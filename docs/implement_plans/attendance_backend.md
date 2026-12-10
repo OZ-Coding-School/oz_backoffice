@@ -1,7 +1,7 @@
 # 출결 감시(Auto_monitor 이전) 백엔드 상세 구현계획
 
 > 상태: **재개** (2026-12-10): ZEP 로그는 Slack Events API로 실시간 수신하고(T17, 채널 이력 읽기 없음), 원본 감시 엔진 대신 새 판정 규칙(T20)으로 `zep_daily_logs`에 기록한다. AT-1·AT-2 완료(그대로 둠), 남은 작업은 AT-3a~AT-10(T26·T27)
-> 결정: `docs/decisions.md` §2-2 **T1~T31** (다르면 decisions가 우선. T2·T8·T16은 T17~T25로 바뀜)
+> 결정: `docs/decisions.md` §2-2 **T1~T33** (다르면 decisions가 우선. T2·T8·T16은 T17~T25로 바뀜)
 > 원본: `prev_tools/Auto_monitor-main` 클라우드판(발송·Slack·Discord 부분만 참고), 분석 `docs/analysis/Auto_monitor.md`(로컬 전용)
 > 화면 계획: `docs/implement_plans/attendance_frontend.md`
 > 이전 계획(2026-12-02, Slack Events·이력 복구·엔진 포팅)은 git 이력에 있다
@@ -155,7 +155,7 @@
 | 모듈 | 내용 |
 | --- | --- |
 | `zep_log.py` | Slack 메시지 이벤트(`event.text`·`event.ts`·`channel`·`subtype`) 정규화, 네 종류 파서(한국어 형식 + 원본의 영어 형식). 퇴장과 카메라 OFF는 이모지가 같아 문구로 가른다 |
-| `nickname.py` | `과정코드_기수_이름` 해석·기본값 만들기, 저장값 우선, 동명이인 판정 |
+| `nickname.py` | 저장된 ZEP 닉네임으로 수강생 찾기(대소문자 무시, T33). 닉네임은 학사가 `과정코드_기수(2자리)_이름` + 동명이인 A·B·C로 채워 둔다 |
 | `schedule.py` | 그날이 감시일인지(수업 요일·공휴일·휴강일·일시 제외), 감시 구간 `[입실 + 유예, 퇴실]` − 점심, 구간 길이 계산 |
 | `state.py` | 수강생 상태 값 객체와 이벤트별 전이 |
 | `judgement.py` | 입실·퇴실·휴식 판정, 상태(정상·확인 필요·조치 필요), 다음 확인 시각 |
@@ -211,7 +211,7 @@
 - 같은 이름이 있으면(`name_taken`) 409 `slack_channel_name_taken`, 채널 만들기가 막힌 워크스페이스(`restricted_action`)·스코프 없음은 422 `slack_restricted_action`·`slack_missing_scope`, console·설정 없음은 503. 한글 채널 이름이 되는지 개발 앱으로 먼저 확인
 - 테스트: 가짜 Slack으로 만들기·초대·저장, 초대 일부 실패, 이름 중복, 권한·담당 범위
 
-### AT-4. 수강생 연결 (PR 두 개, T31)
+### AT-4. 수강생 연결 (PR 세 개, T31·T33)
 - **AT-4a 목록·수정**
   - `GET …/attendance/roster`: 기수 `students`(원본 삭제 제외) + ZEP 닉네임(저장값 또는 기본값, 출처 `saved`·`default`) + Discord + 감시 제외(`not_enrolled`·`paused`) + `needs_nickname`(동명이인), 건수 `total`·`monitored`·`needs_nickname`. 오늘 마지막 관측·확인 필요 닉네임 API는 없앰(T31)
   - `PUT …/attendance/roster/{student_id}`: ZEP 닉네임(기본값과 같으면 비움)·Discord ID·일시 감시 제외 기간·사유(`audit_logs`), 기수 안 닉네임 유일(저장값과 다른 수강생의 기본값 충돌 포함 409), Discord ID 유일 409
@@ -219,7 +219,14 @@
 - **AT-4b 디스코드**
   - `GET …/attendance/discord/members`(기수 서버), `POST …/attendance/discord/test`(시험 DM — 운영진 본인에게만, 고른 구분의 문구, T31)
 
-### AT-5. 판정 도메인
+- **AT-4c ZEP 닉네임 자동 채우기 (T33)**
+  - 마이그레이션 56: `students.zep_nickname_source`(AUTO·MANUAL, 닉네임과 함께)·`zep_nickname_changed_at`
+  - 학사 `domain/zep_nickname.py`(`과정코드_기수(2자리)_이름` + 동명이인 A·B·C, 명단 순서, MANUAL 유지, 원천 삭제는 비움), `ZepNicknameRefresher`(명단 동기화 끝·자동으로 되돌릴 때), CLI `fill-zep-nicknames`
+  - 수강생 연결 응답: 닉네임·출처(auto·manual)·자동 변경 시각·`duplicate_name`, 건수 `duplicate_name`·`no_nickname`. 비워 저장하면 자동으로 되돌림, 지금 값 그대로면 출처 유지, 닉네임 충돌은 대소문자 무시
+
+### AT-5. 판정 도메인 (PR 두 개, T32)
+- AT-5a: `zep_log.py`(시각은 Slack `ts`만, 종류는 문구로)·`nickname.py`·`schedule.py`
+- AT-5b: `state.py`·`judgement.py`·`messages.py`
 - §4의 순수 모듈과 단위 테스트(상태 전이표 전 경로, 지각 유예·재입실 대기·회당·총량 경계값, 점심·구간 밖 걸침, 상태를 모를 때, 순서·중복)
 
 ### AT-6. Slack 이벤트 수신·Redis 상태·`zep_daily_logs` 기록 🔒
@@ -276,7 +283,9 @@
 - [x] AT-3c Slack 채널 만들기 (#316)
 - [x] AT-4a 수강생 연결 목록·수정 (#317)
 - [x] AT-4b 디스코드 서버 멤버·시험 DM (#318)
-- [ ] AT-5 판정 도메인
+- [ ] AT-4c ZEP 닉네임 자동 채우기
+- [ ] AT-5a 파서·닉네임 조회·감시 구간
+- [ ] AT-5b 상태 전이·판정
 - [ ] AT-6 수신 API·Redis 상태·`zep_daily_logs` 기록 🔒
 - [ ] AT-7 1분 작업
 - [ ] AT-8 발송·상태 머신 🔒

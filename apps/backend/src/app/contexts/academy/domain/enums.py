@@ -65,3 +65,10 @@ class RosterSyncStatus(StrEnum):
     RUNNING = "RUNNING"
     SUCCEEDED = "SUCCEEDED"
     FAILED = "FAILED"
+
+
+class ZepNicknameSource(StrEnum):
+    """ZEP 닉네임 출처 (decisions T33)."""
+
+    AUTO = "AUTO"  # `과정코드_기수(2자리)_이름` + 동명이인 A·B·C, 명단에 맞춰 다시 계산
+    MANUAL = "MANUAL"  # 운영진이 직접 정함, 자동 계산이 건드리지 않음

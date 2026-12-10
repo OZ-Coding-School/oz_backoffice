@@ -18,7 +18,12 @@ from collections.abc import Sequence
 
 from tortoise import Tortoise
 
-from app.contexts.academy.infrastructure.repositories import TortoiseBootcampRepository
+from app.contexts.academy.application.zep_nicknames import ZepNicknameRefresher
+from app.contexts.academy.infrastructure.repositories import (
+    TortoiseBootcampRepository,
+    TortoiseCohortRepository,
+    TortoiseStudentRepository,
+)
 from app.contexts.access.application.bootstrap import SuperAdminBootstrap, SuperAdminResult
 from app.contexts.access.domain.catalog import DEV_POSITION_PERMISSIONS
 from app.contexts.audit.application.recorder import AuditRecorder
@@ -134,6 +139,30 @@ async def seed_dev_org(settings: Settings) -> list[str]:
     return lines or ["바꿀 것이 없습니다 (이미 반영됨)."]
 
 
+async def fill_zep_nicknames() -> str:
+    """모든 기수의 수강생 ZEP 닉네임을 자동 규칙대로 채운다 (decisions T33, 멱등).
+
+    명단 동기화가 끝날 때마다 같은 계산을 하므로, 이 명령은 처음 한 번(기존 수강생 채우기)이나
+    동기화 없이 다시 맞출 때만 쓴다.
+    """
+    clock = SystemClock()
+    students, cohorts = TortoiseStudentRepository(), TortoiseCohortRepository()
+    bootcamps = TortoiseBootcampRepository()
+    refresher = ZepNicknameRefresher(
+        students=students,
+        cohorts=cohorts,
+        bootcamps=bootcamps,
+        audit=AuditRecorder(TortoiseAuditLogRepository(), clock),
+        clock=clock,
+    )
+    cohort_ids = [
+        c.id for b in await bootcamps.list_all() for c in await cohorts.list_by_bootcamp(b.id)
+    ]
+    async with UnitOfWork():
+        changed = await refresher.refresh(cohort_ids)
+    return f"기수 {len(cohort_ids)}개, ZEP 닉네임 {changed}명을 채우거나 바꿨습니다."
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="OZ 백오피스 운영 CLI")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -143,6 +172,10 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "seed-dev-org",
         help="개발용 부서·팀·직위(권한·데이터 범위)와 과정 담당 팀 (멱등, local·test 전용)",
+    )
+    commands.add_parser(
+        "fill-zep-nicknames",
+        help="모든 기수 수강생의 ZEP 닉네임을 자동 규칙대로 채운다 (멱등, decisions T33)",
     )
     mail = commands.add_parser("send-test-mail", help="현재 MAIL_DRIVER로 테스트 메일을 보낸다")
     mail.add_argument("to", help="받는 주소")
@@ -188,6 +221,8 @@ async def _run(args: argparse.Namespace, settings: Settings) -> str:
     try:
         if args.command == "seed-dev-org":
             return "\n".join(await seed_dev_org(settings))
+        if args.command == "fill-zep-nicknames":
+            return await fill_zep_nicknames()
         result = await create_super_admin(args.email, settings=settings, name=args.name)
         lines = [
             f"최고 관리자: {result.user.email} ({result.user.name})",
