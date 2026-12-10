@@ -1,6 +1,6 @@
 # 113. 직원 패널 Slack 멤버 ID (출결 T4)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #315
 - 관련 결정: `docs/decisions.md` T4·T27, 계획 `docs/implement_plans/attendance_frontend.md` §1(직원 패널 Slack 멤버 ID 줄)
 - 백엔드: [backend/173](../backend/173_attendance_settings.md)(직원 Slack 멤버 ID API, #313)
@@ -25,6 +25,7 @@
 ## 검증
 - `lint`, `format:check`, `typecheck`, `test`(658개), `build`, `e2e`(60개) 통과.
 - 새 테스트: 본문 대문자·대소문자만 다를 때·비움·권한(`groups.test.ts`), 패널 형식 오류·대문자 저장·중복 안내(`employees.test.tsx`).
+- 사용자 화면 확인 후 병합.
 - 목데이터: 개발 DB 직원 1명(러닝 코치)의 Slack 멤버 ID를 예시 값 `U0EXAMPLE1`(실제 Slack 계정 아님)로 넣었다. 조직 설정 › 직원에서 그 직원을 열면 보인다.
 
 ## 남은 작업
