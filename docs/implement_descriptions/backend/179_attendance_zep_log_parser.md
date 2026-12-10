@@ -1,7 +1,7 @@
 # 179. 출결 판정 도메인 ① ZEP 로그 파서·닉네임 조회·감시 구간 (AT-5a)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #320
 - 관련 결정: `docs/decisions.md` T17·T18·T19·T20·**T32·T33**
 - 계획: `docs/implement_plans/attendance_backend.md` §4, AT-5a
 - 이전 기록: [178](178_attendance_zep_nickname_auto.md)
