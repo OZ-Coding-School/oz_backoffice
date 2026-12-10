@@ -37,6 +37,9 @@ class FakeSlack:
     async def members(self) -> list[DirectoryMember]:
         return [DirectoryMember(id="U2", name="이"), DirectoryMember(id="U1", name="김")]
 
+    async def channel(self, channel_id: str) -> DirectoryChannel | None:
+        return None
+
 
 @dataclass
 class FakeDiscord:
@@ -55,6 +58,9 @@ class FakeDiscord:
         if self.fail:
             raise MessagingError(self.fail)
         return self.channels
+
+    async def guild_name(self, guild_id: str) -> str | None:
+        return None
 
 
 def service(

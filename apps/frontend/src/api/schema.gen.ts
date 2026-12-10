@@ -3790,6 +3790,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Changes
+         * @description 설정 변경 이력 (최신순). 그 기수 설정의 저장·시작·중지·운영 상태와 과정 알림 채널 변경을
+         *     함께 보여 준다. 복원은 하지 않는다(T29).
+         */
+        get: operations["list_changes_api_v1_admin_cohorts__cohort_id__attendance_changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/setup-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Setup Check
+         * @description 저장된 설정 기준으로 Slack 봇·ZEP 로그 채널·과정 알림 채널·알림 담당 Slack ID·
+         *     수강생 Discord 서버를 확인한다. 아무것도 바꾸지 않는다.
+         */
+        post: operations["setup_check_api_v1_admin_cohorts__cohort_id__attendance_setup_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/bootcamps/{bootcamp_id}/attendance/slack-channel": {
         parameters: {
             query?: never;
@@ -5465,6 +5507,52 @@ export interface components {
              */
             managers: components["schemas"]["AttendanceAlertStaffMemberResponse"][];
         };
+        /** AttendanceChangePageResponse */
+        AttendanceChangePageResponse: {
+            /** Items */
+            items: components["schemas"]["AttendanceChangeResponse"][];
+            /**
+             * Next Before
+             * @description 다음 페이지 커서 (없으면 마지막)
+             */
+            next_before: string | null;
+        };
+        /** AttendanceChangeResponse */
+        AttendanceChangeResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @description update 설정 저장 · start 감시 시작 · stop 중지 · status 운영 상태 · alert_channel 과정 알림 채널
+             * @enum {string}
+             */
+            kind: "update" | "start" | "stop" | "status" | "alert_channel";
+            /** Actor User Id */
+            actor_user_id: string | null;
+            /** Actor Name */
+            actor_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Changes */
+            changes: components["schemas"]["AttendanceFieldChangeResponse"][];
+            /**
+             * Before
+             * @description 변경 전 스냅샷 (처음 저장이면 null)
+             */
+            before: {
+                [key: string]: unknown;
+            } | null;
+            /** After */
+            after: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** AttendanceChannelListResponse */
         AttendanceChannelListResponse: {
             /** Items */
@@ -5508,6 +5596,26 @@ export interface components {
              * @description 실패 사유 (예: http_401)
              */
             error?: string | null;
+        };
+        /** AttendanceFieldChangeResponse */
+        AttendanceFieldChangeResponse: {
+            /**
+             * Field
+             * @description 바뀐 칸 (DM 문구는 `dm_messages.LATE_ENTRY` 형식)
+             */
+            field: string;
+            /**
+             * Label
+             * @description 칸 이름 (예: 입실 시간)
+             */
+            label: string;
+            /**
+             * Before
+             * @description 보기 좋게 바꾼 이전 값 (시각 HH:MM, 켜짐/꺼짐 등)
+             */
+            before: string | null;
+            /** After */
+            after: string | null;
         };
         /** AttendanceMemberListResponse */
         AttendanceMemberListResponse: {
@@ -5725,6 +5833,34 @@ export interface components {
              * @description 조회한 설정의 revision (다르면 409)
              */
             revision: number;
+        };
+        /** AttendanceSetupCheckItemResponse */
+        AttendanceSetupCheckItemResponse: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "slack" | "zep_log_channel" | "alert_channel" | "alert_staff" | "discord_guild";
+            /** Label */
+            label: string;
+            /**
+             * State
+             * @description ok · error · skipped(확인하지 않음)
+             * @enum {string}
+             */
+            state: "ok" | "error" | "skipped";
+            /** Detail */
+            detail: string;
+        };
+        /** AttendanceSetupCheckResponse */
+        AttendanceSetupCheckResponse: {
+            /**
+             * Ok
+             * @description error 항목이 없으면 true
+             */
+            ok: boolean;
+            /** Checks */
+            checks: components["schemas"]["AttendanceSetupCheckItemResponse"][];
         };
         /** AttendanceSlackChannelRequest */
         AttendanceSlackChannelRequest: {
@@ -20495,6 +20631,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_changes_api_v1_admin_cohorts__cohort_id__attendance_changes_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description 이전 응답의 next_before */
+                before?: string | null;
+            };
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceChangePageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setup_check_api_v1_admin_cohorts__cohort_id__attendance_setup_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceSetupCheckResponse"];
                 };
             };
             /** @description Validation Error */

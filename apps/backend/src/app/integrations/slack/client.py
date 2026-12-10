@@ -120,6 +120,22 @@ class SlackWebClient:
             for row in rows
         ]
 
+    async def channel_info(self, channel_id: str) -> SlackChannel | None:
+        """채널 하나. 없거나 봇이 볼 수 없는 비공개 채널이면 None (`channel_not_found`)."""
+        try:
+            data = await self.call("conversations.info", channel=channel_id)
+        except SlackApiError as e:
+            if e.error == "channel_not_found":
+                return None
+            raise
+        row = data.get("channel") or {}
+        return SlackChannel(
+            id=str(row.get("id", channel_id)),
+            name=str(row.get("name", "")),
+            is_private=bool(row.get("is_private")),
+            is_member=bool(row.get("is_member")),
+        )
+
     async def list_members(self) -> list[SlackMember]:
         """사람 멤버만 (봇·삭제된 계정·Slackbot 제외)."""
         rows = await self._paginate("users.list", "members")

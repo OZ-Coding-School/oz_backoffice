@@ -13857,6 +13857,135 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/changes": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "List Changes",
+        "description": "설정 변경 이력 (최신순). 그 기수 설정의 저장·시작·중지·운영 상태와 과정 알림 채널 변경을\n함께 보여 준다. 복원은 하지 않는다(T29).",
+        "operationId": "list_changes_api_v1_admin_cohorts__cohort_id__attendance_changes_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이전 응답의 next_before",
+              "title": "Before"
+            },
+            "description": "이전 응답의 next_before"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceChangePageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/setup-check": {
+      "post": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Setup Check",
+        "description": "저장된 설정 기준으로 Slack 봇·ZEP 로그 채널·과정 알림 채널·알림 담당 Slack ID·\n수강생 Discord 서버를 확인한다. 아무것도 바꾸지 않는다.",
+        "operationId": "setup_check_api_v1_admin_cohorts__cohort_id__attendance_setup_check_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceSetupCheckResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/bootcamps/{bootcamp_id}/attendance/slack-channel": {
       "get": {
         "tags": [
@@ -19792,6 +19921,129 @@
         ],
         "title": "AttendanceAlertStaffResponse"
       },
+      "AttendanceChangePageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceChangeResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before",
+            "description": "다음 페이지 커서 (없으면 마지막)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_before"
+        ],
+        "title": "AttendanceChangePageResponse"
+      },
+      "AttendanceChangeResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "update",
+              "start",
+              "stop",
+              "status",
+              "alert_channel"
+            ],
+            "title": "Kind",
+            "description": "update 설정 저장 · start 감시 시작 · stop 중지 · status 운영 상태 · alert_channel 과정 알림 채널"
+          },
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor User Id"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceFieldChangeResponse"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before",
+            "description": "변경 전 스냅샷 (처음 저장이면 null)"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "actor_user_id",
+          "actor_name",
+          "created_at",
+          "changes",
+          "before",
+          "after"
+        ],
+        "title": "AttendanceChangeResponse"
+      },
       "AttendanceChannelListResponse": {
         "properties": {
           "items": {
@@ -19906,6 +20158,51 @@
           "state"
         ],
         "title": "AttendanceDiscordStatusResponse"
+      },
+      "AttendanceFieldChangeResponse": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field",
+            "description": "바뀐 칸 (DM 문구는 `dm_messages.LATE_ENTRY` 형식)"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "칸 이름 (예: 입실 시간)"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before",
+            "description": "보기 좋게 바꾼 이전 값 (시각 HH:MM, 켜짐/꺼짐 등)"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "label",
+          "before",
+          "after"
+        ],
+        "title": "AttendanceFieldChangeResponse"
       },
       "AttendanceMemberListResponse": {
         "properties": {
@@ -20332,6 +20629,69 @@
           "revision"
         ],
         "title": "AttendanceSettingsUpdateRequest"
+      },
+      "AttendanceSetupCheckItemResponse": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "slack",
+              "zep_log_channel",
+              "alert_channel",
+              "alert_staff",
+              "discord_guild"
+            ],
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "error",
+              "skipped"
+            ],
+            "title": "State",
+            "description": "ok · error · skipped(확인하지 않음)"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "state",
+          "detail"
+        ],
+        "title": "AttendanceSetupCheckItemResponse"
+      },
+      "AttendanceSetupCheckResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "error 항목이 없으면 true"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceSetupCheckItemResponse"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "checks"
+        ],
+        "title": "AttendanceSetupCheckResponse"
       },
       "AttendanceSlackChannelRequest": {
         "properties": {

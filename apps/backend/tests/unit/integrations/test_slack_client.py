@@ -160,3 +160,28 @@ async def test_members_skip_bots_and_deleted() -> None:
         ("U1", "김조교", "김조교"),
         ("U4", "매니저", "이매니저"),
     ]
+
+
+@respx.mock
+async def test_channel_info_and_not_found() -> None:
+    route = respx.post(BASE_URL + "conversations.info")
+    route.side_effect = [
+        httpx.Response(
+            200,
+            json={
+                "ok": True,
+                "channel": {"id": "C1", "name": "zep-log", "is_private": True, "is_member": False},
+            },
+        ),
+        httpx.Response(200, json={"ok": False, "error": "channel_not_found"}),
+        httpx.Response(200, json={"ok": False, "error": "missing_scope"}),
+    ]
+    client = await _client([])
+    channel = await client.channel_info("C1")
+    assert channel is not None
+    assert (channel.name, channel.is_private, channel.is_member) == ("zep-log", True, False)
+    assert b"channel=C1" in route.calls[0].request.content
+    assert await client.channel_info("C2") is None
+    with pytest.raises(SlackApiError) as e:
+        await client.channel_info("C3")
+    assert e.value.error == "missing_scope"

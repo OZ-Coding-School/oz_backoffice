@@ -1,7 +1,7 @@
 # 출결 감시(Auto_monitor 이전) 백엔드 상세 구현계획
 
 > 상태: **재개** (2026-12-10): ZEP 로그는 Slack Events API로 실시간 수신하고(T17, 채널 이력 읽기 없음), 원본 감시 엔진 대신 새 판정 규칙(T20)으로 `zep_daily_logs`에 기록한다. AT-1·AT-2 완료(그대로 둠), 남은 작업은 AT-3a~AT-10(T26·T27)
-> 결정: `docs/decisions.md` §2-2 **T1~T28** (다르면 decisions가 우선. T2·T8·T16은 T17~T25로 바뀜)
+> 결정: `docs/decisions.md` §2-2 **T1~T29** (다르면 decisions가 우선. T2·T8·T16은 T17~T25로 바뀜)
 > 원본: `prev_tools/Auto_monitor-main` 클라우드판(발송·Slack·Discord 부분만 참고), 분석 `docs/analysis/Auto_monitor.md`(로컬 전용)
 > 화면 계획: `docs/implement_plans/attendance_frontend.md`
 > 이전 계획(2026-12-02, Slack Events·이력 복구·엔진 포팅)은 git 이력에 있다
@@ -18,7 +18,7 @@
 - **알림**: 정상이 아니면 과정 Slack 채널(조교/조교+매니저 태그) + 수강생 Discord DM, 발송 큐·상태 머신·확인 처리, 수업 종료 요약 (T21)
 - **사유 처리**: Slack 버튼·관리 API로 사유 선택 → 처리 완료 (T22)
 - 과정 알림 채널·기수 ZEP 로그 채널 만들기(비공개, 고정 이름, 과정 운영진 초대)와 ZEP 연결 안내 (T27)
-- 감시 시작·중지·운영 상태, 설정 변경 이력·복원, 설정 점검, 현황·기록 조회, 운영 경고, 정리 작업, 전환 절차 문서
+- 감시 시작·중지·운영 상태, 설정 변경 이력(보기만, T29), 설정 점검, 현황·기록 조회, 운영 경고, 정리 작업, 전환 절차 문서
 
 ### 제외
 - Slack 채널 이력 읽기(`conversations.history`)·1분 보정 동기화·당일 재생·메시지 수정/삭제 반영 (T17)
@@ -60,7 +60,7 @@
 | 코드 | 조회 | 관리 |
 | --- | --- | --- |
 | `attendance.monitor` | 현황·판정 기록·수업 종료 요약·운영 경고 | 감시 시작·중지 |
-| `attendance.settings` | 감시 설정·변경 이력·과정 알림 채널·봇 연결 상태 | 설정 수정, 운영 상태 전환, 복원, 과정 알림 채널 수정 |
+| `attendance.settings` | 감시 설정·변경 이력·과정 알림 채널·봇 연결 상태 | 설정 수정, 운영 상태 전환, 과정 알림 채널 수정 (복원 없음, T29) |
 | `attendance.roster` | 수강생 ZEP·Discord 연결·확인 필요 닉네임 | ZEP 닉네임 저장, Discord ID, 일시 감시 제외, Discord 시험 발송 |
 | `attendance.delivery` | 발송 이력 | 발송 확인 처리·다시 보내기, **판정 기록 사유 처리**(T22) |
 - 모두 기수에 속한 권한(담당 범위). 과정 알림 채널은 그 과정에 속한 기수 중 하나라도 담당이면 조회, 수정은 데이터 범위 전체 또는 과정 담당(구현 때 기존 `bootcamp_param` 범위 규칙을 따른다).
@@ -112,7 +112,7 @@
 | 수강생·감시 제외 | `students`(수강 상태, `zep_nickname`(기본값과 다를 때만), `discord_user_id`, `attendance_paused_from·until·reason`) |
 | 담당자 Slack 태그 | `employees.slack_member_id` |
 | 공휴일 | `public_holidays` (읽기만) |
-| 설정 변경 이력·복원, 발송 확인 처리, 닉네임 저장 기록 | `audit_logs` (target_type `attendance_settings`·`attendance_delivery`·`student`) |
+| 설정 변경 이력(보기만), 발송 확인 처리, 닉네임 저장 기록 | `audit_logs` (target_type `attendance_settings`·`attendance_delivery`·`student`) |
 
 ### 3.2 바꾸는 것 (마이그레이션 55)
 | 대상 | 변경 |
@@ -199,10 +199,10 @@
 - 권한 설명 문구 갱신, `external_setup.md` §9 Slack 스코프 정리
 - 테스트: 마이그레이션 왕복, 제약, 권한·담당 범위, 409, 시작 조건
 
-### AT-3b. 변경 이력·복원·설정 점검
-- `GET …/attendance/changes`, `POST …/attendance/changes/{audit_id}/restore`(복원하면 감시·발송 꺼짐)
-- `POST …/attendance/setup-check`: 봇이 과정 알림 채널에 들어가 있는지, ZEP 로그 채널이 보이는지, 담당자 Slack ID, Discord 서버 연결
-- 테스트: 이력 스냅샷·복원, 점검 결과(가짜 Slack)
+### AT-3b. 변경 이력·설정 점검 (T29: 복원 없음)
+- `GET …/attendance/changes?limit=&before=`(`settings.read`): 기수 설정 기록 + 과정 알림 채널 변경을 합쳐 최신순, 50개씩 uuid7 커서, 항목마다 종류(update·start·stop·status·alert_channel)·처리자 이름·바뀐 칸 요약·전/후 스냅샷
+- `POST …/attendance/setup-check`(`settings.read`, 저장된 설정 기준): Slack 봇 연결, ZEP 로그 채널·과정 알림 채널(`conversations.info`로 봇이 볼 수 있고 들어가 있는지), 알림 담당 Slack ID, Discord DM을 켰으면 기수 서버에 봇이 있는지 → 항목별 `ok`·`error`·`skipped`
+- 테스트: 이력 합치기·요약·커서, 점검 결과(가짜 Slack·Discord), 권한
 
 ### AT-3c. Slack 채널 만들기 (T27) 🔒
 - `POST /admin/bootcamps/{id}/attendance/slack-channel`: 비공개 채널 `{과정코드}-출결알림` 만들기 → 만든 사람 + 과정 운영진 전체(과정 담당자 + 그 과정 모든 기수의 기수 담당자, Slack ID 있는 사람) 초대 → `bootcamps.attendance_slack_channel_id` 저장 (`attendance.settings.manage`)
@@ -270,7 +270,7 @@
 - [x] AT-1 출결 모델·마이그레이션·권한 코드 (#229, 구현 기록 backend/130 — 테이블 일부는 AT-3a에서 정리)
 - [x] AT-2 Slack·Discord 어댑터와 연결 상태 (#230, 구현 기록 backend/131)
 - [x] AT-3a 테이블 정리·감시 설정·시작/중지·알림 담당·과정 알림 채널 (#313, 구현 기록 backend/173)
-- [ ] AT-3b 변경 이력·복원·설정 점검
+- [ ] AT-3b 변경 이력·설정 점검
 - [ ] AT-3c Slack 채널 만들기 🔒
 - [ ] AT-4 수강생 연결
 - [ ] AT-5 판정 도메인

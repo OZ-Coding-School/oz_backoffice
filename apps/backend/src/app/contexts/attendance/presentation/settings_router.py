@@ -1,10 +1,12 @@
-"""출결 감시 설정·시작/중지·운영 상태·과정 알림 채널 API (decisions T4·T9·T15·T19, 계획 AT-3a).
+"""출결 감시 설정·시작/중지·운영 상태·과정 알림 채널·변경 이력·점검 API (계획 AT-3a·AT-3b).
 
 GET  /admin/cohorts/{cohort_id}/attendance/settings     감시 설정 + 알림 담당 (settings.read)
 PUT  /admin/cohorts/{cohort_id}/attendance/settings     설정 저장, revision (settings.manage)
 POST /admin/cohorts/{cohort_id}/attendance/start        감시 시작 (monitor.manage)
 POST /admin/cohorts/{cohort_id}/attendance/stop         감시·발송 중지 (monitor.manage)
 POST /admin/cohorts/{cohort_id}/attendance/status       운영 상태 전환 (settings.manage)
+GET  /admin/cohorts/{cohort_id}/attendance/changes      설정 변경 이력 (settings.read, T29)
+POST /admin/cohorts/{cohort_id}/attendance/setup-check  저장된 설정 점검 (settings.read, T29)
 GET  /admin/bootcamps/{bootcamp_id}/attendance/slack-channel   과정 알림 채널 (settings.read)
 PUT  /admin/bootcamps/{bootcamp_id}/attendance/slack-channel   (settings.manage, 과정 범위)
 
@@ -13,9 +15,9 @@ PUT  /admin/bootcamps/{bootcamp_id}/attendance/slack-channel   (settings.manage,
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Literal, cast
+from typing import Annotated, Any, Literal, cast
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from app.contexts.access.presentation.dependencies import (
@@ -23,6 +25,12 @@ from app.contexts.access.presentation.dependencies import (
     require_permission,
 )
 from app.contexts.attendance.application.connection import AttendanceConnectionService
+from app.contexts.attendance.application.history import (
+    AttendanceHistoryService,
+    AuditReader,
+    HistoryEntry,
+    HistoryKind,
+)
 from app.contexts.attendance.application.settings_service import (
     AlertStaffMember,
     AttendanceDirectory,
@@ -30,12 +38,18 @@ from app.contexts.attendance.application.settings_service import (
     ReadScope,
     SettingsView,
 )
+from app.contexts.attendance.application.setup_check import (
+    AttendanceSetupChecker,
+    CheckKey,
+    CheckState,
+)
 from app.contexts.attendance.domain.enums import AdminBasis, AttendanceStatus
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
 )
 from app.contexts.attendance.presentation.connection_router import get_connection_service
 from app.contexts.audit.application.recorder import AuditRecorder
+from app.contexts.identity.application.auth_service import UserQueries
 from app.contexts.identity.domain.entities import User
 from app.core.clock import Clock
 from app.core.dependencies import get_clock
@@ -75,6 +89,30 @@ def get_settings_service(
 
 
 ServiceDep = Annotated[AttendanceSettingsService, Depends(get_settings_service)]
+
+
+def get_history_service(request: Request) -> AttendanceHistoryService:
+    return AttendanceHistoryService(
+        settings=TortoiseAttendanceSettingsRepository(),
+        directory=cast("AttendanceDirectory", request.app.state.attendance_cohorts),
+        audit=cast("AuditReader", request.app.state.audit_queries),
+    )
+
+
+def get_setup_checker(
+    request: Request,
+    connection: Annotated[AttendanceConnectionService, Depends(get_connection_service)],
+) -> AttendanceSetupChecker:
+    return AttendanceSetupChecker(
+        settings=TortoiseAttendanceSettingsRepository(),
+        directory=cast("AttendanceDirectory", request.app.state.attendance_cohorts),
+        probe=connection,
+    )
+
+
+def get_user_queries(request: Request) -> UserQueries:
+    return cast("UserQueries", request.app.state.user_queries)
+
 
 TIME_PATTERN = r"^\d{2}:\d{2}$"
 CHANNEL_PATTERN = r"^[CG][A-Z0-9]{8,31}$"
@@ -235,6 +273,62 @@ class AttendanceSlackChannelResponse(BaseModel):
     slack_channel_id: str | None
 
 
+class AttendanceFieldChangeResponse(BaseModel):
+    field: str = Field(description="바뀐 칸 (DM 문구는 `dm_messages.LATE_ENTRY` 형식)")
+    label: str = Field(description="칸 이름 (예: 입실 시간)")
+    before: str | None = Field(description="보기 좋게 바꾼 이전 값 (시각 HH:MM, 켜짐/꺼짐 등)")
+    after: str | None
+
+
+class AttendanceChangeResponse(BaseModel):
+    id: uuid.UUID
+    kind: HistoryKind = Field(
+        description="update 설정 저장 · start 감시 시작 · stop 중지 · status 운영 상태 · "
+        "alert_channel 과정 알림 채널"
+    )
+    actor_user_id: uuid.UUID | None
+    actor_name: str | None
+    created_at: datetime
+    changes: list[AttendanceFieldChangeResponse]
+    before: dict[str, Any] | None = Field(description="변경 전 스냅샷 (처음 저장이면 null)")
+    after: dict[str, Any] | None
+
+    @classmethod
+    def of(cls, entry: HistoryEntry, names: dict[uuid.UUID, str]) -> "AttendanceChangeResponse":
+        return cls(
+            id=entry.id,
+            kind=entry.kind,
+            actor_user_id=entry.actor_user_id,
+            actor_name=names.get(entry.actor_user_id) if entry.actor_user_id else None,
+            created_at=entry.created_at,
+            changes=[
+                AttendanceFieldChangeResponse(
+                    field=c.field, label=c.label, before=c.before, after=c.after
+                )
+                for c in entry.changes
+            ],
+            before=entry.before,
+            after=entry.after,
+        )
+
+
+class AttendanceChangePageResponse(BaseModel):
+    items: list[AttendanceChangeResponse]
+    next_before: uuid.UUID | None = Field(description="다음 페이지 커서 (없으면 마지막)")
+
+
+class AttendanceSetupCheckItemResponse(BaseModel):
+    key: CheckKey
+    label: str
+    state: CheckState = Field(description="ok · error · skipped(확인하지 않음)")
+    detail: str
+
+
+class AttendanceSetupCheckResponse(BaseModel):
+    ok: bool = Field(description="error 항목이 없으면 true")
+    checks: list[AttendanceSetupCheckItemResponse]
+
+
 # ---------------------------------------------------------------- 기수 설정
 @router.get("/cohorts/{cohort_id}/attendance/settings", response_model=AttendanceSettingsResponse)
 async def get_settings(
@@ -297,6 +391,49 @@ async def change_status(
         await service.change_status(
             cohort_id, AttendanceStatus(body.status), revision=body.revision, actor_id=admin.id
         )
+    )
+
+
+@router.get("/cohorts/{cohort_id}/attendance/changes", response_model=AttendanceChangePageResponse)
+async def list_changes(
+    cohort_id: uuid.UUID,
+    _: CohortReader,
+    service: Annotated[AttendanceHistoryService, Depends(get_history_service)],
+    users: Annotated[UserQueries, Depends(get_user_queries)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    before: Annotated[uuid.UUID | None, Query(description="이전 응답의 next_before")] = None,
+) -> AttendanceChangePageResponse:
+    """설정 변경 이력 (최신순). 그 기수 설정의 저장·시작·중지·운영 상태와 과정 알림 채널 변경을
+    함께 보여 준다. 복원은 하지 않는다(T29)."""
+    page = await service.page(cohort_id, limit=limit, before=before)
+    actor_ids = list({e.actor_user_id for e in page.items if e.actor_user_id})
+    found = await users.get_many(actor_ids) if actor_ids else {}
+    names = {uid: u.name or "" for uid, u in found.items()}
+    return AttendanceChangePageResponse(
+        items=[AttendanceChangeResponse.of(e, names) for e in page.items],
+        next_before=page.next_before,
+    )
+
+
+@router.post(
+    "/cohorts/{cohort_id}/attendance/setup-check", response_model=AttendanceSetupCheckResponse
+)
+async def setup_check(
+    cohort_id: uuid.UUID,
+    _: CohortReader,
+    checker: Annotated[AttendanceSetupChecker, Depends(get_setup_checker)],
+) -> AttendanceSetupCheckResponse:
+    """저장된 설정 기준으로 Slack 봇·ZEP 로그 채널·과정 알림 채널·알림 담당 Slack ID·
+    수강생 Discord 서버를 확인한다. 아무것도 바꾸지 않는다."""
+    checks = await checker.check(cohort_id)
+    return AttendanceSetupCheckResponse(
+        ok=all(c.state != "error" for c in checks),
+        checks=[
+            AttendanceSetupCheckItemResponse(
+                key=c.key, label=c.label, state=c.state, detail=c.detail
+            )
+            for c in checks
+        ],
     )
 
 
