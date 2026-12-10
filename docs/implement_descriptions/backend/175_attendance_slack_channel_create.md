@@ -1,7 +1,7 @@
 # 175. 출결 Slack 채널 만들기 (AT-3c)
 
-- 상태: PR 진행 중
-- 관련 PR: (생성 후 기록)
+- 상태: 완료
+- 관련 PR: #316
 - 관련 결정: `docs/decisions.md` T27·**T30**(새로 추가)
 - 계획: `docs/implement_plans/attendance_backend.md` §5 AT-3c
 - 이전 기록: [174](174_attendance_settings_history.md) · 직원 Slack 멤버 ID 화면 [frontend/113](../frontend/113_employee_slack_member_id.md)
@@ -55,6 +55,7 @@
   - 새 테스트: Slack 만들기·초대 응답(단위, respx), 초대 대상 합치기·순서(단위), 과정 알림 채널 만들기·초대 대상(다른 기수 담당 포함, 다른 과정 제외)·초대 실패·이미 있음, ZEP 로그 채널 저장·revision·변경 이력, Slack 오류 매핑, console 503·권한(API).
 - 실제 Slack 확인(개발 앱, 사용자 허락): 개발 DB 과정 AH에 과정 알림 채널을 만들었다. Slack이 `ah-출결알림`을 그대로 받아 **한글 이름이 된다**. 채널 `C0CS2S8LMT2`가 AH의 과정 알림 채널로 저장됐고, AH 과정 담당 직원 1명이 초대됐다. 없는 Slack ID 하나만 초대하면 Slack이 `user_not_found`를 준다.
 - 프론트 `typecheck` 통과.
+- CI(Backend·Frontend) 통과 후 병합.
 
 ## 남은 작업
 - 화면(FA-1): [채널 만들기] 버튼, 만든 뒤 ZEP 연결 안내, 초대하지 못한 사람 표시.

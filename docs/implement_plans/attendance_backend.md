@@ -272,7 +272,7 @@
 - [x] AT-2 Slack·Discord 어댑터와 연결 상태 (#230, 구현 기록 backend/131)
 - [x] AT-3a 테이블 정리·감시 설정·시작/중지·알림 담당·과정 알림 채널 (#313, 구현 기록 backend/173)
 - [x] AT-3b 변경 이력·설정 점검 (#314)
-- [ ] AT-3c Slack 채널 만들기 🔒
+- [x] AT-3c Slack 채널 만들기 (#316)
 - [ ] AT-4 수강생 연결
 - [ ] AT-5 판정 도메인
 - [ ] AT-6 수신 API·Redis 상태·`zep_daily_logs` 기록 🔒
