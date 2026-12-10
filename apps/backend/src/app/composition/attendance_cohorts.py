@@ -49,6 +49,7 @@ class AttendanceCohortsComposer:
             cohort_id=cohort.id,
             bootcamp_id=cohort.bootcamp_id,
             slack_channel_id=bootcamp.attendance_slack_channel_id if bootcamp else None,
+            discord_guild_id=cohort.discord_guild_id,
         )
 
     async def alert_staff(self, cohort_id: uuid.UUID) -> AlertStaff:

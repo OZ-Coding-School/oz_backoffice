@@ -6,7 +6,7 @@
   Slack 봇 연결(워크스페이스 일치).
 - 알림 담당(조교·매니저)은 담당 배정에서 계산해 함께 돌려준다(읽기 전용, T4).
 - 모든 변경은 `audit_logs`(target_type `attendance_settings`)에 전·후 스냅샷으로 남긴다
-  (변경 이력·복원은 AT-3b).
+  (변경 이력은 `history`, 복원은 하지 않는다 T29).
 """
 
 import dataclasses
@@ -46,6 +46,7 @@ class AttendanceCohort:
     cohort_id: uuid.UUID
     bootcamp_id: uuid.UUID
     slack_channel_id: str | None  # 과정 알림 채널
+    discord_guild_id: str | None = None  # 기수 디스코드 서버
 
 
 @dataclass(frozen=True, slots=True)

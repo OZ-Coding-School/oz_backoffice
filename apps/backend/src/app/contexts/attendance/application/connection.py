@@ -73,6 +73,21 @@ class AttendanceConnectionService:
         slack = await self._slack_status()
         return slack.state == "connected" and slack.team_matches is not False
 
+    async def slack_status(self) -> SlackStatus:
+        return await self._slack_status()
+
+    @property
+    def discord_state(self) -> DriverState:
+        return self._discord_state if self._discord is None else "ready"
+
+    async def slack_channel(self, channel_id: str) -> DirectoryChannel | None:
+        """설정 점검용. Slack 봇이 없으면 None, 호출 실패는 `MessagingError`."""
+        return None if self._slack is None else await self._slack.channel(channel_id)
+
+    async def discord_guild_name(self, guild_id: str) -> str | None:
+        """설정 점검용. 봇이 없거나 서버에 없으면 None, 호출 실패는 `MessagingError`."""
+        return None if self._discord is None else await self._discord.guild_name(guild_id)
+
     async def _slack_status(self) -> SlackStatus:
         if self._slack is None:
             return SlackStatus(

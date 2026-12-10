@@ -28,3 +28,21 @@ class InMemoryAuditLogRepository:
             and (before is None or log.id < before)
         ]
         return sorted(matched, key=lambda log: log.id, reverse=True)[:limit]
+
+    async def list_for_targets(
+        self,
+        targets: list[tuple[str, uuid.UUID]],
+        *,
+        actions: frozenset[str],
+        limit: int,
+        before: uuid.UUID | None = None,
+    ) -> list[AuditLog]:
+        wanted = set(targets)
+        matched = [
+            log
+            for log in self.logs
+            if (log.target_type, log.target_id) in wanted
+            and log.action in actions
+            and (before is None or log.id < before)
+        ]
+        return sorted(matched, key=lambda log: log.id, reverse=True)[:limit]

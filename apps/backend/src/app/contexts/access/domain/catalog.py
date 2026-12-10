@@ -75,7 +75,7 @@ PERMISSION_DEFINITIONS: tuple[PermissionDefinition, ...] = (
     _action("mentoring.settlement.close", "정산", "마감", "정산 집계·마감", "mentoring.settlement.read"),
     # 출결 감시 (decisions T9·T22): 모두 기수에 속한 권한
     *_entity("attendance.monitor", "출결 감시", "출결 현황", "현황·판정 기록·수업 종료 요약·운영 경고 조회", "감시 시작·중지", cohort_bound=True),
-    *_entity("attendance.settings", "출결 감시", "출결 설정", "감시 설정·변경 이력·과정 알림 채널·봇 연결 상태 조회", "감시 설정 수정, 운영 상태 전환, 변경 이력 복원, 과정 알림 채널 수정", cohort_bound=True),
+    *_entity("attendance.settings", "출결 감시", "출결 설정", "감시 설정·변경 이력·과정 알림 채널·봇 연결 상태 조회", "감시 설정 수정, 운영 상태 전환, 과정 알림 채널 수정", cohort_bound=True),
     *_entity("attendance.roster", "출결 감시", "수강생 연결", "수강생 ZEP·Discord 연결·확인 필요 닉네임 조회", "ZEP 닉네임 저장, Discord 연결, 일시 감시 제외, Discord 시험 발송", cohort_bound=True),
     *_entity("attendance.delivery", "출결 감시", "알림 발송", "알림 발송 이력 조회", "확인 필요·실패 발송의 확인 처리·다시 보내기, 판정 기록 사유 처리", cohort_bound=True),
     # 디스코드 관리 (decisions G9): 수료생·취업지원 서버·역할부여 작업 정의·공통 템플릿은 전체 범위만(서비스가 검사)

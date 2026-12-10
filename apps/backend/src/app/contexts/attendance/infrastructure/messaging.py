@@ -42,6 +42,17 @@ class SlackGateway:
             raise MessagingError(e.error) from e
         return [DirectoryMember(id=m.id, name=m.name, real_name=m.real_name) for m in rows]
 
+    async def channel(self, channel_id: str) -> DirectoryChannel | None:
+        try:
+            c = await self._client.channel_info(channel_id)
+        except SlackApiError as e:
+            raise MessagingError(e.error) from e
+        if c is None:
+            return None
+        return DirectoryChannel(
+            id=c.id, name=c.name, is_private=c.is_private, is_member=c.is_member
+        )
+
 
 class DiscordGateway:
     def __init__(self, client: DiscordClient) -> None:
@@ -65,6 +76,13 @@ class DiscordGateway:
         except DiscordApiError as e:
             raise MessagingError(_reason(e)) from e
         return [DirectoryChannel(id=c.id, name=c.name) for c in rows]
+
+    async def guild_name(self, guild_id: str) -> str | None:
+        try:
+            guild = await self._client.get_guild(guild_id)
+        except DiscordApiError as e:
+            raise MessagingError(_reason(e)) from e
+        return guild.name if guild else None
 
 
 def _reason(error: DiscordApiError) -> str:

@@ -92,6 +92,9 @@ class _Slack:
     async def members(self) -> list[DirectoryMember]:
         return [DirectoryMember(id="U1", name="김조교", real_name="김조교")]
 
+    async def channel(self, channel_id: str) -> DirectoryChannel | None:
+        return None
+
 
 class _Discord:
     async def bot_name(self) -> str:
@@ -102,6 +105,9 @@ class _Discord:
 
     async def text_channels(self, guild_id: str) -> list[DirectoryChannel]:
         return [DirectoryChannel(id="55", name="출결-안내")]
+
+    async def guild_name(self, guild_id: str) -> str | None:
+        return None
 
 
 async def test_connected_and_directories(

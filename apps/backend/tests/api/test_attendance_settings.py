@@ -81,6 +81,9 @@ class _Slack:
     async def members(self) -> list[DirectoryMember]:
         return []
 
+    async def channel(self, channel_id: str) -> DirectoryChannel | None:
+        return None
+
 
 def connect_slack(app: FastAPI, team_id: str = "T1") -> None:
     app.dependency_overrides[get_connection_service] = lambda: AttendanceConnectionService(
@@ -414,3 +417,95 @@ async def test_bootcamp_channel_scope(client: AsyncClient, settings: Settings) -
     missing = channel_url(uuid.uuid4())
     admin = await create_super_admin("boss@nextrunners.co.kr", settings=settings)
     assert (await client.get(missing, headers=bearer(settings, admin.user))).status_code == 404
+
+
+# ---------------------------------------------------------------- 변경 이력·점검 (AT-3b, T29)
+@pytest.mark.usefixtures("http_client")
+async def test_changes_merge_settings_and_alert_channel(
+    client: AsyncClient, admin: dict[str, str], settings: Settings
+) -> None:
+    cohort, other = await create_cohort(), await create_cohort()
+    changes_url = url(cohort, "changes")
+    assert (await client.get(changes_url, headers=admin)).json() == {
+        "items": [],
+        "next_before": None,
+    }
+
+    current = (await client.get(url(cohort), headers=admin)).json()
+    await client.put(
+        url(cohort),
+        json=body(current, entry_time="09:00", zep_log_channel_id=ZEP_CHANNEL),
+        headers=admin,
+    )
+    await client.put(
+        channel_url(cohort.bootcamp_id), json={"slack_channel_id": ALERT_CHANNEL}, headers=admin
+    )
+    await client.post(
+        url(cohort, "status"), json={"status": "ARCHIVED", "revision": 1}, headers=admin
+    )
+    # 다른 기수의 설정 변경은 섞이지 않는다
+    other_current = (await client.get(url(other), headers=admin)).json()
+    await client.put(url(other), json=body(other_current, entry_time="08:00"), headers=admin)
+
+    first = await client.get(changes_url, params={"limit": 2}, headers=admin)
+    assert first.status_code == 200, first.text
+    page = first.json()
+    assert [i["kind"] for i in page["items"]] == ["status", "alert_channel"]
+    assert page["items"][0]["actor_name"]
+    assert {c["label"]: c["after"] for c in page["items"][0]["changes"]}["운영 상태"] == "보관"
+    assert page["items"][1]["changes"] == [
+        {
+            "field": "attendance_slack_channel_id",
+            "label": "과정 알림 채널",
+            "before": None,
+            "after": ALERT_CHANNEL,
+        }
+    ]
+    assert page["items"][1]["after"] == {"attendance_slack_channel_id": ALERT_CHANNEL}
+
+    rest = (
+        await client.get(changes_url, params={"before": page["next_before"]}, headers=admin)
+    ).json()
+    assert [i["kind"] for i in rest["items"]] == ["update"]
+    assert rest["next_before"] is None
+    update = {c["field"]: c for c in rest["items"][0]["changes"]}
+    assert (update["entry_minute"]["before"], update["entry_minute"]["after"]) == ("10:10", "09:00")
+    assert rest["items"][0]["before"] is None
+
+    reader = await _staff(settings, {"attendance.settings.read"}, cohort_ids=(other.id,))
+    assert (await client.get(changes_url)).status_code == 401
+    assert (await client.get(changes_url, headers=reader)).status_code == 403
+    assert (await client.get(url(other, "changes"), headers=reader)).status_code == 200
+    assert (await client.get(changes_url, params={"limit": 101}, headers=admin)).status_code == 422
+
+
+@pytest.mark.usefixtures("http_client")
+async def test_setup_check_uses_saved_settings(
+    client: AsyncClient, app: FastAPI, admin: dict[str, str], settings: Settings
+) -> None:
+    cohort = await create_cohort()
+    connect_slack(app)
+    check_url = url(cohort, "setup-check")
+
+    result = await client.post(check_url, headers=admin)
+    assert result.status_code == 200, result.text
+    data = result.json()
+    assert data["ok"] is False
+    assert [(c["key"], c["state"]) for c in data["checks"]] == [
+        ("slack", "ok"),
+        ("zep_log_channel", "error"),  # 저장된 설정에 채널이 없다
+        ("alert_channel", "error"),
+        ("alert_staff", "error"),
+        ("discord_guild", "skipped"),
+    ]
+
+    current = (await client.get(url(cohort), headers=admin)).json()
+    await client.put(url(cohort), json=body(current, zep_log_channel_id=ZEP_CHANNEL), headers=admin)
+    checks = (await client.post(check_url, headers=admin)).json()["checks"]
+    assert checks[1]["detail"].startswith("채널을 찾을 수 없습니다.")  # 가짜 Slack은 채널이 없다
+
+    other = await create_cohort()
+    reader = await _staff(settings, {"attendance.settings.read"}, cohort_ids=(other.id,))
+    assert (await client.post(check_url, headers=reader)).status_code == 403
+    missing = f"/api/v1/admin/cohorts/{uuid.uuid4()}/attendance/setup-check"
+    assert (await client.post(missing, headers=admin)).status_code == 404
