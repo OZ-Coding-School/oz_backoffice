@@ -185,3 +185,53 @@ async def test_channel_info_and_not_found() -> None:
     with pytest.raises(SlackApiError) as e:
         await client.channel_info("C3")
     assert e.value.error == "missing_scope"
+
+
+@respx.mock
+async def test_create_private_channel_and_name_taken() -> None:
+    route = respx.post(BASE_URL + "conversations.create")
+    route.side_effect = [
+        httpx.Response(200, json={"ok": True, "channel": {"id": "C9", "name": "al-출결알림"}}),
+        httpx.Response(200, json={"ok": False, "error": "name_taken"}),
+    ]
+    client = await _client([])
+    channel = await client.create_private_channel("al-출결알림")
+    assert (channel.id, channel.name, channel.is_private, channel.is_member) == (
+        "C9",
+        "al-출결알림",
+        True,
+        True,
+    )
+    assert b"is_private=true" in route.calls[0].request.content
+    with pytest.raises(SlackApiError) as e:
+        await client.create_private_channel("al-출결알림")
+    assert e.value.error == "name_taken"
+
+
+@respx.mock
+async def test_invite_reports_failed_users() -> None:
+    route = respx.post(BASE_URL + "conversations.invite")
+    route.side_effect = [
+        httpx.Response(
+            200,
+            json={
+                "ok": True,
+                "errors": [
+                    {"user": "U2", "ok": False, "error": "user_not_found"},
+                    {"user": "U3", "ok": False, "error": "already_in_channel"},
+                ],
+            },
+        ),
+        httpx.Response(200, json={"ok": False, "error": "not_in_channel"}),
+        httpx.Response(200, json={"ok": False, "error": "already_in_channel"}),
+    ]
+    client = await _client([])
+    assert await client.invite("C9", ["U1", "U2", "U3"]) == {"U2": "user_not_found"}
+    assert b"force=true" in route.calls[0].request.content
+    assert await client.invite("C9", ["U1", "U2"]) == {
+        "U1": "not_in_channel",
+        "U2": "not_in_channel",
+    }
+    assert await client.invite("C9", ["U1"]) == {}
+    assert await client.invite("C9", []) == {}
+    assert len(route.calls) == 3
