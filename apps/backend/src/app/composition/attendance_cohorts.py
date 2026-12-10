@@ -11,12 +11,16 @@ import uuid
 from collections.abc import Iterable
 
 from app.contexts.academy.application.academy_admin import AcademyAdminService
+from app.contexts.academy.application.student_attendance import StudentAttendanceService
+from app.contexts.academy.domain.entities import StudentAttendanceLink
 from app.contexts.academy.infrastructure.repositories import (
     TortoiseBootcampRepository,
     TortoiseCohortRepository,
     TortoiseHrdNetBootcampCohortRepository,
     TortoiseHrdNetBootcampRepository,
+    TortoiseStudentRepository,
 )
+from app.contexts.attendance.application.roster import RosterLink, RosterStudent
 from app.contexts.attendance.application.settings_service import (
     AlertStaff,
     AlertStaffMember,
@@ -156,3 +160,42 @@ class AttendanceCohortsComposer:
             uow=UnitOfWork(),
         )
         await service.set_bootcamp_attendance_channel(bootcamp_id, channel_id, actor_id=actor_id)
+
+    # ------------------------------------------------------------------ 수강생 연결 (AT-4a)
+    def _student_attendance(self) -> StudentAttendanceService:
+        return StudentAttendanceService(
+            students=TortoiseStudentRepository(), audit=self._audit, uow=UnitOfWork()
+        )
+
+    async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]:
+        rows = await self._student_attendance().cohort_roster(cohort_id)
+        return [
+            RosterStudent(
+                student_id=student.id,
+                name=student.name,
+                status=str(student.status),
+                link=RosterLink(
+                    zep_nickname=link.zep_nickname,
+                    discord_user_id=link.discord_user_id,
+                    paused_from=link.paused_from,
+                    paused_until=link.paused_until,
+                    pause_reason=link.pause_reason,
+                ),
+            )
+            for student, link in rows
+        ]
+
+    async def save_roster_link(
+        self, student_id: uuid.UUID, link: RosterLink, *, actor_id: uuid.UUID
+    ) -> None:
+        await self._student_attendance().save_link(
+            student_id,
+            StudentAttendanceLink(
+                zep_nickname=link.zep_nickname,
+                discord_user_id=link.discord_user_id,
+                paused_from=link.paused_from,
+                paused_until=link.paused_until,
+                pause_reason=link.pause_reason,
+            ),
+            actor_id=actor_id,
+        )

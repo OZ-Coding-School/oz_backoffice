@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Collection
 from datetime import datetime
 
+from tortoise.exceptions import IntegrityError
 from tortoise.expressions import Q
 
 from app.contexts.academy.domain.entities import (
@@ -14,6 +15,7 @@ from app.contexts.academy.domain.entities import (
     HrdNetBootcampCohort,
     RosterSyncRun,
     Student,
+    StudentAttendanceLink,
 )
 from app.contexts.academy.domain.enums import (
     CohortStatus,
@@ -30,6 +32,7 @@ from app.contexts.academy.infrastructure.models import (
     StudentModel,
 )
 from app.core.persistence import TortoiseRepository
+from app.shared.errors import ConflictError
 
 
 class TortoiseHrdNetBootcampRepository(TortoiseRepository[HrdNetBootcamp, HrdNetBootcampModel]):
@@ -159,6 +162,15 @@ class TortoiseCohortRepository(TortoiseRepository[Cohort, CohortModel]):
         return [self.to_entity(row) for row in rows]
 
 
+ATTENDANCE_LINK_COLUMNS = {
+    "zep_nickname": "zep_nickname",
+    "discord_user_id": "discord_user_id",
+    "paused_from": "attendance_paused_from",
+    "paused_until": "attendance_paused_until",
+    "pause_reason": "attendance_pause_reason",
+}
+
+
 class TortoiseStudentRepository(TortoiseRepository[Student, StudentModel]):
     model = StudentModel
     entity = Student
@@ -230,6 +242,37 @@ class TortoiseStudentRepository(TortoiseRepository[Student, StudentModel]):
     async def get_by_record_id(self, airtable_record_id: str) -> Student | None:
         row = await StudentModel.get_or_none(airtable_record_id=airtable_record_id)
         return self.to_entity(row) if row else None
+
+    # 출결 연결 칸 (명단 동기화의 `fields`에 넣지 않아 동기화가 덮어쓰지 않는다, T3)
+    async def attendance_links(
+        self, student_ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, StudentAttendanceLink]:
+        if not student_ids:
+            return {}
+        rows = await StudentModel.filter(id__in=student_ids).values(
+            "id", *ATTENDANCE_LINK_COLUMNS.values()
+        )
+        return {
+            uuid.UUID(str(row["id"])): StudentAttendanceLink(
+                **{name: row[column] for name, column in ATTENDANCE_LINK_COLUMNS.items()}
+            )
+            for row in rows
+        }
+
+    async def save_attendance_link(
+        self, student_id: uuid.UUID, link: StudentAttendanceLink
+    ) -> None:
+        values = {column: getattr(link, name) for name, column in ATTENDANCE_LINK_COLUMNS.items()}
+        try:
+            await StudentModel.filter(id=student_id).update(**values)
+        except IntegrityError as exc:
+            if "uid_students_cohort__27013c" in str(exc) or "zep_nickname" in str(exc):
+                raise ConflictError(
+                    "같은 기수에 같은 ZEP 닉네임이 있습니다.", code="attendance_nickname_taken"
+                ) from exc
+            raise ConflictError(
+                "같은 기수에 같은 Discord 사용자 ID가 있습니다.", code="attendance_discord_taken"
+            ) from exc
 
     async def search_claimable(
         self,

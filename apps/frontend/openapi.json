@@ -14198,6 +14198,124 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/roster": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Get Roster",
+        "description": "기수 수강생(원천에서 삭제된 행 제외, 이름순) 전체와 출결 연결. 한 기수라 페이지 없이 준다.",
+        "operationId": "get_roster_api_v1_admin_cohorts__cohort_id__attendance_roster_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRosterResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/roster/{student_id}": {
+      "put": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Update Roster Link",
+        "description": "수강생 한 명의 연결을 통째로 저장한다. 닉네임·Discord ID가 같은 기수 다른 수강생과\n겹치면 409 `attendance_nickname_taken`·`attendance_discord_taken`, 기간·사유가 맞지 않으면\n422 `invalid_student_attendance`. 다른 기수 수강생이면 404.",
+        "operationId": "update_roster_link_api_v1_admin_cohorts__cohort_id__attendance_roster__student_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Student Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceRosterLinkFields"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceRosterEntryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/discord/guilds": {
       "get": {
         "tags": [
@@ -20442,6 +20560,255 @@
           "revision"
         ],
         "title": "AttendanceRevisionRequest"
+      },
+      "AttendanceRosterCounts": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "monitored": {
+            "type": "integer",
+            "title": "Monitored",
+            "description": "오늘 감시 대상"
+          },
+          "needs_nickname": {
+            "type": "integer",
+            "title": "Needs Nickname",
+            "description": "동명이인 - ZEP 닉네임 구분 필요"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "monitored",
+          "needs_nickname"
+        ],
+        "title": "AttendanceRosterCounts"
+      },
+      "AttendanceRosterEntryResponse": {
+        "properties": {
+          "student_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Student Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "수강 상태 (ENROLLED·COMPLETED·DROPPED…)"
+          },
+          "zep_nickname": {
+            "type": "string",
+            "title": "Zep Nickname",
+            "description": "판정에 쓰는 닉네임 (저장값 또는 기본값)"
+          },
+          "zep_nickname_source": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "default"
+            ],
+            "title": "Zep Nickname Source",
+            "description": "saved 저장값 · default 기본값"
+          },
+          "default_zep_nickname": {
+            "type": "string",
+            "title": "Default Zep Nickname",
+            "description": "기본값 `과정코드_기수_이름`"
+          },
+          "needs_nickname": {
+            "type": "boolean",
+            "title": "Needs Nickname",
+            "description": "동명이인 - ZEP 닉네임 구분 필요 (닉네임을 저장하면 false)"
+          },
+          "discord_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discord User Id"
+          },
+          "paused_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused From"
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until"
+          },
+          "pause_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Reason"
+          },
+          "monitored": {
+            "type": "boolean",
+            "title": "Monitored",
+            "description": "오늘 감시 대상인지"
+          },
+          "excluded_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_enrolled",
+                  "paused"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluded Reason",
+            "description": "not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간"
+          }
+        },
+        "type": "object",
+        "required": [
+          "student_id",
+          "name",
+          "status",
+          "zep_nickname",
+          "zep_nickname_source",
+          "default_zep_nickname",
+          "needs_nickname",
+          "discord_user_id",
+          "paused_from",
+          "paused_until",
+          "pause_reason",
+          "monitored",
+          "excluded_reason"
+        ],
+        "title": "AttendanceRosterEntryResponse"
+      },
+      "AttendanceRosterLinkFields": {
+        "properties": {
+          "zep_nickname": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zep Nickname",
+            "description": "ZEP 닉네임. 비우거나 기본값(`과정코드_기수_이름`)과 같으면 기본값을 쓴다"
+          },
+          "discord_user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{17,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discord User Id",
+            "description": "수강생 Discord 사용자 ID (숫자 17~20자리)"
+          },
+          "paused_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused From",
+            "description": "일시 감시 제외 시작일 (null이면 제외 없음)"
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until",
+            "description": "일시 감시 제외 끝일 (null이면 끝 없음)"
+          },
+          "pause_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Reason",
+            "description": "일시 감시 제외 사유 (시작일이 있으면 필수)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "zep_nickname",
+          "discord_user_id",
+          "paused_from",
+          "paused_until",
+          "pause_reason"
+        ],
+        "title": "AttendanceRosterLinkFields"
+      },
+      "AttendanceRosterResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceRosterEntryResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AttendanceRosterCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "counts"
+        ],
+        "title": "AttendanceRosterResponse"
       },
       "AttendanceSettingsResponse": {
         "properties": {
