@@ -1,263 +1,272 @@
 # 출결 감시(Auto_monitor 이전) 백엔드 상세 구현계획
 
-> 상태: **보류** (2026-12-02, T16): ZEP 웹훅 직접 수집으로 바꾸기로 했으나 ZEP이 자체 서버 웹훅 주소를 받지 않아 ZEP 문의 답변까지 멈춤. AT-1·AT-2 완료. 재개 때 수집 부분(AT-5~AT-12)을 웹훅 기준으로 고친다
-> 결정: `docs/decisions.md` §2-2 **T1~T16** (다르면 decisions가 우선)
-> 원본: `prev_tools/Auto_monitor-main` 클라우드판(`src/cloud/*`, `src/monitor.ts` 등), 분석 `docs/analysis/Auto_monitor.md`(로컬 전용)
+> 상태: **재개** (2026-12-10): ZEP 로그는 Slack 워크플로우가 보내는 요청으로 받고(T17), 원본 감시 엔진 대신 새 판정 규칙(T20)으로 `zep_daily_logs`에 기록한다. AT-1·AT-2 완료(그대로 둠), 남은 작업은 AT-3a~AT-10(T26)
+> 결정: `docs/decisions.md` §2-2 **T1~T26** (다르면 decisions가 우선. T2·T8·T16은 T17~T25로 바뀜)
+> 원본: `prev_tools/Auto_monitor-main` 클라우드판(발송·Slack·Discord 부분만 참고), 분석 `docs/analysis/Auto_monitor.md`(로컬 전용)
 > 화면 계획: `docs/implement_plans/attendance_frontend.md`
+> 이전 계획(2026-12-02, Slack Events·이력 복구·엔진 포팅)은 git 이력에 있다
 
 ---
 
 ## 0. 범위
 
-### 포함 (T1)
-- Slack Events 웹훅으로 ZEP 로그·사전 공유(출결 공지) 메시지 수집, 당일 이력 복구·1분 보정 동기화, 수정·삭제 메시지 반영(당일 재생)
-- 감시 엔진 Python 포팅(T2): 미접속·카메라 OFF 누적, 카메라 ON 확인(3분), 점심·수업 시간 밖·주말·공휴일·휴강일 제외, 첫 입실 전 미접속, 조기 퇴실 스냅샷, 일일 지표
-- 알림 단계 20분(조교 Slack + 수강생 Discord) / 25분(Slack) / 30분(조교+매니저 Slack), 복귀 알림과 원본 경고 수정, Slack '안내 완료' 버튼
-- 수강생 Discord 안내(DM, 실패 시 채널), 재발송 간격(cooldown), 문구 치환 `{이름} {시간} {기준} {시작}`
-- 사전 공유 공지 파싱(지각·외출·조퇴·휴가·병원·기타)과 그 시간대 알림 억제·사유 표시
-- 수업 종료 2분 뒤 집계(15/20/30분 이상 목록)와 Slack 요약 발송
-- 발송 큐(outbox)·상태 머신(`pending → sending → sent | failed | uncertain | cancelled`)·운영진 확인 처리(수동 재발송 최대 3회)
-- 기수 출결 설정·변경 이력·복원, 감시 시작·중지·운영 상태, ZEP 계정 자동 연결·닉네임 변경 확인, 운영 경고
-- Firestore 가져오기 CLI(T8)
+### 포함
+- **수집**: Slack 워크플로우 → `POST /integrations/zep/logs` (T17). 원본 이벤트는 저장하지 않는다
+- **수강생 연결**: ZEP 닉네임(저장값 또는 기본값 `과정코드_기수_이름`) → 수강생, 확인 필요 닉네임(동명이인) (T18)
+- **기수 감시 설정**: 입실·퇴실 시간, 지각 유예, 회당·하루 휴식 제한, 행정 처리 기준, 점심, 재입실 대기, ZEP 로그 채널, 수업 요일·휴강일, Discord DM 문구 5개. 과정별 Slack 알림 채널 (T19)
+- **판정**: 정상/지각 입실·미입실, 정상/조기 퇴실, 정상 휴식·회당 초과·총량 초과 → `zep_daily_logs` (T20·T23)
+- **알림**: 정상이 아니면 과정 Slack 채널(조교/조교+매니저 태그) + 수강생 Discord DM, 발송 큐·상태 머신·확인 처리, 수업 종료 요약 (T21)
+- **사유 처리**: Slack 버튼·관리 API로 사유 선택 → 처리 완료 (T22)
+- 감시 시작·중지·운영 상태, 설정 변경 이력·복원, 설정 점검, 현황·기록 조회, 운영 경고, 정리 작업, 전환 절차 문서
 
 ### 제외
-- 로컬 앱 전용 기능(T1): 자동 업데이트, Socket Mode, 설정 파일 내보내기·가져오기, `/zep/events` 개발용 웹훅, 로컬 JSON 저장
-- 기수 생성·일괄 등록(기수는 학사가 원천), 공통 봇 토큰 화면 입력(T5), 기수 담당자 등록(조직 설정의 담당 배정을 쓴다)
-- 운영진 홈 '처리할 일'에 출결 항목 추가 — 필요하면 화면 작업 때 따로 결정한다
+- Slack 채널 이력 복구·1분 보정 동기화·당일 재생·메시지 수정/삭제 반영 (T17)
+- 원본 감시 엔진 포팅·골든 테스트, 미접속·카메라 OFF 누적 타이머, 20/25/30분 단계, 카메라 ON 확인, 복귀 알림 (T20)
+- 사전 공유(출결 공지) 채널 읽기·반영 (T20)
+- 제외 닉네임, 닉네임 변경 확인 후보 (T18), Discord 채널 대체 발송·재발송 간격 (T21)
+- Firestore 가져오기 CLI (T25)
+- 로컬 앱 전용 기능(T1), 기수 생성·일괄 등록, 봇 토큰 화면 입력(T5), 운영진 홈 '처리할 일'의 출결 항목
 
 ---
 
 ## 1. 기존 구현 보호 원칙 (반드시 지킨다, T13)
 
-멘토링 1단계에서 만든 **기능 동작**을 바꾸지 않는다. 출결에 필요한 **스키마 변경(기존 테이블 칸·제약 추가)은 한다.** PR마다 아래를 확인한다.
+멘토링·디스코드 등 기존 **기능 동작**을 바꾸지 않는다. 출결에 필요한 **스키마 변경은 한다.** PR마다 아래를 확인한다.
 
-1. **새 컨텍스트 `app/contexts/attendance/`에 담는다.** 기존 컨텍스트(academy·organization·identity·mentoring·educator·access·audit)의 기존 동작·검증·응답 필드는 바꾸지 않는다. 필요한 칸 추가와 그 칸을 다루는 코드는 해당 컨텍스트에 넣는다. 다른 컨텍스트 데이터가 필요하면 그 컨텍스트의 **공개 조회 함수(application 계층)를 읽기 전용으로** 쓰거나 `app/composition`에서 조합한다(`lint-imports` 계층 규칙 유지).
-2. **스키마 변경은 필요한 만큼 한다.** 기존 테이블 변경은 `students.zep_nickname`·`discord_user_id`(T3), `employees.slack_member_id`(T4)다. 새 칸은 NULL 허용으로 더해 기존 데이터·동작에 영향이 없게 하고, 명단 동기화(A10·A19)는 새 칸을 덮어쓰지 않는다. 기존 API 응답에는 새 필드만 더하고(생성 타입 갱신) 기존 필드는 그대로 둔다. `cohorts.discord_guild_id`는 그대로 쓴다(T10).
-3. **권한은 카탈로그에 추가만** 한다(`access/domain/catalog.py`). 시드는 없는 권한만 넣는다(A84). 기존 권한 코드·직위 권한은 건드리지 않는다.
-4. **공휴일은 `public_holidays`를 읽기만** 한다(T7). 멘토링 추가 휴일·금지 시간대와 섞지 않는다.
-5. **알림 발송은 출결 전용 큐**를 쓴다. 기존 메일·SMS 드라이버, 멘토링 알림 작업·`after_commit` 흐름은 바꾸지 않는다.
-6. **워커 작업은 새 모듈 `app/workers/tasks/attendance.py`**에 둔다. 기존 정기 작업 시각(00:00·00:05·03:00 등)과 겹치지 않게 정리 작업 시각을 고른다.
-7. 공용 부품(`core/*`, `shared/*`)을 고쳐야 하면 **기존 호출부 동작이 그대로인지 테스트로 확인**하고 PR 본문에 적는다.
-8. 매 PR에서 **기존 테스트 전체(현재 995개)**가 그대로 통과해야 한다. 기존 테스트를 고쳐서 통과시키지 않는다.
+1. **새 컨텍스트 `app/contexts/attendance/`에 담는다.** 기존 컨텍스트의 동작·검증·응답 필드는 바꾸지 않는다. 다른 컨텍스트 데이터는 그 컨텍스트의 공개 조회 함수(application)를 읽기 전용으로 쓰거나 `app/composition`에서 조합한다(`lint-imports` 유지).
+2. **기존 테이블 변경은 새 칸만**: `bootcamps.attendance_slack_channel_id`(AT-3a), 이미 있는 `students` 출결 칸·`employees.slack_member_id`(AT-1). 새 칸은 NULL 허용, 명단 동기화(A10·A19)는 출결 칸을 덮어쓰지 않는다. 기존 API 응답에는 새 필드만 더한다.
+3. **AT-1의 출결 테이블은 운영 데이터가 없어 새 마이그레이션으로 고친다**(T24). 커밋된 마이그레이션 43은 고치지 않는다.
+4. **권한은 카탈로그에 이미 있는 8개**(T9)를 그대로 쓰고 설명 문구만 새 기능에 맞춘다. 권한 코드·직위 권한은 건드리지 않는다.
+5. **공휴일은 `public_holidays`를 읽기만** 한다(T7).
+6. **알림 발송은 출결 전용 큐**(`attendance_deliveries`)를 쓴다. 메일·SMS·멘토링 알림·디스코드 작업 흐름은 바꾸지 않는다.
+7. **워커 작업은 새 모듈 `app/workers/tasks/attendance.py`**(compose의 worker·scheduler 명령에 추가). 기존 정기 작업 시각과 겹치지 않게 정리 작업 시각을 고른다.
+8. 공용 부품(`core/*`, `shared/*`, `integrations/*`)을 고치면 기존 호출부 동작이 그대로인지 테스트로 확인하고 PR 본문에 적는다.
+9. 매 PR에서 **기존 테스트 전체**가 고치지 않은 채 통과해야 한다.
 
 ---
 
 ## 2. 공통 규약
 
 ### 2.1 API
-- 기수 단위: `/api/v1/admin/cohorts/{cohort_id}/attendance/...` (멘토링의 `/admin/cohorts/{cohort_id}/mentoring/...`과 같은 모양)
-- 기수 무관(연결 상태·디렉터리): `/api/v1/admin/attendance/...`
-- 외부 웹훅: `/api/v1/integrations/slack/events`, `/api/v1/integrations/slack/interactions` (인증 없음, Slack 서명 검증)
-- 응답·오류·페이지는 기존 규약(C 규칙, `{items, next_cursor}` 또는 `{items, total, limit, offset}`)을 따른다. 외부 ID(Slack·Discord)는 문자열(C4).
-- 시각은 `timestamptz`, 날짜 키는 KST `date`. 원본의 epoch ms·ISO 혼용은 정리한다.
+- 기수 단위: `/api/v1/admin/cohorts/{cohort_id}/attendance/...`
+- 과정 단위: `/api/v1/admin/bootcamps/{bootcamp_id}/attendance/...` (과정 알림 채널)
+- 기수 무관: `/api/v1/admin/attendance/...` (연결 상태·Slack/Discord 디렉터리, AT-2)
+- 외부: `POST /api/v1/integrations/zep/logs`(워크플로우, 비밀 헤더 T17), `POST /api/v1/integrations/slack/interactions`(사유 버튼, Slack 서명 검증 ±300초)
+- 응답·오류·페이지는 기존 규약. 외부 ID(Slack·Discord)는 문자열. 시각은 `timestamptz`, 날짜는 KST `date`, 하루 중 시각은 자정부터 지난 분(`smallint`).
 
-### 2.2 권한표 (T9)
-| 코드 | 동작 | 범위 |
+### 2.2 권한 (T9, 코드 그대로)
+| 코드 | 조회 | 관리 |
 | --- | --- | --- |
-| `attendance.monitor.read` | 현황·운영 경고·수업 종료 집계 조회 | 기수 담당 |
-| `attendance.monitor.manage` | 감시 시작·중지 | 기수 담당 |
-| `attendance.settings.read` | 출결 설정·변경 이력·봇 연결 상태 조회 | 기수 담당 |
-| `attendance.settings.manage` | 설정 수정(채널·시간표·휴강일·Discord·문구), 운영 상태 전환, 변경 이력 복원 | 기수 담당 |
-| `attendance.roster.read` | 수강생 연결·미등록 닉네임 조회 | 기수 담당 |
-| `attendance.roster.manage` | ZEP·Discord 연결, 감시 제외, 제외 닉네임, 닉네임 변경 확인, Discord 시험 발송 | 기수 담당 |
-| `attendance.delivery.read` | 발송 이력 조회 | 기수 담당 |
-| `attendance.delivery.manage` | 불확실·실패 건 확인 처리(전달됨 / 재발송) | 기수 담당 |
+| `attendance.monitor` | 현황·판정 기록·수업 종료 요약·운영 경고 | 감시 시작·중지 |
+| `attendance.settings` | 감시 설정·변경 이력·과정 알림 채널·봇 연결 상태 | 설정 수정, 운영 상태 전환, 복원, 과정 알림 채널 수정 |
+| `attendance.roster` | 수강생 ZEP·Discord 연결·확인 필요 닉네임 | ZEP 닉네임 저장, Discord ID, 일시 감시 제외, Discord 시험 발송 |
+| `attendance.delivery` | 발송 이력 | 발송 확인 처리·다시 보내기, **판정 기록 사유 처리**(T22) |
+- 모두 기수에 속한 권한(담당 범위). 과정 알림 채널은 그 과정에 속한 기수 중 하나라도 담당이면 조회, 수정은 데이터 범위 전체 또는 과정 담당(구현 때 기존 `bootcamp_param` 범위 규칙을 따른다).
+- 관리는 조회를 포함(A86), 최고 관리자는 모두.
 
-- 카탈로그 area는 '출결 감시'. 관리는 조회를 포함한다(A86). 최고 관리자는 모두.
-- 원본의 'admin 전용'(채널·서버 배정, 운영 상태, 복원)은 `attendance.settings.manage`에 포함한다. 직위별로 나눠 주면 된다.
+### 2.3 외부 연동 (T5·T10, AT-2에서 만든 것)
+| 연동 | 위치 | 환경 변수 |
+| --- | --- | --- |
+| Slack Web API (`chat.postMessage`·`chat.update`·`chat.getPermalink`·`conversations.info`·`users.info`) | `integrations/slack/client.py` | `SLACK_DRIVER`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID` |
+| Slack 서명 검증(인터랙션) | `integrations/slack/signature.py` | `SLACK_SIGNING_SECRET` |
+| Discord REST v10 (DM) | `integrations/discord/client.py` | `DISCORD_DRIVER`, `DISCORD_BOT_TOKEN` |
+| **워크플로우 수신 비밀** (새로) | `core/config.py` | `ATTENDANCE_INGEST_SECRET` (`SecretStr`, 비면 수신 503) |
+- Slack 봇은 **과정 알림 채널에 보내고 버튼을 받는 데만** 쓴다. ZEP 로그 채널을 읽지 않으므로 `channels:history`·Event Subscriptions는 필요 없다(`external_setup.md` §9를 AT-3a에서 고친다). 필요한 스코프: `chat:write`, `channels:read`, `groups:read`, `users:read`, Interactivity URL.
+- Slack 워크플로우 함수 설정(커스텀 앱 환경 변수 `ATTENDANCE_INGEST_SECRET`, 요청 본문 `{"message": 메시지 텍스트, "message_ts": "…", "channel_id": "…", "user_id": "…"}` — 메시지 변수는 따옴표 없이)은 `external_setup.md`에 새 절로 적는다(AT-6).
 
-### 2.3 외부 연동 어댑터·드라이버 (T5·T10)
-| 연동 | 위치 | 드라이버 | 환경 변수 |
-| --- | --- | --- | --- |
-| Slack Web API | `integrations/slack/client.py` | `SLACK_DRIVER=console|slack` | `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID` |
-| Slack 서명 검증 | `integrations/slack/signature.py` | - | `SLACK_SIGNING_SECRET` (±300초) |
-| Discord REST v10 | `integrations/discord/client.py` | `DISCORD_DRIVER=console|discord` | `DISCORD_BOT_TOKEN` |
-- 포트(프로토콜)는 `contexts/attendance/domain/ports.py`, 구현은 `integrations/`, 조립은 `core`의 build 함수(메일·SMS 드라이버와 같은 방식). 운영에서 console이면 발송만 503(A29 방식).
-- Slack 호출 간격(채널별 1.1초), Discord(0.22초), 429 `retry-after` 존중은 어댑터가 한다.
-- 설정 추가는 `core/config.py`에 새 필드만 더한다. `docs/operations/production_notes.md`·`external_setup.md`에 Slack 앱(스코프 `channels:history groups:history channels:read groups:read users:read chat:write`, Events·Interactivity URL)과 Discord 봇(SERVER MEMBERS INTENT) 준비를 적는다.
+### 2.4 Redis (T24)
+| 키 | 내용 | 수명 |
+| --- | --- | --- |
+| `oz:attendance:student:{cohort_id}:{student_id}` (해시) | 날짜, 상태 앎 여부, 접속 여부, 카메라 ON 여부, 입실 시각, 현재 휴식 시작·`zep_daily_logs` 행 ID, 마지막 `message_ts`, 확정된 하루 휴식 누계(분), 조기 퇴실 대기 시작, 이번 휴식에 보낸 알림 구분 | 2일 TTL |
+| `oz:attendance:due` (정렬 집합) | 멤버 `{cohort_id}:{student_id}`, 점수 = 다음에 확인할 시각(휴식 제한·총량 도달, 재입실 대기 끝) | 처리하면 지움 |
+| `oz:attendance:lock:{cohort_id}:{student_id}` | 수강생별 잠금(이벤트·1분 작업 공용, 짧은 만료) | 10초 |
+| `oz:attendance:unresolved:{cohort_id}:{date}` (해시) | 확인 필요 닉네임(동명이인)과 마지막 관측 시각 | 2일 TTL |
+| `oz:attendance:worker` (해시) | 1분 작업 시작·완료 시각, 마지막 오류 | - |
+| `oz:attendance:ingest` (해시) | 마지막 수신 시각, 오늘 받은 수·버린 수(사유별) | 2일 TTL |
+- Redis를 잃으면 수강생은 '상태 모름'이 되고 다음 이벤트부터 판정한다. 하루 휴식 누계는 `zep_daily_logs`에서 다시 계산한다(T20 ⑦).
 
-### 2.4 백그라운드 작업 (taskiq)
+### 2.5 백그라운드 작업 (taskiq)
 | 작업 | 주기 | 내용 |
 | --- | --- | --- |
-| `attendance.tick` | 1분 | Redis 락(단일 실행, 150초)으로 감싼다. ① 감시 중 기수를 돌아가며(최대 15, 동시 4): 이력 복구 2페이지 → 배치 처리 최대 10회(55초) → ZEP 자동 연결 ② 만료된 `sending` → `uncertain` ③ 대기 발송(95초) ④ 복귀 표시 수정 ⑤ 안내 완료 수정 |
-| `attendance.cleanup` | 매일 04:30 KST | 7일 넘게 남은 수집 이벤트, 기수 종료 + 90일 지난 발송 이력 삭제(T6). 영수증·수정 기록·일일 마커는 Redis TTL로 사라짐 |
-- 웹훅은 **저장 후 즉시 200**(Slack 3초 제한). 처리는 tick이 한다.
-- 시간 예산·순환(`last_cohort_id`)·락은 원본과 같게 둔다. 워커 상태(시작·완료 시각, 마지막 오류)는 Redis 해시 `attendance:worker`에 둔다.
+| `attendance.tick` | 1분 | 단일 실행 락. ① `due`에서 시각이 된 수강생 처리(휴식 초과 기록·알림, 조기 퇴실 확정) ② 감시 중 기수의 `입실 시간 + 유예` 미입실 판정 ③ 수업 종료 요약 후보 ④ 만료된 `sending` → `uncertain` ⑤ 대기 발송 ⑥ Slack 사유 처리 표시 수정 |
+| `attendance.cleanup` | 매일 04:30 KST | 기수 종료 + 90일 지난 발송 이력 삭제(T6). `zep_daily_logs`는 영구(T23) |
+- 수신 API는 판정까지 바로 하고 200을 준다(수강생 하나 잠금 + 행 1~2개라 짧다). 알림은 발송 큐에 넣고 tick이 보낸다.
 
-### 2.5 멱등·동시성 (원본 규칙 유지)
-- 결정적 해시 키를 PK·UNIQUE로 유지하고 `INSERT … ON CONFLICT DO NOTHING`: 이벤트 `sha256(generation:channel:ts:version:text|deleted)`, 발송 `sha256(cohort:delivery:[recovered:]stage:alertKey)`, 요약 `sha256(cohort:slack:daily_summary:date:part)`.
-- 이벤트 영수증·수정 기록·일일 마커는 Redis `SET NX EX`(§3.1). 기수 처리는 `attendance_cohort_states` 행 `SELECT … FOR UPDATE`. 발송은 `SELECT … FOR UPDATE SKIP LOCKED`.
-- 설정은 `revision` 낙관적 잠금(409). 발송 유효성은 `delivery_revision`(발송 조건이 바뀔 때만 +1)으로 따로 판정.
+### 2.6 멱등·동시성
+- 같은 수강생 이벤트는 잠금 안에서 하나씩. 마지막 반영 `message_ts`보다 이르거나 같으면 버린다(중복 수신 포함, T20 ⑥).
+- 발송 키는 결정적 해시 PK + `ON CONFLICT DO NOTHING`: 판정 알림 `sha256(cohort:log_id:category:channel)`, 요약 `sha256(cohort:daily_summary:date:part)`. 발송은 `SELECT … FOR UPDATE SKIP LOCKED`.
+- 설정은 `revision` 낙관적 잠금(409), 발송 유효성은 `delivery_revision`(채널·담당·DM 설정·시간표가 바뀔 때만 +1).
 - `uncertain`은 자동 재발송하지 않는다. 운영진 확인 처리로만 `sent` 또는 `pending`(최대 3회).
 
 ---
 
-## 3. 데이터 모델 (마이그레이션 43~, T14: 기존 스키마 최대 활용)
+## 3. 데이터 모델 (마이그레이션 55~, T24)
 
-원본 Firestore의 문서·하위 컬렉션을 테이블로 1:1 옮기지 않는다. **기존 테이블과 기존 인프라(Redis·`audit_logs`·`public_holidays`)를 먼저 쓰고**, 새 테이블은 아래 5개만 둔다.
-
-### 3.1 기존 테이블·인프라 재사용
-| 필요한 것 | 쓰는 곳 | 비고 |
-| --- | --- | --- |
-| 기수·과정·담당 범위 | `cohorts`, `bootcamps`, `cohort_staffs`·`bootcamp_staffs` | 담당 범위 판정은 기존 권한 규칙 그대로 |
-| **알림 담당 (조교·매니저)** | `cohort_staffs`(조교), `bootcamp_staffs` + `employees.position` = '운영 매니저'(매니저) | **저장하지 않고 조회 때 계산** (T4). 조교 = 그 기수의 기수 담당자, 매니저 = 그 기수 과정의 과정 담당자 중 직위 '운영 매니저'. 태그할 사람은 발송 직전에 다시 읽어서 담당 배정이 바뀌면 다음 발송부터 바로 반영한다. 직위 이름 '운영 매니저'는 상수 하나로 두고, 그 직위가 없거나 이름이 바뀌면 운영 경고로 알린다 |
-| 감시 명단 | `students` (+ 칸 추가) | `zep_nickname`, `discord_user_id` NULL 허용, UNIQUE(cohort, 값) (T3). 명단 동기화가 덮어쓰지 않음 |
-| 감시 제외 | `students.status`(수강 중이 아니면 자동 제외) + `students` 칸 추가 `attendance_paused_from`·`attendance_paused_until`·`attendance_pause_reason` (기간을 정한 일시 제외) | 원본 `monitoring{status: paused·withdrawn}`은 수강생당 하나였다. 하차(withdrawn)는 학사 수강 상태가 이미 갖고 있어 칸을 만들지 않는다 |
-| 알림 담당의 Slack 태그 | `employees` (+ 칸 추가) | `slack_member_id` UNIQUE, NULL 허용 (T4) |
-| Discord 서버 | `cohorts.discord_guild_id` | 그대로 (T10) |
-| 공휴일 | `public_holidays` | 읽기만 (T7) |
-| 설정 변경 이력·복원, 발송 확인 처리 기록, 닉네임 연결 출처(수동·자동·가져오기) | `audit_logs` | target_type `attendance_settings`(target_id = 기수, before/after 전체 스냅샷, action save·start·stop·status·restore·auto_zep_match, 시스템은 actor NULL)·`attendance_delivery`·`student`(ZEP 연결, before/after) (M25와 같은 방식) |
-| 닉네임 변경 확인 후보 | `attendance_cohort_states.dashboard` | 원본처럼 엔진이 관측 닉네임으로 계산해 대시보드에 둔다. 확인하면 `students.zep_nickname`을 바꾸고 재생 |
-| 처리 영수증(3일), 수정·삭제 기록(7일), 일일 고유 이벤트 마커(7일) | **Redis** (`SET NX EX`, 키 접두 `attendance:`) | 중복 방지·당일 재생용 단기 데이터라 DB에 두지 않는다. Redis를 잃으면 당일 재생으로 복구 |
-| 워커 lease·상태(시작·완료 시각, 마지막 오류, 순환 위치) | **Redis** | 운영 경고가 읽는다 |
-
-### 3.2 새 테이블 (5개)
-| 테이블 | 내용 | 핵심 제약 |
-| --- | --- | --- |
-| `attendance_settings` | 기수 출결 설정 1행: `cohort_id`(PK, FK cohorts), `status`(DRAFT·RUNNING·PAUSED·COMPLETED·ARCHIVED), `monitoring_enabled`, `notify_slack`, `notify_discord`, `activated_at`, 채널 `zep_channel_ids`·`notice_channel_ids` text[], 시간표(`class_days` smallint[], `class_start`, `class_end`, `tracking_delay_minutes`, `lunch_start`, `lunch_end`, `camera_on_confirm_minutes`), 휴강일 `closed_days` date[] (T7), `ignored_zep_nicknames` text[], Discord(`discord_mode` OFF·DM·CHANNEL, `discord_channel_id`, `fallback_to_channel`, `cooldown_minutes`, `notify_absence`, `notify_camera_off`, `absence_message`, `camera_off_message`), `revision`, `delivery_revision`, `updated_at` | 원본도 기수 문서 하나에 담던 값이라 한 행에 둔다. 배열 길이(채널 종류별 5, 제외 닉네임 300)는 CHECK. **ZEP 채널은 한 기수만**: 저장 때 기수 행 잠금 안에서 배열 겹침(`&&`)을 검사(409), 웹훅 라우팅은 GIN 인덱스로 조회. 기본값은 원본(평일, 10:00~18:50, 점심 11:50~12:50, 확인 3분, 기준 20분 고정) |
-| `attendance_inbox_events` | 처리 대기 이벤트: `event_key`(PK, 해시), `cohort_id`, `generation`, `channel_id`, `ts`, `text`, `is_notice`, `deleted`, `version`, `order_key`, `received_at` | 처리하면 지운다(영수증은 Redis). 남은 행은 7일 뒤 정리. 인덱스 (cohort, generation, order_key) |
-| `attendance_cohort_states` | 기수 엔진 상태 1행: `cohort_id`(PK), `checkpoint`·`dashboard`·`pending_alerts`·`cooldowns`·`daily_counters`·`observed_names`·`unregistered_names`·`alert_audit`·`summary_snapshot` JSONB, `generation`, `log_version`, `processed_at`, `caught_up`, **이력 복구 진행 `history` JSONB**(mode·complete·channels·cursor·next_at·next_sync_at·next_notice_at·last_synced_at·error·notice_snapshots) | 원본의 state·history·events 문서를 한 행으로. 기수 처리 때 `FOR UPDATE` |
-| `attendance_daily_reports` | 수업 종료 집계: (`cohort_id`, `date`) PK, `report` JSONB, `generation`, `revision`, `log_version`, `created_at` | 영구 (T6) |
-| `attendance_deliveries` | 발송 큐 겸 이력: `id`(해시 PK), `cohort_id`, `kind`(ALERT·DAILY_SUMMARY), `channel`(SLACK·DISCORD), `delivery_revision`, `message` JSONB, `status`, `due_at`, `attempts`, `lease_until`, `sending_at`, `error`, `provider_message_id`, `provider_channel_id`, `message_url`, `transitions` JSONB(상태 이력 배열, 원본과 같음), `slack_confirmation`·`recovery_confirmation`·`guidance_completion`·`guidance_update` JSONB, `edit_lease_until`, `manual_retries`, `reviewed_by`, `reviewed_at`, `review_decision`, `created_at` | 인덱스 (status, due_at), (status, lease_until), (cohort, created_at desc), (cohort, status, created_at). 기수 종료 + 90일 뒤 삭제 (T6) |
-
-- 원본에서 테이블로 만들지 않는 것: `routes`(→ 설정의 채널 배열 + GIN), `events/current`(→ 상태 행 `log_version`), `history/current`(→ 상태 행 `history`), `receipts`·`overrides`·`dailySources`(→ Redis), `changes`·`reviews`(→ `audit_logs`), `views/operations`(→ 매번 계산, 필요하면 Redis 캐시), `system/*`(→ 환경 변수·Redis·권한 표), 기수 `staff`·`managerEmails`(→ 담당 배정에서 계산), 수강생 `users[]`·`monitoring`(→ `students` 칸).
-- `docs/database_schema_v2.dbml`에 같은 내용을 추가하고 `@dbml/core`로 검증한다.
-
-### 3.3 새 테이블이 꼭 필요한 이유 (기존 테이블로 안 되는 까닭)
-| 테이블 | 기존 테이블에 넣지 않는 이유 |
+### 3.1 그대로 쓰는 것
+| 필요한 것 | 쓰는 곳 |
 | --- | --- |
-| `attendance_settings` | 기수당 출결 설정이 20여 칸이다. `cohorts`에 넣으면 학사 테이블이 출결 칸으로 커지고, 출결 저장의 `revision` 잠금·변경 이력 스냅샷이 학사 기수 수정과 섞인다. 멘토링도 같은 이유로 `cohort_mentoring_settings`를 따로 둔다 |
-| `attendance_inbox_events` | Slack 웹훅은 3초 안에 응답해야 해서 받은 이벤트를 먼저 저장하고 1분 작업이 처리한다. 처리 결과(엔진 상태)와 **같은 DB 트랜잭션에서 지워야** 중복·누락 없이 처리되므로 Redis가 아닌 DB에 둔다. 처리 대기 동안만 행이 있다 |
-| `attendance_cohort_states` | 엔진 체크포인트·대시보드를 **매분 덮어쓰는** 행이다. 설정 행과 합치면 운영진 설정 저장과 1분 작업이 같은 행을 잠그고, 변경 이력 스냅샷에 엔진 상태가 섞인다. 이력 복구 진행·로그 버전은 이 행의 칸으로 합쳤다 |
-| `attendance_daily_reports` | 날짜별로 영구 보관하는 집계(T6)라 기수 행이나 상태 행에 쌓을 수 없다 |
-| `attendance_deliveries` | Slack·Discord 발송 큐 겸 이력. 기존에는 발송 큐 테이블이 없고(메일·SMS는 즉시 발송), `pending → sending → sent·failed·uncertain` 상태 머신·lease·재시도·확인 처리를 건마다 잠그며 다뤄야 한다(`SKIP LOCKED`). 상태 이력은 원본처럼 이 행의 JSONB 배열로 둔다 |
+| 기수·과정·담당 범위 | `cohorts`, `bootcamps`(`code` = 닉네임 과정코드), `cohort_staffs`·`bootcamp_staffs` |
+| 알림 담당 (T4) | 조교 = 기수 담당자, 매니저 = 과정 담당자 중 직위 '운영 매니저'. 발송 직전에 계산 |
+| 수강생·감시 제외 | `students`(수강 상태, `zep_nickname`(기본값과 다를 때만), `discord_user_id`, `attendance_paused_from·until·reason`) |
+| 담당자 Slack 태그 | `employees.slack_member_id` |
+| 공휴일 | `public_holidays` (읽기만) |
+| 설정 변경 이력·복원, 발송 확인 처리, 닉네임 저장 기록 | `audit_logs` (target_type `attendance_settings`·`attendance_delivery`·`student`) |
+
+### 3.2 바꾸는 것 (마이그레이션 55)
+| 대상 | 변경 |
+| --- | --- |
+| `attendance_inbox_events`, `attendance_cohort_states`, `attendance_daily_reports` | **삭제** |
+| `attendance_settings` | 지움: `zep_channel_ids`, `notice_channel_ids`, `class_start_minute`, `class_end_minute`, `tracking_delay_minutes`, `camera_on_confirm_minutes`, `ignored_zep_nicknames`, `discord_mode`, `discord_channel_id`, `fallback_to_channel`, `cooldown_minutes`, `notify_absence`, `notify_camera_off`, `absence_message`, `camera_off_message`. 더함: `zep_log_channel_id varchar(32) null`, `entry_minute`(610 = 10:10), `exit_minute`(1120 = 18:40), `late_grace_minutes`(10), `break_limit_minutes`(20), `daily_break_limit_minutes`(60), `admin_basis`(`PER_BREAK`·`DAILY_TOTAL`, 기본 `DAILY_TOTAL`), `reentry_wait_minutes`(10), `dm_messages jsonb`(구분 5개 → 문구, 기본 문구). 그대로: `status`, `monitoring_enabled`, `notifications_enabled`, `notify_slack`, `notify_discord`, `activated_at`, `class_days`, `lunch_start_minute`, `lunch_end_minute`, `closed_days`, `revision`, `delivery_revision`. CHECK: 입실 < 퇴실, 점심 범위, 분 값 ≥ 0, `break_limit_minutes` ≥ 1, `daily_break_limit_minutes` ≥ 1, DM 문구 키 5개, `zep_log_channel_id`에 인덱스(수신 때 확인) |
+| `bootcamps` | 더함: `attendance_slack_channel_id varchar(32) null` (과정 Slack 알림 채널, T19) |
+| `zep_daily_logs` | **새로** (§3.3) |
+| `attendance_deliveries` | 칸 정리: `kind`(`LOG_ALERT`·`DAILY_SUMMARY`), `zep_daily_log_id uuid null`(FK), 원본 전용 칸(`recovery_confirmation`, `slack_confirmation`, `guidance_completion`)은 지우고 `resolution_update jsonb`(사유 처리 표시 수정 예약)로 바꾼다. 상태 머신·`transitions`·lease·확인 처리 칸은 그대로 |
+
+### 3.3 `zep_daily_logs` (T23)
+| 칸 | 내용 |
+| --- | --- |
+| `id` | uuid7 PK |
+| `cohort_id`, `student_id` | FK, 인덱스 (cohort, log_date), (student, log_date) |
+| `log_date` | KST 날짜 |
+| `event_type` | `ATTENDANCE`(입/퇴실) · `CAMERA`(카메라) |
+| `category` | `NORMAL_ENTRY` · `LATE_ENTRY` · `NO_ENTRY` · `NORMAL_EXIT` · `EARLY_EXIT` · `NORMAL_BREAK` · `BREAK_OVER_LIMIT` · `DAILY_BREAK_OVER_LIMIT` |
+| `status` | `NORMAL` · `CHECK_REQUIRED` · `ACTION_REQUIRED` · `RESOLVED` |
+| `judged_status` | 판정 때 상태(처리 완료 뒤에도 남김) |
+| `started_at`, `ended_at` | 입실·퇴실은 그 시각(`ended_at` NULL, 조기 퇴실은 다시 들어온 시각), 휴식은 꺼진 때~켠 때 |
+| `break_minutes` | 휴식 분(감시 시간 안, 점심 제외). 진행 중이면 그때까지 |
+| `daily_break_minutes` | 이 휴식까지 하루 누계 |
+| `ongoing` | 진행 중인 휴식·조기 퇴실 |
+| `resolution_reason` | `NETWORK` · `PRE_APPROVED` · `OUTING_ADMIN` · `BREAK_HANDLED` · `OTHER` (T22) |
+| `resolution_memo`, `resolved_by`(FK users), `resolved_at` | `OTHER`면 메모 필수(CHECK) |
+| `created_at`, `updated_at` | |
+- 부분 UNIQUE: (student_id, log_date) WHERE category IN (`NORMAL_ENTRY`, `LATE_ENTRY`) 처음 입실 하나, (student_id, log_date) WHERE category = `NO_ENTRY`, (student_id, log_date) WHERE category = `NORMAL_EXIT`.
+- 인덱스 (cohort_id, log_date, status) — 현황·요약·확인 필요 목록.
+- `docs/database_schema_v2.dbml`도 같은 커밋에서 고치고 `@dbml/core`로 검증한다.
 
 ---
 
-## 4. 엔진 포팅 (T2)
+## 4. 판정 규칙 (T20, `contexts/attendance/domain/`)
 
-`contexts/attendance/domain/engine/` — 프레임워크·DB에 의존하지 않는 순수 모듈.
+프레임워크·DB에 의존하지 않는 순수 모듈로 만들고 상태 전이표와 경계값을 단위 테스트로 고정한다.
 
-| 원본 | Python 모듈 | 내용 |
+| 모듈 | 내용 |
+| --- | --- |
+| `zep_log.py` | 메시지 블록 → 텍스트(`[].text.text`), 네 종류 파서(한국어 형식 + 원본의 영어 형식). 퇴장과 카메라 OFF는 이모지가 같아 문구로 가른다 |
+| `nickname.py` | `과정코드_기수_이름` 해석·기본값 만들기, 저장값 우선, 동명이인 판정 |
+| `schedule.py` | 그날이 감시일인지(수업 요일·공휴일·휴강일·일시 제외), 감시 구간 `[입실 + 유예, 퇴실]` − 점심, 구간 길이 계산 |
+| `state.py` | 수강생 상태 값 객체와 이벤트별 전이 |
+| `judgement.py` | 입실·퇴실·휴식 판정, 상태(정상·확인 필요·조치 필요), 다음 확인 시각 |
+| `messages.py` | Slack 블록(3인칭, 담당자 태그, 사유 버튼), Discord DM 문구 치환, 수업 종료 요약 |
+
+### 4.1 이벤트별 처리
+| 이벤트 | 상태 변화 | 기록 |
 | --- | --- | --- |
-| `src/slackEvents.ts` `parseSlackZepMessage` | `zep_parser.py` | 한/영 입장·퇴장·카메라 ON/OFF, `[HH:MM]` 시각 |
-| `src/attendanceNotices.ts` | `notice_parser.py` | `OO기 \| 이름 … 일자/기간 … 시간` 공지, 6분류 |
-| `src/nameMatching.ts`, `src/zepMatching.ts` | `names.py` | `이름`·`이름/조` 동일 판정, 자동 연결 후보 |
-| `src/calendar.ts`, `src/cloud/calendar.ts` | `calendar.py` | 수업 시간·점심·주말·공휴일(포트로 주입)·휴강일 |
-| `src/monitor.ts` | `monitor.py` | 타이머(bankedMs·runSince·countedSince), 카메라 ON 확인, 첫 입실 전 미접속, 복귀, 조기 퇴실, 일일 지표 |
-| `src/alertStages.ts`, `src/alertKeys.ts` | `stages.py` | 20/25/30분 단계, alertKey |
-| `src/cloud/eligibility.ts`, `deliveryWindow.ts` | `eligibility.py` | 발송 직전 재검증, 점심 연기, 10분 대기 초과 |
-| `src/cloud/dailySummary.ts`, `dailyCountGroups.ts` | `daily_report.py` | 수업 종료 집계와 Slack 요약 분할 |
-| `src/slackAlert.ts`, `src/discordBot.ts` 문구 | `messages.py` | Slack 블록(3인칭·담당 태그·버튼), Discord 2인칭·치환, 대상 분리 |
-| `src/cloud/core.ts` `runCohortBatch` | `batch.py` | 체크포인트 복원 → 공지 먼저 → ZEP 이벤트 재생 → 평가 → 발송 후보 |
+| 입장 | 접속, 카메라 OFF로 봄 | 그날 첫 입실이면 입실 판정(정상·지각). 미입실 행이 있으면 지각 입실을 따로. 조기 퇴실 대기 중이면 대기 취소(기록 없음). 조기 퇴실로 확정된 뒤면 그 행에 `ended_at`. 감시 구간 안이면 휴식 시작(이미 진행 중이면 이어 감) |
+| 카메라 OFF | 카메라 OFF | 감시 구간 안이고 휴식 중이 아니면 휴식 시작(행 만들기, `NORMAL_BREAK` 진행 중), `due`에 회당 제한·총량 도달 시각 |
+| 카메라 ON | 접속, 카메라 ON | 정규 시작 이후 그날 첫 입실 신호면 입실 판정. 진행 중 휴식을 닫고 감시 구간 안 시간으로 확정(구분 최종, 하루 누계 갱신), `due`에서 뺌 |
+| 퇴장 | 미접속, 카메라 OFF | 퇴실 시간 이후면 정상 퇴실(하루 하나). 그 전이면 조기 퇴실 대기 시작(`due` = 퇴장 + 재입실 대기). 감시 구간 안이면 휴식 시작(이미 진행 중이면 이어 감) |
+- 휴식이 감시 구간 밖으로 걸치면 구간 안 시간만 센다. 점심 시작 때 진행 중이던 휴식은 점심 동안 멈춘 것으로 계산하고, 점심 끝에 카메라가 아직 꺼져 있으면 같은 휴식으로 이어진다.
+- 퇴실 시간에 진행 중인 휴식은 퇴실 시간으로 닫는다.
+- 상태를 모르는 수강생(그날 Redis 상태 없음 + 감시 시작이 그날 입실 판정 시각 뒤, 또는 Redis 손실)은 첫 이벤트로 상태만 알고, 그 이벤트가 입장·카메라 ON이면 입실로 본다. 미입실 판정은 하지 않는다.
 
-- **골든 테스트**: 원본 `tests/` 중 클라우드·엔진 관련 파일(monitor·monitorDaily·monitorRestDays·countingStart·earlyDeparture·eventOrdering·sameMinuteOrder·historyReplay·replayAlertSuppression·morningEntryRecovery·nameMatching·zepMatching·schedule·attendanceCategory·attendanceNoticeAlerts·audienceSeparation·cloudCore·cloudStages·cloudEligibility·cloudInitialAbsence·cloudOutings·cloudRecovery·cloudReturnAlerts·cloudDailySummary·cloudConservativeTime·cloudCorrections·cloudMatchingSafety·cloudCalendar 등)의 시나리오와 기대값을 `tests/unit/attendance/`로 옮긴다. 로컬 전용(launcher·updates·settingsTransfer·UI) 테스트는 옮기지 않는다. 옮긴 목록과 옮기지 않은 이유를 구현 기록에 남긴다.
-- 원본에서 '확인 필요'로 남은 조기 퇴실(18:40 기준) 세부 규칙은 포팅하면서 원본 코드 그대로 옮기고 테스트로 고정한다.
-- 기준 시간은 원본처럼 20분 고정(설정 칸 없음).
+### 4.2 시간 기준 처리 (1분 작업)
+- 휴식 중 `due`가 되면: 회당 제한을 넘었으면 `BREAK_OVER_LIMIT`, 하루 누계(확정분 + 진행분)가 총량을 넘었으면 `DAILY_BREAK_OVER_LIMIT`으로 올리고 알림(구분마다 한 번). 다음 `due`는 총량 도달 시각.
+- 하루 총량을 이미 넘긴 뒤 시작한 휴식은 시작 즉시 `DAILY_BREAK_OVER_LIMIT`(알림 한 번).
+- 조기 퇴실 대기가 끝났는데 돌아오지 않았으면 `EARLY_EXIT`(확인 필요).
+- `입실 시간 + 지각 유예`가 지나면 감시 대상(수강 중·일시 제외 아님·감시일) 중 입실 신호가 없는 수강생에게 `NO_ENTRY`(확인 필요). 감시 시작이 그 시각 뒤인 날은 하지 않는다.
+- 상태: 회당 초과·총량 초과 중 `admin_basis`로 고른 쪽 = 조치 필요, 다른 쪽 = 확인 필요. 한 행에 둘 다 해당하면 무거운 쪽(조치 필요).
+
+### 4.3 수업 종료 요약
+- `퇴실 시간 + 재입실 대기`가 지나 그날 판정이 확정되면, 그날 정상이 아닌 행(처리 완료 포함, 사유 표시)을 구분별로 모아 과정 알림 채널에 보낸다. 첫 부분에 조교·매니저 태그. 길면 여러 부분으로 나눈다(원본 분할 규칙).
+- 이미 보냈거나 `uncertain`이면 다시 보내지 않는다. 전날 요약은 다음 날 보내지 않는다(원본).
 
 ---
 
-## 5. PR 계획
+## 5. PR 계획 (T26)
 
-순서는 T12(백엔드 전부 → 화면). 🔒는 외부 준비물이 필요한 PR(실제 확인은 준비 후, 테스트는 가짜 어댑터로).
+순서는 T12(백엔드 전부 → 화면). 🔒는 실제 확인에 외부 준비물이 필요한 PR(테스트는 가짜 어댑터).
 
-### AT-1. 출결 모델·마이그레이션·권한 코드
-- §3.2 새 테이블 5개 + Tortoise 모델(`contexts/attendance/infrastructure/models/`), 칸 추가 `students`(`zep_nickname`·`discord_user_id`·`attendance_paused_from`·`attendance_paused_until`·`attendance_pause_reason`)·`employees.slack_member_id`(각 컨텍스트 모델), 마이그레이션 43
-- 명단 동기화(`save`·`save_many`)가 새 칸을 덮어쓰지 않는지 테스트
-- 권한 카탈로그에 §2.2 8개 추가(area '출결 감시'), 개발 시드 직위 묶음: 조교는 현황·연결·발송 관리 + 설정 조회, 운영 매니저·러닝 코치·팀리드는 8개 전부(시드는 권한이 없는 직위에만 넣는다)
-- DBML 갱신·검증
-- 테스트: 제약(배열 길이·시간 범위·enum 값, 기수 안 닉네임·Discord ID 유일, 일시 제외 기간), 마이그레이션 왕복(upgrade → migrate 변경 없음 → downgrade → upgrade)
+### AT-3a. 테이블 정리·감시 설정·시작/중지·알림 담당·과정 알림 채널
+- 마이그레이션 55(§3.2) + 모델·DBML, 지운 테이블의 모델·테스트 정리
+- `GET/PUT /admin/cohorts/{id}/attendance/settings` — 감시 설정 한 문서(T19), `revision` 409, 처음 조회는 기본값(DRAFT), 처음 저장 때 행 생성. 응답에 **알림 담당(계산값, 읽기 전용)**: 조교·매니저와 Slack ID 유무, 과정 알림 채널 지정 여부
+- `GET/PUT /admin/bootcamps/{id}/attendance/slack-channel` (과정 알림 채널, `attendance.settings`)
+- 알림 담당 계산 함수(organization 공개 조회)
+- 직원 수정 API·직원 응답에 `slack_member_id`(기존 필드·검증 그대로)
+- `POST …/attendance/start|stop`(`monitor.manage`), `POST …/attendance/status`(운영 상태, `settings.manage`), 발송 켜기·끄기(T15). [감시 시작] 조건: ZEP 로그 채널 ID·과정 알림 채널 있음, 운영 상태가 종료·보관 아님, Slack 봇 `connected`
+- 권한 설명 문구 갱신, `external_setup.md` §9 Slack 스코프 정리
+- 테스트: 마이그레이션 왕복, 제약, 권한·담당 범위, 409, 시작 조건
 
-### AT-2. Slack·Discord 어댑터와 연결 상태 🔒
-- `integrations/slack`(Web API, 서명 검증), `integrations/discord`(REST v10), console 드라이버, `core/config.py` 새 환경 변수
-- `GET /admin/attendance/connection`: Slack `auth.test`(팀·봇 이름, 팀 ID 일치), Discord 봇 확인 — 토큰은 돌려주지 않음 (`attendance.settings.read`)
-- `GET /admin/attendance/slack/channels`·`/slack/members`, `GET /admin/attendance/discord/guilds/{guild_id}/channels` (설정 화면 고르기용)
-- 테스트: 서명 ±300초·위조, 429 재시도, console 드라이버, 운영 console 503
+### AT-3b. 변경 이력·복원·설정 점검
+- `GET …/attendance/changes`, `POST …/attendance/changes/{audit_id}/restore`(복원하면 감시·발송 꺼짐)
+- `POST …/attendance/setup-check`: 봇이 과정 알림 채널에 들어가 있는지, ZEP 로그 채널이 보이는지, 담당자 Slack ID, Discord 서버 연결
+- 테스트: 이력 스냅샷·복원, 점검 결과(가짜 Slack)
 
-### AT-3. 출결 설정 API
-- `GET/PUT /admin/cohorts/{id}/attendance/settings` — 시간표·Discord·문구·채널(ZEP·공지)·휴강일을 한 문서로(제외 닉네임은 같은 행이지만 AT-4 API에서 `roster.manage`로 고친다), `revision` 409. 처음 조회하면 기본값(DRAFT)으로 보여 주고 처음 저장할 때 행을 만든다
-- 알림 담당 계산 함수(조교 = 기수 담당자, 매니저 = 과정 담당자 중 '운영 매니저')를 organization 컨텍스트의 조회 함수로 추가(기존 함수는 그대로, AT-1에서 옮김)
-- 조회 응답에 **알림 담당(계산값, 읽기 전용)**: 조교·매니저 목록과 각자의 Slack ID 유무. 바꾸려면 조직 설정의 담당 배정·직원 Slack ID를 고친다(T4)
-- 직원 수정 API(`PATCH /admin/employees/{id}`)와 직원 응답에 `slack_member_id` 추가(기존 필드·검증 그대로, T13)
-- 감시 시작·중지 `POST …/attendance/start|stop` (`attendance.monitor.manage`), 운영 상태 `POST …/attendance/status`(DRAFT·COMPLETED·ARCHIVED, `settings.manage`)
-- 설정 점검 `POST …/attendance/setup-check`(봇 채널 참여·Discord 채널 확인)
-- 변경 이력 `GET …/attendance/changes`, 복원 `POST …/attendance/changes/{audit_id}/restore`(복원하면 감시·발송 꺼짐, 원본 규칙)
-- `delivery_revision`은 발송 조건(채널·담당·Discord·시간표·휴강일)이 바뀔 때만 올림
-- 테스트: 권한·담당 범위, 409, 이력 스냅샷·복원, ZEP 채널 중복 409
+### AT-4. 수강생 연결
+- `GET …/attendance/roster`: 기수 `students` + ZEP 닉네임(저장값 또는 기본값, 출처 표시) + Discord + 감시 제외(수강 상태·일시 제외) + 오늘 마지막 관측
+- `PUT …/attendance/roster/{student_id}`: ZEP 닉네임(기본값과 같으면 비움)·Discord ID·일시 감시 제외 기간·사유(`audit_logs`), 기수 안 닉네임 유일(저장값과 다른 수강생의 기본값 충돌 포함 409)
+- `GET …/attendance/unresolved-nicknames`: 오늘 확인 필요 닉네임(동명이인 후보 수강생 목록)
+- `GET …/attendance/discord/members`(기수 서버), `POST …/attendance/discord/test`(시험 DM)
+- 테스트: 기본값 계산, 유일성, 수강 종료 자동 제외, 다른 기수 학생 404
 
-### AT-4. 수강생 연결 API
-- `GET …/attendance/roster`: 기수 `students`(ZEP·Discord·일시 제외 칸 포함) + 연결 상태(연결됨·대기·닉네임 변경 확인 필요·감시 제외 — 수강 중 아님 또는 일시 제외 기간) + 엔진 상태의 변경 확인 후보
-- `PUT …/attendance/roster/{student_id}`(ZEP 닉네임·Discord ID·일시 감시 제외 기간·사유 → `students` 칸, 연결 출처는 `audit_logs`), `POST …/roster/{student_id}/connection-review`(변경된 닉네임 확인)
-- 제외 닉네임 `GET/PUT …/attendance/ignored-nicknames`
-- 관측 닉네임 `GET …/attendance/nicknames`(오늘 ZEP 로그 닉네임·미등록, 상태 변경 없음)
-- Discord 멤버 `GET …/attendance/discord/members`(기수 서버만), 시험 발송 `POST …/attendance/discord/test`
-- 연결 변경은 `delivery_revision`·당일 재생을 일으킨다(원본 규칙)
-- 테스트: 유일성, 수강 종료 자동 제외, 다른 기수 학생 404
+### AT-5. 판정 도메인
+- §4의 순수 모듈과 단위 테스트(상태 전이표 전 경로, 지각 유예·재입실 대기·회당·총량 경계값, 점심·구간 밖 걸침, 상태를 모를 때, 순서·중복)
 
-### AT-5. 엔진 포팅 ① 파서·이름·달력
-- §4의 `zep_parser`·`notice_parser`·`names`·`calendar`와 골든 테스트
-- 공휴일 포트는 `public_holidays` 조회 함수로 구현(읽기 전용)
+### AT-6. 수신 API·Redis 상태·`zep_daily_logs` 기록 🔒
+- `POST /integrations/zep/logs`: 비밀 헤더 → 블록 텍스트 → 파서 → 닉네임 해석(기수·수강생) → 그 기수 감시 중·감시일·`channel_id` 일치 확인 → 수강생 잠금 → 상태 전이·판정 → `zep_daily_logs` 저장(한 트랜잭션) → Redis 상태·`due` 갱신(커밋 후) → 정상이 아니면 발송 후보. 버린 사유는 `oz:attendance:ingest`에 센다
+- `ATTENDANCE_INGEST_SECRET` 설정, `.env.example`, `external_setup.md` 워크플로우 설정 절
+- 테스트: 인증 401·503, 형식 아닌 닉네임·다른 채널·감시 꺼짐 무시, 동명이인 확인 필요, 순서 뒤바뀜·중복, 이벤트별 행 생성(실제 요청 본문 고정값 사용)
 
-### AT-6. 엔진 포팅 ② 감시·단계·집계·문구
-- §4의 `monitor`·`stages`·`eligibility`·`daily_report`·`messages`·`batch`와 골든 테스트
+### AT-7. 1분 작업
+- `attendance.tick` ①~③(§2.5): 휴식 초과·총량 초과, 조기 퇴실 확정, 미입실, 수업 종료 요약 후보
+- worker·scheduler 명령에 모듈 추가
+- 테스트: `FixedClock`으로 시각을 옮기며 전 시나리오, 단일 실행 락
 
-### AT-7. 수집: Slack 웹훅·이력 복구 🔒
-- `POST /integrations/slack/events`: 서명·팀 ID 검증, `url_verification`, 메시지 정규화(일반·수정·삭제), 채널 → 기수 라우팅, 휴일·감시 꺼짐·`activated_at` 이전 제외, 중복 제외, 수정·삭제·과거 이벤트면 새 generation(당일 재생)
-- 이력 복구 서비스(rebuild·sync, 공지 채널 10분 스냅샷, 429 지연)
-- 테스트: 서명·중복·재생 시작, 가짜 Slack history
+### AT-8. 발송·상태 머신 🔒
+- 발송 후보 → 큐: Slack(과정 알림 채널, 태그 T21, 사유 버튼) + Discord DM(켜짐·ID 있음, 구분별 문구). DM 실패는 `failed` + Slack 알림에 'DM 못 보냄' 줄
+- tick ④⑤: 만료 `sending` → `uncertain`, 대기 발송(Slack 채널별 1.1초·Discord 0.22초 간격, 429 `retry-after`), 발송 직전 재검증(감시·발송 켜짐, `delivery_revision`, 기록이 아직 정상이 아님), `chat.getPermalink`
+- `GET …/attendance/deliveries?date=&status=&cursor=`, `POST …/attendance/deliveries/{id}/review`(전달됨 | 다시 보내기, 최대 3회)
+- 테스트: 상태 머신 전 경로, 중복 없음, DM 실패 표시, 수동 재발송 한도
 
-### AT-8. 처리 배치·tick
-- `attendance.tick`(Redis 락·순환·시간 예산), 기수 배치(최대 100건, 공지 먼저), 상태 저장, 일일 카운터, 발송 후보 생성(75건 + 대기), Discord cooldown, ZEP 자동 연결(audit `auto_zep_match` + 재생), 닉네임 변경 확인 보류, 수업 종료 2분 뒤 집계·요약 후보
-- 테스트: 파이프라인 끝까지(원본 `cloudPipelineE2E` 시나리오), 늦게 온 이벤트 재생, 같은 분 순서
+### AT-9. 사유 처리 🔒
+- `POST /integrations/slack/interactions`: 사유 선택(버튼 → 선택 메뉴, '기타'는 메모 입력 모달) → 누른 사람이 그 알림에 태그된 담당자인지 확인 → 기록 처리 완료 → 표시 수정 예약
+- `POST …/attendance/logs/{log_id}/resolution`(관리 페이지, `delivery.manage`). 처리 완료된 기록도 관리 페이지에서 사유·메모를 다시 고를 수 있다(덮어쓰기, 전·후는 `audit_logs`). Slack 버튼은 처리하면 사라진다. 처리 취소는 없다(T22)
+- tick ⑥: `chat.update`(버튼 지우고 '✅ 사유 | @처리자 | 시각' 줄), 편집 lease·최대 5회
+- 테스트: 담당 아닌 사람 거부, 기타 메모 필수, 동시 처리, 이미 처리된 기록
 
-### AT-9. 발송·상태 머신 🔒
-- 만료 `sending` → `uncertain`, 대기 발송(Slack 채널별·Discord 직렬), 발송 직전 재검증(eligibility·점심 연기·10분 초과 취소·30분이면 20/25분 취소), Slack `chat.postMessage` + permalink, Discord DM(nonce) → 실패 시 채널, 429·5xx 처리, transitions 기록
-- `GET …/attendance/deliveries?date=&status=&cursor=`(`delivery.read`), `POST …/attendance/deliveries/{id}/review`(delivered | not_delivered, 최대 3회, `delivery.manage`)
-- 테스트: 상태 머신 전 경로, 중복 없음, 수동 재발송 한도
-
-### AT-10. Slack 인터랙션: 안내 완료·복귀 표시 🔒
-- `POST /integrations/slack/interactions`: `zep_guidance_complete` → 누른 사람이 그 기수 알림 담당인지 확인 → 완료 표시 예약
-- tick에서 `chat.update`(버튼 제거 + 완료 줄, 복귀 정보 덧붙임), 편집 lease·최대 5회
-- 테스트: 담당 아닌 사람 거부, 동시 수정 방지
-
-### AT-11. 현황·집계·운영 경고 API와 정리 작업
-- `GET …/attendance/status`: 대시보드(수강생별 상태·남은 시간·사유·연결 대기), 요약, 감시 중 여부·중지 사유 (`monitor.read`)
-- `GET …/attendance/operations`: 원본 경고(3분 지연, 미처리 로그, 복구 오류, 발송 대기, 불확실·실패, 알림 누락 의심, 공휴일 데이터 없음 — 원본의 '달력 갱신'은 `public_holidays`에 내년 데이터가 없을 때로 바꿈)
-- `GET …/attendance/daily-reports`(날짜 목록), `GET …/attendance/daily-reports/{date}`, CSV는 화면에서 만든다(필요하면 화면 PR 직전 보완)
-- `attendance.cleanup`(T6 보관 기간)
+### AT-10. 현황·기록 조회·운영 경고·정리·전환 절차
+- `GET …/attendance/status`: 수강생별 지금 상태(접속·카메라·진행 중 휴식·오늘 휴식 누계/남은 총량·확인 필요 건수·감시 제외·상태 모름), 요약 (`monitor.read`)
+- `GET …/attendance/logs?date=&status=&category=&student_id=&cursor=`: 판정 기록 목록·건수, `GET …/attendance/daily-summaries/{date}`(요약 발송 상태)
+- `GET …/attendance/operations`: 운영 경고 — 오늘 수신 없음(수업 중 N분), 버린 이벤트 급증, 확인 필요 닉네임, 담당자·Slack ID·알림 채널 없음, 발송 대기·불확실·실패, 1분 작업 지연, 공휴일 데이터 없음
+- `attendance.cleanup`
+- `docs/operations/attendance_cutover.md`: 원본 Firebase 감시·발송 끄기 → 감시 설정·알림 채널·Discord ID·Slack ID 등록 → 워크플로우 연결 확인 → 감시 시작(같은 대상 동시 발송 금지)
 - 테스트: 담당 범위, 경고 조건, 보관 기간 삭제
-
-### AT-12. Firestore 가져오기 CLI와 전환 절차
-- `python -m app.cli import-auto-monitor <export.json> [--dry-run] [--cohort-map map.json]`: 기수 이름 → 백오피스 기수 매핑(파일로 지정), 설정·채널·휴강일·Discord·문구·제외 닉네임, 수강생 이름 → `students` 매칭(동명이인·공백 이름 보고), ZEP·Discord 연결·일시 감시 제외(원본 '하차'는 학사 수강 상태와 다르면 보고만). 원본 담당자는 이메일 → 직원으로 매칭해 **Slack ID만** `employees`에 넣는다(알림 담당은 담당 배정에서 계산, T4 — 원본 담당자와 담당 배정이 다르면 보고). 결과 보고(넣음·건너뜀·못 맞춤). 감시·발송은 꺼진 상태(DRAFT)로 넣는다
-- `docs/operations/`에 전환 절차: Firebase 감시·발송 끄기 → 가져오기 → 확인 → 백오피스 감시 시작(같은 대상에 동시 발송 금지), Slack 앱 Events·Interactivity URL 교체, 토큰 재발급 권장
-- 테스트: 레거시 필드 정규화(`alertMentionIds`↔`assistantMentionIds`, `managerEmails`↔`staff`, 라우트 2형식), dry-run 무변경
 
 ---
 
 ## 6. 선행 준비물 (외부)
-- [ ] Slack 앱(봇 토큰·Signing Secret·팀 ID), Events·Interactivity URL을 받을 공개 주소(개발은 터널)
-- [ ] Discord 봇 토큰(T10 공유), SERVER MEMBERS INTENT, 기수 서버 초대
-- [ ] Firestore 내보내기 JSON(T8)
+- [x] Slack 워크플로우 + 커스텀 앱 함수가 우리 서버로 요청 보내기 (2026-12-10 테스트 수신기로 확인, 테스트 브랜치는 병합하지 않음)
+- [ ] 운영 수신 주소와 `ATTENDANCE_INGEST_SECRET`을 Slack 앱 환경 변수에 등록
+- [ ] Slack 봇(알림·버튼): 토큰·Signing Secret·팀 ID, Interactivity URL, 과정 알림 채널 초대
+- [ ] Discord 봇(T10 공유), SERVER MEMBERS INTENT, 기수 서버 초대
+- [ ] 수강생 ZEP 닉네임을 `과정코드_기수_이름` 형식으로 쓰도록 안내
 - [ ] 전환 일정(기존 Firebase 중지 시점)
 
 ## 7. 리스크
-- 엔진 포팅 차이 → 골든 테스트 + 전환 전 같은 날 로그로 원본·새 엔진 결과 비교(가능하면 기존 Firebase와 병행 계산, 발송은 한쪽만)
-- 매분 상태 JSONB 덮어쓰기 비용 → 감시 중 기수만, 변경 없으면 쓰지 않음
-- Slack 레이트 리밋 → 어댑터 간격·429 존중, 기수 순환
-- 동명이인·이름 변경 → ZEP 닉네임은 수동 확인 우선, 자동 연결은 정확히 한 명일 때만(원본 규칙)
-- 공개 웹훅 → 서명·팀 ID·타임스탬프 검증, 레이트 리밋
-- 매니저 판별이 직위 이름 '운영 매니저'에 묶임(T4) → 상수 하나로 두고, 직위가 없거나 기수에 매니저·조교가 없거나 Slack ID가 빠지면 운영 경고·출결 설정에 표시
+- **워크플로우가 빠뜨린 메시지는 다시 받을 수 없다** → 운영 경고(수업 중 수신 없음), 판정은 받은 것만 하고 상태를 모르면 보류(T20 ⑦)
+- 순서 뒤바뀜(동시 실행) → 수강생별 잠금 + 이른 것 버림. 퇴장·카메라 OFF처럼 같은 상태로 가는 쌍은 결과가 같다
+- 닉네임 형식을 지키지 않는 수강생 → 이벤트가 버려지므로 운영 경고의 '버린 이벤트'와 수강생 연결 화면의 '오늘 관측 없음'으로 찾게 한다
+- 동명이인 → 자동 연결하지 않고 확인 필요
+- 매니저 판별이 직위 이름 '운영 매니저'에 묶임(T4) → 상수 하나, 없으면 운영 경고
+- 공개 수신 주소 → 비밀 헤더(상수 시간 비교), 레이트 리밋
 
 ## 8. 진행 체크리스트
-- [x] AT-1 출결 모델·마이그레이션·권한 코드 (#229, 구현 기록 backend/130)
-- [x] AT-2 Slack·Discord 어댑터와 연결 상태 🔒 (#230, 구현 기록 backend/131, 실제 연결은 준비물 뒤)
-- [ ] AT-3 출결 설정 API
-- [ ] AT-4 수강생 연결 API
-- [ ] AT-5 엔진 포팅 ① 파서·이름·달력
-- [ ] AT-6 엔진 포팅 ② 감시·단계·집계·문구
-- [ ] AT-7 수집: Slack 웹훅·이력 복구 🔒
-- [ ] AT-8 처리 배치·tick
-- [ ] AT-9 발송·상태 머신 🔒
-- [ ] AT-10 Slack 인터랙션: 안내 완료·복귀 표시 🔒
-- [ ] AT-11 현황·집계·운영 경고 API와 정리 작업
-- [ ] AT-12 Firestore 가져오기 CLI와 전환 절차
+- [x] AT-1 출결 모델·마이그레이션·권한 코드 (#229, 구현 기록 backend/130 — 테이블 일부는 AT-3a에서 정리)
+- [x] AT-2 Slack·Discord 어댑터와 연결 상태 (#230, 구현 기록 backend/131)
+- [ ] AT-3a 테이블 정리·감시 설정·시작/중지·알림 담당·과정 알림 채널
+- [ ] AT-3b 변경 이력·복원·설정 점검
+- [ ] AT-4 수강생 연결
+- [ ] AT-5 판정 도메인
+- [ ] AT-6 수신 API·Redis 상태·`zep_daily_logs` 기록 🔒
+- [ ] AT-7 1분 작업
+- [ ] AT-8 발송·상태 머신 🔒
+- [ ] AT-9 사유 처리 🔒
+- [ ] AT-10 현황·기록 조회·운영 경고·정리·전환 절차
