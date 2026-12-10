@@ -37,13 +37,13 @@ class DiscordSetup:
 def build_slack(settings: Settings, http: httpx.AsyncClient) -> SlackSetup:
     if settings.slack_driver == "console":
         state: DriverState = "not_configured" if settings.environment == "production" else "console"
-        return SlackSetup(state=state, client=None, team_id=settings.slack_team_id)
+        return SlackSetup(state=state, client=None, team_id=settings.slack_workspace_id)
     token = settings.slack_bot_token.get_secret_value()
     if not token:
         logger.warning("Slack 비활성: SLACK_DRIVER=slack에는 SLACK_BOT_TOKEN이 필요합니다.")
-        return SlackSetup(state="not_configured", client=None, team_id=settings.slack_team_id)
+        return SlackSetup(state="not_configured", client=None, team_id=settings.slack_workspace_id)
     return SlackSetup(
-        state="ready", client=SlackWebClient(token, http), team_id=settings.slack_team_id
+        state="ready", client=SlackWebClient(token, http), team_id=settings.slack_workspace_id
     )
 
 

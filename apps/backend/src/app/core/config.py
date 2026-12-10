@@ -116,7 +116,7 @@ class Settings(BaseSettings):
     # Events·Interactivity 요청 서명 검증용
     slack_signing_secret: SecretStr = SecretStr("")
     # 이 워크스페이스의 요청만 받는다 (auth.test의 team_id)
-    slack_team_id: str = ""
+    slack_workspace_id: str = ""
     # 디스코드 관리(D11)와 같은 봇을 쓴다 (T10)
     discord_driver: Literal["console", "discord"] = "console"
     discord_bot_token: SecretStr = SecretStr("")

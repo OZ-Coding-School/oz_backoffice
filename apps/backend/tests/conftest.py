@@ -76,7 +76,7 @@ def settings() -> Settings:
         slack_driver="console",
         slack_bot_token="",
         slack_signing_secret="",
-        slack_team_id="",
+        slack_workspace_id="",
         discord_driver="console",
         discord_bot_token="",
         # 개발 버킷(compose S3_*)이 아니라 테스트 전용 버킷을 쓴다

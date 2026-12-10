@@ -55,7 +55,7 @@ class AttendanceSlackStatusResponse(BaseModel):
     team_name: str | None = None
     bot_name: str | None = None
     team_matches: bool | None = Field(
-        default=None, description="SLACK_TEAM_ID와 같은 워크스페이스인지 (설정이 없으면 null)"
+        default=None, description="SLACK_WORKSPACE_ID와 같은 워크스페이스인지 (설정이 없으면 null)"
     )
     error: str | None = Field(default=None, description="Slack 오류 코드 (예: invalid_auth)")
 
