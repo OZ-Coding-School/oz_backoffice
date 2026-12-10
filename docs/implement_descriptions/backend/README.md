@@ -178,4 +178,4 @@
 | 174 | [출결 설정 변경 이력·설정 점검 (AT-3b)](174_attendance_settings_history.md) | 완료 (#314) |
 | 175 | [출결 Slack 채널 만들기 (AT-3c)](175_attendance_slack_channel_create.md) | 완료 (#316) |
 | 176 | [출결 수강생 연결 목록·수정 (AT-4a)](176_attendance_roster.md) | 완료 (#317) |
-| 177 | [출결 디스코드 서버 멤버·시험 DM (AT-4b)](177_attendance_discord_tools.md) | PR 진행 중 |
+| 177 | [출결 디스코드 서버 멤버·시험 DM (AT-4b)](177_attendance_discord_tools.md) | 완료 (#318) |

@@ -1,7 +1,7 @@
 # 177. 출결 디스코드 서버 멤버·시험 DM (AT-4b)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #318
 - 관련 결정: `docs/decisions.md` T10·T31
 - 계획: `docs/implement_plans/attendance_backend.md` AT-4b
 - 이전 기록: [176](176_attendance_roster.md)
