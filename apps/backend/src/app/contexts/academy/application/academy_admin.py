@@ -208,6 +208,19 @@ class AcademyAdminService:
             await self._record(actor_id, "bootcamp.update", updated, before=current)
         return updated
 
+    async def set_bootcamp_attendance_channel(
+        self, entity_id: uuid.UUID, channel_id: str | None, *, actor_id: uuid.UUID
+    ) -> Bootcamp:
+        """출결 감시 과정 Slack 알림 채널 (decisions T19). 과정 수정 API의 항목이 아니다."""
+        async with self._uow:
+            current = await self.get_bootcamp(entity_id)
+            updated = dataclasses.replace(
+                current, attendance_slack_channel_id=(channel_id or "").strip() or None
+            )
+            await self._bootcamps.save(updated)
+            await self._record(actor_id, "bootcamp.attendance_channel", updated, before=current)
+        return updated
+
     async def delete_bootcamp(self, entity_id: uuid.UUID, *, actor_id: uuid.UUID) -> None:
         """기수·담당자가 있으면 409 in_use. 운영을 멈출 때는 is_active=false로 비활성화한다."""
         async with self._uow:

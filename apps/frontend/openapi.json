@@ -13574,6 +13574,395 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/settings": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Get Settings",
+        "description": "저장 전이면 기본값(준비 중, `configured=false`, `revision=0`)을 준다.",
+        "operationId": "get_settings_api_v1_admin_cohorts__cohort_id__attendance_settings_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceSettingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Save Settings",
+        "description": "설정 한 문서를 저장한다(처음이면 만든다). revision이 다르면 409\n`attendance_settings_conflict`. 발송은 감시 중일 때만 켤 수 있다(422\n`attendance_not_monitoring`).",
+        "operationId": "save_settings_api_v1_admin_cohorts__cohort_id__attendance_settings_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceSettingsUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceSettingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/start": {
+      "post": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Start Monitoring",
+        "description": "감시 시작(운영 상태 '감시 중'). 조건이 안 되면 422: 종료·보관 `attendance_closed`,\nZEP 로그 채널 `attendance_zep_channel_missing`, 과정 알림 채널\n`attendance_alert_channel_missing`, Slack 봇 `attendance_slack_not_connected`.",
+        "operationId": "start_monitoring_api_v1_admin_cohorts__cohort_id__attendance_start_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceRevisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceSettingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/stop": {
+      "post": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Stop Monitoring",
+        "description": "감시·발송을 모두 끄고 운영 상태를 '중지'로 바꾼다(종료·보관이면 상태는 그대로).",
+        "operationId": "stop_monitoring_api_v1_admin_cohorts__cohort_id__attendance_stop_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceRevisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceSettingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/status": {
+      "post": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Change Status",
+        "description": "운영 상태를 준비 중·종료·보관으로 바꾼다. 감시·발송은 모두 꺼진다(T15).",
+        "operationId": "change_status_api_v1_admin_cohorts__cohort_id__attendance_status_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceSettingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/bootcamps/{bootcamp_id}/attendance/slack-channel": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Get Bootcamp Channel",
+        "description": "그 과정 담당이거나 과정에 속한 기수 하나라도 담당이면 본다.",
+        "operationId": "get_bootcamp_channel_api_v1_admin_bootcamps__bootcamp_id__attendance_slack_channel_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bootcamp_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bootcamp Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceSlackChannelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Set Bootcamp Channel",
+        "description": "과정 Slack 알림 채널을 바꾼다 (데이터 범위 전체 또는 그 과정 담당).",
+        "operationId": "set_bootcamp_channel_api_v1_admin_bootcamps__bootcamp_id__attendance_slack_channel_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "bootcamp_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bootcamp Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceSlackChannelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceSlackChannelResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/discord/guilds": {
       "get": {
         "tags": [
@@ -17004,6 +17393,15 @@
         ],
         "title": "AdjustRequest"
       },
+      "AdminBasis": {
+        "type": "string",
+        "enum": [
+          "PER_BREAK",
+          "DAILY_TOTAL"
+        ],
+        "title": "AdminBasis",
+        "description": "행정 처리(외출 처리) 기준 (T19). 고른 쪽 초과가 '조치 필요', 다른 쪽은 '확인 필요'."
+      },
       "AdminHomeResponse": {
         "properties": {
           "approvals": {
@@ -19336,6 +19734,64 @@
         "title": "AssignmentUpdate",
         "description": "보낸 필드만 바꾼다. 종료일은 null로 비운다(기한 없음)."
       },
+      "AttendanceAlertStaffMemberResponse": {
+        "properties": {
+          "employee_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Employee Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slack_member_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slack Member Id",
+            "description": "없으면 Slack에서 태그할 수 없다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "employee_id",
+          "name",
+          "slack_member_id"
+        ],
+        "title": "AttendanceAlertStaffMemberResponse"
+      },
+      "AttendanceAlertStaffResponse": {
+        "properties": {
+          "assistants": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceAlertStaffMemberResponse"
+            },
+            "type": "array",
+            "title": "Assistants",
+            "description": "조교 = 기수 담당자"
+          },
+          "managers": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceAlertStaffMemberResponse"
+            },
+            "type": "array",
+            "title": "Managers",
+            "description": "매니저 = 과정 담당자 중 직위 '운영 매니저'"
+          }
+        },
+        "type": "object",
+        "required": [
+          "assistants",
+          "managers"
+        ],
+        "title": "AttendanceAlertStaffResponse"
+      },
       "AttendanceChannelListResponse": {
         "properties": {
           "items": {
@@ -19491,6 +19947,440 @@
         ],
         "title": "AttendanceMemberResponse"
       },
+      "AttendanceRevisionRequest": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision",
+            "description": "조회한 설정의 revision (다르면 409)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "title": "AttendanceRevisionRequest"
+      },
+      "AttendanceSettingsResponse": {
+        "properties": {
+          "notifications_enabled": {
+            "type": "boolean",
+            "title": "Notifications Enabled",
+            "description": "발송 (감시 중일 때만 켤 수 있다, T15)"
+          },
+          "notify_slack": {
+            "type": "boolean",
+            "title": "Notify Slack",
+            "description": "과정 Slack 알림 채널로 운영진 알림"
+          },
+          "notify_discord": {
+            "type": "boolean",
+            "title": "Notify Discord",
+            "description": "수강생 Discord DM"
+          },
+          "zep_log_channel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[CG][A-Z0-9]{8,31}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zep Log Channel Id",
+            "description": "ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)"
+          },
+          "class_days": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Class Days",
+            "description": "수업 요일 ISO 1~7"
+          },
+          "entry_time": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Entry Time",
+            "description": "입실 시간 (정규 일정 시작)"
+          },
+          "exit_time": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Exit Time",
+            "description": "퇴실 시간 (정규 일정 종료)"
+          },
+          "late_grace_minutes": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Late Grace Minutes",
+            "description": "지각 유예(분)"
+          },
+          "lunch_start_time": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Lunch Start Time"
+          },
+          "lunch_end_time": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Lunch End Time"
+          },
+          "closed_days": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "maxItems": 366,
+            "title": "Closed Days",
+            "description": "출결 휴강일 (T7)"
+          },
+          "break_limit_minutes": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Break Limit Minutes",
+            "description": "회당 휴식 제한(분)"
+          },
+          "daily_break_limit_minutes": {
+            "type": "integer",
+            "maximum": 1440.0,
+            "minimum": 1.0,
+            "title": "Daily Break Limit Minutes",
+            "description": "하루 휴식 총량(분)"
+          },
+          "admin_basis": {
+            "$ref": "#/components/schemas/AdminBasis",
+            "description": "행정 처리 기준: 고른 쪽 초과가 '조치 필요'"
+          },
+          "reentry_wait_minutes": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Reentry Wait Minutes",
+            "description": "재입실 대기(분)"
+          },
+          "dm_messages": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "LATE_ENTRY",
+                "NO_ENTRY",
+                "EARLY_EXIT",
+                "BREAK_OVER_LIMIT",
+                "DAILY_BREAK_OVER_LIMIT"
+              ]
+            },
+            "type": "object",
+            "title": "Dm Messages",
+            "description": "구분 5개 → 수강생 Discord DM 문구 (1,000자까지)"
+          },
+          "cohort_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cohort Id"
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured",
+            "description": "저장된 설정이 있는지 (없으면 기본값)"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AttendanceStatus",
+            "description": "운영 상태"
+          },
+          "monitoring_enabled": {
+            "type": "boolean",
+            "title": "Monitoring Enabled"
+          },
+          "activated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activated At",
+            "description": "마지막 감시 시작 시각"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "bootcamp_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Bootcamp Id"
+          },
+          "bootcamp_slack_channel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bootcamp Slack Channel Id",
+            "description": "과정 Slack 알림 채널 (과정별)"
+          },
+          "alert_staff": {
+            "$ref": "#/components/schemas/AttendanceAlertStaffResponse",
+            "description": "알림 담당 (담당 배정에서 계산, T4)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notifications_enabled",
+          "notify_slack",
+          "notify_discord",
+          "zep_log_channel_id",
+          "class_days",
+          "entry_time",
+          "exit_time",
+          "late_grace_minutes",
+          "lunch_start_time",
+          "lunch_end_time",
+          "closed_days",
+          "break_limit_minutes",
+          "daily_break_limit_minutes",
+          "admin_basis",
+          "reentry_wait_minutes",
+          "dm_messages",
+          "cohort_id",
+          "configured",
+          "status",
+          "monitoring_enabled",
+          "activated_at",
+          "revision",
+          "updated_at",
+          "bootcamp_id",
+          "bootcamp_slack_channel_id",
+          "alert_staff"
+        ],
+        "title": "AttendanceSettingsResponse"
+      },
+      "AttendanceSettingsUpdateRequest": {
+        "properties": {
+          "notifications_enabled": {
+            "type": "boolean",
+            "title": "Notifications Enabled",
+            "description": "발송 (감시 중일 때만 켤 수 있다, T15)"
+          },
+          "notify_slack": {
+            "type": "boolean",
+            "title": "Notify Slack",
+            "description": "과정 Slack 알림 채널로 운영진 알림"
+          },
+          "notify_discord": {
+            "type": "boolean",
+            "title": "Notify Discord",
+            "description": "수강생 Discord DM"
+          },
+          "zep_log_channel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[CG][A-Z0-9]{8,31}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zep Log Channel Id",
+            "description": "ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)"
+          },
+          "class_days": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Class Days",
+            "description": "수업 요일 ISO 1~7"
+          },
+          "entry_time": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Entry Time",
+            "description": "입실 시간 (정규 일정 시작)"
+          },
+          "exit_time": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Exit Time",
+            "description": "퇴실 시간 (정규 일정 종료)"
+          },
+          "late_grace_minutes": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Late Grace Minutes",
+            "description": "지각 유예(분)"
+          },
+          "lunch_start_time": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Lunch Start Time"
+          },
+          "lunch_end_time": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Lunch End Time"
+          },
+          "closed_days": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "maxItems": 366,
+            "title": "Closed Days",
+            "description": "출결 휴강일 (T7)"
+          },
+          "break_limit_minutes": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Break Limit Minutes",
+            "description": "회당 휴식 제한(분)"
+          },
+          "daily_break_limit_minutes": {
+            "type": "integer",
+            "maximum": 1440.0,
+            "minimum": 1.0,
+            "title": "Daily Break Limit Minutes",
+            "description": "하루 휴식 총량(분)"
+          },
+          "admin_basis": {
+            "$ref": "#/components/schemas/AdminBasis",
+            "description": "행정 처리 기준: 고른 쪽 초과가 '조치 필요'"
+          },
+          "reentry_wait_minutes": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Reentry Wait Minutes",
+            "description": "재입실 대기(분)"
+          },
+          "dm_messages": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "LATE_ENTRY",
+                "NO_ENTRY",
+                "EARLY_EXIT",
+                "BREAK_OVER_LIMIT",
+                "DAILY_BREAK_OVER_LIMIT"
+              ]
+            },
+            "type": "object",
+            "title": "Dm Messages",
+            "description": "구분 5개 → 수강생 Discord DM 문구 (1,000자까지)"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision",
+            "description": "조회한 설정의 revision (다르면 409)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notifications_enabled",
+          "notify_slack",
+          "notify_discord",
+          "zep_log_channel_id",
+          "class_days",
+          "entry_time",
+          "exit_time",
+          "late_grace_minutes",
+          "lunch_start_time",
+          "lunch_end_time",
+          "closed_days",
+          "break_limit_minutes",
+          "daily_break_limit_minutes",
+          "admin_basis",
+          "reentry_wait_minutes",
+          "dm_messages",
+          "revision"
+        ],
+        "title": "AttendanceSettingsUpdateRequest"
+      },
+      "AttendanceSlackChannelRequest": {
+        "properties": {
+          "slack_channel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[CG][A-Z0-9]{8,31}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slack Channel Id",
+            "description": "과정 Slack 알림 채널 ID (null이면 비움)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slack_channel_id"
+        ],
+        "title": "AttendanceSlackChannelRequest"
+      },
+      "AttendanceSlackChannelResponse": {
+        "properties": {
+          "bootcamp_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Bootcamp Id"
+          },
+          "slack_channel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slack Channel Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bootcamp_id",
+          "slack_channel_id"
+        ],
+        "title": "AttendanceSlackChannelResponse"
+      },
       "AttendanceSlackStatusResponse": {
         "properties": {
           "state": {
@@ -19567,6 +20457,43 @@
           "state"
         ],
         "title": "AttendanceSlackStatusResponse"
+      },
+      "AttendanceStatus": {
+        "type": "string",
+        "enum": [
+          "DRAFT",
+          "RUNNING",
+          "PAUSED",
+          "COMPLETED",
+          "ARCHIVED"
+        ],
+        "title": "AttendanceStatus",
+        "description": "기수 출결 운영 상태 (원본 lifecycle)."
+      },
+      "AttendanceStatusRequest": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision",
+            "description": "조회한 설정의 revision (다르면 409)"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "COMPLETED",
+              "ARCHIVED"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "status"
+        ],
+        "title": "AttendanceStatusRequest"
       },
       "AvailableTimesResponse": {
         "properties": {
@@ -28238,6 +29165,18 @@
             "title": "Discord User Id",
             "description": "메시지 담당자 변수에서 태그할 디스코드 사용자 ID (G13)"
           },
+          "slack_member_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slack Member Id",
+            "description": "출결 알림에서 태그할 Slack 멤버 ID (T4)"
+          },
           "assignments": {
             "items": {
               "$ref": "#/components/schemas/EmployeeAssignmentResponse"
@@ -28329,6 +29268,19 @@
             ],
             "title": "Discord User Id",
             "description": "디스코드 사용자 ID (null이면 비움, 다른 직원과 같으면 409, G13)"
+          },
+          "slack_member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[UW][A-Z0-9]{2,31}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slack Member Id",
+            "description": "Slack 멤버 ID (null이면 비움, 다른 직원과 같으면 409, T4)"
           },
           "bootcamp_ids": {
             "anyOf": [
