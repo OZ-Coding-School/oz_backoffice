@@ -16,3 +16,16 @@ class AuditQueries:
         """그 대상의 감사 기록 중 actions만, 최신순."""
         logs = await self._logs.list_for_target(target_type, target_id, limit=limit)
         return [log for log in logs if log.action in actions]
+
+    async def list_for_targets(
+        self,
+        targets: list[tuple[str, uuid.UUID]],
+        *,
+        actions: frozenset[str],
+        limit: int = 50,
+        before: uuid.UUID | None = None,
+    ) -> list[AuditLog]:
+        """여러 대상의 감사 기록 중 actions만 합쳐 최신순 (uuid7 커서 before)."""
+        return await self._logs.list_for_targets(
+            targets, actions=actions, limit=limit, before=before
+        )
