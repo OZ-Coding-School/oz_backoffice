@@ -7,6 +7,7 @@ from fakeredis import FakeAsyncRedis
 from app.contexts.academy.application.cohort_master_sync import CohortMasterSync
 from app.contexts.academy.application.roster_queries import RosterQueries
 from app.contexts.academy.application.roster_sync import RosterSyncService
+from app.contexts.academy.application.zep_nicknames import ZepNicknameRefresher
 from app.contexts.academy.domain.cohort_source import CohortFieldMap
 from app.contexts.academy.domain.entities import Bootcamp, Cohort, Student
 from app.contexts.academy.domain.enums import (
@@ -17,6 +18,7 @@ from app.contexts.academy.domain.enums import (
     StudentStatus,
 )
 from app.contexts.academy.domain.roster import RosterFieldMap
+from app.contexts.academy.infrastructure.models import StudentModel
 from app.contexts.academy.infrastructure.repositories import (
     TortoiseBootcampRepository,
     TortoiseCohortRepository,
@@ -61,6 +63,13 @@ def service(
         bootcamps=TortoiseBootcampRepository(),
         cohorts=TortoiseCohortRepository(),
         students=TortoiseStudentRepository(),
+        nicknames=ZepNicknameRefresher(
+            students=TortoiseStudentRepository(),
+            cohorts=TortoiseCohortRepository(),
+            bootcamps=TortoiseBootcampRepository(),
+            audit=AuditRecorder(TortoiseAuditLogRepository(), clock),
+            clock=clock,
+        ),
         runs=TortoiseRosterSyncRunRepository(),
         lock=lock or RedisRosterSyncLock(FakeAsyncRedis(decode_responses=True)),
         audit=AuditRecorder(TortoiseAuditLogRepository(), clock),
@@ -151,6 +160,13 @@ async def test_full_sync_creates_updates_and_is_idempotent() -> None:
         None,  # 중도탈락일이 등록일(2027-01-01)보다 빨라 비움
         "하차",
     )
+
+    # ZEP 닉네임 자동 채우기 (T33): 동기화가 끝나면 같은 트랜잭션에서 채운다
+    nickname = await StudentModel.get(id=first.id).values("zep_nickname", "zep_nickname_source")
+    assert nickname == {
+        "zep_nickname": f"{bootcamp.code}_01_김오즈",
+        "zep_nickname_source": "AUTO",
+    }
 
     again = await _run(svc, RosterSyncScope.ALL)
     assert (again.upserted_count, again.removed_count) == (0, 0)  # 멱등

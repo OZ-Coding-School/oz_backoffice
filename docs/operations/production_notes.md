@@ -147,7 +147,7 @@ app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실�
 4. 최고 관리자: `python -m app.cli create-super-admin <회사 이메일> [--name 이름]` (멱등, A14).
 5. 메일 확인: `python -m app.cli send-test-mail <받는주소>`.
 6. 법정공휴일: 공휴일 화면(설정 > 공휴일)의 [지금 가져오기]로 올해·내년을 받는다. 받기 전에는 법정공휴일이 없는 것으로 계산된다(A95). 이후 매일 03:00 작업이 갱신한다.
-7. 명단 동기화: 첫 동기화는 운영진 화면(수동 실행) 또는 매시간 작업으로 돈다.
+7. 명단 동기화: 첫 동기화는 운영진 화면(수동 실행) 또는 매시간 작업으로 돈다. 동기화가 끝날 때마다 수강생 ZEP 닉네임도 자동으로 채운다(T33). 동기화 없이 기존 수강생 닉네임만 채우려면 `python -m app.cli fill-zep-nicknames`(멱등).
 8. 디스코드 관리 전환은 `discord_cutover.md`를 따른다(원본 봇과 같은 토큰이라 순서가 중요하다).
 9. worker·scheduler를 띄우고 로그에서 2-1의 모듈이 모두 `Importing tasks from module ...`으로 나오는지 확인한다.
 
@@ -177,3 +177,4 @@ app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실�
 - 2026-11-25: 법정공휴일 동기화 작업과 `HOLIDAY_DRIVER`·`HOLIDAY_API_KEY` 추가 (A95, BE-3n)
 - 2026-12-02: 출결 감시 Slack·Discord 봇 환경 변수 추가 (T5·T10, AT-2)
 - 2026-12-03: 디스코드 관리 전환 절차는 `discord_cutover.md`로 분리 (G23, DB-12)
+- 2026-12-10: 수강생 ZEP 닉네임 자동 채우기와 `fill-zep-nicknames` CLI (T33, AT-4c)

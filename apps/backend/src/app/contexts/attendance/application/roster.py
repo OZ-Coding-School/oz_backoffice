@@ -1,16 +1,18 @@
-"""출결 수강생 연결: ZEP 닉네임·Discord·일시 감시 제외 (decisions T3·T18·T31, 계획 AT-4a).
+"""출결 수강생 연결: ZEP 닉네임·Discord·일시 감시 제외 (decisions T3·T18·T31·T33, 계획 AT-4).
 
-- ZEP 닉네임 기본값은 `과정코드_기수_이름`이고 저장하지 않고 계산한다. 저장한 닉네임이
-  기본값과 같으면 비운다(T18).
-- 닉네임은 기수 안에서 유일하다: 다른 수강생의 저장 닉네임 또는 기본값과 같으면 409.
-- 동명이인: 수강 중이고 닉네임을 저장하지 않은 수강생끼리 이름이 같으면 기본 닉네임으로
-  누구인지 알 수 없다. '동명이인 - ZEP 닉네임 구분 필요'로 표시하고, 닉네임을 저장하면 사라진다.
+- ZEP 닉네임은 수강생마다 저장돼 있다(T33). 자동(`auto`)은 학사가 `과정코드_기수(2자리)_이름`
+  + 동명이인 A·B·C로 명단에 맞춰 다시 계산하고, 운영진이 직접 정하면 `manual`이다.
+- 운영진이 닉네임을 비워 저장하면 자동으로 되돌리고, 지금 값 그대로면 출처를 바꾸지 않는다.
+- 닉네임은 기수 안에서 유일하다(대소문자 무시): 다른 수강생의 닉네임과 같으면 409.
+- 동명이인 표시(`duplicate_name`): 같은 기수에 같은 이름이 둘 이상이라 자동 닉네임에 A·B·C를
+  붙였다는 뜻이다.
 - 감시 대상: 수강 중이고 오늘 일시 감시 제외 기간이 아닌 수강생.
 """
 
 import uuid
-from dataclasses import dataclass, replace
-from datetime import date
+from collections import Counter
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Literal, Protocol
 
 from app.contexts.attendance.application.settings_service import AttendanceCohort
@@ -18,7 +20,7 @@ from app.core.clock import Clock
 from app.shared.errors import BusinessRuleViolation, ConflictError, NotFoundError
 from app.shared.time import business_date
 
-NicknameSource = Literal["saved", "default"]
+NicknameSource = Literal["auto", "manual"]
 ExcludedReason = Literal["not_enrolled", "paused"]
 ENROLLED = "ENROLLED"
 
@@ -26,6 +28,8 @@ ENROLLED = "ENROLLED"
 @dataclass(frozen=True, slots=True)
 class RosterLink:
     zep_nickname: str | None = None
+    zep_nickname_source: NicknameSource | None = None
+    zep_nickname_changed_at: datetime | None = None  # 자동 닉네임이 바뀐 시각 (읽기용)
     discord_user_id: str | None = None
     paused_from: date | None = None
     paused_until: date | None = None
@@ -43,10 +47,7 @@ class RosterStudent:
 @dataclass(frozen=True, slots=True)
 class RosterEntry:
     student: RosterStudent
-    default_nickname: str
-    nickname: str  # 판정에 쓰는 닉네임 (저장값 또는 기본값)
-    nickname_source: NicknameSource
-    needs_nickname: bool  # 동명이인 - ZEP 닉네임 구분 필요
+    duplicate_name: bool  # 동명이인이라 자동 닉네임에 구분자를 붙임
     monitored: bool
     excluded_reason: ExcludedReason | None
 
@@ -60,8 +61,12 @@ class RosterView:
         return sum(e.monitored for e in self.entries)
 
     @property
-    def needs_nickname_count(self) -> int:
-        return sum(e.needs_nickname for e in self.entries)
+    def duplicate_name_count(self) -> int:
+        return sum(e.duplicate_name for e in self.entries)
+
+    @property
+    def no_nickname_count(self) -> int:
+        return sum(not e.student.link.zep_nickname for e in self.entries)
 
 
 class RosterDirectory(Protocol):
@@ -73,44 +78,30 @@ class RosterDirectory(Protocol):
 
     async def save_roster_link(
         self, student_id: uuid.UUID, link: RosterLink, *, actor_id: uuid.UUID
-    ) -> None: ...
+    ) -> None:
+        """닉네임이 None이면 학사가 자동 닉네임을 다시 채운다."""
+        ...
 
 
-def default_nickname(bootcamp_code: str, cohort_number: int, name: str) -> str:
-    return f"{bootcamp_code}_{cohort_number}_{name}"
-
-
-def is_paused(link: RosterLink, today: date) -> bool:
-    if link.paused_from is None or today < link.paused_from:
+def is_paused(paused_from: date | None, paused_until: date | None, day: date) -> bool:
+    if paused_from is None or day < paused_from:
         return False
-    return link.paused_until is None or today <= link.paused_until
+    return paused_until is None or day <= paused_until
 
 
-def build_entries(
-    cohort: AttendanceCohort, students: list[RosterStudent], today: date
-) -> tuple[RosterEntry, ...]:
-    unsaved_names: dict[str, int] = {}
-    for s in students:
-        if s.status == ENROLLED and not s.link.zep_nickname:
-            unsaved_names[s.name] = unsaved_names.get(s.name, 0) + 1
+def build_entries(students: list[RosterStudent], today: date) -> tuple[RosterEntry, ...]:
+    names = Counter(s.name for s in students)
     entries = []
     for s in students:
-        default = default_nickname(cohort.bootcamp_code, cohort.cohort_number, s.name)
-        saved = s.link.zep_nickname
         excluded: ExcludedReason | None = None
         if s.status != ENROLLED:
             excluded = "not_enrolled"
-        elif is_paused(s.link, today):
+        elif is_paused(s.link.paused_from, s.link.paused_until, today):
             excluded = "paused"
         entries.append(
             RosterEntry(
                 student=s,
-                default_nickname=default,
-                nickname=saved or default,
-                nickname_source="saved" if saved else "default",
-                needs_nickname=(
-                    s.status == ENROLLED and not saved and unsaved_names.get(s.name, 0) > 1
-                ),
+                duplicate_name=names[s.name] > 1,
                 monitored=excluded is None,
                 excluded_reason=excluded,
             )
@@ -124,9 +115,9 @@ class AttendanceRosterService:
         self._clock = clock
 
     async def roster(self, cohort_id: uuid.UUID) -> RosterView:
-        cohort = await self._cohort(cohort_id)
+        await self._cohort(cohort_id)
         students = await self._directory.roster(cohort_id)
-        return RosterView(entries=build_entries(cohort, students, self._today()))
+        return RosterView(entries=build_entries(students, self._today()))
 
     async def update(
         self,
@@ -136,28 +127,35 @@ class AttendanceRosterService:
         *,
         actor_id: uuid.UUID,
     ) -> RosterEntry:
-        cohort = await self._cohort(cohort_id)
+        await self._cohort(cohort_id)
         students = await self._directory.roster(cohort_id)
         target = next((s for s in students if s.student_id == student_id), None)
         if target is None:
             raise NotFoundError("이 기수의 수강생이 아닙니다.", code="student_not_found")
-        default = default_nickname(cohort.bootcamp_code, cohort.cohort_number, target.name)
         nickname = (link.zep_nickname or "").strip() or None
-        if nickname == default:
-            nickname = None  # 기본값과 같으면 저장하지 않는다 (T18)
+        source: NicknameSource | None = None
+        if nickname is not None:
+            current = target.link
+            source = (
+                current.zep_nickname_source
+                if nickname == current.zep_nickname and current.zep_nickname_source
+                else "manual"
+            )
         discord = (link.discord_user_id or "").strip() or None
         reason = (link.pause_reason or "").strip() or None
         if link.paused_from is not None and reason is None:
             raise BusinessRuleViolation(
                 "일시 감시 제외 사유를 적어 주세요.", code="invalid_student_attendance"
             )
-        others = [s for s in students if s.student_id != student_id]
-        for other in others:
-            other_nickname = other.link.zep_nickname or default_nickname(
-                cohort.bootcamp_code, cohort.cohort_number, other.name
-            )
-            # 다른 수강생의 기본값이 같은 것은 동명이인이라 막지 않는다(저장 닉네임으로 구분)
-            if nickname is not None and nickname == other_nickname:
+        for other in students:
+            if other.student_id == student_id:
+                continue
+            other_nickname = other.link.zep_nickname
+            if (
+                nickname is not None
+                and other_nickname is not None
+                and nickname.casefold() == other_nickname.casefold()
+            ):
                 raise ConflictError(
                     f"같은 기수의 {other.name} 수강생이 이미 쓰는 ZEP 닉네임입니다.",
                     code="attendance_nickname_taken",
@@ -169,14 +167,14 @@ class AttendanceRosterService:
                 )
         saved = RosterLink(
             zep_nickname=nickname,
+            zep_nickname_source=source,
             discord_user_id=discord,
             paused_from=link.paused_from,
             paused_until=link.paused_until if link.paused_from else None,
             pause_reason=reason if link.paused_from else None,
         )
         await self._directory.save_roster_link(student_id, saved, actor_id=actor_id)
-        updated = [replace(s, link=saved) if s.student_id == student_id else s for s in students]
-        entries = build_entries(cohort, updated, self._today())
+        entries = build_entries(await self._directory.roster(cohort_id), self._today())
         return next(e for e in entries if e.student.student_id == student_id)
 
     async def _cohort(self, cohort_id: uuid.UUID) -> AttendanceCohort:

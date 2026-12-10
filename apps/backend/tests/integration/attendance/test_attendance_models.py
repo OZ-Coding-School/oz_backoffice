@@ -301,10 +301,16 @@ async def test_student_zep_and_discord_unique_within_cohort() -> None:
     for s in (a, b, c):
         await repo.add(s)
     # 아직 연결하지 않은 수강생(NULL)은 여럿이어도 된다
-    await StudentModel.filter(id=a.id).update(zep_nickname="김오즈", discord_user_id="111")
-    await StudentModel.filter(id=c.id).update(zep_nickname="김오즈", discord_user_id="111")
+    await StudentModel.filter(id=a.id).update(
+        zep_nickname="김오즈", zep_nickname_source="MANUAL", discord_user_id="111"
+    )
+    await StudentModel.filter(id=c.id).update(
+        zep_nickname="김오즈", zep_nickname_source="MANUAL", discord_user_id="111"
+    )
     with pytest.raises(IntegrityError):
-        await StudentModel.filter(id=b.id).update(zep_nickname="김오즈")
+        await StudentModel.filter(id=b.id).update(
+            zep_nickname="김오즈", zep_nickname_source="MANUAL"
+        )
     with pytest.raises(IntegrityError):
         await StudentModel.filter(id=b.id).update(discord_user_id="111")
 
@@ -343,6 +349,7 @@ async def test_roster_saves_keep_attendance_columns() -> None:
     await repo.add(student)
     attendance = {
         "zep_nickname": "김오즈/1조",
+        "zep_nickname_source": "MANUAL",
         "discord_user_id": "123456789012345678",
         "attendance_paused_from": date(2026, 12, 1),
         "attendance_paused_until": date(2026, 12, 3),

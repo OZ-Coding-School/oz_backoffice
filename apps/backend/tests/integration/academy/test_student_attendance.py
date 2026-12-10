@@ -1,12 +1,21 @@
-"""수강생 출결 연결 칸 (AT-4a, decisions T3): 저장·감사 로그·동기화가 덮어쓰지 않음·기수 안 유일."""
+"""수강생 출결 연결 칸 (AT-4a·AT-4c, decisions T3·T33): 저장·감사 로그·동기화가 덮어쓰지 않음·
+기수 안 유일·ZEP 닉네임 자동 채우기."""
 
 from datetime import UTC, date, datetime
 
 import pytest
+from tortoise.exceptions import IntegrityError
 
 from app.contexts.academy.application.student_attendance import StudentAttendanceService
+from app.contexts.academy.application.zep_nicknames import ZepNicknameRefresher
 from app.contexts.academy.domain.entities import StudentAttendanceLink
-from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
+from app.contexts.academy.domain.enums import ZepNicknameSource
+from app.contexts.academy.infrastructure.models import StudentModel
+from app.contexts.academy.infrastructure.repositories import (
+    TortoiseBootcampRepository,
+    TortoiseCohortRepository,
+    TortoiseStudentRepository,
+)
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.audit.infrastructure.models import AuditLogModel
 from app.contexts.audit.infrastructure.repositories import TortoiseAuditLogRepository
@@ -23,15 +32,28 @@ pytestmark = pytest.mark.integration
 NOW = datetime(2026, 12, 10, 1, 0, tzinfo=UTC)
 LINK = StudentAttendanceLink(
     zep_nickname="AH7_홍길동",
+    zep_nickname_source=ZepNicknameSource.MANUAL,
     discord_user_id="123456789012345678",
     paused_from=date(2026, 12, 10),
     pause_reason="병가",
 )
 
 
+def refresher() -> ZepNicknameRefresher:
+    clock = FixedClock(NOW)
+    return ZepNicknameRefresher(
+        students=TortoiseStudentRepository(),
+        cohorts=TortoiseCohortRepository(),
+        bootcamps=TortoiseBootcampRepository(),
+        audit=AuditRecorder(TortoiseAuditLogRepository(), clock),
+        clock=clock,
+    )
+
+
 def service() -> StudentAttendanceService:
     return StudentAttendanceService(
         students=TortoiseStudentRepository(),
+        nicknames=refresher(),
         audit=AuditRecorder(TortoiseAuditLogRepository(), FixedClock(NOW)),
         uow=UnitOfWork(),
     )
@@ -53,6 +75,7 @@ async def test_save_link_round_trip_audit_and_sync_keeps_it() -> None:
     assert len(logs) == 1
     assert logs[0].before == {
         "zep_nickname": None,
+        "zep_nickname_source": None,
         "discord_user_id": None,
         "paused_from": None,
         "paused_until": None,
@@ -83,7 +106,11 @@ async def test_unique_in_cohort_and_validation() -> None:
 
     with pytest.raises(ConflictError) as e:
         await service().save_link(
-            b.id, StudentAttendanceLink(zep_nickname=LINK.zep_nickname), actor_id=actor.id
+            b.id,
+            StudentAttendanceLink(
+                zep_nickname=LINK.zep_nickname, zep_nickname_source=ZepNicknameSource.MANUAL
+            ),
+            actor_id=actor.id,
         )
     assert e.value.code == "attendance_nickname_taken"
     with pytest.raises(ConflictError) as e:
@@ -100,6 +127,61 @@ async def test_unique_in_cohort_and_validation() -> None:
         {"paused_from": date(2026, 12, 2), "paused_until": date(2026, 12, 1), "pause_reason": "x"},
         {"paused_from": date(2026, 12, 2)},
         {"discord_user_id": "abc"},
+        {"zep_nickname": "닉"},  # 출처 없음
+        {"zep_nickname_source": ZepNicknameSource.AUTO},  # 닉네임 없음
     ):
         with pytest.raises(BusinessRuleViolation):
             StudentAttendanceLink(**bad)
+
+
+async def nick(student_id: object) -> tuple[str | None, str | None, datetime | None]:
+    row = await StudentModel.get(id=student_id)
+    return row.zep_nickname, row.zep_nickname_source, row.zep_nickname_changed_at
+
+
+async def test_auto_nicknames_fill_rename_and_revert() -> None:
+    actor = make_user()
+    await TortoiseUserRepository().add(actor)
+    cohort = await create_cohort("AH", cohort_number=7)
+    repo = TortoiseStudentRepository()
+    hong1 = make_student(cohort_id=cohort.id, name="홍길동")
+    kim = make_student(cohort_id=cohort.id, name="김수강")
+    for s in (hong1, kim):
+        await repo.add(s)
+
+    async with UnitOfWork():
+        assert await refresher().refresh([cohort.id]) == 2
+    assert await nick(hong1.id) == ("AH_07_홍길동", "AUTO", None)
+    assert await AuditLogModel.filter(action="academy.student.zep_nickname_auto").count() == 0
+
+    # 나중에 같은 이름이 들어오면 기존은 A, 새 사람은 B (값을 서로 바꿔도 유니크가 깨지지 않음)
+    hong2 = make_student(cohort_id=cohort.id, name="홍길동")
+    await repo.add(hong2)
+    async with UnitOfWork():
+        assert await refresher().refresh([cohort.id]) == 2
+        assert await refresher().refresh([cohort.id]) == 0  # 멱등
+    assert await nick(hong1.id) == ("AH_07_홍길동A", "AUTO", NOW)
+    assert await nick(hong2.id) == ("AH_07_홍길동B", "AUTO", None)
+    logs = await AuditLogModel.filter(action="academy.student.zep_nickname_auto")
+    assert [(log.before, log.after) for log in logs] == [
+        ({"zep_nickname": "AH_07_홍길동"}, {"zep_nickname": "AH_07_홍길동A"})
+    ]
+
+    # 직접 지정 → 자동으로 되돌리면 바로 다시 채운다
+    manual = StudentAttendanceLink(
+        zep_nickname="김씨", zep_nickname_source=ZepNicknameSource.MANUAL
+    )
+    await service().save_link(kim.id, manual, actor_id=actor.id)
+    assert await nick(kim.id) == ("김씨", "MANUAL", None)
+    await service().save_link(kim.id, StudentAttendanceLink(), actor_id=actor.id)
+    assert await nick(kim.id) == ("AH_07_김수강", "AUTO", None)
+
+
+async def test_source_check_constraint() -> None:
+    cohort = await create_cohort()
+    student = make_student(cohort_id=cohort.id)
+    await TortoiseStudentRepository().add(student)
+    with pytest.raises(IntegrityError):
+        await StudentModel.filter(id=student.id).update(zep_nickname="닉")
+    with pytest.raises(IntegrityError):
+        await StudentModel.filter(id=student.id).update(zep_nickname_source="AUTO")

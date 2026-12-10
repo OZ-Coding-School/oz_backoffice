@@ -508,7 +508,9 @@ Table students {
   enrolled_at date [not null, note: "등록일"]
   ended_at date [null, note: "수료/중도포기 등 종료일"]
   end_reason varchar(200) [null, note: "종료 사유"]
-  zep_nickname varchar(100) [null, note: "출결 감시 ZEP 계정 닉네임 (T3, 동기화가 덮어쓰지 않음)"]
+  zep_nickname varchar(100) [null, note: "출결 감시 ZEP 계정 닉네임 (T3·T33). AUTO는 `과정코드_기수(2자리)_이름` + 동명이인 A·B·C로 명단 동기화가 다시 계산, MANUAL은 운영진 값"]
+  zep_nickname_source varchar(10) [null, note: "AUTO · MANUAL (T33). 닉네임이 있을 때만"]
+  zep_nickname_changed_at timestamptz [null, note: "자동 닉네임이 처음 채운 뒤 바뀐 시각 (동명이인 추가·이름 변경, T33)"]
   discord_user_id varchar(32) [null, note: "출결 안내 Discord 사용자 ID (T3)"]
   attendance_paused_from date [null, note: "일시 감시 제외 시작일 (T3)"]
   attendance_paused_until date [null, note: "일시 감시 제외 끝일. null이면 끝 없음"]
@@ -526,6 +528,7 @@ Table students {
   checks {
     `ended_at IS NULL OR enrolled_at <= ended_at` [name: "check_students_period"]
     `phone_number IS NULL OR phone_number ~ '^01[0-9]{8,9}$'` [name: "check_students_phone_number"]
+    `zep_nickname_source IN ('AUTO', 'MANUAL') AND (zep_nickname IS NULL) = (zep_nickname_source IS NULL)` [name: "check_students_zep_nickname_source"]
     `(attendance_paused_from IS NULL AND attendance_paused_until IS NULL AND attendance_pause_reason IS NULL) OR (attendance_paused_from IS NOT NULL AND (attendance_paused_until IS NULL OR attendance_paused_until >= attendance_paused_from))` [name: "check_students_attendance_pause"]
   }
 }

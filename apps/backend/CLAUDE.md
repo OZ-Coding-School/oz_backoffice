@@ -80,6 +80,7 @@ docker compose exec api aerich upgrade                 # 적용
 
 docker compose exec api python -m app.cli create-super-admin <email> [--name 이름]  # 최고 관리자 등록 (멱등)
 docker compose exec api python -m app.cli seed-dev-org # 개발용 부서·팀·직위(권한·데이터 범위)·과정 담당 팀 (멱등, local·test 전용, A62·A87)
+docker compose exec api python -m app.cli fill-zep-nicknames  # 모든 기수 수강생 ZEP 닉네임 자동 채우기 (멱등, T33)
 docker compose exec api python -m app.cli send-test-mail <받는주소>  # 현재 MAIL_DRIVER로 확인 메일 발송 (Gmail 설정 확인)
 ```
 

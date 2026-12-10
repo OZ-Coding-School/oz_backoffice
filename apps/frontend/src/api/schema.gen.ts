@@ -5851,10 +5851,15 @@ export interface components {
              */
             monitored: number;
             /**
-             * Needs Nickname
-             * @description 동명이인 - ZEP 닉네임 구분 필요
+             * Duplicate Name
+             * @description 동명이인 (자동 닉네임에 구분자)
              */
-            needs_nickname: number;
+            duplicate_name: number;
+            /**
+             * No Nickname
+             * @description 닉네임 없음
+             */
+            no_nickname: number;
         };
         /** AttendanceRosterEntryResponse */
         AttendanceRosterEntryResponse: {
@@ -5872,25 +5877,24 @@ export interface components {
             status: string;
             /**
              * Zep Nickname
-             * @description 판정에 쓰는 닉네임 (저장값 또는 기본값)
+             * @description 판정에 쓰는 ZEP 닉네임 (없으면 null — 자동 값이 다른 수강생의 직접 지정 값과 겹침)
              */
-            zep_nickname: string;
+            zep_nickname: string | null;
             /**
              * Zep Nickname Source
-             * @description saved 저장값 · default 기본값
-             * @enum {string}
+             * @description auto 자동 · manual 운영진 지정
              */
-            zep_nickname_source: "saved" | "default";
+            zep_nickname_source: ("auto" | "manual") | null;
             /**
-             * Default Zep Nickname
-             * @description 기본값 `과정코드_기수_이름`
+             * Zep Nickname Changed At
+             * @description 자동 닉네임이 처음 채운 뒤 바뀐 시각 (동명이인 추가·이름 변경). 수강생이 ZEP 닉네임을 바꿔야 한다는 뜻
              */
-            default_zep_nickname: string;
+            zep_nickname_changed_at: string | null;
             /**
-             * Needs Nickname
-             * @description 동명이인 - ZEP 닉네임 구분 필요 (닉네임을 저장하면 false)
+             * Duplicate Name
+             * @description 같은 기수에 같은 이름이 있어 자동 닉네임에 A·B·C 구분자를 붙임
              */
-            needs_nickname: boolean;
+            duplicate_name: boolean;
             /** Discord User Id */
             discord_user_id: string | null;
             /** Paused From */
@@ -5914,7 +5918,7 @@ export interface components {
         AttendanceRosterLinkFields: {
             /**
              * Zep Nickname
-             * @description ZEP 닉네임. 비우거나 기본값(`과정코드_기수_이름`)과 같으면 기본값을 쓴다
+             * @description ZEP 닉네임. 비우면 자동(`과정코드_기수(2자리)_이름` + 동명이인 A·B·C)으로 되돌리고, 지금 값과 다르면 직접 지정(manual)
              */
             zep_nickname: string | null;
             /**

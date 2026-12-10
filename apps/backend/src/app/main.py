@@ -146,7 +146,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.student_detail = StudentDetailComposer(app.state.student_queries)
     # 디스코드 › 서버의 기수 연결은 학사 서비스로 cohorts.discord_guild_id를 바꾼다 (G4)
     app.state.discord_cohort_links = DiscordCohortLinksComposer(app.state.audit_recorder)
-    app.state.attendance_cohorts = AttendanceCohortsComposer(app.state.audit_recorder)
+    app.state.attendance_cohorts = AttendanceCohortsComposer(app.state.audit_recorder, clock)
     # 메시지 변수의 기수 정보·담당자 태그 (G12·G13)
     app.state.discord_message_contexts = DiscordMessageContextComposer()
     app.state.discord_task_cohorts = DiscordTaskCohortsComposer()
