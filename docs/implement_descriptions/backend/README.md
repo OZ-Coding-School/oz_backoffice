@@ -180,3 +180,4 @@
 | 176 | [출결 수강생 연결 목록·수정 (AT-4a)](176_attendance_roster.md) | 완료 (#317) |
 | 177 | [출결 디스코드 서버 멤버·시험 DM (AT-4b)](177_attendance_discord_tools.md) | 완료 (#318) |
 | 178 | [수강생 ZEP 닉네임 자동 채우기 (AT-4c)](178_attendance_zep_nickname_auto.md) | 완료 (#319) |
+| 179 | [출결 판정 도메인 ① ZEP 로그 파서·닉네임 조회·감시 구간 (AT-5a)](179_attendance_zep_log_parser.md) | 완료 |
