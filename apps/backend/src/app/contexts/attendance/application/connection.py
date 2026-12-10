@@ -29,7 +29,7 @@ class SlackStatus:
     team_id: str | None = None
     team_name: str | None = None
     bot_name: str | None = None
-    team_matches: bool | None = None  # SLACK_TEAM_ID가 있으면 일치 여부
+    team_matches: bool | None = None  # SLACK_WORKSPACE_ID가 있으면 일치 여부
     error: str | None = None
 
 

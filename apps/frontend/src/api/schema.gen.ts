@@ -5396,7 +5396,7 @@ export interface components {
             bot_name?: string | null;
             /**
              * Team Matches
-             * @description SLACK_TEAM_ID와 같은 워크스페이스인지 (설정이 없으면 null)
+             * @description SLACK_WORKSPACE_ID와 같은 워크스페이스인지 (설정이 없으면 null)
              */
             team_matches?: boolean | null;
             /**

@@ -210,7 +210,7 @@ gcloud pubsub subscriptions create oz-meet-events-pull \
 3. **Basic Information → Signing Secret**을 복사한다. 워크스페이스 ID(`T…`)는 연결 상태 화면(`GET /api/v1/admin/attendance/connection`)의 `team_id`로도 확인할 수 있다.
 4. **Event Subscriptions**: 켜고 Request URL `https://<백엔드>/api/v1/integrations/slack/events`(Slack이 `url_verification`으로 확인하므로 AT-6 배포 뒤에 넣는다), **Subscribe to bot events**에 `message.channels`·`message.groups`. **Interactivity**: Request URL `https://<백엔드>/api/v1/integrations/slack/interactions`(AT-9 뒤). 바꾸면 앱을 다시 설치한다.
 5. **ZEP 로그 채널**과 **과정별 Slack 알림 채널**에 봇을 초대한다(`/invite @봇`). 출결 설정 화면의 [채널 만들기]로 만든 채널에는 봇이 이미 들어가 있다. 봇은 들어간 채널의 새 메시지만 받는다. 채널 ID(`C…`)는 채널 정보 맨 아래에서 복사해 기수 감시 설정·과정 알림 채널에 넣는다.
-6. 환경 변수: `SLACK_DRIVER=slack`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID`.
+6. 환경 변수: `SLACK_DRIVER=slack`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_WORKSPACE_ID`.
 
 ### 9-2. Discord 봇 (디스코드 관리와 공유, T10)
 1. [Discord Developer Portal](https://discord.com/developers/applications)에서 앱 → Bot을 만들고 **토큰**을 복사한다.
