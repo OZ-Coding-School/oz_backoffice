@@ -1,7 +1,7 @@
 # 176. 출결 수강생 연결 목록·수정 (AT-4a)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #317
 - 관련 결정: `docs/decisions.md` T3·T18·**T31**(새로 추가)
 - 계획: `docs/implement_plans/attendance_backend.md` AT-4a
 - 이전 기록: [175](175_attendance_slack_channel_create.md)
