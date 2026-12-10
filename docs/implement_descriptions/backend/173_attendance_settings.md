@@ -1,7 +1,7 @@
 # 173. 출결 테이블 정리·감시 설정·시작/중지·알림 담당·과정 알림 채널 (AT-3a)
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 상태: 완료
+- 관련 PR: #313
 - 관련 결정: `docs/decisions.md` T4·T9·T15·T19·T23·T24·**T28**(새로 추가)
 - 계획: `docs/implement_plans/attendance_backend.md` §3·§5 AT-3a
 - 이전 기록: [130](130_attendance_models.md) · [131](131_attendance_integrations.md)
