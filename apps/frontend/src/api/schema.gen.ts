@@ -4039,6 +4039,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/hrd/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resync Hrd Attendance
+         * @description 그날 HRD 출결을 다시 받아 일자 행을 덮어쓰고, 그날 'HRD 반영'을 체크한 확인 항목의
+         *     일치·불일치를 다시 매긴다(T49). 오늘 이후 날짜면 422 `attendance_hrd_sync_future`,
+         *     기수에 HRD 과정 ID가 없으면 404 `hrd_course_missing`, HRD 설정이 없으면 503
+         *     `hrd_not_configured`, 호출이 실패하면 503 `hrd_unavailable`.
+         */
+        post: operations["resync_hrd_attendance_api_v1_admin_cohorts__cohort_id__attendance_hrd_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/guilds": {
         parameters: {
             query?: never;
@@ -9990,6 +10013,53 @@ export interface components {
             bootcamp_name: string;
             /** Cohort Number */
             cohort_number: number;
+        };
+        /** HrdSyncRequest */
+        HrdSyncRequest: {
+            /**
+             * Date
+             * Format: date
+             * @description 다시 동기화할 날짜 (한국 날짜, 오늘까지)
+             */
+            date: string;
+        };
+        /** HrdSyncResultResponse */
+        HrdSyncResultResponse: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Hrd Rows
+             * @description 그날 HRD 출결 행 수
+             */
+            hrd_rows: number;
+            /**
+             * Created
+             * @description 새로 만든 일자 행
+             */
+            created: number;
+            /**
+             * Updated
+             * @description HRD 값이 바뀐 일자 행
+             */
+            updated: number;
+            /**
+             * Unlinked
+             * @description 수강생과 연결되지 않아 저장하지 않은 HRD 행
+             */
+            unlinked: number;
+            /**
+             * Recheck Match
+             * @description 'HRD 반영' 체크한 확인 항목 중 HRD와 일치
+             */
+            recheck_match: number;
+            /**
+             * Recheck Mismatch
+             * @description 'HRD 반영' 체크한 확인 항목 중 불일치
+             */
+            recheck_mismatch: number;
         };
         /** HrdTraineeResponse */
         HrdTraineeResponse: {
@@ -21504,6 +21574,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceRosterEntryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resync_hrd_attendance_api_v1_admin_cohorts__cohort_id__attendance_hrd_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HrdSyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HrdSyncResultResponse"];
                 };
             };
             /** @description Validation Error */

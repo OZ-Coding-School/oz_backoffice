@@ -14591,6 +14591,65 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/hrd/sync": {
+      "post": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Resync Hrd Attendance",
+        "description": "그날 HRD 출결을 다시 받아 일자 행을 덮어쓰고, 그날 'HRD 반영'을 체크한 확인 항목의\n일치·불일치를 다시 매긴다(T49). 오늘 이후 날짜면 422 `attendance_hrd_sync_future`,\n기수에 HRD 과정 ID가 없으면 404 `hrd_course_missing`, HRD 설정이 없으면 503\n`hrd_not_configured`, 호출이 실패하면 503 `hrd_unavailable`.",
+        "operationId": "resync_hrd_attendance_api_v1_admin_cohorts__cohort_id__attendance_hrd_sync_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HrdSyncRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HrdSyncResultResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/discord/guilds": {
       "get": {
         "tags": [
@@ -32030,6 +32089,71 @@
           "cohort_number"
         ],
         "title": "HrdLinkedCohort"
+      },
+      "HrdSyncRequest": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date",
+            "description": "다시 동기화할 날짜 (한국 날짜, 오늘까지)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date"
+        ],
+        "title": "HrdSyncRequest"
+      },
+      "HrdSyncResultResponse": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "hrd_rows": {
+            "type": "integer",
+            "title": "Hrd Rows",
+            "description": "그날 HRD 출결 행 수"
+          },
+          "created": {
+            "type": "integer",
+            "title": "Created",
+            "description": "새로 만든 일자 행"
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated",
+            "description": "HRD 값이 바뀐 일자 행"
+          },
+          "unlinked": {
+            "type": "integer",
+            "title": "Unlinked",
+            "description": "수강생과 연결되지 않아 저장하지 않은 HRD 행"
+          },
+          "recheck_match": {
+            "type": "integer",
+            "title": "Recheck Match",
+            "description": "'HRD 반영' 체크한 확인 항목 중 HRD와 일치"
+          },
+          "recheck_mismatch": {
+            "type": "integer",
+            "title": "Recheck Mismatch",
+            "description": "'HRD 반영' 체크한 확인 항목 중 불일치"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "hrd_rows",
+          "created",
+          "updated",
+          "unlinked",
+          "recheck_match",
+          "recheck_mismatch"
+        ],
+        "title": "HrdSyncResultResponse"
       },
       "HrdTraineeResponse": {
         "properties": {
