@@ -119,10 +119,10 @@
 | --- | --- | --- |
 | `attendance_settings` | 지움 `daily_break_limit_minutes`·`admin_basis`·`reentry_wait_minutes`, 더함 퇴실 마감(기본 종료 + 60분), `break_limit_minutes` CHECK 10~30, `entry_minute`·`exit_minute`은 정규 일정 시작·종료 (T37) | AT-6 |
 | `students` | 더함 HRD 훈련생 ID(`varchar null`, 기수 안 유일) (T43)·생년월일(`date null`, Airtable 원천) (T46) | AT-7a |
-| `zep_daily_logs` | **삭제** (T43) | AT-8 |
-| `attendance_days` | **새로** (§3.3) | AT-8 |
-| `attendance_breaks` | **새로** (§3.4) | AT-8 |
-| `attendance_issues` | **새로** (§3.5) | AT-8 |
+| `zep_daily_logs` | **삭제** (T43), 발송 큐 `zep_daily_log_id`도 (T48) | AT-8a |
+| `attendance_days` | **새로** (§3.3) | AT-8a |
+| `attendance_breaks` | **새로** (§3.4) | AT-8a |
+| `attendance_issues` | **새로** (§3.5) | AT-8a |
 | `attendance_deliveries` | 연결 칸을 일자·휴식·확인 항목으로, 종류 정리 | AT-13 |
 - 칸 이름·인덱스는 그 PR에서 확정하고 `docs/database_schema_v2.dbml`도 같은 커밋에서 고친다(`@dbml/core` 검증).
 
@@ -208,11 +208,13 @@
 - 실제 호출 확인(2026-12-15): 요청 주소는 실제 API로 302를 보내고 `returnJSON`은 JSON 문자열. 당일 입실·퇴실 시각은 바로 반영되지만 **출결 코드는 퇴실 전까지 `02`(결석)**, 일찍 나가면 `05`(조퇴) → 당일 판단은 입실·퇴실 시각으로, 확정 코드는 다음 날 재조회로(AT-8·AT-9)
 - 테스트: respx로 응답 고정, 파서 경계, 연결 규칙
 
-### AT-8. 기록 테이블 3개·HRD 조회 작업
-- 마이그레이션: `zep_daily_logs` 삭제, `attendance_days`·`attendance_breaks`·`attendance_issues`(§3.3~3.5)
+### AT-8a. 기록 테이블 3개 (T48, 구현 기록 184)
+- 마이그레이션 59: `zep_daily_logs` 삭제(발송 큐의 `zep_daily_log_id`도), `attendance_days`·`attendance_breaks`·`attendance_issues`(§3.3~3.5)
+- 테스트: 제약(값·관계·부분 유니크·복합 FK), 마이그레이션 왕복
+
+### AT-8b. HRD 조회 작업
 - `attendance.hrd_poll`(5분)·`attendance.hrd_recheck`(다음 날): 일자 행 HRD 칸 upsert, 바뀐 것만 갱신
-- 범위가 크면 테이블과 조회 작업을 두 PR로 나눈다(그때 확인)
-- 테스트: 제약, upsert 멱등, 다음 날 덮어쓰기, 감시 꺼짐·감시일 아님
+- 테스트: upsert 멱등, 다음 날 덮어쓰기, 감시 꺼짐·감시일 아님
 
 ### AT-9. 판정 도메인 다시 만들기
 - AT-5b의 `state.py`·`judgement.py`를 §4.2·§4.3으로 다시 쓴다(입력 형식·`due` 방식·테스트 틀은 이어서 쓴다). 월 경고 횟수는 입력으로 받는다
@@ -276,7 +278,8 @@
 - [x] AT-6 설정 칸 정리·시각 계산 (#323, 구현 기록 181)
 - [x] AT-7a 생년월일·HRD 훈련생 ID 칸 (#324, 구현 기록 182)
 - [x] AT-7b HRD 클라이언트·수강생 연결 (#325, 구현 기록 183)
-- [ ] AT-8 기록 테이블 3개·HRD 조회 작업
+- [x] AT-8a 기록 테이블 3개 (#326, 구현 기록 184)
+- [ ] AT-8b HRD 조회 작업
 - [ ] AT-9 판정 도메인 다시 만들기
 - [ ] AT-10 ZEP 수신 연결 🔒
 - [ ] AT-11 1분 작업
