@@ -1,7 +1,7 @@
 # 187. 출결 판정 도메인 (AT-9)
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #329
 - 관련 결정: `docs/decisions.md` T39·T40·T41·T45·**T51**
 - 계획: `docs/implement_plans/attendance_backend.md` §4.2·§4.3, AT-9
 - 이전 기록: [180](180_attendance_judgement.md)(AT-5b, 다시 만듦), [185](185_attendance_hrd_poll.md)

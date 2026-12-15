@@ -188,4 +188,4 @@
 | 184 | [출결 기록 테이블 3개 (AT-8a)](184_attendance_record_tables.md) | 완료 (#326) |
 | 185 | [HRD 출결 조회 작업 (AT-8b)](185_attendance_hrd_poll.md) | 완료 (#327) |
 | 186 | [HRD 훈련생 ID를 Airtable `고유 ID`로 (AT-7c)](186_hrd_trainee_id_from_airtable.md) | 완료 (#328) |
-| 187 | [출결 판정 도메인 (AT-9)](187_attendance_judgement.md) | PR 진행 중 |
+| 187 | [출결 판정 도메인 (AT-9)](187_attendance_judgement.md) | 완료 (#329) |
