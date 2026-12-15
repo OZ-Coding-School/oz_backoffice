@@ -172,6 +172,7 @@ ATTENDANCE_LINK_COLUMNS = {
     "paused_from": "attendance_paused_from",
     "paused_until": "attendance_paused_until",
     "pause_reason": "attendance_pause_reason",
+    "hrd_trainee_id": "hrd_trainee_id",
 }
 
 
@@ -271,6 +272,11 @@ class TortoiseStudentRepository(TortoiseRepository[Student, StudentModel]):
         try:
             await StudentModel.filter(id=student_id).update(**values)
         except IntegrityError as exc:
+            if "uid_students_cohort__59f64f" in str(exc) or "hrd_trainee_id" in str(exc):
+                raise ConflictError(
+                    "같은 기수의 다른 수강생에게 연결된 HRD 훈련생입니다.",
+                    code="attendance_hrd_trainee_taken",
+                ) from exc
             if "uid_students_cohort__27013c" in str(exc) or "zep_nickname" in str(exc):
                 raise ConflictError(
                     "같은 기수에 같은 ZEP 닉네임이 있습니다.", code="attendance_nickname_taken"

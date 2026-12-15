@@ -35,6 +35,7 @@ class RosterLink:
     paused_from: date | None = None
     paused_until: date | None = None
     pause_reason: str | None = None
+    hrd_trainee_id: str | None = None  # HRD-Net 훈련생 ID (T47). 연결은 HrdLinkService
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +44,7 @@ class RosterStudent:
     name: str
     status: str  # 수강 상태 (EnrollmentStatus 값)
     link: RosterLink
+    birth_date: date | None = None  # HRD 자동 연결용 (T46)
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +70,10 @@ class RosterView:
     @property
     def no_nickname_count(self) -> int:
         return sum(not e.student.link.zep_nickname for e in self.entries)
+
+    @property
+    def hrd_unlinked_count(self) -> int:
+        return sum(not e.student.link.hrd_trainee_id for e in self.entries)
 
 
 class RosterDirectory(Protocol):
@@ -167,6 +173,7 @@ class AttendanceRosterService:
             paused_from=link.paused_from,
             paused_until=link.paused_until if link.paused_from else None,
             pause_reason=reason if link.paused_from else None,
+            hrd_trainee_id=target.link.hrd_trainee_id,  # HRD 연결은 이 API로 바꾸지 않는다
         )
         await self._directory.save_roster_link(student_id, saved, actor_id=actor_id)
         entries = build_entries(await self._directory.roster(cohort_id), self._today())
