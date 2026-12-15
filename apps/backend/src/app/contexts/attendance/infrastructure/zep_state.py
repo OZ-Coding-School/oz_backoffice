@@ -1,158 +1,42 @@
-"""수강생 하루 ZEP 상태의 Redis 저장 (계획 §2.4, decisions T52).
+"""수강생 ZEP 처리의 Redis 조정 (계획 §2.4, decisions T52·T53).
 
-- `oz:attendance:student:{cohort_id}:{student_id}`: 상태 JSON + 만들 때의 감시 시작 시각, 2일 TTL.
+수강생 현재 상태는 DB `attendance_presences`에 둔다(T53 ⑥). Redis에는 잃어도 되는 것만 둔다.
 - `oz:attendance:due`: 다음 확인 시각 정렬 집합(멤버 `{cohort_id}:{student_id}`, 1분 작업이 쓴다).
 - `oz:attendance:lock:{cohort_id}:{student_id}`: 수강생 잠금 10초. 잡지 못하면 잠깐 기다린다.
 """
 
 import asyncio
-import json
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timedelta
-from typing import Any
+from datetime import datetime
 
 from redis.asyncio import Redis
 
-from app.contexts.attendance.domain.enums import BreakKind
-from app.contexts.attendance.domain.state import OpenInterval, SlackRef, StudentDayState
 from app.shared.errors import ServiceUnavailableError
 
-STATE_TTL_SECONDS = 2 * 24 * 60 * 60
 LOCK_TTL_MS = 10_000
 LOCK_WAIT_SECONDS = 5.0
 LOCK_RETRY_SECONDS = 0.05
 DUE_KEY = "oz:attendance:due"
 
 
-def state_key(cohort_id: uuid.UUID, student_id: uuid.UUID) -> str:
-    return f"oz:attendance:student:{cohort_id}:{student_id}"
-
-
 def due_member(cohort_id: uuid.UUID, student_id: uuid.UUID) -> str:
     return f"{cohort_id}:{student_id}"
 
 
-# ---------------------------------------------------------------- JSON
-def _time(value: datetime | None) -> str | None:
-    return value.isoformat() if value is not None else None
-
-
-def _parse_time(value: Any) -> datetime | None:
-    return datetime.fromisoformat(value) if value else None
-
-
-def _ref(value: SlackRef | None) -> dict[str, str] | None:
-    return {"ts": value.ts, "text": value.text} if value is not None else None
-
-
-def _parse_ref(value: Any) -> SlackRef | None:
-    return SlackRef(ts=value["ts"], text=value["text"]) if value else None
-
-
-def _interval(value: OpenInterval | None) -> dict[str, Any] | None:
-    if value is None:
-        return None
-    return {
-        "kind": value.kind.value,
-        "since": value.since.isoformat(),
-        "start": _ref(value.start),
-        "break_id": str(value.break_id) if value.break_id else None,
-        "over_limit_seq": value.over_limit_seq,
-        "over_daily": value.over_daily,
-        "written_minutes": value.written_minutes,
-    }
-
-
-def _parse_interval(value: Any) -> OpenInterval | None:
-    if not value:
-        return None
-    since = _parse_time(value["since"])
-    if since is None:
-        raise ValueError("구간 시작 시각이 없습니다.")
-    return OpenInterval(
-        kind=BreakKind(value["kind"]),
-        since=since,
-        start=_parse_ref(value["start"]),
-        break_id=uuid.UUID(value["break_id"]) if value["break_id"] else None,
-        over_limit_seq=value["over_limit_seq"],
-        over_daily=value["over_daily"],
-        written_minutes=value["written_minutes"],
-    )
-
-
-def dump_state(s: StudentDayState) -> str:
-    return json.dumps(
-        {
-            "day": s.day.isoformat(),
-            "known": s.known,
-            "online": s.online,
-            "camera_on": s.camera_on,
-            "zep_entered_at": _time(s.zep_entered_at),
-            "ready_at": _time(s.ready_at),
-            "break_total": s.break_total.total_seconds(),
-            "handled_break": s.handled_break.total_seconds(),
-            "month_over_count": s.month_over_count,
-            "daily_exceeded": s.daily_exceeded,
-            "open_break": _interval(s.open_break),
-            "open_exit": _interval(s.open_exit),
-            "ended": s.ended,
-            "last_event_at": _time(s.last_event_at),
-        },
-        ensure_ascii=False,
-    )
-
-
-def load_state(raw: str | bytes) -> StudentDayState:
-    v = json.loads(raw)
-    return StudentDayState(
-        day=date.fromisoformat(v["day"]),
-        known=v["known"],
-        online=v["online"],
-        camera_on=v["camera_on"],
-        zep_entered_at=_parse_time(v["zep_entered_at"]),
-        ready_at=_parse_time(v["ready_at"]),
-        break_total=timedelta(seconds=v["break_total"]),
-        handled_break=timedelta(seconds=v["handled_break"]),
-        month_over_count=v["month_over_count"],
-        daily_exceeded=v["daily_exceeded"],
-        open_break=_parse_interval(v["open_break"]),
-        open_exit=_parse_interval(v["open_exit"]),
-        ended=v["ended"],
-        last_event_at=_parse_time(v["last_event_at"]),
-    )
-
-
-# ---------------------------------------------------------------- 저장소
-class RedisZepStateStore:
+class RedisZepCoordinator:
     def __init__(self, redis: "Redis") -> None:
         self._redis = redis
 
-    async def load(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> StudentDayState | None:
-        raw = await self._redis.get(state_key(cohort_id, student_id))
-        if raw is None:
-            return None
-        try:
-            return load_state(raw)
-        except (ValueError, KeyError, TypeError):  # 형식이 바뀐 옛 값은 없는 것으로 본다
-            return None
-
-    async def store(
-        self,
-        cohort_id: uuid.UUID,
-        student_id: uuid.UUID,
-        state: StudentDayState,
-        due: datetime | None,
+    async def set_due(
+        self, cohort_id: uuid.UUID, student_id: uuid.UUID, due: datetime | None
     ) -> None:
         member = due_member(cohort_id, student_id)
-        async with self._redis.pipeline(transaction=True) as pipe:
-            pipe.set(state_key(cohort_id, student_id), dump_state(state), ex=STATE_TTL_SECONDS)
-            if due is None:
-                pipe.zrem(DUE_KEY, member)
-            else:
-                pipe.zadd(DUE_KEY, {member: due.timestamp()})
-            await pipe.execute()
+        if due is None:
+            await self._redis.zrem(DUE_KEY, member)
+        else:
+            await self._redis.zadd(DUE_KEY, {member: due.timestamp()})
 
     @asynccontextmanager
     async def lock(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> AsyncIterator[None]:

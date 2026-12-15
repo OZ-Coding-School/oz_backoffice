@@ -53,10 +53,9 @@ def _log_results(label: str, results: dict[uuid.UUID, list[HrdSyncResult] | str]
             logger.warning("HRD %s 실패 (기수 %s): %s", label, cohort_id, result)
             continue
         for r in result:
-            if r.created or r.updated or r.unlinked or r.recheck_match or r.recheck_mismatch:
+            if r.created or r.updated or r.unlinked:
                 logger.info(
-                    "HRD %s (기수 %s, %s): 행 %d, 새로 %d, 바뀜 %d, 연결 안 됨 %d, "
-                    "반영 일치 %d·불일치 %d",
+                    "HRD %s (기수 %s, %s): 행 %d, 새로 %d, 바뀜 %d, 연결 안 됨 %d",
                     label,
                     cohort_id,
                     r.day,
@@ -64,8 +63,6 @@ def _log_results(label: str, results: dict[uuid.UUID, list[HrdSyncResult] | str]
                     r.created,
                     r.updated,
                     r.unlinked,
-                    r.recheck_match,
-                    r.recheck_mismatch,
                 )
 
 

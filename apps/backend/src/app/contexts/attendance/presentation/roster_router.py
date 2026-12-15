@@ -319,18 +319,16 @@ class HrdSyncResultResponse(BaseModel):
     created: int = Field(description="새로 만든 일자 행")
     updated: int = Field(description="HRD 값이 바뀐 일자 행")
     unlinked: int = Field(description="수강생과 연결되지 않아 저장하지 않은 HRD 행")
-    recheck_match: int = Field(description="'HRD 반영' 체크한 확인 항목 중 HRD와 일치")
-    recheck_mismatch: int = Field(description="'HRD 반영' 체크한 확인 항목 중 불일치")
 
 
 @router.post("/cohorts/{cohort_id}/attendance/hrd/sync", response_model=HrdSyncResultResponse)
 async def resync_hrd_attendance(
     cohort_id: uuid.UUID, body: HrdSyncRequest, admin: MonitorManager, service: HrdSyncDep
 ) -> HrdSyncResultResponse:
-    """그날 HRD 출결을 다시 받아 일자 행을 덮어쓰고, 그날 'HRD 반영'을 체크한 확인 항목의
-    일치·불일치를 다시 매긴다(T49). 오늘 이후 날짜면 422 `attendance_hrd_sync_future`,
-    기수에 HRD 과정 ID가 없으면 404 `hrd_course_missing`, HRD 설정이 없으면 503
-    `hrd_not_configured`, 호출이 실패하면 503 `hrd_unavailable`."""
+    """그날 HRD 출결을 다시 받아 일자 행을 덮어쓴다(T49·T53).
+    오늘 이후 날짜면 422 `attendance_hrd_sync_future`, 기수에 HRD 과정 ID가 없으면 404
+    `hrd_course_missing`, HRD 설정이 없으면 503 `hrd_not_configured`,
+    호출이 실패하면 503 `hrd_unavailable`."""
     result = await service.resync(cohort_id, body.date, actor_id=admin.id)
     return HrdSyncResultResponse(
         date=result.day,
@@ -338,6 +336,4 @@ async def resync_hrd_attendance(
         created=result.created,
         updated=result.updated,
         unlinked=result.unlinked,
-        recheck_match=result.recheck_match,
-        recheck_mismatch=result.recheck_mismatch,
     )

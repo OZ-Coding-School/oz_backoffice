@@ -24,7 +24,7 @@ from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
     TortoiseZepRecordStore,
 )
-from app.contexts.attendance.infrastructure.zep_state import RedisZepStateStore
+from app.contexts.attendance.infrastructure.zep_state import RedisZepCoordinator
 from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.dependencies import get_app_settings, get_clock
@@ -50,7 +50,7 @@ def get_ingest_service(
         settings=cast("ZepChannelSettings", TortoiseAttendanceSettingsRepository()),
         directory=cast("ZepIngestDirectory", request.app.state.attendance_cohorts),
         records=TortoiseZepRecordStore(),
-        states=RedisZepStateStore(redis),
+        coordinator=RedisZepCoordinator(redis),
         uow=UnitOfWork(),
     )
 

@@ -1,8 +1,8 @@
-"""HRD 출결 동기화 (decisions T38·T40·T49, 계획 AT-8b).
+"""HRD 출결 동기화 (decisions T38·T49·T53, 계획 AT-8b·AT-10c).
 
 - 5분 조회(`poll`): 진행 중 기수 전부의 감시일을 감시 시작 ~ 다음 날 0시 10분 동안 받는다.
-- 다음 날 재조회(`recheck_daily`, 매일 06:00): 전날(감시일이면)과, 어제까지 'HRD 반영'을 체크하고
-  아직 재조회하지 않은 확인 항목의 날짜를 다시 받아 덮어쓰고 일치·불일치를 매긴다.
+- 다음 날 재조회(`recheck_daily`, 매일 06:00): 전날이 감시일이면 다시 받아 덮어쓴다.
+  (확인 항목의 HRD 반영 비교는 없앴다. 출결 정정은 AT-12의 정정 기록, T53)
 - 날짜별 다시 동기화(`resync`): 운영진 버튼. 그날을 재조회와 같이 처리한다.
 
 월별 출결 한 번에 기수 한 달치가 온다. 수강생과 연결되지 않은 HRD 행은 저장하지 않고 건수만
@@ -17,13 +17,12 @@ from datetime import date, timedelta
 from typing import Protocol
 
 from app.contexts.attendance.application.roster import RosterStudent
-from app.contexts.attendance.domain.enums import HrdRecheckResult
-from app.contexts.attendance.domain.hrd_sync import HrdDayValues, poll_dates, recheck_result
+from app.contexts.attendance.domain.hrd_sync import HrdDayValues, poll_dates
 from app.contexts.attendance.domain.repositories import (
     AttendanceRecordStore,
     AttendanceSettingsRepository,
 )
-from app.contexts.attendance.domain.schedule import at_minute, is_monitoring_day
+from app.contexts.attendance.domain.schedule import is_monitoring_day
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.core.clock import Clock
@@ -63,8 +62,6 @@ class HrdSyncResult:
     created: int  # 새로 만든 일자 행
     updated: int  # HRD 칸이 바뀐 일자 행
     unlinked: int  # 수강생과 연결되지 않아 저장하지 않은 HRD 행
-    recheck_match: int = 0  # 'HRD 반영' 확인 항목 중 일치
-    recheck_mismatch: int = 0  # 불일치
 
 
 def _not_configured() -> ServiceUnavailableError:
@@ -120,13 +117,8 @@ class HrdAttendanceSyncService:
         holidays = await self._directory.public_holidays(yesterday, yesterday)
         plan: dict[uuid.UUID, list[date]] = {}
         for cohort_id in await self._directory.ongoing_cohort_ids():
-            dates = await self._store.awaiting_recheck_dates(
-                cohort_id, reflected_before=at_minute(today, 0)
-            )
             if is_monitoring_day(await self._cohort_settings(cohort_id), yesterday, holidays):
-                dates.add(yesterday)
-            if dates:
-                plan[cohort_id] = sorted(dates)
+                plan[cohort_id] = [yesterday]
         return await self._run(plan, recheck=True)
 
     async def resync(
@@ -223,21 +215,12 @@ class HrdAttendanceSyncService:
                 now=now,
                 recheck=recheck,
             )
-            checks: list[tuple[uuid.UUID, HrdRecheckResult]] = []
-            if recheck:
-                for issue in await self._store.reflected_issues(cohort_id, day):
-                    current = values.get(issue.student_id)
-                    code = current.status_code if current else None
-                    checks.append((issue.issue_id, recheck_result(issue.result, code)))
-                await self._store.set_recheck(checks, now)
         return HrdSyncResult(
             day=day,
             hrd_rows=len(records),
             created=len(created),
             updated=len(changed),
             unlinked=unlinked,
-            recheck_match=sum(r == HrdRecheckResult.MATCH for _, r in checks),
-            recheck_mismatch=sum(r == HrdRecheckResult.MISMATCH for _, r in checks),
         )
 
     async def _cohort_settings(self, cohort_id: uuid.UUID) -> AttendanceSettings:

@@ -1,83 +1,135 @@
-"""수강생 하루 ZEP 상태와 전이 (AT-9, decisions T35·T39·T40·T51)."""
+"""수강생 ZEP 현재 상태와 그날 히스토리·구간 (AT-10c, decisions T35·T39·T51·T53·T54)."""
 
+import dataclasses
 import uuid
 from datetime import date, datetime, timedelta
 
 import pytest
 
-from app.contexts.attendance.domain.enums import BreakKind, IssueType
+from app.contexts.attendance.domain.enums import ONCE_PER_DAY, BreakKind, HistoryType
 from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import (
-    BreakRow,
-    IssueDraft,
+    DayRecord,
+    HistoryDraft,
+    IntervalRow,
     Outcome,
+    Presence,
     SlackRef,
-    StudentDayState,
     ZepEvent,
     advance,
     apply_event,
-    day_values,
     minutes,
-    next_due,
-    with_handled_break,
+    open_since,
 )
 from app.contexts.attendance.domain.zep_log import ZepAction
 from app.shared.time import KST
 
 pytestmark = pytest.mark.unit
 
-DAY = date(2026, 12, 10)  # 목요일, 기본 일정 10:00~18:50 · 점심 11:50~12:50
+DAY = date(2026, 12, 10)  # 목요일, 기본 일정 10:00~18:50 · 점심 11:50~12:50, 하루 휴식 80분
 SCHEDULE = DaySchedule.of(AttendanceSettings(cohort_id=uuid.uuid4()), DAY)
 
 ENTER, EXIT = ZepAction.ENTER, ZepAction.EXIT
 ON, OFF = ZepAction.CAMERA_ON, ZepAction.CAMERA_OFF
+H = HistoryType
 
 
-def kst(hour: int, minute: int = 0, second: int = 0) -> datetime:
-    return datetime(2026, 12, 10, hour, minute, second, tzinfo=KST)
+def kst(hour: int, minute: int = 0, second: int = 0, day: int = 10) -> datetime:
+    return datetime(2026, 12, day, hour, minute, second, tzinfo=KST)
 
 
 def m(value: float) -> timedelta:
     return timedelta(minutes=value)
 
 
-READY = datetime(2026, 12, 10, 9, 55, tzinfo=KST)
+READY = kst(9, 55)
 
 
 class Day:
-    """이벤트·시간을 차례로 반영하며 결과를 모은다."""
+    """저장소처럼 현재 상태·구간·히스토리를 들고, 이벤트·시간을 차례로 반영한다.
 
-    def __init__(self, state: StudentDayState | None = None) -> None:
-        self.state = state or StudentDayState.fresh(DAY)
-        self.rows: dict[uuid.UUID, BreakRow] = {}
-        self.issues: list[IssueDraft] = []
+    히스토리는 DB 유일 제약처럼 거른다(하루 한 번 유형·구간마다 1회 초과·메시지마다 퇴실/재입실).
+    """
+
+    def __init__(self, presence: Presence | None = None, *, month_over_before: int = 0) -> None:
+        self.presence = presence
+        self.rows: dict[uuid.UUID, IntervalRow] = {}
+        self.histories: list[HistoryDraft] = []
+        self.month_over_before = month_over_before
         self.last: Outcome | None = None
 
+    def record(self) -> DayRecord:
+        p = self.presence or Presence()
+
+        def current(kind: BreakKind) -> IntervalRow | None:
+            since = open_since(p, kind, SCHEDULE)
+            rows = self.rows.values()
+            return next((r for r in rows if r.kind is kind and r.started_at == since), None)
+
+        closed = sum(
+            r.minutes
+            for r in self.rows.values()
+            if r.ended_at is not None and (r.kind is BreakKind.CAMERA_OFF or r.counted_as_break)
+        )
+        over = sum(r.over_limit_seq is not None for r in self.rows.values())
+        return DayRecord(
+            break_row=current(BreakKind.CAMERA_OFF),
+            exit_row=current(BreakKind.ZEP_EXIT),
+            closed_break_minutes=closed,
+            month_over_count=self.month_over_before + over,
+            recorded=frozenset(h.type for h in self.histories if h.type in ONCE_PER_DAY),
+        )
+
+    def _keep(self, h: HistoryDraft) -> bool:
+        for old in self.histories:
+            if old.type is not h.type:
+                continue
+            if h.type in ONCE_PER_DAY:
+                return False
+            if h.type is H.BREAK_OVER_LIMIT and old.break_id == h.break_id:
+                return False
+            if h.type in (H.EXIT, H.REENTRY) and old.message == h.message:
+                return False
+        return True
+
     def _take(self, out: Outcome) -> Outcome:
-        self.state = out.state
-        self.rows.update({row.id: row for row in out.breaks})
-        self.issues.extend(out.issues)
         self.last = out
+        if out.ignored:
+            return out
+        self.presence = out.presence
+        self.rows.update({r.id: r for r in out.breaks})
+        self.histories += [h for h in out.histories if self._keep(h)]
         return out
 
     def ev(self, action: ZepAction, at: datetime) -> Outcome:
         message = SlackRef(ts=str(at.timestamp()), text=action.value)
-        return self._take(apply_event(self.state, ZepEvent(action, at, message), SCHEDULE))
+        event = ZepEvent(action, at, message)
+        return self._take(apply_event(self.presence, self.record(), event, SCHEDULE))
 
     def to(self, now: datetime) -> Outcome:
-        return self._take(advance(self.state, now, SCHEDULE))
+        return self._take(advance(self.presence or Presence(), self.record(), now, SCHEDULE))
 
     def ready(self, at: datetime = READY) -> "Day":
         self.ev(ENTER, at - m(1))
         self.ev(ON, at)
         return self
 
-    def types(self) -> list[IssueType]:
-        return [i.type for i in self.issues]
+    @property
+    def p(self) -> Presence:
+        assert self.presence is not None
+        return self.presence
 
-    def rows_of(self, kind: BreakKind) -> list[BreakRow]:
-        return sorted((r for r in self.rows.values() if r.kind is kind), key=lambda r: r.started_at)
+    def types(self) -> list[HistoryType]:
+        return [h.type for h in self.histories]
+
+    def of(self, t: HistoryType) -> HistoryDraft:
+        (found,) = [h for h in self.histories if h.type is t]
+        return found
+
+    def rows_of(self, kind: BreakKind) -> list[IntervalRow]:
+        rows = (r for r in self.rows.values() if r.kind is kind)
+        return sorted(rows, key=lambda r: r.started_at)
 
 
 def test_minutes_round_up() -> None:
@@ -88,306 +140,290 @@ def test_minutes_round_up() -> None:
 
 
 # ---------------------------------------------------------------- 입실
-def test_ready_on_time_has_no_issue() -> None:
+def test_ready_on_time_records_first_entry_only() -> None:
     d = Day().ready(kst(10, 10))  # 시작 + 유예 10분까지는 정상
-    assert d.issues == []
-    assert d.state.ready_at == kst(10, 10)
-    assert d.state.zep_entered_at == kst(10, 9)
+    assert d.types() == [H.FIRST_ENTRY]
+    first = d.of(H.FIRST_ENTRY)
+    assert (first.at, first.needs_check) == (kst(10, 9), False)
+    assert first.message is not None
+    assert d.p.online
+    assert d.p.camera_on
+    assert d.p.ready_at == kst(10, 10)
     assert d.last is not None
     assert d.last.due == SCHEDULE.end
 
 
 def test_ready_after_grace_is_zep_late_entry() -> None:
     d = Day().ready(kst(10, 10, 1))
-    assert d.types() == [IssueType.ZEP_LATE_ENTRY]
+    late = d.of(H.ZEP_LATE_ENTRY)
+    assert (late.at, late.needs_check) == (kst(10, 10, 1), True)
 
 
-def test_ready_only_once_and_entry_without_camera_is_not_ready() -> None:
+def test_ready_at_or_after_end_is_not_late_entry() -> None:
+    d = Day().ready(kst(18, 50))
+    assert d.types() == [H.FIRST_ENTRY]
+
+
+def test_entry_without_camera_is_not_ready() -> None:
     d = Day()
     d.ev(ENTER, kst(9, 50))
-    assert d.state.ready_at is None
+    assert d.p.ready_at is None
     d.ev(OFF, kst(10, 30))  # 준비 전 카메라 OFF는 휴식이 아님
-    assert d.state.open_break is None
-    d.ev(ON, kst(10, 40))
-    d.ev(OFF, kst(10, 45))
+    d.to(kst(10, 40))
+    assert d.rows == {}
+    d.ev(ON, kst(10, 40, 30))
+    d.ev(OFF, kst(10, 45, 30))
     d.ev(ON, kst(10, 50))
-    assert d.state.ready_at == kst(10, 40)
-    assert d.types() == [IssueType.ZEP_LATE_ENTRY]
+    assert d.p.ready_at == kst(10, 40, 30)  # 준비 시각은 처음 한 번
+    assert d.types() == [H.FIRST_ENTRY, H.ZEP_LATE_ENTRY]
 
 
-def test_camera_on_without_enter_counts_as_entry() -> None:
+def test_camera_event_without_enter_counts_as_entry() -> None:
     d = Day()
     d.ev(ON, kst(9, 59))
-    assert d.state.zep_entered_at == kst(9, 59)
-    assert d.state.online
-    assert d.state.camera_on
+    assert d.types() == [H.FIRST_ENTRY]
+    assert d.of(H.FIRST_ENTRY).at == kst(9, 59)
+    assert d.p.online
+    assert d.p.camera_on
+    assert d.p.ready_at == kst(9, 59)
 
 
-def test_ready_after_end_is_not_late() -> None:
-    d = Day().ready(kst(19, 0))
-    assert d.issues == []
+def test_first_entry_is_recorded_even_before_watch_start() -> None:
+    d = Day()
+    d.ev(ENTER, kst(8, 0))
+    d.ev(EXIT, kst(8, 30))  # 감시 시작(09:00) 전 퇴장·입장은 히스토리 없음
+    d.ev(ENTER, kst(8, 40))
+    assert d.types() == [H.FIRST_ENTRY]
 
 
 # ---------------------------------------------------------------- 휴식
-def test_break_row_created_when_counted_time_appears() -> None:
+def test_short_break_makes_closed_row_without_history() -> None:
     d = Day().ready()
-    out = d.ev(OFF, kst(10, 30))
-    assert out.breaks == ()
-    assert out.due == kst(10, 30)  # 첫 구간 시각에 행을 만든다
-    out = d.to(kst(10, 30, 30))
-    (row,) = out.breaks
-    assert row.kind is BreakKind.CAMERA_OFF
-    assert row.started_at == kst(10, 30)
-    assert row.ended_at is None
-    assert row.minutes == 1
-    assert out.due == kst(10, 50)  # 1회 제한 20분에 닿는 시각
-    (row,) = d.to(kst(10, 40)).breaks  # 진행 중에는 분이 바뀔 때마다 다시 쓴다 (T52 ③)
-    assert row.minutes == 10
-    assert d.to(kst(10, 40)).breaks == ()  # 분이 그대로면 쓰지 않는다
+    d.ev(OFF, kst(10, 30))
+    d.ev(ON, kst(10, 40))
+    (row,) = d.rows_of(BreakKind.CAMERA_OFF)
+    assert (row.started_at, row.ended_at, row.minutes) == (kst(10, 30), kst(10, 40), 10)
+    assert row.start is not None
+    assert row.end is not None
+    assert row.over_limit_seq is None
+    assert d.types() == [H.FIRST_ENTRY]
 
 
-def test_break_over_limit_only_when_longer_than_limit() -> None:
+def test_break_row_is_created_only_when_class_time_passes() -> None:
+    d = Day().ready()
+    d.ev(OFF, kst(9, 57))
+    assert d.rows == {}  # 수업 전 시간만
+    d.to(kst(10, 0, 30))
+    (row,) = d.rows_of(BreakKind.CAMERA_OFF)
+    assert (row.started_at, row.minutes, row.ended_at) == (kst(9, 57), 1, None)
+
+
+def test_break_over_limit_first_in_month_is_reference() -> None:
     d = Day().ready()
     d.ev(OFF, kst(10, 30))
     d.to(kst(10, 50))
-    assert d.issues == []  # 딱 20분은 초과가 아님
-    out = d.to(kst(10, 50, 1))
-    (row,) = out.breaks
+    assert H.BREAK_OVER_LIMIT not in d.types()  # 제한과 같으면 아직 초과가 아님
+    d.to(kst(10, 51))
+    over = d.of(H.BREAK_OVER_LIMIT)
+    (row,) = d.rows_of(BreakKind.CAMERA_OFF)
+    assert (over.at, over.needs_check, over.break_id) == (kst(10, 50), False, row.id)
     assert row.over_limit_seq == 1
-    assert d.issues == [IssueDraft(IssueType.BREAK_WARNING, row.id)]
-    assert d.state.month_over_count == 1
-    d.ev(ON, kst(11, 0))
-    closed = d.rows[row.id]
-    assert closed.ended_at == kst(11, 0)
-    assert closed.minutes == 30
-    assert closed.over_limit_seq == 1
-    assert d.state.break_total == m(30)
-    assert d.types() == [IssueType.BREAK_WARNING]  # 한 휴식에 한 번
+    d.to(kst(11, 0))
+    assert d.types().count(H.BREAK_OVER_LIMIT) == 1
 
 
-def test_second_over_limit_in_month_requires_outing() -> None:
-    d = Day(StudentDayState.fresh(DAY, month_over_count=1)).ready()
-    d.ev(OFF, kst(14, 0))
-    d.ev(ON, kst(14, 25))  # 이벤트 전에 시간 처리를 먼저 한다
-    (row,) = d.rows.values()
-    assert row.over_limit_seq == 2
-    assert d.issues == [IssueDraft(IssueType.BREAK_OUTING_REQUIRED, row.id)]
+def test_break_over_limit_from_second_in_month_needs_check() -> None:
+    d = Day(month_over_before=1).ready()
+    d.ev(OFF, kst(10, 30))
+    d.ev(ON, kst(10, 55))
+    assert d.of(H.BREAK_OVER_LIMIT).needs_check
+    (row,) = d.rows_of(BreakKind.CAMERA_OFF)
+    assert (row.over_limit_seq, row.minutes) == (2, 25)
 
 
-def test_break_counts_only_class_time_without_lunch() -> None:
+def test_break_over_lunch_counts_only_class_time() -> None:
     d = Day().ready()
     d.ev(OFF, kst(11, 40))
-    d.ev(ON, kst(13, 0))  # 11:40~11:50 + 12:50~13:00
-    (row,) = d.rows.values()
-    assert row.minutes == 20
-    assert row.over_limit_seq is None
-    assert d.issues == []
-
-
-def test_break_outside_class_time_has_no_row() -> None:
-    d = Day().ready(kst(9, 20))
-    d.ev(OFF, kst(9, 30))
-    d.ev(ON, kst(9, 59))
-    d.ev(OFF, kst(12, 0))
-    d.ev(ON, kst(12, 40))
-    assert d.rows == {}
-    assert d.issues == []
-    assert d.state.break_total == timedelta()
+    d.ev(ON, kst(13, 0))
+    (row,) = d.rows_of(BreakKind.CAMERA_OFF)
+    assert row.minutes == 20  # 11:40~11:50 + 12:50~13:00
+    assert H.BREAK_OVER_LIMIT not in d.types()
 
 
 def test_daily_break_exceeded_once() -> None:
-    d = Day().ready()  # 하루 총량 80분 (7시간 50분 → 8시간)
-    d.state = with_handled_break(d.state, m(70))
-    d.ev(OFF, kst(14, 0))
-    d.to(kst(14, 10))
-    assert d.issues == []  # 딱 80분은 초과가 아님
-    d.ev(ON, kst(14, 11))
-    (row,) = d.rows.values()
-    assert row.over_daily
-    assert d.issues == [IssueDraft(IssueType.DAILY_BREAK_EXCEEDED, row.id)]
+    d = Day().ready()
+    for start in (10, 11, 13, 14):  # 15분씩 네 번 = 60분
+        d.ev(OFF, kst(start, 0))
+        d.ev(ON, kst(start, 15))
     d.ev(OFF, kst(15, 0))
-    d.ev(ON, kst(15, 5))
-    assert d.types() == [IssueType.DAILY_BREAK_EXCEEDED]
+    d.to(kst(15, 20))
+    assert H.DAILY_BREAK_EXCEEDED not in d.types()  # 60 + 20 = 80 (같으면 아님)
+    d.to(kst(15, 21))
+    daily = d.of(H.DAILY_BREAK_EXCEEDED)
+    current = d.rows_of(BreakKind.CAMERA_OFF)[-1]
+    assert (daily.at, daily.needs_check, daily.break_id) == (kst(15, 20), True, current.id)
+    d.ev(ON, kst(15, 25))
+    d.ev(OFF, kst(16, 0))
+    d.ev(ON, kst(16, 5))
+    assert d.types().count(H.DAILY_BREAK_EXCEEDED) == 1
 
 
-def test_daily_due_uses_closed_breaks_and_handled_time() -> None:
+def test_daily_break_counts_reentry_treated_as_break() -> None:
+    d = Day().ready()
+    d.ev(EXIT, kst(10, 0))
+    d.ev(ENTER, kst(11, 0))
+    d.ev(ON, kst(11, 0, 1))
+    (exit_row,) = d.rows_of(BreakKind.ZEP_EXIT)
+    d.rows[exit_row.id] = dataclasses.replace(exit_row, counted_as_break=True)  # AT-12 확인 결과
+    d.ev(OFF, kst(14, 0))
+    d.to(kst(14, 21))  # 60 + 21 > 80
+    assert H.DAILY_BREAK_EXCEEDED in d.types()
+
+
+def test_due_is_next_limit() -> None:
+    d = Day().ready()
+    out = d.ev(OFF, kst(10, 30))
+    assert out.due == kst(10, 50)  # 1회 제한에 닿는 시각
+    out = d.to(kst(10, 51))
+    assert out.due == kst(11, 50)  # 하루 총량(80분)에 닿는 시각 (점심 전)
+
+
+# ---------------------------------------------------------------- 퇴장·재입실
+def test_exit_and_reentry_during_class() -> None:
+    d = Day().ready()
+    d.ev(EXIT, kst(14, 0))
+    d.ev(ENTER, kst(14, 30))
+    (row,) = d.rows_of(BreakKind.ZEP_EXIT)
+    assert (row.started_at, row.ended_at, row.minutes) == (kst(14, 0), kst(14, 30), 30)
+    exit_, back = d.of(H.EXIT), d.of(H.REENTRY)
+    assert (exit_.at, exit_.needs_check) == (kst(14, 0), False)
+    assert (back.at, back.needs_check, back.break_id) == (kst(14, 30), True, row.id)
+    assert d.p.online
+    assert not d.p.camera_on
+    assert d.p.ready_at == READY  # 다시 준비하지 않아도 그날 준비 시각은 그대로
+
+
+def test_reentry_without_class_time_is_reference() -> None:
+    d = Day().ready()
+    d.ev(EXIT, kst(9, 57))
+    d.ev(ENTER, kst(9, 59))
+    assert d.rows_of(BreakKind.ZEP_EXIT) == []
+    back = d.of(H.REENTRY)
+    assert (back.needs_check, back.break_id) == (False, None)
+
+
+def test_exit_closes_running_break() -> None:
     d = Day().ready()
     d.ev(OFF, kst(10, 30))
-    d.ev(ON, kst(10, 45))  # 닫힌 휴식 15분
-    d.state = with_handled_break(d.state, m(60))
-    out = d.ev(OFF, kst(14, 0))
-    assert out.due == kst(14, 0)  # 첫 구간 시각(행 만들기)이 가장 이르다
-    out = d.to(kst(14, 0, 1))
-    assert out.due == kst(14, 5)  # 80 − 15 − 60 = 5분 뒤 하루 총량에 닿음
+    d.ev(EXIT, kst(10, 40))
+    (row,) = d.rows_of(BreakKind.CAMERA_OFF)
+    assert (row.ended_at, row.minutes) == (kst(10, 40), 10)
+    assert row.end is not None
+    assert row.end.text == EXIT.value
+    assert not d.p.online
+    assert not d.p.camera_on
 
 
-def test_late_ready_allowance_counts_from_ready() -> None:
-    d = Day().ready(kst(10, 30))  # 10:30부터 남은 7시간 20분 → 7시간
-    values = day_values(d.state, SCHEDULE, kst(10, 30))
-    assert values.daily_break_allowance_minutes == 70
-    assert values.zep_camera_on_at == kst(10, 30)
-    assert values.zep_first_entry_at == kst(10, 29)
-
-
-def test_day_values_include_open_break() -> None:
+def test_exit_while_offline_keeps_first_exit_time() -> None:
     d = Day().ready()
-    assert (
-        day_values(StudentDayState.fresh(DAY), SCHEDULE, kst(9)).daily_break_allowance_minutes
-        is None
-    )
-    d.ev(OFF, kst(10, 0))
-    d.ev(ON, kst(10, 5))
-    d.ev(OFF, kst(11, 0))
-    values = day_values(d.state, SCHEDULE, kst(11, 2, 30))
-    assert values.break_minutes == 8  # 5분 + 2분 30초 올림
-    assert values.daily_break_allowance_minutes == 80
-
-
-# ---------------------------------------------------------------- ZEP 퇴실
-def test_exit_splits_break_and_reentry_starts_new_break() -> None:
-    d = Day().ready()
-    d.ev(OFF, kst(14, 0))
+    d.ev(EXIT, kst(14, 0))
     d.ev(EXIT, kst(14, 10))
-    d.ev(ENTER, kst(14, 30))  # 다시 들어왔을 때 카메라는 꺼져 있음
-    d.ev(ON, kst(14, 40))
-    first, second = d.rows_of(BreakKind.CAMERA_OFF)
-    (gap,) = d.rows_of(BreakKind.ZEP_EXIT)
-    assert (first.started_at, first.ended_at, first.minutes) == (kst(14, 0), kst(14, 10), 10)
-    assert (gap.started_at, gap.ended_at, gap.minutes) == (kst(14, 10), kst(14, 30), 20)
-    assert (second.started_at, second.ended_at, second.minutes) == (kst(14, 30), kst(14, 40), 10)
-    assert d.issues == [IssueDraft(IssueType.ZEP_REENTRY, gap.id)]
-    assert d.state.break_total == m(20)  # 퇴실 구간은 휴식에 넣지 않음
-
-
-def test_limit_applies_per_break_after_split() -> None:
-    d = Day().ready()
-    d.ev(OFF, kst(14, 0))
-    d.ev(EXIT, kst(14, 15))
+    assert d.p.online_at == kst(14, 0)
     d.ev(ENTER, kst(14, 20))
-    d.ev(ON, kst(14, 35))  # 15분 + 15분: 각각 20분 이하
-    assert IssueType.BREAK_WARNING not in d.types()
+    (row,) = d.rows_of(BreakKind.ZEP_EXIT)
+    assert row.started_at == kst(14, 0)
+    assert d.types().count(H.EXIT) == 2
 
 
-def test_exit_during_lunch_has_no_row_or_issue() -> None:
+def test_exit_after_checkout_deadline_has_no_history() -> None:
     d = Day().ready()
-    d.ev(EXIT, kst(12, 0))
-    d.ev(ENTER, kst(12, 40))
-    d.ev(ON, kst(12, 41))
-    assert d.rows == {}
-    assert d.issues == []
-
-
-def test_exit_before_ready_is_not_tracked() -> None:
-    d = Day()
-    d.ev(ENTER, kst(9, 0))
-    d.ev(EXIT, kst(10, 20))
-    assert d.state.open_exit is None
-    d.ev(ENTER, kst(10, 30))
-    assert d.issues == []
-
-
-def test_exit_row_appears_when_class_time_starts() -> None:
-    d = Day().ready(kst(9, 30))
-    out = d.ev(EXIT, kst(9, 40))
-    assert out.due == kst(10, 0)
-    (row,) = d.to(kst(10, 1)).breaks
-    assert row.kind is BreakKind.ZEP_EXIT
-    assert row.ended_at is None
-    assert row.minutes == 1
+    d.ev(EXIT, kst(19, 51))
+    assert H.EXIT not in d.types()
 
 
 # ---------------------------------------------------------------- 수업 종료
-def test_end_of_class_online_with_camera_is_fine() -> None:
+def test_end_of_class_with_camera_on_is_normal() -> None:
     d = Day().ready()
     out = d.to(kst(18, 51))
-    assert d.issues == []
-    assert d.state.ended
+    assert d.types() == [H.FIRST_ENTRY]
     assert out.due is None
 
 
-def test_end_with_camera_off_is_early_exit_from_that_break() -> None:
+def test_end_of_class_with_camera_off_is_early_exit() -> None:
     d = Day().ready()
-    d.ev(OFF, kst(18, 40))
+    d.ev(OFF, kst(18, 45))
     d.to(kst(19, 0))
-    (row,) = d.rows.values()
-    assert row.ended_at == SCHEDULE.end
-    assert row.minutes == 10
-    assert d.issues == [IssueDraft(IssueType.EARLY_EXIT, row.id)]
-    assert d.state.open_break is None
-    assert d.state.ended
+    (row,) = d.rows_of(BreakKind.CAMERA_OFF)
+    assert (row.ended_at, row.minutes) == (SCHEDULE.end, 5)
+    early = d.of(H.EARLY_EXIT)
+    assert (early.at, early.needs_check, early.break_id) == (SCHEDULE.end, True, row.id)
 
 
-def test_end_after_exit_is_early_exit_from_exit_interval() -> None:
+def test_end_of_class_offline_is_early_exit_with_exit_interval() -> None:
     d = Day().ready()
     d.ev(EXIT, kst(18, 0))
-    d.ev(ENTER, kst(19, 0))  # 종료 뒤 재입장은 재입실이 아님
-    (gap,) = d.rows.values()
-    assert gap.kind is BreakKind.ZEP_EXIT
-    assert gap.ended_at == SCHEDULE.end
-    assert gap.minutes == 50
-    assert d.issues == [IssueDraft(IssueType.EARLY_EXIT, gap.id)]
+    d.ev(ENTER, kst(19, 0))  # 종료 뒤 이벤트가 먼저 종료 처리를 한다
+    (row,) = d.rows_of(BreakKind.ZEP_EXIT)
+    assert (row.ended_at, row.minutes) == (SCHEDULE.end, 50)
+    assert d.of(H.EARLY_EXIT).break_id == row.id
+    assert d.of(H.REENTRY).needs_check is False  # 구간은 종료 때 이미 닫혔다
 
 
-def test_end_without_ready_has_no_issue() -> None:
+def test_end_of_class_is_skipped_without_ready() -> None:
     d = Day()
     d.ev(ENTER, kst(10, 0))
-    assert d.last is not None
-    assert d.last.due is None
     d.to(kst(19, 0))
-    assert d.issues == []
+    assert d.types() == [H.FIRST_ENTRY]
 
 
-def test_events_after_end_do_not_open_intervals() -> None:
+# ---------------------------------------------------------------- 순서·날짜
+def test_event_not_after_last_is_ignored() -> None:
     d = Day().ready()
-    d.ev(OFF, kst(19, 0))
-    d.ev(EXIT, kst(19, 5))
-    assert d.state.open_break is None
-    assert d.state.open_exit is None
-    assert d.issues == []
-    assert d.rows == {}
-
-
-# ---------------------------------------------------------------- 상태를 모를 때·순서
-def unknown(**values: object) -> StudentDayState:
-    base: dict[str, object] = {
-        "zep_entered_at": None,
-        "ready_at": None,
-        "break_total": timedelta(),
-        "handled_break": timedelta(),
-        "month_over_count": 0,
-        "daily_exceeded": False,
-    }
-    return StudentDayState.unknown(DAY, **{**base, **values})  # type: ignore[arg-type]  # 테스트용 키워드
-
-
-def test_unknown_state_does_not_judge_late_entry() -> None:
-    d = Day(unknown())
-    assert advance(d.state, kst(15), SCHEDULE).breaks == ()
-    assert next_due(d.state, SCHEDULE) is None
-    d.ev(ON, kst(11, 0))
-    assert d.issues == []
-    assert d.state.known
-    assert d.state.ready_at == kst(11, 0)
-
-
-def test_unknown_state_keeps_totals() -> None:
-    d = Day(unknown(ready_at=kst(10), break_total=m(30), month_over_count=1))
-    d.ev(OFF, kst(14, 0))
-    d.to(kst(14, 21))
-    assert d.types() == [IssueType.BREAK_OUTING_REQUIRED]
-
-
-def test_unknown_state_first_event_after_end_is_ended() -> None:
-    d = Day(unknown(ready_at=kst(10)))
-    d.ev(EXIT, kst(19, 0))
-    assert d.state.ended
-    assert d.issues == []
-
-
-def test_out_of_order_event_is_ignored() -> None:
-    d = Day().ready()
-    before = d.state
-    out = d.ev(OFF, kst(9, 55))  # 마지막 이벤트와 같은 시각
+    out = d.ev(OFF, READY)
     assert out.ignored
-    assert out.state == before
-    assert d.ev(OFF, kst(9, 50)).ignored
+    assert out.due is None
+    assert d.p.camera_on
+
+
+def test_camera_on_overnight_makes_midnight_ready() -> None:
+    yesterday = kst(18, 0, day=9)
+    presence = Presence(
+        online=True, online_at=yesterday, camera_on=True, camera_at=yesterday, ready_at=yesterday
+    )
+    d = Day(presence)
+    d.ev(OFF, kst(10, 30))
+    assert d.p.ready_at == kst(0, 0)
+    assert d.types() == []  # 최초 입실은 그날 입장이 있어야
+    d.to(kst(10, 51))
+    assert d.of(H.BREAK_OVER_LIMIT).at == kst(10, 50)
+
+
+def test_yesterday_ready_is_not_today() -> None:
+    yesterday = kst(9, 55, day=9)
+    presence = Presence(
+        online=True,
+        online_at=yesterday,
+        camera_on=False,
+        camera_at=kst(20, 0, day=9),
+        ready_at=yesterday,
+    )
+    d = Day(presence)
+    d.to(kst(10, 30))
+    assert d.rows == {}  # 오늘 준비되지 않았으니 휴식이 아님
+    d.ev(ON, kst(10, 40))
+    assert d.p.ready_at == kst(10, 40)
+    assert H.ZEP_LATE_ENTRY in d.types()
+
+
+def test_open_since() -> None:
+    camera_off = Presence(
+        online=True, online_at=READY, camera_on=False, camera_at=kst(10, 0), ready_at=READY
+    )
+    assert open_since(camera_off, BreakKind.CAMERA_OFF, SCHEDULE) == kst(10, 0)
+    assert open_since(camera_off, BreakKind.ZEP_EXIT, SCHEDULE) is None
+    gone = Presence(online=False, online_at=kst(11, 0), camera_at=kst(11, 0), ready_at=READY)
+    assert open_since(gone, BreakKind.ZEP_EXIT, SCHEDULE) == kst(11, 0)
+    assert open_since(gone, BreakKind.CAMERA_OFF, SCHEDULE) is None
+    after_end = Presence(online=False, online_at=kst(19, 0), ready_at=READY)
+    assert open_since(after_end, BreakKind.ZEP_EXIT, SCHEDULE) is None
+    assert open_since(Presence(), BreakKind.CAMERA_OFF, SCHEDULE) is None

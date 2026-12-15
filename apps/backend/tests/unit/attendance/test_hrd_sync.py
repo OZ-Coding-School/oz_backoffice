@@ -1,4 +1,4 @@
-"""HRD 출결 동기화 (AT-8b, decisions T38·T40·T49): 조회할 날짜·바뀐 칸·재조회 일치."""
+"""HRD 출결 동기화 (AT-8b·AT-10c, decisions T38·T49·T53): 조회할 날짜·바뀐 칸·재조회."""
 
 import uuid
 from dataclasses import dataclass, field
@@ -8,13 +8,7 @@ import pytest
 
 from app.contexts.attendance.application.hrd_sync import HrdAttendanceSyncService, HrdSyncResult
 from app.contexts.attendance.application.roster import RosterLink, RosterStudent
-from app.contexts.attendance.domain.enums import HrdRecheckResult, IssueResult
-from app.contexts.attendance.domain.hrd_sync import (
-    HrdDayValues,
-    ReflectedIssue,
-    poll_dates,
-    recheck_result,
-)
+from app.contexts.attendance.domain.hrd_sync import HrdDayValues, poll_dates
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.core.clock import FixedClock
 from app.integrations.hrd.client import HrdAttendance
@@ -52,21 +46,6 @@ def test_poll_dates_friday_tail_and_holidays() -> None:
     assert poll_dates(SETTINGS, kst(TUE, 10), {TUE}) == []
     closed = SETTINGS.changed({"closed_days": (TUE,)})
     assert poll_dates(closed, kst(TUE, 10), set()) == []
-
-
-@pytest.mark.parametrize(
-    ("result", "code", "expected"),
-    [
-        (IssueResult.OUTING, "04", HrdRecheckResult.MATCH),
-        (IssueResult.LATE, "03", HrdRecheckResult.MATCH),
-        (IssueResult.EARLY_LEAVE, "05", HrdRecheckResult.MATCH),
-        (IssueResult.ABSENT, "02", HrdRecheckResult.MATCH),
-        (IssueResult.LATE, "01", HrdRecheckResult.MISMATCH),
-        (IssueResult.ABSENT, None, HrdRecheckResult.MISMATCH),  # 그날 HRD 행 없음·휴가
-    ],
-)
-def test_recheck_result(result: IssueResult, code: str | None, expected: HrdRecheckResult) -> None:
-    assert recheck_result(result, code) == expected
 
 
 # ---------------------------------------------------------------- 서비스
@@ -125,9 +104,6 @@ class FakeStore:
     days: dict[tuple[uuid.UUID, date], HrdDayValues] = field(default_factory=dict)
     fetched: dict[tuple[uuid.UUID, date], datetime] = field(default_factory=dict)
     rechecked: dict[tuple[uuid.UUID, date], datetime] = field(default_factory=dict)
-    issues: dict[date, list[ReflectedIssue]] = field(default_factory=dict)
-    awaiting: set[date] = field(default_factory=set)
-    marks: list[tuple[uuid.UUID, HrdRecheckResult]] = field(default_factory=list)
 
     async def hrd_values(self, cohort_id: uuid.UUID, day: date) -> dict[uuid.UUID, HrdDayValues]:
         return {sid: v for (sid, d), v in self.days.items() if d == day}
@@ -149,19 +125,6 @@ class FakeStore:
             self.fetched[(sid, day)] = now
             if recheck:
                 self.rechecked[(sid, day)] = now
-
-    async def reflected_issues(self, cohort_id: uuid.UUID, day: date) -> list[ReflectedIssue]:
-        return self.issues.get(day, [])
-
-    async def awaiting_recheck_dates(
-        self, cohort_id: uuid.UUID, reflected_before: datetime
-    ) -> set[date]:
-        return set(self.awaiting)
-
-    async def set_recheck(
-        self, results: list[tuple[uuid.UUID, HrdRecheckResult]], now: datetime
-    ) -> None:
-        self.marks.extend(results)
 
 
 @dataclass
@@ -251,24 +214,15 @@ async def test_poll_skips_when_nothing_to_poll_or_not_configured() -> None:
     assert missing == {COHORT: "hrd_course_missing"}
 
 
-async def test_recheck_daily_yesterday_and_reflected_dates() -> None:
-    earlier = date(2026, 11, 30)
-    issue_kim = ReflectedIssue(uuid.uuid4(), KIM, IssueResult.LATE)
-    issue_lee = ReflectedIssue(uuid.uuid4(), LEE, IssueResult.OUTING)
-    store = FakeStore(awaiting={earlier}, issues={MON: [issue_kim], earlier: [issue_lee]})
-    source = FakeSource([row("1", MON, "03", 640), row("2", earlier, "01", 600)])
+async def test_recheck_daily_yesterday_only() -> None:
+    store = FakeStore()
+    source = FakeSource([row("1", MON, "03", 640), row("1", TUE, "01", 600)])
     results = await service(kst(TUE, 6), store, source).recheck_daily()
-    days = [r.day for r in only(results)]
-    assert days == [earlier, MON]
-    assert source.calls == [(2026, 11), (2026, 12)]  # 달마다 한 번
+    assert [r.day for r in only(results)] == [MON]
+    assert source.calls == [(2026, 12)]
+    assert store.days[(KIM, MON)].status_code == "03"
+    assert (KIM, TUE) not in store.days
     assert store.rechecked[(KIM, MON)] == kst(TUE, 6)
-    assert sorted(store.marks, key=lambda m: str(m[1])) == sorted(
-        [
-            (issue_kim.issue_id, HrdRecheckResult.MATCH),
-            (issue_lee.issue_id, HrdRecheckResult.MISMATCH),
-        ],
-        key=lambda m: str(m[1]),
-    )
 
 
 async def test_recheck_daily_skips_non_monitoring_yesterday() -> None:
@@ -278,14 +232,13 @@ async def test_recheck_daily_skips_non_monitoring_yesterday() -> None:
 
 
 async def test_resync_button() -> None:
-    issue = ReflectedIssue(uuid.uuid4(), KIM, IssueResult.ABSENT)
-    store = FakeStore(issues={MON: [issue]})
+    store = FakeStore()
     audit = FakeAudit()
     source = FakeSource([row("1", MON, "02"), row("9", MON)])
     result = await service(kst(TUE, 14), store, source, audit=audit).resync(
         COHORT, MON, actor_id=ACTOR
     )
-    assert (result.created, result.unlinked, result.recheck_match) == (1, 1, 1)
+    assert (result.created, result.unlinked) == (1, 1)
     assert audit.actions == ["attendance.hrd.resync"]
     assert store.rechecked[(KIM, MON)] == kst(TUE, 14)
 
