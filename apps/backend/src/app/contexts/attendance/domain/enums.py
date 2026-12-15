@@ -1,4 +1,4 @@
-"""출결 값 종류와 기본값 (decisions T15·T19·T20·T22·T23·T37).
+"""출결 값 종류와 기본값 (decisions T15·T19·T37·T39~T43).
 
 시각은 멘토링과 같이 한국 시각의 '자정부터 지난 분'(0~1440)으로 다룬다.
 """
@@ -16,13 +16,8 @@ class AttendanceStatus(StrEnum):
     ARCHIVED = "ARCHIVED"  # 보관
 
 
-class ZepEventType(StrEnum):
-    ATTENDANCE = "ATTENDANCE"  # 입실·퇴실
-    CAMERA = "CAMERA"  # 카메라 (휴식)
-
-
 class LogCategory(StrEnum):
-    """판정 구분 (T20·T23)."""
+    """DM 문구 구분 (T19). 알림 PR(AT-13)에서 새 확인 항목에 맞춰 다시 정한다(T37)."""
 
     NORMAL_ENTRY = "NORMAL_ENTRY"  # 정상 입실
     LATE_ENTRY = "LATE_ENTRY"  # 지각 입실
@@ -34,21 +29,72 @@ class LogCategory(StrEnum):
     DAILY_BREAK_OVER_LIMIT = "DAILY_BREAK_OVER_LIMIT"  # 휴식시간 총량 초과
 
 
-class LogStatus(StrEnum):
-    NORMAL = "NORMAL"  # 정상
-    CHECK_REQUIRED = "CHECK_REQUIRED"  # 확인 필요
-    ACTION_REQUIRED = "ACTION_REQUIRED"  # 조치 필요
+class FinalAttendance(StrEnum):
+    """최종 출결 (T41). 하루에 여럿일 수 있어 배열로 둔다."""
+
+    PRESENT = "PRESENT"  # 정상 출석
+    OUTING = "OUTING"  # 외출
+    LATE = "LATE"  # 지각
+    EARLY_LEAVE = "EARLY_LEAVE"  # 조퇴
+    ABSENT = "ABSENT"  # 결석
+    VACATION = "VACATION"  # 휴가
+    CHECK_REQUIRED = "CHECK_REQUIRED"  # 확인 필요 (미처리 확인 항목)
+
+
+class BreakKind(StrEnum):
+    """휴식 기록 종류 (T39·T43)."""
+
+    CAMERA_OFF = "CAMERA_OFF"  # 카메라 OFF 휴식 (휴식 한도에 넣음)
+    ZEP_EXIT = "ZEP_EXIT"  # 수업 중 ZEP 퇴실 구간 (한도에 넣지 않음)
+
+
+class IssueType(StrEnum):
+    """확인 항목 유형 (T40)."""
+
+    ZEP_LATE_ENTRY = "ZEP_LATE_ENTRY"  # ZEP 입실 지연 (5-2)
+    BREAK_WARNING = "BREAK_WARNING"  # 1회 휴식 초과, 그달 첫 번째
+    BREAK_OUTING_REQUIRED = "BREAK_OUTING_REQUIRED"  # 1회 휴식 초과, 그달 두 번째부터
+    DAILY_BREAK_EXCEEDED = "DAILY_BREAK_EXCEEDED"  # 하루 휴식 총량 초과
+    ZEP_REENTRY = "ZEP_REENTRY"  # 수업 중 ZEP 퇴실 후 재입실 (7-2)
+    EARLY_EXIT = "EARLY_EXIT"  # 조기 퇴실 (카메라 꺼진 채 종료 포함, 7-2)
+    LATE_CHECKOUT = "LATE_CHECKOUT"  # 늦은 퇴실 (퇴실 마감 뒤 QR)
+    NO_CHECKOUT = "NO_CHECKOUT"  # 미퇴실
+    NO_PARTICIPATION = "NO_PARTICIPATION"  # 종일 미참여 (종일 ZEP 미접속·카메라 안 켬, 8-4)
+
+
+class IssueStatus(StrEnum):
+    OPEN = "OPEN"  # 확인 필요
     RESOLVED = "RESOLVED"  # 처리 완료
 
 
-class ResolutionReason(StrEnum):
-    """사유 처리 (T22). 목록은 코드에 고정한다."""
+class IssueResult(StrEnum):
+    """확인 항목 처리 결과 (T40)."""
 
-    NETWORK = "NETWORK"  # 네트워크 장애(재접속)
-    PRE_APPROVED = "PRE_APPROVED"  # 사전 승인(지각·외출·조퇴)
-    OUTING_ADMIN = "OUTING_ADMIN"  # 외출 처리(행정)
-    BREAK_HANDLED = "BREAK_HANDLED"  # 휴식 시간 처리
-    OTHER = "OTHER"  # 기타 (메모 필수)
+    OUTING = "OUTING"  # 외출
+    LATE = "LATE"  # 지각
+    EARLY_LEAVE = "EARLY_LEAVE"  # 조퇴
+    ABSENT = "ABSENT"  # 결석
+    BREAK = "BREAK"  # 휴식 처리
+    NOT_APPLICABLE = "NOT_APPLICABLE"  # 해당없음
+
+
+class IssueReason(StrEnum):
+    """확인 항목 처리 사유 (T40). 기타는 메모 필수."""
+
+    NETWORK = "NETWORK"  # 네트워크 장애
+    ZEP_ERROR = "ZEP_ERROR"  # ZEP 오류
+    DEVICE = "DEVICE"  # 장비 문제
+    POWER_OUTAGE = "POWER_OUTAGE"  # 정전
+    HRD_OUTAGE = "HRD_OUTAGE"  # HRD 장애
+    PRE_SHARED = "PRE_SHARED"  # 사전 공유
+    OTHER = "OTHER"  # 기타
+
+
+class HrdRecheckResult(StrEnum):
+    """HRD 반영 체크 뒤 다음 날 재조회 결과 (T40)."""
+
+    MATCH = "MATCH"  # 일치
+    MISMATCH = "MISMATCH"  # 불일치
 
 
 class DeliveryKind(StrEnum):

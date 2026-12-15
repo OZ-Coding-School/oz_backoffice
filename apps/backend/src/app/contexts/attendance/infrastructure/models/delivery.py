@@ -13,15 +13,13 @@ from app.contexts.attendance.domain.enums import DeliveryChannel, DeliveryKind, 
 
 
 class AttendanceDeliveryModel(models.Model):
-    # 판정 알림 sha256(cohort:log_id:category:channel), 요약 sha256(cohort:daily_summary:date:part)
+    # 알림 sha256(…, AT-13에서 다시 정함), 요약 sha256(cohort:daily_summary:date:part)
     id = fields.CharField(max_length=64, primary_key=True)
     cohort: fields.ForeignKeyRelation[Any] = fields.ForeignKeyField(
         "models.CohortModel", related_name=False, on_delete=fields.RESTRICT
     )
     kind = fields.CharEnumField(DeliveryKind, max_length=20)
-    zep_daily_log: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
-        "models.ZepDailyLogModel", related_name=False, null=True, on_delete=fields.RESTRICT
-    )
+    # 연결 대상(일자·휴식·확인 항목)은 알림 PR(AT-13)에서 더한다. zep_daily_log는 T43으로 없앴다
     channel = fields.CharEnumField(DeliveryChannel, max_length=10)
     delivery_revision = fields.IntField()
     message = fields.JSONField[dict[str, Any]]()
@@ -53,5 +51,4 @@ class AttendanceDeliveryModel(models.Model):
             ("status", "lease_until"),
             ("cohort", "created_at"),
             ("cohort", "status", "created_at"),
-            ("zep_daily_log",),
         )

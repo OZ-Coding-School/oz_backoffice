@@ -1,4 +1,4 @@
-"""출결 감시 테이블과 기존 테이블 칸의 DB 제약 (decisions T3·T4·T19·T23·T24, 마이그레이션 43·55)."""
+"""출결 테이블과 기존 테이블 칸의 DB 제약 (decisions T3·T4·T19·T24·T43, 마이그레이션 43·55·59)."""
 
 from datetime import UTC, date, datetime
 from typing import Any
@@ -12,18 +12,23 @@ from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepo
 from app.contexts.attendance.domain.enums import (
     DEFAULT_DM_MESSAGES,
     AttendanceStatus,
+    BreakKind,
     DeliveryChannel,
     DeliveryKind,
     DeliveryStatus,
-    LogCategory,
-    LogStatus,
-    ResolutionReason,
-    ZepEventType,
+    FinalAttendance,
+    HrdRecheckResult,
+    IssueReason,
+    IssueResult,
+    IssueStatus,
+    IssueType,
 )
 from app.contexts.attendance.infrastructure.models import (
+    AttendanceBreakModel,
+    AttendanceDayModel,
     AttendanceDeliveryModel,
+    AttendanceIssueModel,
     AttendanceSettingsModel,
-    ZepDailyLogModel,
 )
 from app.contexts.organization.infrastructure.models import EmployeeModel
 from tests.factories.academy import create_cohort, make_student
@@ -103,135 +108,194 @@ async def test_bootcamp_attendance_channel_column() -> None:
     assert row.attendance_slack_channel_id == "C0ALERT1"
 
 
-async def _log(**overrides: Any) -> ZepDailyLogModel:
+async def _day(**overrides: Any) -> AttendanceDayModel:
     cohort_id = overrides.pop("cohort_id", None) or (await create_cohort()).id
     if "student_id" not in overrides:
         student = make_student(cohort_id=cohort_id)
         await TortoiseStudentRepository().add(student)
         overrides["student_id"] = student.id
-    values: dict[str, Any] = {
-        "cohort_id": cohort_id,
-        "log_date": date(2026, 12, 2),
-        "event_type": ZepEventType.CAMERA,
-        "category": LogCategory.NORMAL_BREAK,
-        "status": LogStatus.NORMAL,
-        "judged_status": LogStatus.NORMAL,
-        "started_at": NOW,
-    }
+    values: dict[str, Any] = {"cohort_id": cohort_id, "attend_date": date(2026, 12, 2)}
     values.update(overrides)
-    return await ZepDailyLogModel.create(**values)
+    return await AttendanceDayModel.create(**values)
 
 
-async def test_zep_log_round_trip_with_source_messages() -> None:
-    row = await _log(
-        ended_at=NOW.replace(minute=25),
-        break_minutes=25,
-        daily_break_minutes=25,
-        category=LogCategory.BREAK_OVER_LIMIT,
-        status=LogStatus.CHECK_REQUIRED,
-        judged_status=LogStatus.CHECK_REQUIRED,
-        start_message_ts="1764637200.000100",
-        start_message_text="[10:00] :camera: *AH_7_김오즈* 님이 카메라를 껐습니다.",
-        end_message_ts="1764638700.000200",
-        end_message_text="[10:25] :camera: *AH_7_김오즈* 님이 카메라를 켰습니다.",
+async def _break(day: AttendanceDayModel, **overrides: Any) -> AttendanceBreakModel:
+    values: dict[str, Any] = {"day_id": day.id, "kind": BreakKind.CAMERA_OFF, "started_at": NOW}
+    values.update(overrides)
+    return await AttendanceBreakModel.create(**values)
+
+
+async def _issue(day: AttendanceDayModel, **overrides: Any) -> AttendanceIssueModel:
+    values: dict[str, Any] = {"day_id": day.id, "type": IssueType.ZEP_LATE_ENTRY}
+    values.update(overrides)
+    return await AttendanceIssueModel.create(**values)
+
+
+async def test_day_defaults_and_one_per_student_date() -> None:
+    day = await _day(
+        hrd_entry_minute=592,
+        hrd_status_code="01",
+        hrd_status_name="출석",
+        hrd_first_fetched_at=NOW,
+        hrd_fetched_at=NOW,
+        final_statuses=[FinalAttendance.LATE, FinalAttendance.OUTING],
+        reasons=["late_qr", "break_over_limit"],
     )
-    await row.refresh_from_db()
-    assert row.ongoing is False
-    assert row.start_message_ts == "1764637200.000100"
-    assert row.end_message_text is not None
-    assert "켰습니다" in row.end_message_text
-
-
-async def test_zep_log_daily_uniques() -> None:
-    first = await _log(event_type=ZepEventType.ATTENDANCE, category=LogCategory.NORMAL_ENTRY)
-    same = {
-        "cohort_id": first.cohort_id,  # type: ignore[attr-defined]
-        "student_id": first.student_id,  # type: ignore[attr-defined]
-        "event_type": ZepEventType.ATTENDANCE,
-    }
-    # 입실은 정상·지각 합쳐 하루 하나, 미입실 하나, 정상 퇴실 하나
+    await day.refresh_from_db()
+    assert (day.break_minutes, day.handled_break_minutes) == (0, 0)
+    assert day.final_statuses == ["LATE", "OUTING"]
+    student_id = day.student_id  # type: ignore[attr-defined]
     with pytest.raises(IntegrityError):
-        await _log(
-            **same,
-            category=LogCategory.LATE_ENTRY,
-            status=LogStatus.CHECK_REQUIRED,
-            judged_status=LogStatus.CHECK_REQUIRED,
-        )
-    await _log(
-        **same,
-        category=LogCategory.NO_ENTRY,
-        status=LogStatus.CHECK_REQUIRED,
-        judged_status=LogStatus.CHECK_REQUIRED,
-    )
-    with pytest.raises(IntegrityError):
-        await _log(
-            **same,
-            category=LogCategory.NO_ENTRY,
-            status=LogStatus.CHECK_REQUIRED,
-            judged_status=LogStatus.CHECK_REQUIRED,
-        )
-    await _log(**same, category=LogCategory.NORMAL_EXIT)
-    with pytest.raises(IntegrityError):
-        await _log(**same, category=LogCategory.NORMAL_EXIT)
-    # 조기 퇴실·휴식은 여러 번
-    for _ in range(2):
-        await _log(
-            **same,
-            category=LogCategory.EARLY_EXIT,
-            status=LogStatus.CHECK_REQUIRED,
-            judged_status=LogStatus.CHECK_REQUIRED,
-        )
-        await _log(**{**same, "event_type": ZepEventType.CAMERA})
-    # 다른 날은 따로
-    await _log(**same, category=LogCategory.NORMAL_ENTRY, log_date=date(2026, 12, 3))
+        await _day(cohort_id=day.cohort_id, student_id=student_id)  # type: ignore[attr-defined]
+    await _day(cohort_id=day.cohort_id, student_id=student_id, attend_date=date(2026, 12, 3))  # type: ignore[attr-defined]
 
 
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"event_type": ZepEventType.ATTENDANCE, "category": LogCategory.NORMAL_BREAK},
-        {"event_type": ZepEventType.CAMERA, "category": LogCategory.NORMAL_ENTRY},
-        {"judged_status": LogStatus.RESOLVED},
-        {"status": LogStatus.RESOLVED},  # 사유 없이 처리 완료
-        {"resolution_reason": ResolutionReason.NETWORK, "resolved_at": NOW},  # 사유만
-        {
-            "status": LogStatus.RESOLVED,
-            "resolution_reason": ResolutionReason.OTHER,
-            "resolution_memo": "  ",
-            "resolved_at": NOW,
-        },
-        {"ended_at": NOW.replace(hour=0)},
+        {"hrd_entry_minute": 1440},
+        {"hrd_exit_minute": -1},
+        {"hrd_fetched_at": NOW},  # 처음 조회 시각 없이 마지막 조회만
         {"break_minutes": -1},
-        {"daily_break_minutes": -1},
+        {"handled_break_minutes": -1},
+        {"daily_break_allowance_minutes": -1},
+        {"final_statuses": ["PRESENT", "AWAY"]},
+        {"reasons": [f"r{i}" for i in range(21)]},
     ],
 )
-async def test_zep_log_checks(overrides: dict[str, Any]) -> None:
+async def test_day_checks(overrides: dict[str, Any]) -> None:
     with pytest.raises(IntegrityError):
-        await _log(**overrides)
+        await _day(**overrides)
+
+
+async def test_break_round_trip_and_one_open_per_kind() -> None:
+    day = await _day()
+    row = await _break(
+        day,
+        ended_at=NOW.replace(minute=25),
+        minutes=25,
+        over_limit_seq=2,
+        start_message_ts="1764637200.000100",
+        start_message_text="[10:00] :camera: *AH_07_김오즈* 님이 카메라를 껐습니다.",
+        end_message_ts="1764638700.000200",
+        end_message_text="[10:25] :camera: *AH_07_김오즈* 님이 카메라를 켰습니다.",
+    )
+    await row.refresh_from_db()
+    assert (row.minutes, row.over_limit_seq, row.over_daily) == (25, 2, False)
+    # 진행 중인 구간은 종류별 하나
+    await _break(day, started_at=NOW.replace(minute=30))
+    await _break(day, kind=BreakKind.ZEP_EXIT, started_at=NOW.replace(minute=31))
+    with pytest.raises(IntegrityError):
+        await _break(day, started_at=NOW.replace(minute=40))
 
 
 @pytest.mark.parametrize(
-    ("column", "value"),
-    [("category", "AWAY"), ("status", "DONE"), ("resolution_reason", "SICK")],
+    "overrides",
+    [
+        {"ended_at": NOW.replace(hour=0)},
+        {"minutes": -1},
+        {"over_limit_seq": 0},
+        {"kind": BreakKind.ZEP_EXIT, "over_limit_seq": 1},  # ZEP 퇴실 구간은 휴식 한도 밖
+        {"kind": BreakKind.ZEP_EXIT, "over_daily": True},
+    ],
 )
-async def test_zep_log_enum_checks(column: str, value: str) -> None:
-    row = await _log()
+async def test_break_checks(overrides: dict[str, Any]) -> None:
+    day = await _day()
     with pytest.raises(IntegrityError):
-        await connections.get("default").execute_query(
-            f'UPDATE zep_daily_logs SET "{column}" = $1 WHERE id = $2', [value, row.id]
+        await _break(day, **overrides)
+
+
+async def test_issue_resolution_and_hrd_reflection() -> None:
+    day = await _day()
+    rest = await _break(day, kind=BreakKind.ZEP_EXIT, ended_at=NOW.replace(minute=10))
+    issue = await _issue(day, type=IssueType.ZEP_REENTRY, attendance_break_id=rest.id)
+    await issue.refresh_from_db()
+    assert (issue.status, issue.handled_break_minutes) == (IssueStatus.OPEN, 0)
+    await AttendanceIssueModel.filter(id=issue.id).update(
+        status=IssueStatus.RESOLVED,
+        result=IssueResult.BREAK,
+        reason=IssueReason.OTHER,
+        memo="와이파이 끊김",
+        handled_break_minutes=10,
+        resolved_at=NOW,
+    )
+    await AttendanceIssueModel.filter(id=issue.id).update(hrd_reflected_at=NOW)
+    await AttendanceIssueModel.filter(id=issue.id).update(
+        hrd_recheck_result=HrdRecheckResult.MATCH, hrd_rechecked_at=NOW
+    )
+    with pytest.raises(IntegrityError):  # 처리 완료 항목을 되돌리면 HRD 반영 체크와 맞지 않음
+        await AttendanceIssueModel.filter(id=issue.id).update(
+            status=IssueStatus.OPEN, result=None, reason=None, resolved_at=None
         )
 
 
-async def test_zep_log_resolved_with_other_memo() -> None:
-    row = await _log(
-        status=LogStatus.RESOLVED,
-        judged_status=LogStatus.ACTION_REQUIRED,
-        category=LogCategory.DAILY_BREAK_OVER_LIMIT,
-        resolution_reason=ResolutionReason.OTHER,
-        resolution_memo="병원 진료",
-        resolved_at=NOW,
+async def test_issue_unique_per_source_and_same_day_break() -> None:
+    day = await _day()
+    await _issue(day)
+    with pytest.raises(IntegrityError):  # 근거 없는 같은 유형은 하루 하나
+        await _issue(day)
+    first, second = await _break(day, ended_at=NOW), await _break(day, ended_at=NOW)
+    await _issue(day, type=IssueType.BREAK_WARNING, attendance_break_id=first.id)
+    await _issue(day, type=IssueType.BREAK_WARNING, attendance_break_id=second.id)
+    with pytest.raises(IntegrityError):
+        await _issue(day, type=IssueType.BREAK_WARNING, attendance_break_id=first.id)
+    other_day = await _day(
+        cohort_id=day.cohort_id,  # type: ignore[attr-defined]
+        student_id=day.student_id,  # type: ignore[attr-defined]
+        attend_date=date(2026, 12, 3),
     )
-    assert row.status == LogStatus.RESOLVED
+    with pytest.raises(IntegrityError):  # 다른 날의 휴식은 가리킬 수 없다
+        await _issue(other_day, type=IssueType.BREAK_WARNING, attendance_break_id=first.id)
+    with pytest.raises(IntegrityError):  # 확인 항목이 걸린 휴식·일자는 지울 수 없다
+        await AttendanceBreakModel.filter(id=first.id).delete()
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"status": IssueStatus.RESOLVED},  # 결과·사유 없이 처리 완료
+        {"result": IssueResult.LATE, "reason": IssueReason.NETWORK, "resolved_at": NOW},
+        {
+            "status": IssueStatus.RESOLVED,
+            "result": IssueResult.ABSENT,
+            "reason": IssueReason.OTHER,
+            "memo": "  ",
+            "resolved_at": NOW,
+        },
+        {
+            "status": IssueStatus.RESOLVED,
+            "result": IssueResult.LATE,
+            "reason": IssueReason.NETWORK,
+            "resolved_at": NOW,
+            "handled_break_minutes": 5,  # 휴식 처리가 아닌데 분이 있음
+        },
+        {"hrd_reflected_at": NOW},  # 처리 전 HRD 반영
+        {"hrd_recheck_result": HrdRecheckResult.MISMATCH, "hrd_rechecked_at": NOW},
+    ],
+)
+async def test_issue_checks(overrides: dict[str, Any]) -> None:
+    day = await _day()
+    with pytest.raises(IntegrityError):
+        await _issue(day, **overrides)
+
+
+@pytest.mark.parametrize(
+    ("table", "column", "value"),
+    [
+        ("attendance_breaks", "kind", "AWAY"),
+        ("attendance_issues", "type", "SLEEP"),
+        ("attendance_issues", "status", "DONE"),
+        ("attendance_issues", "result", "SICK"),
+        ("attendance_issues", "reason", "SICK"),
+    ],
+)
+async def test_record_enum_checks(table: str, column: str, value: str) -> None:
+    day = await _day()
+    row = await (_break(day) if table == "attendance_breaks" else _issue(day))
+    with pytest.raises(IntegrityError):
+        await connections.get("default").execute_query(
+            f'UPDATE {table} SET "{column}" = $1 WHERE id = $2', [value, row.id]
+        )
 
 
 async def _delivery(**overrides: Any) -> AttendanceDeliveryModel:
@@ -248,17 +312,14 @@ async def _delivery(**overrides: Any) -> AttendanceDeliveryModel:
     return await AttendanceDeliveryModel.create(**values)
 
 
-async def test_delivery_defaults_idempotent_key_and_log_link() -> None:
-    log = await _log()
-    row = await _delivery(cohort_id=log.cohort_id, zep_daily_log_id=log.id)  # type: ignore[attr-defined]
+async def test_delivery_defaults_and_idempotent_key() -> None:
+    row = await _delivery()
     await row.refresh_from_db()
     assert row.status == DeliveryStatus.PENDING
     assert (row.attempts, row.manual_retries, row.transitions) == (0, 0, [])
     assert row.resolution_update is None
     with pytest.raises(IntegrityError):
         await _delivery(cohort_id=row.cohort_id)  # type: ignore[attr-defined]
-    with pytest.raises(IntegrityError):  # 알림이 걸린 판정 기록은 지울 수 없다
-        await ZepDailyLogModel.filter(id=log.id).delete()
 
 
 @pytest.mark.parametrize(
@@ -283,7 +344,14 @@ async def test_delivery_checks(column: str, value: object) -> None:
 async def test_removed_tables_are_gone() -> None:
     rows = await connections.get("default").execute_query_dict(
         "SELECT table_name FROM information_schema.tables WHERE table_name = ANY($1)",
-        [["attendance_inbox_events", "attendance_cohort_states", "attendance_daily_reports"]],
+        [
+            [
+                "attendance_inbox_events",
+                "attendance_cohort_states",
+                "attendance_daily_reports",
+                "zep_daily_logs",  # T43
+            ]
+        ],
     )
     assert rows == []
 

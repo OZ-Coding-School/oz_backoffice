@@ -1084,55 +1084,109 @@ Table attendance_settings {
   }
 }
 
-Table zep_daily_logs {
-  note: "일별 ZEP 판정 기록 (T23). 판정 한 건 = 한 행, 휴식 한 번은 한 행이고 구분은 진행에 따라 올라간다. 영구 보관"
+Table attendance_days {
+  note: "수강생 × 날짜 출결 기록 (T41·T43). HRD 공식 출결(분 단위), ZEP 근거, 휴식 누계, 최종 출결·판별 사유. 영구 보관"
 
   id uuid [pk, note: "default=uuid7 사용"]
   cohort_id uuid [not null, ref: > cohorts.id]
   student_id uuid [not null, ref: > students.id]
-  log_date date [not null, note: "한국 날짜"]
-  event_type ZepEventType [not null, note: "ATTENDANCE(입/퇴실) | CAMERA(휴식)"]
-  category ZepLogCategory [not null]
-  status ZepLogStatus [not null]
-  judged_status ZepLogStatus [not null, note: "판정 때 상태 (처리 완료 뒤에도 남김, RESOLVED 아님)"]
-  started_at timestamptz [not null, note: "입실·퇴실 시각, 휴식은 꺼진 때"]
-  ended_at timestamptz [null, note: "휴식은 켠 때, 조기 퇴실은 다시 들어온 때"]
-  break_minutes smallint [null, note: "휴식 분 (감시 구간 안, 점심 제외)"]
-  daily_break_minutes smallint [null, note: "이 휴식까지 하루 누계"]
-  ongoing bool [not null, default: false, note: "진행 중인 휴식·조기 퇴실"]
-  start_message_ts varchar(32) [null, note: "시작 근거 Slack 메시지 ts (T28, 채널은 기수 ZEP 로그 채널)"]
-  start_message_text text [null, note: "시작 근거 메시지 원문"]
-  end_message_ts varchar(32) [null, note: "끝 근거 Slack 메시지 ts"]
-  end_message_text text [null]
-  resolution_reason ZepResolutionReason [null, note: "사유 처리 (T22)"]
-  resolution_memo text [null, note: "OTHER면 필수"]
-  resolved_by uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
-  resolved_at timestamptz [null]
+  attend_date date [not null, note: "한국 날짜"]
+  hrd_entry_minute smallint [null, note: "HRD 입실 QR (자정부터 분, 없으면 null)"]
+  hrd_exit_minute smallint [null, note: "HRD 퇴실 QR"]
+  hrd_status_code varchar(2) [null, note: "HRD 출결 코드 01 출석·02 결석·03 지각·04 외출·05 조퇴·99 중도탈락미출석, 휴가는 null (당일은 퇴실 전까지 02)"]
+  hrd_status_name varchar(20) [null, note: "HRD 출결 이름 (휴가 포함)"]
+  hrd_first_fetched_at timestamptz [null, note: "처음 HRD 값이 들어온 조회"]
+  hrd_fetched_at timestamptz [null, note: "마지막 조회"]
+  hrd_rechecked_at timestamptz [null, note: "다음 날 재조회 (T38)"]
+  zep_first_entry_at timestamptz [null, note: "ZEP 최초 입실"]
+  zep_camera_on_at timestamptz [null, note: "입실 뒤 카메라 ON (입실 완료 근거, T35)"]
+  daily_break_allowance_minutes smallint [null, note: "하루 휴식 총량 (규정 계산, T39·T45)"]
+  break_minutes smallint [not null, default: 0, note: "카메라 OFF 휴식 누계"]
+  handled_break_minutes smallint [not null, default: 0, note: "확인 항목에서 휴식으로 처리된 분"]
+  final_statuses "varchar(20)[]" [not null, default: `'{}'`, note: "최종 출결 PRESENT·OUTING·LATE·EARLY_LEAVE·ABSENT·VACATION·CHECK_REQUIRED (T41)"]
+  reasons "varchar(40)[]" [not null, default: `'{}'`, note: "자체 판별 사유 코드 (판정 도메인 AT-9)"]
+  finalized_at timestamptz [null, note: "마감 시각"]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    (cohort_id, log_date, status)
-    (student_id, log_date)
-    (student_id, log_date) [unique, name: "uid_zep_daily_logs_entry", note: "raw SQL 부분 유니크: WHERE category IN ('NORMAL_ENTRY','LATE_ENTRY')"]
-    (student_id, log_date) [unique, name: "uid_zep_daily_logs_no_entry", note: "raw SQL 부분 유니크: WHERE category = 'NO_ENTRY'"]
-    (student_id, log_date) [unique, name: "uid_zep_daily_logs_exit", note: "raw SQL 부분 유니크: WHERE category = 'NORMAL_EXIT'"]
+    (student_id, attend_date) [unique]
+    (cohort_id, attend_date)
   }
   checks {
-    `(event_type = 'ATTENDANCE' AND category IN ('NORMAL_ENTRY','LATE_ENTRY','NO_ENTRY','NORMAL_EXIT','EARLY_EXIT')) OR (event_type = 'CAMERA' AND category IN ('NORMAL_BREAK','BREAK_OVER_LIMIT','DAILY_BREAK_OVER_LIMIT'))` [name: "check_zep_daily_logs_category"]
-    `status IN ('NORMAL','CHECK_REQUIRED','ACTION_REQUIRED','RESOLVED') AND judged_status IN ('NORMAL','CHECK_REQUIRED','ACTION_REQUIRED')` [name: "check_zep_daily_logs_status"]
-    `(status = 'RESOLVED') = (resolution_reason IS NOT NULL AND resolved_at IS NOT NULL) AND (resolution_reason IS DISTINCT FROM 'OTHER' OR length(btrim(resolution_memo)) > 0)` [name: "check_zep_daily_logs_resolution"]
-    `(ended_at IS NULL OR ended_at >= started_at) AND (break_minutes IS NULL OR break_minutes >= 0) AND (daily_break_minutes IS NULL OR daily_break_minutes >= 0)` [name: "check_zep_daily_logs_time"]
+    `(hrd_entry_minute IS NULL OR hrd_entry_minute BETWEEN 0 AND 1439) AND (hrd_exit_minute IS NULL OR hrd_exit_minute BETWEEN 0 AND 1439) AND (hrd_first_fetched_at IS NULL) = (hrd_fetched_at IS NULL)` [name: "check_attendance_days_hrd"]
+    `break_minutes >= 0 AND handled_break_minutes >= 0 AND (daily_break_allowance_minutes IS NULL OR daily_break_allowance_minutes >= 0)` [name: "check_attendance_days_breaks"]
+    `final_statuses <@ ARRAY['PRESENT','OUTING','LATE','EARLY_LEAVE','ABSENT','VACATION','CHECK_REQUIRED']::varchar(20)[] AND cardinality(reasons) <= 20` [name: "check_attendance_days_final"]
+  }
+}
+
+Table attendance_breaks {
+  note: "카메라 OFF 휴식·수업 중 ZEP 퇴실 구간 한 번 = 한 행 (T39·T43). 영구 보관"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  day_id uuid [not null, ref: > attendance_days.id]
+  kind AttendanceBreakKind [not null]
+  started_at timestamptz [not null]
+  ended_at timestamptz [null, note: "진행 중이면 null"]
+  minutes smallint [not null, default: 0, note: "휴식 구간 안(시작 ~ 종료, 점심 제외) 분"]
+  start_message_ts varchar(32) [null, note: "시작 근거 Slack 메시지 ts (T28, 채널은 기수 ZEP 로그 채널)"]
+  start_message_text text [null]
+  end_message_ts varchar(32) [null]
+  end_message_text text [null]
+  over_limit_seq smallint [null, note: "1회 제한 초과면 그달 몇 번째 (1 경고, 2부터 외출 처리 필요). CAMERA_OFF만"]
+  over_daily bool [not null, default: false, note: "이 휴식에서 하루 총량을 넘음. CAMERA_OFF만"]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (day_id, started_at)
+    (day_id, id) [unique, name: "uid_attendance_breaks_day_id", note: "확인 항목의 복합 FK 대상"]
+    (day_id, kind) [unique, name: "uid_attendance_breaks_open", note: "raw SQL 부분 유니크: WHERE ended_at IS NULL (진행 중은 종류별 하나)"]
+  }
+  checks {
+    `kind IN ('CAMERA_OFF','ZEP_EXIT') AND (ended_at IS NULL OR ended_at >= started_at) AND minutes >= 0 AND (over_limit_seq IS NULL OR (kind = 'CAMERA_OFF' AND over_limit_seq >= 1)) AND (over_daily = FALSE OR kind = 'CAMERA_OFF')` [name: "check_attendance_breaks"]
+  }
+}
+
+Table attendance_issues {
+  note: "확인 항목 (T40). OPEN → RESOLVED, 처리 결과·사유·HRD 반영 체크·다음 날 재조회 결과. 복합 FK (day_id, attendance_break_id) → attendance_breaks (day_id, id) (raw SQL fk_attendance_issues_day_break, 같은 날의 휴식만). 영구 보관"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  day_id uuid [not null, ref: > attendance_days.id]
+  attendance_break_id uuid [null, ref: > attendance_breaks.id, note: "근거 휴식·ZEP 퇴실 구간"]
+  type AttendanceIssueType [not null]
+  status AttendanceIssueStatus [not null, default: 'OPEN']
+  result AttendanceIssueResult [null]
+  reason AttendanceIssueReason [null, note: "OTHER면 memo 필수"]
+  memo text [null]
+  handled_break_minutes smallint [not null, default: 0, note: "'휴식 처리'로 하루 휴식에 더한 분"]
+  resolved_by uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
+  resolved_at timestamptz [null]
+  hrd_reflected_by uuid [null, ref: > users.id, note: "HRD 반영 체크한 사람, ON DELETE SET NULL"]
+  hrd_reflected_at timestamptz [null]
+  hrd_recheck_result HrdRecheckResult [null, note: "체크한 날 다음 날 재조회 결과"]
+  hrd_rechecked_at timestamptz [null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (day_id, status)
+    (status, created_at)
+    (day_id, type, attendance_break_id) [unique, name: "uid_attendance_issues_source", note: "raw SQL NULLS NOT DISTINCT (같은 날·같은 근거의 같은 유형은 하나)"]
+  }
+  checks {
+    `type IN ('ZEP_LATE_ENTRY','BREAK_WARNING','BREAK_OUTING_REQUIRED','DAILY_BREAK_EXCEEDED','ZEP_REENTRY','EARLY_EXIT','LATE_CHECKOUT','NO_CHECKOUT','NO_PARTICIPATION') AND status IN ('OPEN','RESOLVED') AND (result IS NULL OR result IN ('OUTING','LATE','EARLY_LEAVE','ABSENT','BREAK','NOT_APPLICABLE')) AND (reason IS NULL OR reason IN ('NETWORK','ZEP_ERROR','DEVICE','POWER_OUTAGE','HRD_OUTAGE','PRE_SHARED','OTHER')) AND (hrd_recheck_result IS NULL OR hrd_recheck_result IN ('MATCH','MISMATCH'))` [name: "check_attendance_issues_values"]
+    `(status = 'RESOLVED') = (result IS NOT NULL AND reason IS NOT NULL AND resolved_at IS NOT NULL) AND (reason IS DISTINCT FROM 'OTHER' OR length(btrim(memo)) > 0) AND handled_break_minutes >= 0 AND (handled_break_minutes = 0 OR result = 'BREAK')` [name: "check_attendance_issues_resolution"]
+    `(hrd_reflected_at IS NULL OR status = 'RESOLVED') AND (hrd_reflected_by IS NULL OR hrd_reflected_at IS NOT NULL) AND (hrd_recheck_result IS NULL OR hrd_reflected_at IS NOT NULL) AND (hrd_recheck_result IS NULL) = (hrd_rechecked_at IS NULL)` [name: "check_attendance_issues_hrd"]
   }
 }
 
 Table attendance_deliveries {
-  note: "발송 큐 겸 이력 (원본 outbox). PENDING → SENDING → SENT·FAILED·UNCERTAIN·CANCELLED, UNCERTAIN은 자동 재발송하지 않는다. 기수 종료 + 90일 뒤 정리 (T6)"
+  note: "발송 큐 겸 이력 (원본 outbox). 연결 대상(일자·휴식·확인 항목)은 알림 PR(AT-13)에서 더한다(zep_daily_log_id는 T43으로 삭제). PENDING → SENDING → SENT·FAILED·UNCERTAIN·CANCELLED, UNCERTAIN은 자동 재발송하지 않는다. 기수 종료 + 90일 뒤 정리 (T6)"
 
   id varchar(64) [pk, note: "결정적 해시 (중복 발송 방지)"]
   cohort_id uuid [not null, ref: > cohorts.id]
   kind DeliveryKind [not null]
-  zep_daily_log_id uuid [null, ref: > zep_daily_logs.id, note: "판정 알림의 기록 (요약은 null)"]
   channel DeliveryChannel [not null]
   delivery_revision int [not null, note: "만들 때의 발송 조건 버전"]
   message jsonb [not null]
@@ -1159,7 +1213,6 @@ Table attendance_deliveries {
     (status, lease_until)
     (cohort_id, created_at)
     (cohort_id, status, created_at)
-    zep_daily_log_id
   }
   checks {
     `review_decision IS NULL OR review_decision IN ('DELIVERED', 'NOT_DELIVERED')` [name: "check_attendance_delivery_review"]
@@ -1423,35 +1476,50 @@ Enum AttendanceStatus {
   ARCHIVED [note: "보관"]
 }
 
-Enum ZepEventType {
-  ATTENDANCE [note: "입실·퇴실"]
-  CAMERA [note: "카메라 (휴식)"]
+Enum AttendanceBreakKind {
+  CAMERA_OFF [note: "카메라 OFF 휴식 (휴식 한도에 넣음)"]
+  ZEP_EXIT [note: "수업 중 ZEP 퇴실 구간 (한도에 넣지 않음)"]
 }
 
-Enum ZepLogCategory {
-  NORMAL_ENTRY [note: "정상 입실"]
-  LATE_ENTRY [note: "지각 입실"]
-  NO_ENTRY [note: "미입실"]
-  NORMAL_EXIT [note: "정상 퇴실"]
-  EARLY_EXIT [note: "조기 퇴실"]
-  NORMAL_BREAK [note: "정상 휴식"]
-  BREAK_OVER_LIMIT [note: "회당 휴식시간 초과"]
-  DAILY_BREAK_OVER_LIMIT [note: "휴식시간 총량 초과"]
+Enum AttendanceIssueType {
+  ZEP_LATE_ENTRY [note: "ZEP 입실 지연"]
+  BREAK_WARNING [note: "1회 휴식 초과, 그달 첫 번째 (경고)"]
+  BREAK_OUTING_REQUIRED [note: "1회 휴식 초과, 그달 두 번째부터 (외출 처리 필요)"]
+  DAILY_BREAK_EXCEEDED [note: "하루 휴식 총량 초과"]
+  ZEP_REENTRY [note: "수업 중 ZEP 퇴실 후 재입실"]
+  EARLY_EXIT [note: "조기 퇴실 (카메라 꺼진 채 종료 포함)"]
+  LATE_CHECKOUT [note: "늦은 퇴실"]
+  NO_CHECKOUT [note: "미퇴실"]
+  NO_PARTICIPATION [note: "종일 미참여 (종일 ZEP 미접속·카메라 안 켬)"]
 }
 
-Enum ZepLogStatus {
-  NORMAL [note: "정상"]
-  CHECK_REQUIRED [note: "확인 필요"]
-  ACTION_REQUIRED [note: "조치 필요"]
+Enum AttendanceIssueStatus {
+  OPEN [note: "확인 필요"]
   RESOLVED [note: "처리 완료"]
 }
 
-Enum ZepResolutionReason {
-  NETWORK [note: "네트워크 장애(재접속)"]
-  PRE_APPROVED [note: "사전 승인(지각·외출·조퇴)"]
-  OUTING_ADMIN [note: "외출 처리(행정)"]
-  BREAK_HANDLED [note: "휴식 시간 처리"]
+Enum AttendanceIssueResult {
+  OUTING [note: "외출"]
+  LATE [note: "지각"]
+  EARLY_LEAVE [note: "조퇴"]
+  ABSENT [note: "결석"]
+  BREAK [note: "휴식 처리"]
+  NOT_APPLICABLE [note: "해당없음"]
+}
+
+Enum AttendanceIssueReason {
+  NETWORK [note: "네트워크 장애"]
+  ZEP_ERROR [note: "ZEP 오류"]
+  DEVICE [note: "장비 문제"]
+  POWER_OUTAGE [note: "정전"]
+  HRD_OUTAGE [note: "HRD 장애"]
+  PRE_SHARED [note: "사전 공유"]
   OTHER [note: "기타 (메모 필수)"]
+}
+
+Enum HrdRecheckResult {
+  MATCH [note: "일치"]
+  MISMATCH [note: "불일치"]
 }
 
 Enum DeliveryKind {
