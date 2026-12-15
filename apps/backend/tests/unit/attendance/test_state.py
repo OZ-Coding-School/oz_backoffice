@@ -141,7 +141,9 @@ def test_break_row_created_when_counted_time_appears() -> None:
     assert row.ended_at is None
     assert row.minutes == 1
     assert out.due == kst(10, 50)  # 1회 제한 20분에 닿는 시각
-    assert d.to(kst(10, 40)).breaks == ()  # 진행 중에는 바뀐 칸이 있을 때만 다시 쓴다
+    (row,) = d.to(kst(10, 40)).breaks  # 진행 중에는 분이 바뀔 때마다 다시 쓴다 (T52 ③)
+    assert row.minutes == 10
+    assert d.to(kst(10, 40)).breaks == ()  # 분이 그대로면 쓰지 않는다
 
 
 def test_break_over_limit_only_when_longer_than_limit() -> None:

@@ -1,12 +1,15 @@
 """attendance 리포지토리 Protocol."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Protocol
 
 from app.contexts.attendance.domain.enums import HrdRecheckResult
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues, ReflectedIssue
 from app.contexts.attendance.domain.settings import AttendanceSettings
+from app.contexts.attendance.domain.state import BreakRow, DayValues, IssueDraft
+from app.contexts.attendance.domain.zep_ingest import ZepDaySnapshot
 
 
 class AttendanceSettingsRepository(Protocol):
@@ -55,3 +58,28 @@ class AttendanceRecordStore(Protocol):
     async def set_recheck(
         self, results: list[tuple[uuid.UUID, HrdRecheckResult]], now: datetime
     ) -> None: ...
+
+
+class ZepRecordStore(Protocol):
+    """ZEP 이벤트 판정 결과의 기록 (T43·T52)."""
+
+    async def zep_snapshot(self, student_id: uuid.UUID, day: date) -> ZepDaySnapshot:
+        """상태를 다시 만들 때 읽는 그날 값과 그달 초과 횟수."""
+        ...
+
+    async def close_open_intervals(self, student_id: uuid.UUID, day: date) -> int:
+        """진행 중으로 남은 구간 행을 마지막으로 알던 때(시작 + 저장한 분)에 닫는다."""
+        ...
+
+    async def save_zep(
+        self,
+        cohort_id: uuid.UUID,
+        student_id: uuid.UUID,
+        day: date,
+        *,
+        values: DayValues,
+        breaks: Sequence[BreakRow],
+        issues: Sequence[IssueDraft],
+    ) -> None:
+        """일자 행 ZEP·휴식 칸 upsert, 구간 행 upsert, 확인 항목 추가(이미 있으면 건너뜀)."""
+        ...

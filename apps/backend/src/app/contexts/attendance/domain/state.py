@@ -71,6 +71,7 @@ class OpenInterval:
     break_id: uuid.UUID | None = None  # 수업 시간 안 시간이 생겨 행을 만들었으면
     over_limit_seq: int | None = None  # 1회 제한 초과 순번 (CAMERA_OFF만)
     over_daily: bool = False  # 이 휴식에서 하루 총량을 넘음
+    written_minutes: int = 0  # 행에 마지막으로 쓴 분 (분이 바뀌면 다시 쓴다, T52 ③)
 
 
 @dataclass(frozen=True, slots=True)
@@ -356,9 +357,10 @@ def _progress_break(run: _Run, now: datetime) -> None:
         run.set(daily_exceeded=True)
         run.issues.append(IssueDraft(IssueType.DAILY_BREAK_EXCEEDED, b.break_id))
         changed = True
-    run.set(open_break=b)
-    if changed:
+    if changed or minutes(counted) != b.written_minutes:
+        b = dataclasses.replace(b, written_minutes=minutes(counted))
         _write(run, b, counted, ended_at=None, end=None)
+    run.set(open_break=b)
 
 
 def _progress_exit(run: _Run, now: datetime) -> None:
@@ -366,8 +368,12 @@ def _progress_exit(run: _Run, now: datetime) -> None:
     if e is None:
         return
     counted = run.schedule.counted(e.since, now)
-    if e.break_id is None and counted > ZERO:
-        e = dataclasses.replace(e, break_id=new_id())
+    if e.break_id is None and counted <= ZERO:
+        return
+    if e.break_id is None or minutes(counted) != e.written_minutes:
+        e = dataclasses.replace(
+            e, break_id=e.break_id or new_id(), written_minutes=minutes(counted)
+        )
         run.set(open_exit=e)
         _write(run, e, counted, ended_at=None, end=None)
 

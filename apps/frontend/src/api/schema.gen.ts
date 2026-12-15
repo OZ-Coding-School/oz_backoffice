@@ -3996,6 +3996,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/slack/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receive Slack Event */
+        post: operations["receive_slack_event_api_v1_integrations_slack_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/guilds": {
         parameters: {
             query?: never;
@@ -12167,6 +12184,16 @@ export interface components {
              * @description 가입 토큰 유효 시간(초)
              */
             expires_in: number;
+        };
+        /** SlackEventAck */
+        SlackEventAck: {
+            /**
+             * Ok
+             * @default true
+             */
+            ok: boolean;
+            /** Challenge */
+            challenge?: string | null;
         };
         /** StaffAccessResponse */
         StaffAccessResponse: {
@@ -21383,6 +21410,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    receive_slack_event_api_v1_integrations_slack_events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackEventAck"];
                 };
             };
         };

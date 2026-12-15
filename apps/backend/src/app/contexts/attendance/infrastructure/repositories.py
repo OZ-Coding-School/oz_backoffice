@@ -1,25 +1,36 @@
 """attendance 리포지토리 구현 (Tortoise)."""
 
 import uuid
-from datetime import date, datetime
+from collections.abc import Sequence
+from datetime import date, datetime, timedelta
 from typing import Any
 
+from tortoise import connections
 from tortoise.exceptions import IntegrityError
 
-from app.contexts.attendance.domain.enums import HrdRecheckResult, IssueStatus
+from app.contexts.attendance.domain.enums import (
+    AttendanceStatus,
+    BreakKind,
+    HrdRecheckResult,
+    IssueStatus,
+)
 from app.contexts.attendance.domain.hrd_sync import (
     HRD_REFLECTED_RESULTS,
     HrdDayValues,
     ReflectedIssue,
 )
 from app.contexts.attendance.domain.settings import AttendanceSettings
+from app.contexts.attendance.domain.state import BreakRow, DayValues, IssueDraft
+from app.contexts.attendance.domain.zep_ingest import ZepDaySnapshot
 from app.contexts.attendance.infrastructure.models import (
+    AttendanceBreakModel,
     AttendanceDayModel,
     AttendanceIssueModel,
     AttendanceSettingsModel,
 )
 from app.core.persistence import TortoiseRepository
 from app.shared.errors import ConflictError
+from app.shared.ids import new_id
 
 
 class TortoiseAttendanceSettingsRepository(
@@ -70,6 +81,12 @@ class TortoiseAttendanceSettingsRepository(
     async def lock_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None:
         row = await AttendanceSettingsModel.select_for_update().get_or_none(cohort_id=cohort_id)
         return self.to_entity(row) if row else None
+
+    async def list_running_by_channel(self, channel_id: str) -> list[AttendanceSettings]:
+        rows = await AttendanceSettingsModel.filter(
+            zep_log_channel_id=channel_id, status=AttendanceStatus.RUNNING
+        )
+        return [self.to_entity(row) for row in rows]
 
     async def add(self, settings: AttendanceSettings) -> None:
         try:
@@ -190,3 +207,130 @@ class TortoiseAttendanceRecordStore:
                 await AttendanceIssueModel.filter(id__in=ids).update(
                     hrd_recheck_result=result, hrd_rechecked_at=now
                 )
+
+
+def _db() -> Any:
+    """현재 트랜잭션(UoW) 안이면 그 연결."""
+    return connections.get("default")
+
+
+_UPSERT_DAY = """
+INSERT INTO "attendance_days" (
+    "id", "cohort_id", "student_id", "attend_date", "zep_first_entry_at", "zep_camera_on_at",
+    "daily_break_allowance_minutes", "break_minutes", "handled_break_minutes",
+    "final_statuses", "reasons", "created_at", "updated_at")
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, '{}', '{}', now(), now())
+ON CONFLICT ("student_id", "attend_date") DO UPDATE SET
+    "zep_first_entry_at" = EXCLUDED."zep_first_entry_at",
+    "zep_camera_on_at" = EXCLUDED."zep_camera_on_at",
+    "daily_break_allowance_minutes" = EXCLUDED."daily_break_allowance_minutes",
+    "break_minutes" = EXCLUDED."break_minutes",
+    "updated_at" = now()
+RETURNING "id"
+"""
+
+_UPSERT_BREAK = """
+INSERT INTO "attendance_breaks" (
+    "id", "day_id", "kind", "started_at", "ended_at", "minutes",
+    "start_message_ts", "start_message_text", "end_message_ts", "end_message_text",
+    "over_limit_seq", "over_daily", "created_at", "updated_at")
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
+ON CONFLICT ("id") DO UPDATE SET
+    "ended_at" = EXCLUDED."ended_at",
+    "minutes" = EXCLUDED."minutes",
+    "end_message_ts" = EXCLUDED."end_message_ts",
+    "end_message_text" = EXCLUDED."end_message_text",
+    "over_limit_seq" = EXCLUDED."over_limit_seq",
+    "over_daily" = EXCLUDED."over_daily",
+    "updated_at" = now()
+"""
+
+_INSERT_ISSUE = """
+INSERT INTO "attendance_issues" (
+    "id", "day_id", "attendance_break_id", "type", "status", "handled_break_minutes",
+    "created_at", "updated_at")
+VALUES ($1, $2, $3, $4, 'OPEN', 0, now(), now())
+ON CONFLICT DO NOTHING
+"""
+
+
+class TortoiseZepRecordStore:
+    async def zep_snapshot(self, student_id: uuid.UUID, day: date) -> ZepDaySnapshot:
+        month_over = await AttendanceBreakModel.filter(
+            day__student_id=student_id,
+            day__attend_date__gte=day.replace(day=1),
+            day__attend_date__lte=day,
+            over_limit_seq__isnull=False,
+        ).count()
+        row = await AttendanceDayModel.get_or_none(student_id=student_id, attend_date=day)
+        if row is None:
+            return ZepDaySnapshot(month_over_count=month_over)
+        breaks = await AttendanceBreakModel.filter(
+            day_id=row.id, kind=BreakKind.CAMERA_OFF
+        ).values_list("minutes", "ended_at", "over_daily")
+        closed = sum(m for m, ended_at, _ in breaks if ended_at is not None)
+        return ZepDaySnapshot(
+            zep_entered_at=row.zep_first_entry_at,
+            ready_at=row.zep_camera_on_at,
+            break_total=timedelta(minutes=closed),
+            handled_break=timedelta(minutes=row.handled_break_minutes),
+            month_over_count=month_over,
+            daily_exceeded=any(over for _, _, over in breaks),
+        )
+
+    async def close_open_intervals(self, student_id: uuid.UUID, day: date) -> int:
+        rows = await AttendanceBreakModel.filter(
+            day__student_id=student_id, day__attend_date=day, ended_at__isnull=True
+        )
+        for row in rows:
+            row.ended_at = row.started_at + timedelta(minutes=row.minutes)
+            await row.save(update_fields=["ended_at", "updated_at"])
+        return len(rows)
+
+    async def save_zep(
+        self,
+        cohort_id: uuid.UUID,
+        student_id: uuid.UUID,
+        day: date,
+        *,
+        values: DayValues,
+        breaks: Sequence[BreakRow],
+        issues: Sequence[IssueDraft],
+    ) -> None:
+        db = _db()
+        rows = await db.execute_query_dict(
+            _UPSERT_DAY,
+            [
+                new_id(),
+                cohort_id,
+                student_id,
+                day,
+                values.zep_first_entry_at,
+                values.zep_camera_on_at,
+                values.daily_break_allowance_minutes,
+                values.break_minutes,
+            ],
+        )
+        day_id = rows[0]["id"]
+        for b in breaks:
+            await db.execute_query(
+                _UPSERT_BREAK,
+                [
+                    b.id,
+                    day_id,
+                    b.kind.value,
+                    b.started_at,
+                    b.ended_at,
+                    b.minutes,
+                    b.start.ts if b.start else None,
+                    b.start.text if b.start else None,
+                    b.end.ts if b.end else None,
+                    b.end.text if b.end else None,
+                    b.over_limit_seq,
+                    b.over_daily,
+                ],
+            )
+        for issue in issues:
+            await db.execute_query(
+                _INSERT_ISSUE, [new_id(), day_id, issue.break_id, issue.type.value]
+            )
