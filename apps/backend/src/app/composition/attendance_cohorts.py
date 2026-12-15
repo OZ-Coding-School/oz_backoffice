@@ -14,7 +14,7 @@ from app.contexts.academy.application.academy_admin import AcademyAdminService
 from app.contexts.academy.application.student_attendance import StudentAttendanceService
 from app.contexts.academy.application.zep_nicknames import ZepNicknameRefresher
 from app.contexts.academy.domain.entities import StudentAttendanceLink
-from app.contexts.academy.domain.enums import ZepNicknameSource
+from app.contexts.academy.domain.enums import CohortStatus, ZepNicknameSource
 from app.contexts.academy.infrastructure.repositories import (
     TortoiseBootcampRepository,
     TortoiseCohortRepository,
@@ -189,6 +189,7 @@ class AttendanceCohortsComposer:
                 student_id=student.id,
                 name=student.name,
                 status=str(student.status),
+                birth_date=student.birth_date,
                 link=RosterLink(
                     zep_nickname=link.zep_nickname,
                     zep_nickname_source=(
@@ -203,6 +204,7 @@ class AttendanceCohortsComposer:
                     paused_from=link.paused_from,
                     paused_until=link.paused_until,
                     pause_reason=link.pause_reason,
+                    hrd_trainee_id=link.hrd_trainee_id,
                 ),
             )
             for student, link in rows
@@ -224,6 +226,30 @@ class AttendanceCohortsComposer:
                 paused_from=link.paused_from,
                 paused_until=link.paused_until,
                 pause_reason=link.pause_reason,
+                hrd_trainee_id=link.hrd_trainee_id,
             ),
             actor_id=actor_id,
         )
+
+    async def set_hrd_trainee_ids(
+        self, changes: list[tuple[uuid.UUID, str | None]], *, actor_id: uuid.UUID | None
+    ) -> None:
+        await self._student_attendance().set_hrd_trainee_ids(changes, actor_id=actor_id)
+
+    async def hrd_course(self, cohort_id: uuid.UUID) -> tuple[str, int] | None:
+        """기수의 HRD 과정 ID·회차 (T38). 연결된 HRD 회차가 없으면 None."""
+        cohort = await TortoiseCohortRepository().get(cohort_id)
+        if cohort is None:
+            return None
+        hrd_cohort = await TortoiseHrdNetBootcampCohortRepository().get(cohort.hrd_net_cohort_id)
+        if hrd_cohort is None:
+            return None
+        hrd = await TortoiseHrdNetBootcampRepository().get(hrd_cohort.hrd_net_bootcamp_id)
+        if hrd is None or not hrd.hrd_net_id:
+            return None
+        return hrd.hrd_net_id, hrd_cohort.cohort_number
+
+    async def ongoing_cohort_ids(self) -> list[uuid.UUID]:
+        """진행 중 기수 (매일 HRD 자동 연결 대상, T47)."""
+        cohorts = await TortoiseCohortRepository().list_by_statuses([CohortStatus.ONGOING])
+        return [c.id for c in cohorts]

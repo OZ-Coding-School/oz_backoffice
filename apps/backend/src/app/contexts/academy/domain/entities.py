@@ -363,6 +363,7 @@ class StudentAttendanceLink:
       닉네임과 출처는 함께 있거나 함께 없다.
       `zep_nickname_changed_at`은 자동 값이 바뀐 시각(읽기용).
     - 일시 감시 제외: 시작일과 사유가 함께 있어야 하고, 끝일은 비울 수 있다(끝 없음).
+    - `hrd_trainee_id`: HRD-Net 훈련생 ID (T46·T47). 기수 안에서 유일.
     """
 
     zep_nickname: str | None = None
@@ -372,9 +373,15 @@ class StudentAttendanceLink:
     paused_from: date | None = None
     paused_until: date | None = None
     pause_reason: str | None = None
+    hrd_trainee_id: str | None = None
 
     def __post_init__(self) -> None:
         code = "invalid_student_attendance"
+        _require(
+            self.hrd_trainee_id is None or 0 < len(self.hrd_trainee_id.strip()) <= 32,
+            "HRD 훈련생 ID는 32자까지입니다.",
+            code,
+        )
         _require(
             self.zep_nickname is None or 0 < len(self.zep_nickname.strip()) <= ZEP_NICKNAME_MAX,
             f"ZEP 닉네임은 {ZEP_NICKNAME_MAX}자까지입니다.",

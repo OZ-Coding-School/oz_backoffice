@@ -185,3 +185,29 @@ async def test_source_check_constraint() -> None:
         await StudentModel.filter(id=student.id).update(zep_nickname="닉")
     with pytest.raises(IntegrityError):
         await StudentModel.filter(id=student.id).update(zep_nickname_source="AUTO")
+
+
+async def test_set_hrd_trainee_ids_audit_and_unique_per_cohort() -> None:
+    """HRD 훈련생 ID (AT-7b, T46·T47): 바뀐 행만 감사 로그, 같은 기수 안에서만 유일."""
+    cohort, other = await create_cohort(), await create_cohort()
+    repo = TortoiseStudentRepository()
+    a, b = make_student(cohort_id=cohort.id), make_student(cohort_id=cohort.id)
+    c = make_student(cohort_id=other.id)
+    for s in (a, b, c):
+        await repo.add(s)
+
+    await service().set_hrd_trainee_ids([(a.id, "1"), (c.id, "1")], actor_id=None)
+    await service().set_hrd_trainee_ids([(a.id, "1")], actor_id=None)  # 그대로면 건너뜀
+    assert await AuditLogModel.filter(action="academy.student.hrd_trainee").count() == 2
+    links = await repo.attendance_links([a.id, c.id])
+    assert (links[a.id].hrd_trainee_id, links[c.id].hrd_trainee_id) == ("1", "1")
+
+    with pytest.raises(ConflictError) as e:
+        await service().set_hrd_trainee_ids([(b.id, "2"), (b.id, "1")], actor_id=None)
+    assert e.value.code == "attendance_hrd_trainee_taken"
+    assert (await repo.attendance_links([b.id]))[b.id].hrd_trainee_id is None  # 함께 되돌림
+
+    with pytest.raises(NotFoundError):
+        await service().set_hrd_trainee_ids([(new_id(), "3")], actor_id=None)
+    with pytest.raises(IntegrityError):
+        await StudentModel.filter(id=b.id).update(hrd_trainee_id="1")
