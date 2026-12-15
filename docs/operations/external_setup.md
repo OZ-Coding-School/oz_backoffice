@@ -221,8 +221,8 @@ gcloud pubsub subscriptions create oz-meet-events-pull \
 
 ### 9-3. 확인
 - 설정 > 외부 연결 화면(FA-2) 또는 `GET /api/v1/admin/attendance/connection`: Slack `connected`·`team_matches: true`, Discord `connected`이면 된다. 실패하면 `state: error`와 오류 코드(`invalid_auth`, `http_401` 등)가 나온다.
-- 수신(AT-10): 서명(`SLACK_SIGNING_SECRET`, ±300초)이 틀리면 401, 다른 워크스페이스(`team_id` ≠ `SLACK_WORKSPACE_ID`)면 403. 감시 중(RUNNING)이고 그날이 감시일인 기수의 ZEP 로그 채널 메시지만 판정하고, 나머지(다른 채널·수정·삭제·입장 알림·ZEP 형식이 아닌 글·모르는 닉네임)는 200으로 받고 버린다. 판정되면 그날 `attendance_days` 행에 ZEP 입실·카메라 ON 시각이 채워진다.
-- 기수 [감시 시작]은 Slack이 `connected`이고 워크스페이스가 `SLACK_WORKSPACE_ID`와 같을 때만 된다(console·토큰 없음·다른 워크스페이스면 422 `attendance_slack_not_connected`, T15).
+- 수신(AT-10): 서명(`SLACK_SIGNING_SECRET`, ±300초)이 틀리면 401, 다른 워크스페이스(`team_id` ≠ `SLACK_WORKSPACE_ID`)면 403. 진행 중이고 그날이 감시일인 기수의 ZEP 로그 채널 메시지 중 수강 중 수강생의 것만 판정하고(T53), 나머지(다른 채널·수정·삭제·입장 알림·ZEP 형식이 아닌 글·모르는 닉네임)는 200으로 받고 버린다. 판정되면 그날 `attendance_days` 행에 ZEP 입실·카메라 ON 시각이 채워진다.
+- 감시 켜기·끄기는 없다(T53). ZEP 로그 채널을 지정한 진행 중 기수는 바로 감시한다. Slack 연결 상태는 설정 점검에서 본다.
 
 ## 10. HRD-Net 훈련기관 API (출결)
 

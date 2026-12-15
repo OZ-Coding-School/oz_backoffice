@@ -190,3 +190,4 @@
 | 186 | [HRD 훈련생 ID를 Airtable `고유 ID`로 (AT-7c)](186_hrd_trainee_id_from_airtable.md) | 완료 (#328) |
 | 187 | [출결 판정 도메인 (AT-9)](187_attendance_judgement.md) | 완료 (#329) |
 | 188 | [ZEP 로그 수신 연결 (AT-10)](188_attendance_zep_receive.md) | 완료 (#330) |
+| 189 | [출결 감시 켜기 삭제·수신 때 감시 조건 확인 (AT-10b)](189_attendance_monitor_switch.md) | 완료 (#331) |
