@@ -50,7 +50,7 @@
 | `HOLIDAY_DRIVER`, `HOLIDAY_API_KEY` | `data_go_kr`, 공공데이터포털 서비스 키(일반 인증키 Decoding) | 법정공휴일 동기화(A95). `fixed`는 2025~2027 고정 자료라 운영에서 쓰지 않는다. 키가 없으면 동기화를 건너뛴다 ([외부 준비물 8](external_setup.md#8-공공데이터포털-특일-정보-api-법정공휴일)) |
 | `SLACK_DRIVER`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_WORKSPACE_ID` | `slack`, 봇 토큰, Signing Secret, 워크스페이스 ID | 출결 감시(T5). `console`이면 운영에서는 연결 안 됨(503) ([외부 준비물 9](external_setup.md#9-slack-앱--discord-봇-출결-감시)) |
 | `DISCORD_DRIVER`, `DISCORD_BOT_TOKEN` | `discord`, 봇 토큰 | 출결 안내, 디스코드 관리와 같은 봇(T10) |
-| `HRD_DRIVER`, `HRD_API_KEY` | `http`, HRD-Net 훈련기관 API 인증키 | 출결 HRD 연결·조회(T47). `console`이면 운영에서는 연결 안 됨(503 `hrd_not_configured`), 키가 없어도 같다. 키는 httpx 로그에서 가린다 ([외부 준비물 10](external_setup.md#10-hrd-net-훈련기관-api-출결)) |
+| `HRD_DRIVER`, `HRD_API_KEY` | `http`, HRD-Net 훈련기관 API 인증키 | 출결 HRD 조회(T47·T49). `console`이면 운영에서는 연결 안 됨(503 `hrd_not_configured`), 키가 없어도 같다. 키는 httpx 로그에서 가린다 ([외부 준비물 10](external_setup.md#10-hrd-net-훈련기관-api-출결)) |
 | `SMS_DRIVER` | 업체 어댑터 값 | 업체 확정 전에는 `console` → SMS 503 |
 
 ### 1-1. 비밀 값
@@ -81,7 +81,7 @@ app.workers.tasks.notifications   # 메일 발송 (재시도 3회)
 app.workers.tasks.mentoring       # 배정 만료(매일 00:00 KST), 대기 신청 만료·Meet 공간 보완(10분마다), 수강 종료 처리, Meet 공간 생성,
                                   # Meet 이벤트 구독 갱신(6시간마다)·처리, worker 시작 시 Meet 이벤트 실시간 수신
                                   # (취소·반려·자동 취소 작업은 채팅 안내를 남기고 Redis로 알림, P15-2)
-app.workers.tasks.attendance      # 출결: HRD 훈련생 자동 연결 (매일 03:30 KST, 진행 중 기수)
+app.workers.tasks.attendance      # 출결: HRD 출결 5분 조회·매일 06:00 재조회 (T49)
 app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실행·즉시 발송·정기 실행, 역할부여는 전체 1건씩 G15), 서버 템플릿 적용(DB-9c)
 ```
 - Meet 이벤트 실시간 수신(Pub/Sub streaming pull)은 **worker 프로세스 안에서** 돈다(A50). worker를 여러 대 띄우면 수신기도 여러 개가 되지만 Pub/Sub가 메시지를 나눠 주고 중복은 Redis로 거른다. 별도 컨테이너나 공개 주소는 필요 없다.
@@ -167,7 +167,6 @@ app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실�
 | `mentoring.meet.artifacts.sync` | 매시 정각 | 종료 7일 이내 세션 녹화·전사·요약 보완 수집·남은 정리(M20). 설정이 없으면 건너뜀 |
 | `mentoring.meet.events.subscribe` | 6시간마다 | 주최 계정 Meet 이벤트 구독 생성·갱신. 설정이 없으면 건너뜀 |
 | `mentoring.public_holidays.sync` | 매일 03:00 | 특일 정보 API에서 올해·내년 법정공휴일을 받아 그해를 통째로 교체(0건이면 비움, 실패면 유지). 키가 없으면 건너뜀 |
-| `attendance.hrd_link.daily` | 매일 03:30 | 진행 중 기수의 수강생을 HRD 훈련생과 이름 + 생년월일로 자동 연결(T47). 이미 연결된 것은 그대로, 기수마다 실패해도 계속. HRD 설정이 없으면 건너뜀 |
 | `attendance.hrd.poll` | 5분마다 | 진행 중 기수의 감시일 HRD 출결을 감시 시작부터 다음 날 00:10까지 받아 일자 행에 저장(T49). 연결 안 된 HRD 행은 건수만. HRD 설정이 없으면 건너뜀 |
 | `attendance.hrd.recheck` | 매일 06:00 | 어제(감시일이면)와 'HRD 반영' 체크 뒤 재조회하지 않은 날의 HRD 출결을 다시 받아 확인 항목의 일치·불일치를 매김(T49) |
 | `mentoring.meet.sync` | 10분마다 | 공간 없는 시작 전 예정 세션에 Meet 공간 생성, 취소된 세션 공간 막기. `MEET_DRIVER=disabled`면 건너뜀 |
@@ -185,3 +184,4 @@ app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실�
 - 2026-12-10: 수강생 ZEP 닉네임 자동 채우기와 `fill-zep-nicknames` CLI (T33, AT-4c)
 - 2026-12-15: HRD-Net 출결 API `HRD_DRIVER`·`HRD_API_KEY`, 작업 모듈 `app.workers.tasks.attendance`와 HRD 자동 연결 작업 (T47, AT-7b)
 - 2026-12-15: HRD 출결 5분 조회·06:00 재조회 작업 (T49, AT-8b)
+- 2026-12-15: HRD 자동 연결 작업 삭제 — 훈련생 ID는 명단 동기화가 Airtable `고유 ID`로 채움 (T50, AT-7c)
