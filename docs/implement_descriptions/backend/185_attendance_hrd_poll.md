@@ -1,7 +1,7 @@
 # 185. HRD 출결 조회 작업 (AT-8b)
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 상태: 완료
+- 관련 PR: #327
 - 관련 결정: `docs/decisions.md` T38·T40·T47·**T49**
 - 계획: `docs/implement_plans/attendance_backend.md` AT-8b
 - 이전 기록: [184](184_attendance_record_tables.md)
