@@ -10137,7 +10137,7 @@ export interface components {
         };
         /**
          * LogCategory
-         * @description 판정 구분 (T20·T23).
+         * @description DM 문구 구분 (T19). 알림 PR(AT-13)에서 새 확인 항목에 맞춰 다시 정한다(T37).
          * @enum {string}
          */
         LogCategory: "NORMAL_ENTRY" | "LATE_ENTRY" | "NO_ENTRY" | "NORMAL_EXIT" | "EARLY_EXIT" | "NORMAL_BREAK" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER_LIMIT";
