@@ -2,29 +2,27 @@
 
 import uuid
 from collections.abc import Sequence
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
 from tortoise import connections
 from tortoise.exceptions import IntegrityError
 
-from app.contexts.attendance.domain.enums import (
-    BreakKind,
-    HrdRecheckResult,
-    IssueStatus,
-)
-from app.contexts.attendance.domain.hrd_sync import (
-    HRD_REFLECTED_RESULTS,
-    HrdDayValues,
-    ReflectedIssue,
-)
+from app.contexts.attendance.domain.enums import ONCE_PER_DAY, BreakKind, CheckStatus
+from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.settings import AttendanceSettings
-from app.contexts.attendance.domain.state import BreakRow, DayValues, IssueDraft
-from app.contexts.attendance.domain.zep_ingest import ZepDaySnapshot
+from app.contexts.attendance.domain.state import (
+    DayRecord,
+    HistoryDraft,
+    IntervalRow,
+    Presence,
+    SlackRef,
+)
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
     AttendanceDayModel,
-    AttendanceIssueModel,
+    AttendanceHistoryModel,
+    AttendancePresenceModel,
     AttendanceSettingsModel,
 )
 from app.core.persistence import TortoiseRepository
@@ -166,121 +164,132 @@ class TortoiseAttendanceRecordStore:
             )
             await rows.update(**stamps)
 
-    async def reflected_issues(self, cohort_id: uuid.UUID, day: date) -> list[ReflectedIssue]:
-        rows = await AttendanceIssueModel.filter(
-            day__cohort_id=cohort_id,
-            day__attend_date=day,
-            status=IssueStatus.RESOLVED,
-            result__in=HRD_REFLECTED_RESULTS,
-            hrd_reflected_at__isnull=False,
-        ).values("id", "day__student_id", "result")
-        return [
-            ReflectedIssue(
-                issue_id=row["id"], student_id=row["day__student_id"], result=row["result"]
-            )
-            for row in rows
-        ]
-
-    async def awaiting_recheck_dates(
-        self, cohort_id: uuid.UUID, reflected_before: datetime
-    ) -> set[date]:
-        rows = await AttendanceIssueModel.filter(
-            day__cohort_id=cohort_id,
-            status=IssueStatus.RESOLVED,
-            result__in=HRD_REFLECTED_RESULTS,
-            hrd_reflected_at__lt=reflected_before,
-            hrd_rechecked_at__isnull=True,
-        ).values_list("day__attend_date", flat=True)
-        return set(rows)  # type: ignore[arg-type]  # values_list(flat=True)는 날짜 목록
-
-    async def set_recheck(
-        self, results: list[tuple[uuid.UUID, HrdRecheckResult]], now: datetime
-    ) -> None:
-        for result in (HrdRecheckResult.MATCH, HrdRecheckResult.MISMATCH):
-            ids = [issue_id for issue_id, r in results if r == result]
-            if ids:
-                await AttendanceIssueModel.filter(id__in=ids).update(
-                    hrd_recheck_result=result, hrd_rechecked_at=now
-                )
-
 
 def _db() -> Any:
     """현재 트랜잭션(UoW) 안이면 그 연결."""
     return connections.get("default")
 
 
-_UPSERT_DAY = """
-INSERT INTO "attendance_days" (
-    "id", "cohort_id", "student_id", "attend_date", "zep_first_entry_at", "zep_camera_on_at",
-    "daily_break_allowance_minutes", "break_minutes", "handled_break_minutes",
-    "final_statuses", "reasons", "created_at", "updated_at")
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, '{}', '{}', now(), now())
-ON CONFLICT ("student_id", "attend_date") DO UPDATE SET
-    "zep_first_entry_at" = EXCLUDED."zep_first_entry_at",
-    "zep_camera_on_at" = EXCLUDED."zep_camera_on_at",
-    "daily_break_allowance_minutes" = EXCLUDED."daily_break_allowance_minutes",
-    "break_minutes" = EXCLUDED."break_minutes",
+def _ref(ts: str | None, text: str | None) -> SlackRef | None:
+    return SlackRef(ts=ts, text=text or "") if ts is not None else None
+
+
+def _interval(row: AttendanceBreakModel) -> IntervalRow:
+    return IntervalRow(
+        id=row.id,
+        kind=BreakKind(row.kind),
+        started_at=row.started_at,
+        start=_ref(row.start_message_ts, row.start_message_text),
+        ended_at=row.ended_at,
+        end=_ref(row.end_message_ts, row.end_message_text),
+        minutes=row.minutes,
+        over_limit_seq=row.over_limit_seq,
+        counted_as_break=row.counted_as_break,
+    )
+
+
+_UPSERT_PRESENCE = """
+INSERT INTO "attendance_presences" (
+    "id", "cohort_id", "student_id", "online", "online_changed_at", "online_message_ts",
+    "online_message_text", "camera_on", "camera_changed_at", "camera_message_ts",
+    "camera_message_text", "ready_at", "last_event_at", "created_at", "updated_at")
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now(), now())
+ON CONFLICT ("student_id") DO UPDATE SET
+    "cohort_id" = EXCLUDED."cohort_id",
+    "online" = EXCLUDED."online",
+    "online_changed_at" = EXCLUDED."online_changed_at",
+    "online_message_ts" = EXCLUDED."online_message_ts",
+    "online_message_text" = EXCLUDED."online_message_text",
+    "camera_on" = EXCLUDED."camera_on",
+    "camera_changed_at" = EXCLUDED."camera_changed_at",
+    "camera_message_ts" = EXCLUDED."camera_message_ts",
+    "camera_message_text" = EXCLUDED."camera_message_text",
+    "ready_at" = EXCLUDED."ready_at",
+    "last_event_at" = EXCLUDED."last_event_at",
     "updated_at" = now()
-RETURNING "id"
 """
 
 _UPSERT_BREAK = """
 INSERT INTO "attendance_breaks" (
-    "id", "day_id", "kind", "started_at", "ended_at", "minutes",
+    "id", "cohort_id", "student_id", "attend_date", "kind", "started_at", "ended_at", "minutes",
     "start_message_ts", "start_message_text", "end_message_ts", "end_message_text",
-    "over_limit_seq", "over_daily", "created_at", "updated_at")
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
+    "over_limit_seq", "counted_as_break", "created_at", "updated_at")
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), now())
 ON CONFLICT ("id") DO UPDATE SET
     "ended_at" = EXCLUDED."ended_at",
     "minutes" = EXCLUDED."minutes",
     "end_message_ts" = EXCLUDED."end_message_ts",
     "end_message_text" = EXCLUDED."end_message_text",
     "over_limit_seq" = EXCLUDED."over_limit_seq",
-    "over_daily" = EXCLUDED."over_daily",
     "updated_at" = now()
 """
 
-_INSERT_ISSUE = """
-INSERT INTO "attendance_issues" (
-    "id", "day_id", "attendance_break_id", "type", "status", "handled_break_minutes",
+_INSERT_HISTORY = """
+INSERT INTO "attendance_histories" (
+    "id", "cohort_id", "student_id", "attend_date", "type", "occurred_at",
+    "attendance_break_id", "message_ts", "message_text", "needs_check", "check_status",
     "created_at", "updated_at")
-VALUES ($1, $2, $3, $4, 'OPEN', 0, now(), now())
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())
 ON CONFLICT DO NOTHING
 """
 
 
 class TortoiseZepRecordStore:
-    async def zep_snapshot(self, student_id: uuid.UUID, day: date) -> ZepDaySnapshot:
-        month_over = await AttendanceBreakModel.filter(
-            day__student_id=student_id,
-            day__attend_date__gte=day.replace(day=1),
-            day__attend_date__lte=day,
-            over_limit_seq__isnull=False,
-        ).count()
-        row = await AttendanceDayModel.get_or_none(student_id=student_id, attend_date=day)
+    async def presence(self, student_id: uuid.UUID) -> Presence | None:
+        row = await AttendancePresenceModel.get_or_none(student_id=student_id)
         if row is None:
-            return ZepDaySnapshot(month_over_count=month_over)
-        breaks = await AttendanceBreakModel.filter(
-            day_id=row.id, kind=BreakKind.CAMERA_OFF
-        ).values_list("minutes", "ended_at", "over_daily")
-        closed = sum(m for m, ended_at, _ in breaks if ended_at is not None)
-        return ZepDaySnapshot(
-            zep_entered_at=row.zep_first_entry_at,
-            ready_at=row.zep_camera_on_at,
-            break_total=timedelta(minutes=closed),
-            handled_break=timedelta(minutes=row.handled_break_minutes),
-            month_over_count=month_over,
-            daily_exceeded=any(over for _, _, over in breaks),
+            return None
+        return Presence(
+            online=row.online,
+            online_at=row.online_changed_at,
+            online_message=_ref(row.online_message_ts, row.online_message_text),
+            camera_on=row.camera_on,
+            camera_at=row.camera_changed_at,
+            camera_message=_ref(row.camera_message_ts, row.camera_message_text),
+            ready_at=row.ready_at,
+            last_event_at=row.last_event_at,
         )
 
-    async def close_open_intervals(self, student_id: uuid.UUID, day: date) -> int:
-        rows = await AttendanceBreakModel.filter(
-            day__student_id=student_id, day__attend_date=day, ended_at__isnull=True
+    async def day_record(
+        self,
+        student_id: uuid.UUID,
+        day: date,
+        *,
+        break_since: datetime | None,
+        exit_since: datetime | None,
+    ) -> DayRecord:
+        rows = await AttendanceBreakModel.filter(student_id=student_id, attend_date=day)
+        closed = sum(
+            r.minutes
+            for r in rows
+            if r.ended_at is not None and (r.kind == BreakKind.CAMERA_OFF or r.counted_as_break)
         )
-        for row in rows:
-            row.ended_at = row.started_at + timedelta(minutes=row.minutes)
-            await row.save(update_fields=["ended_at", "updated_at"])
-        return len(rows)
+
+        def current(kind: BreakKind, since: datetime | None) -> IntervalRow | None:
+            if since is None:
+                return None
+            found = next((r for r in rows if r.kind == kind and r.started_at == since), None)
+            return _interval(found) if found is not None else None
+
+        month_over = await AttendanceBreakModel.filter(
+            student_id=student_id,
+            attend_date__gte=day.replace(day=1),
+            attend_date__lte=day,
+            over_limit_seq__isnull=False,
+        ).count()
+        types: set[str] = {
+            str(t)
+            for t in await AttendanceHistoryModel.filter(
+                student_id=student_id, attend_date=day, type__in=list(ONCE_PER_DAY)
+            ).values_list("type", flat=True)
+        }
+        return DayRecord(
+            break_row=current(BreakKind.CAMERA_OFF, break_since),
+            exit_row=current(BreakKind.ZEP_EXIT, exit_since),
+            closed_break_minutes=closed,
+            month_over_count=month_over,
+            recorded=frozenset(t for t in ONCE_PER_DAY if t.value in types),
+        )
 
     async def save_zep(
         self,
@@ -288,31 +297,38 @@ class TortoiseZepRecordStore:
         student_id: uuid.UUID,
         day: date,
         *,
-        values: DayValues,
-        breaks: Sequence[BreakRow],
-        issues: Sequence[IssueDraft],
+        presence: Presence,
+        breaks: Sequence[IntervalRow],
+        histories: Sequence[HistoryDraft],
     ) -> None:
         db = _db()
-        rows = await db.execute_query_dict(
-            _UPSERT_DAY,
+        p = presence
+        await db.execute_query(
+            _UPSERT_PRESENCE,
             [
                 new_id(),
                 cohort_id,
                 student_id,
-                day,
-                values.zep_first_entry_at,
-                values.zep_camera_on_at,
-                values.daily_break_allowance_minutes,
-                values.break_minutes,
+                p.online,
+                p.online_at,
+                p.online_message.ts if p.online_message else None,
+                p.online_message.text if p.online_message else None,
+                p.camera_on,
+                p.camera_at,
+                p.camera_message.ts if p.camera_message else None,
+                p.camera_message.text if p.camera_message else None,
+                p.ready_at,
+                p.last_event_at,
             ],
         )
-        day_id = rows[0]["id"]
         for b in breaks:
             await db.execute_query(
                 _UPSERT_BREAK,
                 [
                     b.id,
-                    day_id,
+                    cohort_id,
+                    student_id,
+                    day,
                     b.kind.value,
                     b.started_at,
                     b.ended_at,
@@ -322,10 +338,23 @@ class TortoiseZepRecordStore:
                     b.end.ts if b.end else None,
                     b.end.text if b.end else None,
                     b.over_limit_seq,
-                    b.over_daily,
+                    b.counted_as_break,
                 ],
             )
-        for issue in issues:
+        for h in histories:
             await db.execute_query(
-                _INSERT_ISSUE, [new_id(), day_id, issue.break_id, issue.type.value]
+                _INSERT_HISTORY,
+                [
+                    new_id(),
+                    cohort_id,
+                    student_id,
+                    day,
+                    h.type.value,
+                    h.at,
+                    h.break_id,
+                    h.message.ts if h.message else None,
+                    h.message.text if h.message else None,
+                    h.needs_check,
+                    CheckStatus.PENDING.value if h.needs_check else None,
+                ],
             )

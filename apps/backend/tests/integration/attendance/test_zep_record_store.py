@@ -1,30 +1,27 @@
-"""ZEP 판정 기록 저장소 (AT-10, T43·T52·T53): 일자·구간 upsert, 확인 항목 한 번, 다시 만들기,
+"""ZEP 기록 저장소 (AT-10c, T53·T54): 현재 상태·구간 upsert, 히스토리 한 번, 그날 기록 읽기,
 채널로 설정 찾기."""
 
+import dataclasses
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from tortoise.exceptions import IntegrityError
 
 from app.contexts.academy.domain.entities import Student
-from app.contexts.academy.infrastructure.repositories import (
-    TortoiseStudentRepository,
-)
-from app.contexts.attendance.domain.enums import (
-    BreakKind,
-    IssueReason,
-    IssueResult,
-    IssueStatus,
-    IssueType,
-)
+from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
+from app.contexts.attendance.domain.enums import BreakKind, CheckStatus, HistoryType
 from app.contexts.attendance.domain.settings import AttendanceSettings
-from app.contexts.attendance.domain.state import BreakRow, DayValues, IssueDraft, SlackRef
-from app.contexts.attendance.domain.zep_ingest import ZepDaySnapshot
+from app.contexts.attendance.domain.state import (
+    DayRecord,
+    HistoryDraft,
+    IntervalRow,
+    Presence,
+    SlackRef,
+)
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
-    AttendanceDayModel,
-    AttendanceIssueModel,
+    AttendanceHistoryModel,
+    AttendancePresenceModel,
 )
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
@@ -36,38 +33,40 @@ pytestmark = pytest.mark.integration
 
 DAY = date(2026, 12, 14)
 T0 = datetime(2026, 12, 14, 2, 0, tzinfo=UTC)  # 11:00 KST
-
-
-def values(**changes: object) -> DayValues:
-    base: dict[str, object] = {
-        "zep_first_entry_at": T0 - timedelta(hours=2),
-        "zep_camera_on_at": T0 - timedelta(hours=1),
-        "daily_break_allowance_minutes": 80,
-        "break_minutes": 0,
-    }
-    return DayValues(**(base | changes))  # type: ignore[arg-type]  # 테스트용 키워드
+REF = SlackRef("1.1", "꺼짐")
 
 
 def camera_off(
-    break_id: uuid.UUID,
     *,
     started_at: datetime = T0,
     ended_at: datetime | None = None,
     minutes: int = 1,
     over_limit_seq: int | None = None,
-    over_daily: bool = False,
-) -> BreakRow:
-    return BreakRow(
-        id=break_id,
+) -> IntervalRow:
+    return IntervalRow(
+        id=uuid.uuid4(),
         kind=BreakKind.CAMERA_OFF,
         started_at=started_at,
-        start=SlackRef("1.1", "꺼짐"),
+        start=REF,
         ended_at=ended_at,
         end=SlackRef("2.2", "켜짐") if ended_at else None,
         minutes=minutes,
         over_limit_seq=over_limit_seq,
-        over_daily=over_daily,
     )
+
+
+def presence(**changes: object) -> Presence:
+    base = Presence(
+        online=True,
+        online_at=T0 - timedelta(hours=2),
+        online_message=SlackRef("0.1", "입장"),
+        camera_on=False,
+        camera_at=T0,
+        camera_message=REF,
+        ready_at=T0 - timedelta(hours=1),
+        last_event_at=T0,
+    )
+    return dataclasses.replace(base, **changes)  # type: ignore[arg-type]  # 테스트용 키워드
 
 
 async def _student() -> Student:
@@ -77,130 +76,130 @@ async def _student() -> Student:
     return student
 
 
-async def test_save_zep_upserts_day_breaks_and_issues_once() -> None:
-    student = await _student()
-    store = TortoiseZepRecordStore()
-    # HRD 조회가 먼저 만든 행: HRD 칸은 그대로 두고 ZEP 칸만 채운다
-    await AttendanceDayModel.create(
-        cohort_id=student.cohort_id, student_id=student.id, attend_date=DAY, hrd_status_code="02"
+async def _save(
+    student: Student,
+    day: date = DAY,
+    *,
+    state: Presence | None = None,
+    breaks: list[IntervalRow] | None = None,
+    histories: list[HistoryDraft] | None = None,
+) -> None:
+    await TortoiseZepRecordStore().save_zep(
+        student.cohort_id,
+        student.id,
+        day,
+        presence=state or presence(),
+        breaks=breaks or [],
+        histories=histories or [],
     )
-    break_id = uuid.uuid4()
-    await store.save_zep(
-        student.cohort_id, student.id, DAY,
-        values=values(break_minutes=1), breaks=[camera_off(break_id)], issues=[],
-    )  # fmt: skip
-    over = IssueDraft(IssueType.BREAK_WARNING, break_id)
-    closed = camera_off(break_id, ended_at=T0 + timedelta(minutes=25), minutes=25, over_limit_seq=1)
-    for _ in range(2):  # 재시도해도 확인 항목은 하나
-        await store.save_zep(
-            student.cohort_id, student.id, DAY,
-            values=values(break_minutes=25), breaks=[closed], issues=[over],
-        )  # fmt: skip
-    day = await AttendanceDayModel.get(student_id=student.id, attend_date=DAY)
-    assert day.hrd_status_code == "02"
-    assert (day.break_minutes, day.daily_break_allowance_minutes) == (25, 80)
-    assert day.zep_camera_on_at == T0 - timedelta(hours=1)
-    row = await AttendanceBreakModel.get(id=break_id)
-    assert (row.ended_at, row.minutes, row.over_limit_seq) == (T0 + timedelta(minutes=25), 25, 1)
-    assert (row.start_message_ts, row.end_message_text) == ("1.1", "켜짐")
-    issues = await AttendanceIssueModel.filter(day_id=day.id)
-    assert [(i.type, i.status) for i in issues] == [(IssueType.BREAK_WARNING, IssueStatus.OPEN)]
 
 
-async def test_save_zep_creates_day_row_and_day_level_issue_once() -> None:
+async def test_presence_round_trip_and_upsert() -> None:
     student = await _student()
     store = TortoiseZepRecordStore()
-    late = IssueDraft(IssueType.ZEP_LATE_ENTRY)
+    assert await store.presence(student.id) is None
+    await _save(student)
+    assert await store.presence(student.id) == presence()
+    changed = presence(camera_on=True, camera_at=T0 + timedelta(minutes=5), last_event_at=None)
+    await _save(student, state=changed)
+    assert await store.presence(student.id) == changed
+    assert await AttendancePresenceModel.filter(student_id=student.id).count() == 1
+
+
+async def test_break_upsert_and_history_once() -> None:
+    student = await _student()
+    row = camera_off()
+    await _save(student, breaks=[row])
+    over = HistoryDraft(HistoryType.BREAK_OVER_LIMIT, T0 + timedelta(minutes=20), True, row.id)
+    closed = dataclasses.replace(
+        row,
+        ended_at=T0 + timedelta(minutes=25),
+        end=SlackRef("2.2", "켜짐"),
+        minutes=25,
+        over_limit_seq=2,
+    )
+    for _ in range(2):  # 재시도해도 히스토리는 하나
+        await _save(student, breaks=[closed], histories=[over])
+    saved = await AttendanceBreakModel.get(id=row.id)
+    assert (saved.ended_at, saved.minutes, saved.over_limit_seq) == (closed.ended_at, 25, 2)
+    assert (saved.start_message_ts, saved.end_message_text) == ("1.1", "켜짐")
+    assert (saved.attend_date, saved.counted_as_break) == (DAY, False)
+    (history,) = await AttendanceHistoryModel.filter(student_id=student.id)
+    assert (history.type, history.needs_check, history.check_status) == (
+        HistoryType.BREAK_OVER_LIMIT,
+        True,
+        CheckStatus.PENDING,
+    )
+    assert history.attendance_break_id == row.id  # type: ignore[attr-defined]  # FK의 _id 칸
+
+
+async def test_reference_and_message_histories() -> None:
+    student = await _student()
+    first = HistoryDraft(HistoryType.FIRST_ENTRY, T0, False, message=SlackRef("0.1", "입장"))
+    exit_ = HistoryDraft(HistoryType.EXIT, T0, False, message=SlackRef("3.3", "퇴장"))
     for _ in range(2):
-        await store.save_zep(
-            student.cohort_id, student.id, DAY, values=values(), breaks=[], issues=[late]
+        await _save(student, histories=[first, exit_])
+    rows = await AttendanceHistoryModel.filter(student_id=student.id).order_by("type")
+    assert [(r.type, r.message_ts) for r in rows] == [
+        (HistoryType.EXIT, "3.3"),
+        (HistoryType.FIRST_ENTRY, "0.1"),
+    ]
+    assert all(r.check_status is None for r in rows)  # 참고 히스토리
+    other_exit = dataclasses.replace(exit_, message=SlackRef("4.4", "퇴장"))
+    await _save(student, histories=[other_exit])
+    assert await AttendanceHistoryModel.filter(type=HistoryType.EXIT).count() == 2
+
+
+async def test_day_record() -> None:
+    student = await _student()
+    store = TortoiseZepRecordStore()
+    empty = await store.day_record(student.id, DAY, break_since=None, exit_since=None)
+    assert empty == DayRecord()
+    # 같은 달 앞선 날의 1회 제한 초과는 세고, 지난달 초과는 세지 않는다
+    for day, at in ((DAY - timedelta(days=3), T0 - timedelta(days=3)),
+                    (date(2026, 11, 30), T0 - timedelta(days=14))):  # fmt: skip
+        over = camera_off(
+            started_at=at, ended_at=at + timedelta(minutes=30), minutes=30, over_limit_seq=1
         )
-    assert await AttendanceDayModel.filter(student_id=student.id).count() == 1
-    assert await AttendanceIssueModel.filter(type=IssueType.ZEP_LATE_ENTRY).count() == 1
-
-
-async def test_snapshot_and_close_open_intervals() -> None:
-    student = await _student()
-    store = TortoiseZepRecordStore()
-    assert await store.zep_snapshot(student.id, DAY) == ZepDaySnapshot()
-    earlier, done, open_break = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    # 같은 달 앞선 날의 1회 제한 초과
-    await store.save_zep(
-        student.cohort_id, student.id, DAY - timedelta(days=3), values=values(),
-        breaks=[camera_off(earlier, started_at=T0 - timedelta(days=3),
-                           ended_at=T0 - timedelta(days=3) + timedelta(minutes=30),
-                           minutes=30, over_limit_seq=1)],
-        issues=[],
-    )  # fmt: skip
-    # 지난달 초과는 세지 않는다
-    await store.save_zep(
-        student.cohort_id, student.id, date(2026, 11, 30), values=values(),
-        breaks=[camera_off(uuid.uuid4(), started_at=T0 - timedelta(days=14),
-                           ended_at=T0 - timedelta(days=14) + timedelta(minutes=30),
-                           minutes=30, over_limit_seq=1)],
-        issues=[],
-    )  # fmt: skip
-    await store.save_zep(
-        student.cohort_id, student.id, DAY, values=values(break_minutes=17),
-        breaks=[
-            camera_off(done, started_at=T0 - timedelta(minutes=40),
-                       ended_at=T0 - timedelta(minutes=30), minutes=10, over_daily=True),
-            camera_off(open_break, minutes=7),
+        await _save(student, day, breaks=[over])
+    done = camera_off(
+        started_at=T0 - timedelta(minutes=40), ended_at=T0 - timedelta(minutes=30), minutes=10
+    )
+    away = IntervalRow(
+        id=uuid.uuid4(),
+        kind=BreakKind.ZEP_EXIT,
+        started_at=T0 - timedelta(minutes=90),
+        start=None,
+        ended_at=T0 - timedelta(minutes=60),
+        minutes=30,
+    )
+    plain_exit = dataclasses.replace(
+        away, id=uuid.uuid4(), started_at=T0 - timedelta(minutes=120), minutes=5
+    )
+    running = camera_off(minutes=7)
+    await _save(
+        student,
+        breaks=[done, away, plain_exit, running],
+        histories=[
+            HistoryDraft(HistoryType.FIRST_ENTRY, T0, False),
+            HistoryDraft(HistoryType.DAILY_BREAK_EXCEEDED, T0, True, running.id),
+            HistoryDraft(HistoryType.EXIT, T0, False, message=REF),
         ],
-        issues=[],
-    )  # fmt: skip
-    await AttendanceDayModel.filter(student_id=student.id, attend_date=DAY).update(
-        handled_break_minutes=15
     )
+    await AttendanceBreakModel.filter(id=away.id).update(counted_as_break=True)  # AT-12 휴식 처리
 
-    snapshot = await store.zep_snapshot(student.id, DAY)
-    assert snapshot.ready_at == T0 - timedelta(hours=1)
-    assert snapshot.break_total == timedelta(minutes=10)  # 닫힌 휴식만
-    assert snapshot.handled_break == timedelta(minutes=15)
-    assert snapshot.month_over_count == 1
-    assert snapshot.daily_exceeded
-
-    assert await store.close_open_intervals(student.id, DAY) == 1
-    row = await AttendanceBreakModel.get(id=open_break)
-    assert row.ended_at == T0 + timedelta(minutes=7)  # 시작 + 마지막으로 저장한 분 (T52 ③)
-    assert row.end_message_ts is None
-    assert (await store.zep_snapshot(student.id, DAY)).break_total == timedelta(minutes=17)
-    assert await store.close_open_intervals(student.id, DAY) == 0
-
-
-async def test_open_interval_unique_per_kind_needs_close() -> None:
-    """진행 중 구간은 종류마다 하나라 닫지 않고 새 휴식을 쓰면 DB가 막는다."""
-    student = await _student()
-    store = TortoiseZepRecordStore()
-    await store.save_zep(
-        student.cohort_id, student.id, DAY, values=values(),
-        breaks=[camera_off(uuid.uuid4())], issues=[],
-    )  # fmt: skip
-    with pytest.raises(IntegrityError):
-        await store.save_zep(
-            student.cohort_id, student.id, DAY, values=values(),
-            breaks=[camera_off(uuid.uuid4(), started_at=T0 + timedelta(minutes=5))], issues=[],
-        )  # fmt: skip
-
-
-async def test_resolved_issue_is_not_reopened() -> None:
-    student = await _student()
-    store = TortoiseZepRecordStore()
-    late = IssueDraft(IssueType.ZEP_LATE_ENTRY)
-    await store.save_zep(
-        student.cohort_id, student.id, DAY, values=values(), breaks=[], issues=[late]
+    record = await store.day_record(student.id, DAY, break_since=T0, exit_since=None)
+    assert record.break_row == running
+    assert record.exit_row is None
+    assert record.closed_break_minutes == 40  # 닫힌 휴식 10 + 휴식으로 본 ZEP 퇴실 30
+    assert record.month_over_count == 1
+    assert record.recorded == {HistoryType.FIRST_ENTRY, HistoryType.DAILY_BREAK_EXCEEDED}
+    other = await store.day_record(
+        student.id, DAY, break_since=T0 + timedelta(minutes=1), exit_since=away.started_at
     )
-    await AttendanceIssueModel.filter(type=IssueType.ZEP_LATE_ENTRY).update(
-        status=IssueStatus.RESOLVED,
-        result=IssueResult.NOT_APPLICABLE,
-        reason=IssueReason.NETWORK,
-        resolved_at=T0,
-    )
-    await store.save_zep(
-        student.cohort_id, student.id, DAY, values=values(), breaks=[], issues=[late]
-    )
-    (issue,) = await AttendanceIssueModel.all()
-    assert issue.status is IssueStatus.RESOLVED
+    assert other.break_row is None  # 시작 시각이 다르면 새 구간
+    assert other.exit_row is not None
+    assert other.exit_row.counted_as_break
 
 
 async def test_list_by_channel() -> None:
