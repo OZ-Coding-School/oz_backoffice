@@ -1052,16 +1052,14 @@ Table attendance_settings {
   activated_at timestamptz [null, note: "마지막 감시 시작 시각"]
   zep_log_channel_id varchar(32) [null, note: "ZEP 로그 Slack 채널 (여러 기수가 같은 채널 가능, 수신 때 찾는 인덱스)"]
   class_days "smallint[]" [not null, default: '{1,2,3,4,5}', note: "수업 요일 (ISO 1~7)"]
-  entry_minute smallint [not null, default: 610, note: "입실 시간 (정규 일정 시작) 10:10"]
-  exit_minute smallint [not null, default: 1120, note: "퇴실 시간 (정규 일정 종료) 18:40"]
-  late_grace_minutes smallint [not null, default: 10, note: "지각 유예"]
-  lunch_start_minute smallint [not null, default: 710]
-  lunch_end_minute smallint [not null, default: 770]
+  entry_minute smallint [not null, default: 600, note: "일정 시작 10:00 (T37·T45)"]
+  exit_minute smallint [not null, default: 1130, note: "일정 종료 18:50"]
+  late_grace_minutes smallint [not null, default: 10, note: "ZEP 미입실 유예 (시작 + 유예까지 ZEP 입실이 없으면 확인 항목)"]
+  checkout_deadline_minutes smallint [not null, default: 60, note: "퇴실 마감 = 일정 종료 + 이 분 (T45)"]
+  lunch_start_minute smallint [not null, default: 710, note: "11:50"]
+  lunch_end_minute smallint [not null, default: 770, note: "12:50"]
   closed_days "date[]" [not null, default: '{}', note: "출결 휴강일 (T7, 366개까지). 법정공휴일은 public_holidays"]
-  break_limit_minutes smallint [not null, default: 20, note: "회당 휴식 제한"]
-  daily_break_limit_minutes smallint [not null, default: 60, note: "하루 휴식 총량"]
-  admin_basis AttendanceAdminBasis [not null, default: 'DAILY_TOTAL', note: "행정 처리 기준. 고른 쪽 초과가 조치 필요"]
-  reentry_wait_minutes smallint [not null, default: 10, note: "조기 퇴실로 보기 전 재입실 대기"]
+  break_limit_minutes smallint [not null, default: 20, note: "1회 휴식 제한 10~30분. 하루 총량은 규정 계산 (T39·T45)"]
   dm_messages jsonb [not null, note: "구분 5개(LATE_ENTRY·NO_ENTRY·EARLY_EXIT·BREAK_OVER_LIMIT·DAILY_BREAK_OVER_LIMIT) → Discord DM 문구"]
   revision int [not null, default: 0, note: "저장마다 +1 (낙관적 잠금)"]
   delivery_revision int [not null, default: 0, note: "발송 조건이 바뀔 때만 +1 (발송 유효성)"]
@@ -1075,7 +1073,8 @@ Table attendance_settings {
     `cardinality(class_days) BETWEEN 1 AND 7 AND class_days <@ ARRAY[1,2,3,4,5,6,7]::smallint[]` [name: "check_attendance_class_days"]
     `entry_minute >= 0 AND late_grace_minutes >= 0 AND entry_minute + late_grace_minutes < exit_minute AND exit_minute <= 1440` [name: "check_attendance_class_time"]
     `lunch_start_minute >= 0 AND lunch_start_minute < lunch_end_minute AND lunch_end_minute <= 1440` [name: "check_attendance_lunch_time"]
-    `break_limit_minutes >= 1 AND daily_break_limit_minutes >= 1 AND reentry_wait_minutes >= 0` [name: "check_attendance_break_limits"]
+    `break_limit_minutes BETWEEN 10 AND 30` [name: "check_attendance_break_limit"]
+    `checkout_deadline_minutes >= 0 AND exit_minute + checkout_deadline_minutes <= 1440` [name: "check_attendance_checkout_deadline"]
     `cardinality(closed_days) <= 366` [name: "check_attendance_closed_days"]
     `jsonb_typeof(dm_messages) = 'object' AND dm_messages ?& ARRAY['LATE_ENTRY','NO_ENTRY','EARLY_EXIT','BREAK_OVER_LIMIT','DAILY_BREAK_OVER_LIMIT'] AND dm_messages - ARRAY['LATE_ENTRY','NO_ENTRY','EARLY_EXIT','BREAK_OVER_LIMIT','DAILY_BREAK_OVER_LIMIT'] = '{}'::jsonb` [name: "check_attendance_dm_messages"]
     `revision >= 0 AND delivery_revision >= 0` [name: "check_attendance_revisions"]
@@ -1419,11 +1418,6 @@ Enum AttendanceStatus {
   PAUSED [note: "중지"]
   COMPLETED [note: "종료"]
   ARCHIVED [note: "보관"]
-}
-
-Enum AttendanceAdminBasis {
-  PER_BREAK [note: "회당 휴식시간 초과"]
-  DAILY_TOTAL [note: "휴식시간 총량 초과"]
 }
 
 Enum ZepEventType {

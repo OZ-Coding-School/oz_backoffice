@@ -4708,12 +4708,6 @@ export interface components {
             /** Reason */
             reason: string;
         };
-        /**
-         * AdminBasis
-         * @description 행정 처리(외출 처리) 기준 (T19). 고른 쪽 초과가 '조치 필요', 다른 쪽은 '확인 필요'.
-         * @enum {string}
-         */
-        AdminBasis: "PER_BREAK" | "DAILY_TOTAL";
         /** AdminHomeResponse */
         AdminHomeResponse: {
             approvals: components["schemas"]["HomeApprovalsResponse"] | null;
@@ -5977,19 +5971,24 @@ export interface components {
             class_days: number[];
             /**
              * Entry Time
-             * @description 입실 시간 (정규 일정 시작)
+             * @description 정규 일정 시작
              */
             entry_time: string;
             /**
              * Exit Time
-             * @description 퇴실 시간 (정규 일정 종료)
+             * @description 정규 일정 종료
              */
             exit_time: string;
             /**
              * Late Grace Minutes
-             * @description 지각 유예(분)
+             * @description ZEP 미입실 유예(분): 시작 + 유예까지 ZEP 입실 + 카메라 ON
              */
             late_grace_minutes: number;
+            /**
+             * Checkout Deadline Minutes
+             * @description 퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)
+             */
+            checkout_deadline_minutes: number;
             /** Lunch Start Time */
             lunch_start_time: string;
             /** Lunch End Time */
@@ -6001,21 +6000,9 @@ export interface components {
             closed_days: string[];
             /**
              * Break Limit Minutes
-             * @description 회당 휴식 제한(분)
+             * @description 1회 휴식 제한(분, 10~30)
              */
             break_limit_minutes: number;
-            /**
-             * Daily Break Limit Minutes
-             * @description 하루 휴식 총량(분)
-             */
-            daily_break_limit_minutes: number;
-            /** @description 행정 처리 기준: 고른 쪽 초과가 '조치 필요' */
-            admin_basis: components["schemas"]["AdminBasis"];
-            /**
-             * Reentry Wait Minutes
-             * @description 재입실 대기(분)
-             */
-            reentry_wait_minutes: number;
             /**
              * Dm Messages
              * @description 구분 5개 → 수강생 Discord DM 문구 (1,000자까지)
@@ -6088,19 +6075,24 @@ export interface components {
             class_days: number[];
             /**
              * Entry Time
-             * @description 입실 시간 (정규 일정 시작)
+             * @description 정규 일정 시작
              */
             entry_time: string;
             /**
              * Exit Time
-             * @description 퇴실 시간 (정규 일정 종료)
+             * @description 정규 일정 종료
              */
             exit_time: string;
             /**
              * Late Grace Minutes
-             * @description 지각 유예(분)
+             * @description ZEP 미입실 유예(분): 시작 + 유예까지 ZEP 입실 + 카메라 ON
              */
             late_grace_minutes: number;
+            /**
+             * Checkout Deadline Minutes
+             * @description 퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)
+             */
+            checkout_deadline_minutes: number;
             /** Lunch Start Time */
             lunch_start_time: string;
             /** Lunch End Time */
@@ -6112,21 +6104,9 @@ export interface components {
             closed_days: string[];
             /**
              * Break Limit Minutes
-             * @description 회당 휴식 제한(분)
+             * @description 1회 휴식 제한(분, 10~30)
              */
             break_limit_minutes: number;
-            /**
-             * Daily Break Limit Minutes
-             * @description 하루 휴식 총량(분)
-             */
-            daily_break_limit_minutes: number;
-            /** @description 행정 처리 기준: 고른 쪽 초과가 '조치 필요' */
-            admin_basis: components["schemas"]["AdminBasis"];
-            /**
-             * Reentry Wait Minutes
-             * @description 재입실 대기(분)
-             */
-            reentry_wait_minutes: number;
             /**
              * Dm Messages
              * @description 구분 5개 → 수강생 Discord DM 문구 (1,000자까지)

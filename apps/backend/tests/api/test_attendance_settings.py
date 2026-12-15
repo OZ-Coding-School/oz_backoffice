@@ -138,13 +138,11 @@ def body(current: dict[str, Any], **changes: Any) -> dict[str, Any]:
         "entry_time",
         "exit_time",
         "late_grace_minutes",
+        "checkout_deadline_minutes",
         "lunch_start_time",
         "lunch_end_time",
         "closed_days",
         "break_limit_minutes",
-        "daily_break_limit_minutes",
-        "admin_basis",
-        "reentry_wait_minutes",
         "dm_messages",
         "revision",
     )
@@ -159,9 +157,10 @@ async def test_default_then_save_and_conflict(client: AsyncClient, admin: dict[s
     current = first.json()
     assert current["configured"] is False
     assert current["status"] == "DRAFT"
-    assert (current["entry_time"], current["exit_time"]) == ("10:10", "18:40")
+    assert (current["entry_time"], current["exit_time"]) == ("10:00", "18:50")
     assert (current["lunch_start_time"], current["lunch_end_time"]) == ("11:50", "12:50")
-    assert current["admin_basis"] == "DAILY_TOTAL"
+    assert (current["late_grace_minutes"], current["checkout_deadline_minutes"]) == (10, 60)
+    assert current["break_limit_minutes"] == 20
     assert current["revision"] == 0
     assert set(current["dm_messages"]) == {
         "LATE_ENTRY",
@@ -180,8 +179,8 @@ async def test_default_then_save_and_conflict(client: AsyncClient, admin: dict[s
             zep_log_channel_id=ZEP_CHANNEL,
             entry_time="09:00",
             exit_time="24:00",
+            checkout_deadline_minutes=0,
             closed_days=["2026-12-25", "2026-12-24"],
-            admin_basis="PER_BREAK",
         ),
         headers=admin,
     )
@@ -209,7 +208,8 @@ async def test_default_then_save_and_conflict(client: AsyncClient, admin: dict[s
 @pytest.mark.parametrize(
     ("changes", "code"),
     [
-        ({"exit_time": "10:15"}, "invalid_attendance_settings"),  # 입실 + 유예보다 이르다
+        ({"exit_time": "10:05"}, "invalid_attendance_settings"),  # 시작 + 유예보다 이르다
+        ({"exit_time": "23:30"}, "invalid_attendance_settings"),  # 퇴실 마감이 24:00을 넘음
         ({"lunch_start_time": "13:00"}, "invalid_attendance_settings"),
         ({"entry_time": "24:30"}, "invalid_attendance_settings"),
         ({"notifications_enabled": True}, "attendance_not_monitoring"),
@@ -233,7 +233,9 @@ async def test_save_rule_violations(
         {"entry_time": "9:00"},
         {"class_days": []},
         {"dm_messages": {"LATE_ENTRY": "a", "OTHER": "b"}},
-        {"admin_basis": "WEEKLY"},
+        {"break_limit_minutes": 9},
+        {"break_limit_minutes": 31},
+        {"checkout_deadline_minutes": -1},
     ],
 )
 async def test_save_schema_errors(
@@ -488,7 +490,7 @@ async def test_changes_merge_settings_and_alert_channel(
     assert [i["kind"] for i in rest["items"]] == ["update"]
     assert rest["next_before"] is None
     update = {c["field"]: c for c in rest["items"][0]["changes"]}
-    assert (update["entry_minute"]["before"], update["entry_minute"]["after"]) == ("10:10", "09:00")
+    assert (update["entry_minute"]["before"], update["entry_minute"]["after"]) == ("10:00", "09:00")
     assert rest["items"][0]["before"] is None
 
     reader = await _staff(settings, {"attendance.settings.read"}, cohort_ids=(other.id,))

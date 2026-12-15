@@ -17854,15 +17854,6 @@
         ],
         "title": "AdjustRequest"
       },
-      "AdminBasis": {
-        "type": "string",
-        "enum": [
-          "PER_BREAK",
-          "DAILY_TOTAL"
-        ],
-        "title": "AdminBasis",
-        "description": "행정 처리(외출 처리) 기준 (T19). 고른 쪽 초과가 '조치 필요', 다른 쪽은 '확인 필요'."
-      },
       "AdminHomeResponse": {
         "properties": {
           "approvals": {
@@ -21103,20 +21094,27 @@
             "type": "string",
             "pattern": "^\\d{2}:\\d{2}$",
             "title": "Entry Time",
-            "description": "입실 시간 (정규 일정 시작)"
+            "description": "정규 일정 시작"
           },
           "exit_time": {
             "type": "string",
             "pattern": "^\\d{2}:\\d{2}$",
             "title": "Exit Time",
-            "description": "퇴실 시간 (정규 일정 종료)"
+            "description": "정규 일정 종료"
           },
           "late_grace_minutes": {
             "type": "integer",
             "maximum": 600.0,
             "minimum": 0.0,
             "title": "Late Grace Minutes",
-            "description": "지각 유예(분)"
+            "description": "ZEP 미입실 유예(분): 시작 + 유예까지 ZEP 입실 + 카메라 ON"
+          },
+          "checkout_deadline_minutes": {
+            "type": "integer",
+            "maximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Checkout Deadline Minutes",
+            "description": "퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)"
           },
           "lunch_start_time": {
             "type": "string",
@@ -21140,28 +21138,10 @@
           },
           "break_limit_minutes": {
             "type": "integer",
-            "maximum": 600.0,
-            "minimum": 1.0,
+            "maximum": 30.0,
+            "minimum": 10.0,
             "title": "Break Limit Minutes",
-            "description": "회당 휴식 제한(분)"
-          },
-          "daily_break_limit_minutes": {
-            "type": "integer",
-            "maximum": 1440.0,
-            "minimum": 1.0,
-            "title": "Daily Break Limit Minutes",
-            "description": "하루 휴식 총량(분)"
-          },
-          "admin_basis": {
-            "$ref": "#/components/schemas/AdminBasis",
-            "description": "행정 처리 기준: 고른 쪽 초과가 '조치 필요'"
-          },
-          "reentry_wait_minutes": {
-            "type": "integer",
-            "maximum": 600.0,
-            "minimum": 0.0,
-            "title": "Reentry Wait Minutes",
-            "description": "재입실 대기(분)"
+            "description": "1회 휴식 제한(분, 10~30)"
           },
           "dm_messages": {
             "additionalProperties": {
@@ -21259,13 +21239,11 @@
           "entry_time",
           "exit_time",
           "late_grace_minutes",
+          "checkout_deadline_minutes",
           "lunch_start_time",
           "lunch_end_time",
           "closed_days",
           "break_limit_minutes",
-          "daily_break_limit_minutes",
-          "admin_basis",
-          "reentry_wait_minutes",
           "dm_messages",
           "cohort_id",
           "configured",
@@ -21324,20 +21302,27 @@
             "type": "string",
             "pattern": "^\\d{2}:\\d{2}$",
             "title": "Entry Time",
-            "description": "입실 시간 (정규 일정 시작)"
+            "description": "정규 일정 시작"
           },
           "exit_time": {
             "type": "string",
             "pattern": "^\\d{2}:\\d{2}$",
             "title": "Exit Time",
-            "description": "퇴실 시간 (정규 일정 종료)"
+            "description": "정규 일정 종료"
           },
           "late_grace_minutes": {
             "type": "integer",
             "maximum": 600.0,
             "minimum": 0.0,
             "title": "Late Grace Minutes",
-            "description": "지각 유예(분)"
+            "description": "ZEP 미입실 유예(분): 시작 + 유예까지 ZEP 입실 + 카메라 ON"
+          },
+          "checkout_deadline_minutes": {
+            "type": "integer",
+            "maximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Checkout Deadline Minutes",
+            "description": "퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)"
           },
           "lunch_start_time": {
             "type": "string",
@@ -21361,28 +21346,10 @@
           },
           "break_limit_minutes": {
             "type": "integer",
-            "maximum": 600.0,
-            "minimum": 1.0,
+            "maximum": 30.0,
+            "minimum": 10.0,
             "title": "Break Limit Minutes",
-            "description": "회당 휴식 제한(분)"
-          },
-          "daily_break_limit_minutes": {
-            "type": "integer",
-            "maximum": 1440.0,
-            "minimum": 1.0,
-            "title": "Daily Break Limit Minutes",
-            "description": "하루 휴식 총량(분)"
-          },
-          "admin_basis": {
-            "$ref": "#/components/schemas/AdminBasis",
-            "description": "행정 처리 기준: 고른 쪽 초과가 '조치 필요'"
-          },
-          "reentry_wait_minutes": {
-            "type": "integer",
-            "maximum": 600.0,
-            "minimum": 0.0,
-            "title": "Reentry Wait Minutes",
-            "description": "재입실 대기(분)"
+            "description": "1회 휴식 제한(분, 10~30)"
           },
           "dm_messages": {
             "additionalProperties": {
@@ -21418,13 +21385,11 @@
           "entry_time",
           "exit_time",
           "late_grace_minutes",
+          "checkout_deadline_minutes",
           "lunch_start_time",
           "lunch_end_time",
           "closed_days",
           "break_limit_minutes",
-          "daily_break_limit_minutes",
-          "admin_basis",
-          "reentry_wait_minutes",
           "dm_messages",
           "revision"
         ],

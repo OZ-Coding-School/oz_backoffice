@@ -1,4 +1,4 @@
-"""감시일과 감시 구간 (AT-5a, decisions T19·T20)."""
+"""감시일과 하루 시각 계산 (AT-5a·AT-6, decisions T36·T37·T39)."""
 
 import uuid
 from datetime import date, datetime, timedelta
@@ -48,31 +48,66 @@ def test_paused() -> None:
     assert not is_paused(date(2026, 12, 1), date(2026, 12, 9), DAY)
 
 
-def test_day_schedule_and_segments() -> None:
-    day = DaySchedule.of(settings(), DAY)  # 10:10 + 10분 유예, 퇴실 18:40, 점심 11:50~12:50
-    assert (day.entry, day.late_deadline, day.exit) == (kst(10, 10), kst(10, 20), kst(18, 40))
-    assert day.segments() == ((kst(10, 20), kst(11, 50)), (kst(12, 50), kst(18, 40)))
+def nine_to_six(**values: object) -> DaySchedule:
+    """규정 예시: 09:00~18:00, 점심 13:40~14:40 (소정훈련시간 8시간)."""
+    base: dict[str, object] = {
+        "entry_minute": 9 * 60,
+        "exit_minute": 18 * 60,
+        "lunch_start_minute": 13 * 60 + 40,
+        "lunch_end_minute": 14 * 60 + 40,
+    }
+    return DaySchedule.of(settings(**(base | values)), DAY)
+
+
+def test_day_schedule_defaults() -> None:
+    day = DaySchedule.of(settings(), DAY)  # 10:00~18:50, 점심 11:50~12:50, 유예 10분, 마감 +60
+    assert (day.start, day.end) == (kst(10), kst(18, 50))
+    assert day.watch_start == kst(9)
+    assert day.zep_grace_deadline == kst(10, 10)
+    assert day.late_entry_from == kst(10, 11)
+    assert day.normal_checkout_from == kst(18, 40)
+    assert day.checkout_deadline == kst(19, 50)
+    assert day.break_limit == m(20)
+    assert day.segments() == ((kst(10), kst(11, 50)), (kst(12, 50), kst(18, 50)))
+    assert day.training_time == m(470)
     assert at_minute(DAY, 1440) == datetime(2026, 12, 11, tzinfo=KST)
-    assert day.in_window(kst(10, 20))
-    assert not day.in_window(kst(10, 19, 59))
-    assert not day.in_window(kst(12, 0))
+
+
+def test_watch_start_not_before_midnight() -> None:
+    day = DaySchedule.of(settings(entry_minute=30, exit_minute=8 * 60), DAY)
+    assert day.watch_start == kst(0)
+
+
+def test_entry_boundaries() -> None:
+    day = nine_to_six()
+    assert not day.is_late_entry(kst(9, 10, 59))  # 시작 후 10분 59초까지 정상
+    assert day.is_late_entry(kst(9, 11))
+    assert day.late_cutoff == kst(13)  # 12:59:59까지 지각, 13:00부터 입실 불가
+
+
+def test_window_and_segments() -> None:
+    day = DaySchedule.of(settings(), DAY)
+    assert day.in_window(kst(10))
+    assert not day.in_window(kst(9, 59, 59))  # 시작 전은 휴식 구간이 아님
+    assert not day.in_window(kst(12))  # 점심
     assert day.in_window(kst(12, 50))
-    assert not day.in_window(kst(18, 40))
+    assert not day.in_window(kst(18, 50))
 
     # 점심이 구간 밖·걸침
     early = DaySchedule.of(settings(lunch_start_minute=9 * 60, lunch_end_minute=10 * 60 + 30), DAY)
-    assert early.segments() == ((kst(10, 30), kst(18, 40)),)
+    assert early.segments() == ((kst(10, 30), kst(18, 50)),)
     late = DaySchedule.of(settings(lunch_start_minute=19 * 60, lunch_end_minute=20 * 60), DAY)
-    assert late.segments() == ((kst(10, 20), kst(18, 40)),)
+    assert late.segments() == ((kst(10), kst(18, 50)),)
 
 
-def test_counted() -> None:
+def test_counted_and_remaining() -> None:
     day = DaySchedule.of(settings(), DAY)
-    assert day.counted(kst(10, 0), kst(10, 30)) == m(10)  # 구간 시작 전은 빼고
+    assert day.counted(kst(9, 50), kst(10, 10)) == m(10)  # 시작 전은 빼고
     assert day.counted(kst(11, 40), kst(13, 0)) == m(20)  # 점심 동안 멈춤
-    assert day.counted(kst(18, 30), kst(19, 0)) == m(10)  # 퇴실 뒤는 빼고
+    assert day.counted(kst(18, 40), kst(19, 0)) == m(10)  # 종료 뒤는 빼고
     assert day.counted(kst(12, 0), kst(12, 30)) == m(0)
-    assert day.counted(kst(10, 20), kst(18, 40)) == m(90 + 350)
+    assert day.remaining_after(kst(12, 0)) == m(360)  # 점심 중이면 점심 끝부터
+    assert day.remaining_after(kst(9)) == m(470)
 
 
 def test_reach() -> None:
@@ -80,32 +115,58 @@ def test_reach() -> None:
     limit = m(20)
     assert day.reach(kst(10, 30), m(0), limit) == kst(10, 50)
     assert day.reach(kst(11, 40), m(0), limit) == kst(13, 0)  # 점심을 건너 이어짐
-    assert day.reach(kst(10, 0), m(0), limit) == kst(10, 40)  # 구간 시작부터 셈
+    assert day.reach(kst(9, 50), m(0), limit) == kst(10, 20)  # 구간 시작부터 셈
     assert day.reach(kst(11, 30), m(0), limit) == kst(11, 50)  # 조각 끝에서 딱 닿음
     assert day.reach(kst(10, 30), m(15), limit) == kst(10, 35)  # 하루 누계 이어서
     assert day.reach(kst(12, 10), m(20), limit) == kst(12, 50)  # 이미 닿음 → 다음 구간 시작
-    assert day.reach(kst(18, 30), m(0), limit) is None  # 오늘 안에 닿지 않음
+    assert day.reach(kst(18, 40), m(0), limit) is None  # 오늘 안에 닿지 않음
     assert day.reach(kst(19, 0), m(30), limit) is None
 
 
 @pytest.mark.parametrize(
-    ("exited", "deadline"),
+    ("values", "cutoff"),
     [
-        (kst(10, 30), kst(10, 40)),  # 수업 중: 시계 그대로
-        (kst(11, 45), kst(12, 55)),  # 점심 전 5분 + 점심 뒤 5분 (T34)
-        (kst(11, 40), kst(11, 50)),  # 점심 시작에 딱 닿음
-        (kst(12, 0), kst(13, 0)),  # 점심 중에 나가면 점심 끝부터
-        (kst(9, 30), kst(10, 20)),  # 입실 시간 전이면 입실 시간(10:10)부터
-        (kst(18, 35), kst(18, 45)),  # 퇴실 시간 이후는 시계 그대로
-        (kst(19, 0), kst(19, 10)),
+        ({}, kst(13)),  # 규정 예시: 점심이 걸려 점심만큼 당김
+        ({"lunch_start_minute": 12 * 60, "lunch_end_minute": 13 * 60}, kst(14)),  # 점심이 절반 앞
+        ({"lunch_start_minute": 15 * 60, "lunch_end_minute": 16 * 60}, kst(13)),  # 점심이 뒤
+        ({"lunch_start_minute": 10 * 60, "lunch_end_minute": 11 * 60}, kst(14)),  # 점심이 앞
+        ({"lunch_start_minute": 18 * 60, "lunch_end_minute": 19 * 60}, kst(13, 30)),  # 점심 없음
     ],
 )
-def test_reentry_deadline_skips_before_entry_and_lunch(
-    exited: datetime, deadline: datetime
-) -> None:
-    assert DaySchedule.of(settings(), DAY).reentry_deadline(exited) == deadline
+def test_late_cutoff(values: dict[str, object], cutoff: datetime) -> None:
+    assert nine_to_six(**values).late_cutoff == cutoff
 
 
-def test_reentry_deadline_when_lunch_is_before_entry() -> None:
-    s = settings(entry_minute=13 * 60, exit_minute=18 * 60)  # 점심(11:50~12:50)이 입실 전
-    assert DaySchedule.of(s, DAY).reentry_deadline(kst(12, 0)) == kst(13, 10)
+def test_late_cutoff_pulls_to_lunch_start_when_half_ends_at_lunch_end() -> None:
+    # 09:00~17:00, 점심 12:00~13:00 → 7시간, 절반 3시간 30분. 끝에서 거꾸로 13:30.
+    day = nine_to_six(exit_minute=17 * 60, lunch_start_minute=12 * 60, lunch_end_minute=13 * 60)
+    assert day.late_cutoff == kst(13, 30)
+    # 09:00~18:00, 점심 13:00~14:00 → 절반 4시간이 딱 점심 끝(14:00)에서 끝남.
+    # 점심 동안 남은 시간이 같으므로 13:00부터 50% 이하.
+    day = nine_to_six(lunch_start_minute=13 * 60, lunch_end_minute=14 * 60)
+    assert day.late_cutoff == kst(13)
+    # 점심이 시작보다 앞에 붙은 경우: 남은 첫 조각의 시작
+    day = nine_to_six(entry_minute=10 * 60, lunch_start_minute=9 * 60, lunch_end_minute=10 * 60)
+    assert day.late_cutoff == kst(14)
+
+
+@pytest.mark.parametrize(
+    ("entered", "allowance"),
+    [
+        (None, m(80)),  # 입실 완료 전: 기본
+        (kst(9, 10, 59), m(80)),  # 정상 입실: 8시간 × 10분
+        (kst(10, 20), m(60)),  # 남은 6시간 40분 → 6 × 10분 (규정 예시)
+        (kst(9, 11), m(70)),  # 남은 7시간 49분 → 7 × 10분
+        (kst(14), m(30)),  # 점심 중이면 점심 끝부터 3시간 20분 → 30분
+    ],
+)
+def test_daily_break_allowance(entered: datetime | None, allowance: timedelta) -> None:
+    assert nine_to_six().daily_break_allowance(entered) == allowance
+
+
+def test_daily_break_allowance_rounds_training_hours() -> None:
+    assert DaySchedule.of(settings(), DAY).daily_break_allowance(None) == m(80)  # 7시간 50분 → 8
+    s = settings(exit_minute=18 * 60 + 20)  # 7시간 20분 → 7
+    assert DaySchedule.of(s, DAY).daily_break_allowance(None) == m(70)
+    s = settings(exit_minute=18 * 60 + 30)  # 7시간 30분 → 8 (반올림)
+    assert DaySchedule.of(s, DAY).daily_break_allowance(None) == m(80)
