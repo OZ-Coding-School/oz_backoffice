@@ -1,6 +1,6 @@
 # 183. HRD 클라이언트·수강생 연결 (AT-7b)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #325
 - 관련 결정: `docs/decisions.md` T38·T46·**T47**
 - 계획: `docs/implement_plans/attendance_backend.md` AT-7b
