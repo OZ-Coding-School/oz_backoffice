@@ -1,7 +1,7 @@
 # 188. ZEP 로그 수신 연결 (AT-10)
 
-- 상태: PR 진행 중
-- 관련 PR: #PR
+- 상태: 완료
+- 관련 PR: #330
 - 관련 결정: `docs/decisions.md` T17·T18·T31·T43·T51·**T52**
 - 계획: `docs/implement_plans/attendance_backend.md` §2.4·§2.6, AT-10
 - 이전 기록: [187](187_attendance_judgement.md)

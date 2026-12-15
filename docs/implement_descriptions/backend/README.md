@@ -189,4 +189,4 @@
 | 185 | [HRD 출결 조회 작업 (AT-8b)](185_attendance_hrd_poll.md) | 완료 (#327) |
 | 186 | [HRD 훈련생 ID를 Airtable `고유 ID`로 (AT-7c)](186_hrd_trainee_id_from_airtable.md) | 완료 (#328) |
 | 187 | [출결 판정 도메인 (AT-9)](187_attendance_judgement.md) | 완료 (#329) |
-| 188 | [ZEP 로그 수신 연결 (AT-10)](188_attendance_zep_receive.md) | PR 진행 중 |
+| 188 | [ZEP 로그 수신 연결 (AT-10)](188_attendance_zep_receive.md) | 완료 (#330) |
