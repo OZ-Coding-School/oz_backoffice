@@ -3921,10 +3921,10 @@ export interface paths {
         put?: never;
         /**
          * Resync Hrd Attendance
-         * @description 그날 HRD 출결을 다시 받아 일자 행을 덮어쓰고, 그날 'HRD 반영'을 체크한 확인 항목의
-         *     일치·불일치를 다시 매긴다(T49). 오늘 이후 날짜면 422 `attendance_hrd_sync_future`,
-         *     기수에 HRD 과정 ID가 없으면 404 `hrd_course_missing`, HRD 설정이 없으면 503
-         *     `hrd_not_configured`, 호출이 실패하면 503 `hrd_unavailable`.
+         * @description 그날 HRD 출결을 다시 받아 일자 행을 덮어쓴다(T49·T53).
+         *     오늘 이후 날짜면 422 `attendance_hrd_sync_future`, 기수에 HRD 과정 ID가 없으면 404
+         *     `hrd_course_missing`, HRD 설정이 없으면 503 `hrd_not_configured`,
+         *     호출이 실패하면 503 `hrd_unavailable`.
          */
         post: operations["resync_hrd_attendance_api_v1_admin_cohorts__cohort_id__attendance_hrd_sync_post"];
         delete?: never;
@@ -9882,16 +9882,6 @@ export interface components {
              * @description 수강생과 연결되지 않아 저장하지 않은 HRD 행
              */
             unlinked: number;
-            /**
-             * Recheck Match
-             * @description 'HRD 반영' 체크한 확인 항목 중 HRD와 일치
-             */
-            recheck_match: number;
-            /**
-             * Recheck Mismatch
-             * @description 'HRD 반영' 체크한 확인 항목 중 불일치
-             */
-            recheck_mismatch: number;
         };
         /** ImageUploadRequest */
         ImageUploadRequest: {

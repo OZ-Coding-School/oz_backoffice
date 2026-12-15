@@ -1,10 +1,10 @@
-"""ZEP 이벤트 수신 서비스 (AT-10, decisions T17·T18·T52·T53)."""
+"""ZEP 이벤트 수신 서비스 (AT-10·AT-10c, decisions T17·T18·T52·T53·T54)."""
 
 import uuid
 from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 import pytest
 from fakeredis import FakeAsyncRedis
@@ -14,23 +14,15 @@ from app.contexts.attendance.application.zep_ingest import (
     IngestOutcome,
     ZepIngestService,
 )
-from app.contexts.attendance.domain.enums import BreakKind, IssueType
+from app.contexts.attendance.domain.enums import BreakKind, HistoryType
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import (
-    BreakRow,
-    DayValues,
-    IssueDraft,
-    OpenInterval,
-    SlackRef,
-    StudentDayState,
+    DayRecord,
+    HistoryDraft,
+    IntervalRow,
+    Presence,
 )
-from app.contexts.attendance.domain.zep_ingest import ZepDaySnapshot, initial_state
-from app.contexts.attendance.infrastructure.zep_state import (
-    DUE_KEY,
-    RedisZepStateStore,
-    dump_state,
-    load_state,
-)
+from app.contexts.attendance.infrastructure.zep_state import DUE_KEY, RedisZepCoordinator
 from app.shared.errors import ServiceUnavailableError
 from app.shared.time import KST
 
@@ -112,28 +104,31 @@ class Saved:
     cohort_id: uuid.UUID
     student_id: uuid.UUID
     day: date
-    values: DayValues
-    breaks: tuple[BreakRow, ...]
-    issues: tuple[IssueDraft, ...]
+    presence: Presence
+    breaks: tuple[IntervalRow, ...]
+    histories: tuple[HistoryDraft, ...]
 
 
 @dataclass
 class FakeRecords:
-    snapshot: ZepDaySnapshot = field(default_factory=ZepDaySnapshot)
-    after_close: ZepDaySnapshot | None = None
-    open_rows: int = 0
-    closed: int = 0
+    presences: dict[uuid.UUID, Presence] = field(default_factory=dict)
+    asked: list[tuple[datetime | None, datetime | None]] = field(default_factory=list)
     saved: list[Saved] = field(default_factory=list)
 
-    async def zep_snapshot(self, student_id: uuid.UUID, day: date) -> ZepDaySnapshot:
-        return self.snapshot
+    async def presence(self, student_id: uuid.UUID) -> Presence | None:
+        return self.presences.get(student_id)
 
-    async def close_open_intervals(self, student_id: uuid.UUID, day: date) -> int:
-        self.closed += self.open_rows
-        closed, self.open_rows = self.open_rows, 0
-        if closed and self.after_close is not None:
-            self.snapshot = self.after_close
-        return closed
+    async def day_record(
+        self,
+        student_id: uuid.UUID,
+        day: date,
+        *,
+        break_since: datetime | None,
+        exit_since: datetime | None,
+    ) -> DayRecord:
+        self.asked.append((break_since, exit_since))
+        recorded = {h.type for s in self.saved if s.day == day for h in s.histories}
+        return DayRecord(recorded=frozenset(recorded))
 
     async def save_zep(
         self,
@@ -141,29 +136,26 @@ class FakeRecords:
         student_id: uuid.UUID,
         day: date,
         *,
-        values: DayValues,
-        breaks: Sequence[BreakRow],
-        issues: Sequence[IssueDraft],
+        presence: Presence,
+        breaks: Sequence[IntervalRow],
+        histories: Sequence[HistoryDraft],
     ) -> None:
-        self.saved.append(Saved(cohort_id, student_id, day, values, tuple(breaks), tuple(issues)))
+        self.presences[student_id] = presence
+        self.saved.append(
+            Saved(cohort_id, student_id, day, presence, tuple(breaks), tuple(histories))
+        )
+
+    def types(self) -> list[HistoryType]:
+        return [h.type for s in self.saved for h in s.histories]
 
 
 @dataclass
-class FakeStates:
-    items: dict[tuple[uuid.UUID, uuid.UUID], StudentDayState] = field(default_factory=dict)
+class FakeCoordinator:
     dues: dict[tuple[uuid.UUID, uuid.UUID], datetime | None] = field(default_factory=dict)
 
-    async def load(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> StudentDayState | None:
-        return self.items.get((cohort_id, student_id))
-
-    async def store(
-        self,
-        cohort_id: uuid.UUID,
-        student_id: uuid.UUID,
-        state: StudentDayState,
-        due: datetime | None,
+    async def set_due(
+        self, cohort_id: uuid.UUID, student_id: uuid.UUID, due: datetime | None
     ) -> None:
-        self.items[(cohort_id, student_id)] = state
         self.dues[(cohort_id, student_id)] = due
 
     def lock(
@@ -184,7 +176,7 @@ class Env:
     settings: FakeSettings = field(default_factory=FakeSettings)
     directory: FakeDirectory = field(default_factory=FakeDirectory)
     records: FakeRecords = field(default_factory=FakeRecords)
-    states: FakeStates = field(default_factory=FakeStates)
+    coordinator: FakeCoordinator = field(default_factory=FakeCoordinator)
 
     @property
     def service(self) -> ZepIngestService:
@@ -192,7 +184,7 @@ class Env:
             settings=self.settings,
             directory=self.directory,
             records=self.records,
-            states=self.states,
+            coordinator=self.coordinator,
             uow=FakeUow(),  # type: ignore[arg-type]  # 트랜잭션 없는 가짜
         )
 
@@ -201,54 +193,27 @@ class Env:
         return result.outcome
 
 
-# ---------------------------------------------------------------- 상태 시작 규칙
-def test_starts_fresh_only_without_zep_values() -> None:
-    """그날 대상은 00:10에 정하므로 0시부터 지켜본 것으로 본다 (T53)."""
-    assert initial_state(DAY, ZepDaySnapshot()).known
-    assert not initial_state(DAY, ZepDaySnapshot(zep_entered_at=kst(9))).known
-    assert not initial_state(DAY, ZepDaySnapshot(ready_at=kst(9))).known
-
-
-def test_initial_state_unknown_carries_totals() -> None:
-    snapshot = ZepDaySnapshot(
-        zep_entered_at=kst(9),
-        ready_at=kst(9, 5),
-        break_total=timedelta(minutes=30),
-        handled_break=timedelta(minutes=10),
-        month_over_count=2,
-        daily_exceeded=True,
-    )
-    state = initial_state(DAY, snapshot)
-    assert not state.known
-    assert (state.ready_at, state.break_total, state.handled_break) == (
-        kst(9, 5),
-        timedelta(minutes=30),
-        timedelta(minutes=10),
-    )
-    assert state.month_over_count == 2
-    assert state.daily_exceeded
-    fresh = initial_state(DAY, ZepDaySnapshot(month_over_count=1))
-    assert fresh.known
-    assert fresh.month_over_count == 1
-
-
 # ---------------------------------------------------------------- 수신
 async def test_applies_event_and_stores_state() -> None:
     env = Env()
     assert await env.send(enter(), kst(9, 50)) is IngestOutcome.APPLIED
     assert await env.send(on("oz_01_김오즈"), kst(10, 20)) is IngestOutcome.APPLIED  # 대소문자 무시
-    late = env.records.saved[-1]
-    assert late.issues == (IssueDraft(IssueType.ZEP_LATE_ENTRY),)
-    assert late.values.zep_first_entry_at == kst(9, 50)
-    assert late.values.zep_camera_on_at == kst(10, 20)
-    assert env.states.items[(COHORT, KIM)].ready_at == kst(10, 20)
-    assert env.states.dues[(COHORT, KIM)] == kst(18, 50)
+    first, late = env.records.saved
+    assert [h.type for h in first.histories] == [HistoryType.FIRST_ENTRY]
+    assert [h.type for h in late.histories] == [HistoryType.ZEP_LATE_ENTRY]
+    assert (late.cohort_id, late.student_id, late.day) == (COHORT, KIM, DAY)
+    presence = env.records.presences[KIM]
+    assert presence.online
+    assert presence.camera_on
+    assert presence.ready_at == kst(10, 20)
+    assert presence.last_event_at == kst(10, 20)
+    assert env.coordinator.dues[(COHORT, KIM)] == kst(18, 50)
 
 
 async def test_events_before_watch_start_are_received() -> None:
     env = Env()
     assert await env.send(on(), kst(0, 5)) is IngestOutcome.APPLIED  # 그날 0시부터 (T52 ①)
-    assert env.records.saved[-1].issues == ()
+    assert env.records.types() == [HistoryType.FIRST_ENTRY]
 
 
 @pytest.mark.parametrize(
@@ -330,86 +295,59 @@ async def test_out_of_order_event_is_not_saved() -> None:
     assert len(env.records.saved) == 1
 
 
-# ---------------------------------------------------------------- 상태 다시 만들기
-async def test_lost_state_rebuilds_unknown_and_closes_open_rows() -> None:
-    """Redis 상태를 잃었는데 그날 ZEP 값이 있으면 모름으로 다시 만든다 (T52 ③)."""
+# ---------------------------------------------------------------- 현재 상태
+async def test_presence_carries_between_events() -> None:
+    """현재 상태는 DB에 두고 이벤트마다 읽는다 (T53 ⑥)."""
     env = Env()
-    env.records.snapshot = ZepDaySnapshot(zep_entered_at=kst(9, 59), ready_at=kst(10))
-    env.records.open_rows = 1
-    env.records.after_close = ZepDaySnapshot(
-        zep_entered_at=kst(9, 59), ready_at=kst(10), break_total=timedelta(minutes=5)
+    await env.send(enter(), kst(9, 50))
+    await env.send(on(), kst(9, 55))
+    await env.send(":camera: *OZ_01_김오즈* 님의 카메라가 off 되었습니다", kst(10, 30))
+    await env.send(on(), kst(10, 40))
+    # 카메라를 끄기 전에는 진행 중 구간이 없고, 켤 때는 진행 중 휴식의 시작 시각으로 찾는다
+    assert env.records.asked[-2:] == [(None, None), (kst(10, 30), None)]
+    (row,) = env.records.saved[-1].breaks
+    assert (row.kind, row.started_at, row.ended_at, row.minutes) == (
+        BreakKind.CAMERA_OFF,
+        kst(10, 30),
+        kst(10, 40),
+        10,
     )
-    await env.send(on(), kst(14, 5))
-    assert env.records.closed == 1
-    assert env.records.saved[-1].issues == ()  # 상태를 몰라 첫 이벤트는 판정 안 함
-    state = env.states.items[(COHORT, KIM)]
-    assert state.break_total == timedelta(minutes=5)
-    assert state.open_break is None
-    assert state.known
+    assert env.records.types() == [HistoryType.FIRST_ENTRY]
 
 
-async def test_previous_day_state_is_rebuilt() -> None:
+async def test_previous_day_presence_starts_new_day() -> None:
+    yesterday = date(2026, 12, 9)
     env = Env()
-    old = StudentDayState(day=date(2026, 12, 9), ready_at=kst(10, day=date(2026, 12, 9)))
-    env.states.items[(COHORT, KIM)] = old
+    env.records.presences[KIM] = Presence(
+        online=True,
+        online_at=kst(9, day=yesterday),
+        camera_on=False,
+        camera_at=kst(19, day=yesterday),
+        ready_at=kst(9, 5, day=yesterday),
+        last_event_at=kst(19, day=yesterday),
+    )
     await env.send(on(), kst(10, 20))
-    assert env.records.saved[-1].issues == (IssueDraft(IssueType.ZEP_LATE_ENTRY),)  # 처음부터
+    assert env.records.types() == [HistoryType.ZEP_LATE_ENTRY]  # 오늘은 아직 준비 전이었음
+    assert env.records.presences[KIM].ready_at == kst(10, 20)
 
 
 # ---------------------------------------------------------------- Redis
-def stored_example() -> StudentDayState:
-    ref = SlackRef(ts="1.5", text="꺼짐")
-    state = StudentDayState(
-        day=DAY,
-        online=True,
-        zep_entered_at=kst(9),
-        ready_at=kst(9, 5),
-        break_total=timedelta(minutes=12, seconds=30),
-        handled_break=timedelta(minutes=10),
-        month_over_count=1,
-        daily_exceeded=True,
-        open_break=OpenInterval(
-            BreakKind.CAMERA_OFF,
-            since=kst(11),
-            start=ref,
-            break_id=uuid.uuid4(),
-            over_limit_seq=2,
-            written_minutes=3,
-        ),
-        open_exit=OpenInterval(BreakKind.ZEP_EXIT, since=kst(11, 1), start=None),
-        last_event_at=kst(11, 1),
-    )
-    return state
-
-
-def test_state_json_round_trip() -> None:
-    stored = stored_example()
-    assert load_state(dump_state(stored)) == stored
-    assert load_state(dump_state(StudentDayState(day=DAY))) == StudentDayState(day=DAY)
-
-
-async def test_redis_store_and_due(fake_redis: FakeAsyncRedis) -> None:
-    store = RedisZepStateStore(fake_redis)
-    example = stored_example()
-    assert await store.load(COHORT, KIM) is None
-    await store.store(COHORT, KIM, example, kst(11, 20))
-    assert await store.load(COHORT, KIM) == example
+async def test_redis_due(fake_redis: FakeAsyncRedis) -> None:
+    coordinator = RedisZepCoordinator(fake_redis)
+    await coordinator.set_due(COHORT, KIM, kst(11, 20))
     assert await fake_redis.zscore(DUE_KEY, f"{COHORT}:{KIM}") == kst(11, 20).timestamp()
-    assert 0 < await fake_redis.ttl(f"oz:attendance:student:{COHORT}:{KIM}") <= 2 * 86400
-    await store.store(COHORT, KIM, example, None)
+    await coordinator.set_due(COHORT, KIM, None)
     assert await fake_redis.zscore(DUE_KEY, f"{COHORT}:{KIM}") is None
-    await fake_redis.set(f"oz:attendance:student:{COHORT}:{KIM}", "{}")
-    assert await store.load(COHORT, KIM) is None  # 읽을 수 없는 값은 없는 것으로
 
 
 async def test_redis_lock_is_exclusive(
     fake_redis: FakeAsyncRedis, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("app.contexts.attendance.infrastructure.zep_state.LOCK_WAIT_SECONDS", 0.1)
-    store = RedisZepStateStore(fake_redis)
-    async with store.lock(COHORT, KIM):
+    coordinator = RedisZepCoordinator(fake_redis)
+    async with coordinator.lock(COHORT, KIM):
         with pytest.raises(ServiceUnavailableError):
-            async with store.lock(COHORT, KIM):
+            async with coordinator.lock(COHORT, KIM):
                 pass
-    async with store.lock(COHORT, KIM):  # 놓은 뒤에는 다시 잡힌다
+    async with coordinator.lock(COHORT, KIM):  # 놓은 뒤에는 다시 잡힌다
         pass

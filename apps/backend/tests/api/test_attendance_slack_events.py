@@ -17,9 +17,12 @@ from app.contexts.academy.domain.entities import StudentAttendanceLink
 from app.contexts.academy.domain.enums import CohortStatus, ZepNicknameSource
 from app.contexts.academy.infrastructure.models import CohortModel
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
-from app.contexts.attendance.domain.enums import IssueType
+from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.settings import AttendanceSettings
-from app.contexts.attendance.infrastructure.models import AttendanceDayModel, AttendanceIssueModel
+from app.contexts.attendance.infrastructure.models import (
+    AttendanceHistoryModel,
+    AttendancePresenceModel,
+)
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
 )
@@ -124,15 +127,16 @@ async def test_message_is_judged_and_saved(client: AsyncClient, fake_redis: Fake
     res = await client.post(URL, **signed(message(camera_on())))
     assert res.status_code == 200
     assert res.json() == {"ok": True}
-    day = await AttendanceDayModel.get()
-    assert day.zep_camera_on_at == AT
-    issues = await AttendanceIssueModel.filter(day_id=day.id)
-    assert [i.type for i in issues] == [IssueType.ZEP_LATE_ENTRY]  # 10:10 유예 뒤
+    presence = await AttendancePresenceModel.get()
+    assert (presence.online, presence.camera_on, presence.ready_at) == (True, True, AT)
+    histories = await AttendanceHistoryModel.all().order_by("type")
+    # 입장 메시지 없이 카메라가 켜져 최초 입실, 10:10 유예 뒤라 ZEP 입실 지연
+    assert [h.type for h in histories] == [HistoryType.FIRST_ENTRY, HistoryType.ZEP_LATE_ENTRY]
     assert await fake_redis.zcard("oz:attendance:due") == 1
     # Slack 재시도(같은 메시지)는 순서 규칙으로 걸러진다
     again = await client.post(URL, **signed(message(camera_on())))
     assert again.status_code == 200
-    assert await AttendanceIssueModel.all().count() == 1
+    assert await AttendanceHistoryModel.all().count() == 2
 
 
 @pytest.mark.parametrize(
@@ -152,11 +156,11 @@ async def test_ignored_messages_are_accepted(client: AsyncClient, event: dict[st
     payload["event"] |= event
     res = await client.post(URL, **signed(payload))
     assert res.status_code == 200
-    assert await AttendanceDayModel.all().count() == 0
+    assert await AttendancePresenceModel.all().count() == 0
 
 
 async def test_bot_message_subtype_is_accepted(client: AsyncClient) -> None:
     await _watched_student()
     res = await client.post(URL, **signed(message(camera_on(), subtype="bot_message", bot_id="B1")))
     assert res.status_code == 200
-    assert await AttendanceDayModel.all().count() == 1
+    assert await AttendancePresenceModel.all().count() == 1
