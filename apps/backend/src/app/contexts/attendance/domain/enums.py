@@ -1,4 +1,4 @@
-"""출결 값 종류와 기본값 (decisions T15·T19·T37·T39~T43).
+"""출결 값 종류와 기본값 (decisions T15·T19·T37·T39·T53·T54).
 
 시각은 멘토링과 같이 한국 시각의 '자정부터 지난 분'(0~1440)으로 다룬다.
 """
@@ -19,18 +19,6 @@ class LogCategory(StrEnum):
     DAILY_BREAK_OVER_LIMIT = "DAILY_BREAK_OVER_LIMIT"  # 휴식시간 총량 초과
 
 
-class FinalAttendance(StrEnum):
-    """최종 출결 (T41). 하루에 여럿일 수 있어 배열로 둔다."""
-
-    PRESENT = "PRESENT"  # 정상 출석
-    OUTING = "OUTING"  # 외출
-    LATE = "LATE"  # 지각
-    EARLY_LEAVE = "EARLY_LEAVE"  # 조퇴
-    ABSENT = "ABSENT"  # 결석
-    VACATION = "VACATION"  # 휴가
-    CHECK_REQUIRED = "CHECK_REQUIRED"  # 확인 필요 (미처리 확인 항목)
-
-
 class BreakKind(StrEnum):
     """휴식 기록 종류 (T39·T43)."""
 
@@ -38,53 +26,45 @@ class BreakKind(StrEnum):
     ZEP_EXIT = "ZEP_EXIT"  # 수업 중 ZEP 퇴실 구간 (한도에 넣지 않음)
 
 
-class IssueType(StrEnum):
-    """확인 항목 유형 (T40)."""
+class HistoryType(StrEnum):
+    """ZEP 참고 히스토리 유형 (T53·T54)."""
 
+    FIRST_ENTRY = "FIRST_ENTRY"  # 최초 입실 (그날 첫 ZEP 입장)
+    EXIT = "EXIT"  # 퇴실 (감시 구간 안 ZEP 퇴장)
+    REENTRY = "REENTRY"  # 재입실 (감시 구간 안 두 번째부터의 입장)
     ZEP_LATE_ENTRY = "ZEP_LATE_ENTRY"  # ZEP 입실 지연 (5-2)
-    BREAK_WARNING = "BREAK_WARNING"  # 1회 휴식 초과, 그달 첫 번째
-    BREAK_OUTING_REQUIRED = "BREAK_OUTING_REQUIRED"  # 1회 휴식 초과, 그달 두 번째부터
-    DAILY_BREAK_EXCEEDED = "DAILY_BREAK_EXCEEDED"  # 하루 휴식 총량 초과
-    ZEP_REENTRY = "ZEP_REENTRY"  # 수업 중 ZEP 퇴실 후 재입실 (7-2)
+    BREAK_OVER_LIMIT = "BREAK_OVER_LIMIT"  # 1회 휴식 제한 초과
+    DAILY_BREAK_EXCEEDED = "DAILY_BREAK_EXCEEDED"  # 하루 휴식 제한 초과
     EARLY_EXIT = "EARLY_EXIT"  # 조기 퇴실 (카메라 꺼진 채 종료 포함, 7-2)
     LATE_CHECKOUT = "LATE_CHECKOUT"  # 늦은 퇴실 (퇴실 마감 뒤 QR)
     NO_CHECKOUT = "NO_CHECKOUT"  # 미퇴실
     NO_PARTICIPATION = "NO_PARTICIPATION"  # 종일 미참여 (종일 ZEP 미접속·카메라 안 켬, 8-4)
 
 
-class IssueStatus(StrEnum):
-    OPEN = "OPEN"  # 확인 필요
-    RESOLVED = "RESOLVED"  # 처리 완료
+# 수강생·날짜마다 한 번만 만드는 히스토리 (DB 부분 유일 인덱스와 같게)
+ONCE_PER_DAY = frozenset(
+    {
+        HistoryType.FIRST_ENTRY,
+        HistoryType.ZEP_LATE_ENTRY,
+        HistoryType.DAILY_BREAK_EXCEEDED,
+        HistoryType.EARLY_EXIT,
+        HistoryType.LATE_CHECKOUT,
+        HistoryType.NO_CHECKOUT,
+        HistoryType.NO_PARTICIPATION,
+    }
+)
 
 
-class IssueResult(StrEnum):
-    """확인 항목 처리 결과 (T40)."""
+class CheckStatus(StrEnum):
+    """확인 필요 히스토리의 확인 상태 (T53)."""
 
-    OUTING = "OUTING"  # 외출
-    LATE = "LATE"  # 지각
-    EARLY_LEAVE = "EARLY_LEAVE"  # 조퇴
-    ABSENT = "ABSENT"  # 결석
-    BREAK = "BREAK"  # 휴식 처리
-    NOT_APPLICABLE = "NOT_APPLICABLE"  # 해당없음
+    PENDING = "PENDING"  # 확인 대기
+    DONE = "DONE"  # 확인 완료
 
 
-class IssueReason(StrEnum):
-    """확인 항목 처리 사유 (T40). 기타는 메모 필수."""
-
-    NETWORK = "NETWORK"  # 네트워크 장애
-    ZEP_ERROR = "ZEP_ERROR"  # ZEP 오류
-    DEVICE = "DEVICE"  # 장비 문제
-    POWER_OUTAGE = "POWER_OUTAGE"  # 정전
-    HRD_OUTAGE = "HRD_OUTAGE"  # HRD 장애
-    PRE_SHARED = "PRE_SHARED"  # 사전 공유
-    OTHER = "OTHER"  # 기타
-
-
-class HrdRecheckResult(StrEnum):
-    """HRD 반영 체크 뒤 다음 날 재조회 결과 (T40)."""
-
-    MATCH = "MATCH"  # 일치
-    MISMATCH = "MISMATCH"  # 불일치
+class CheckResult(StrEnum):
+    NO_CORRECTION = "NO_CORRECTION"  # 정정 불필요
+    CORRECTION_REQUESTED = "CORRECTION_REQUESTED"  # 정정 요청함 (HRD-Net 직권 정정)
 
 
 class DeliveryKind(StrEnum):
