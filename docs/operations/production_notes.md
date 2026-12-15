@@ -168,7 +168,7 @@ app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실�
 | `mentoring.meet.events.subscribe` | 6시간마다 | 주최 계정 Meet 이벤트 구독 생성·갱신. 설정이 없으면 건너뜀 |
 | `mentoring.public_holidays.sync` | 매일 03:00 | 특일 정보 API에서 올해·내년 법정공휴일을 받아 그해를 통째로 교체(0건이면 비움, 실패면 유지). 키가 없으면 건너뜀 |
 | `attendance.hrd.poll` | 5분마다 | 진행 중 기수의 감시일 HRD 출결을 감시 시작부터 다음 날 00:10까지 받아 일자 행에 저장(T49). 연결 안 된 HRD 행은 건수만. HRD 설정이 없으면 건너뜀 |
-| `attendance.hrd.recheck` | 매일 06:00 | 어제(감시일이면)와 'HRD 반영' 체크 뒤 재조회하지 않은 날의 HRD 출결을 다시 받아 확인 항목의 일치·불일치를 매김(T49) |
+| `attendance.hrd.recheck` | 매일 06:00 | 어제(감시일이면)의 HRD 출결을 다시 받아 일자 행을 덮어씀(T49·T54) |
 | `mentoring.meet.sync` | 10분마다 | 공간 없는 시작 전 예정 세션에 Meet 공간 생성, 취소된 세션 공간 막기. `MEET_DRIVER=disabled`면 건너뜀 |
 
 - 모두 멱등이라 scheduler가 멈췄다 다시 떠도 밀린 대상을 처리한다. 매일 작업은 서버 시간대와 무관하게 `cron_offset=Asia/Seoul`로 동작한다(10분마다·매시간 작업은 시간대와 무관).
