@@ -1,4 +1,5 @@
-"""ZEP 판정 기록 저장소 (AT-10, T43·T52): 일자·구간 upsert, 확인 항목 한 번, 다시 만들기."""
+"""ZEP 판정 기록 저장소 (AT-10, T43·T52·T53): 일자·구간 upsert, 확인 항목 한 번, 다시 만들기,
+채널로 설정 찾기."""
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -7,9 +8,10 @@ import pytest
 from tortoise.exceptions import IntegrityError
 
 from app.contexts.academy.domain.entities import Student
-from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
+from app.contexts.academy.infrastructure.repositories import (
+    TortoiseStudentRepository,
+)
 from app.contexts.attendance.domain.enums import (
-    AttendanceStatus,
     BreakKind,
     IssueReason,
     IssueResult,
@@ -201,16 +203,11 @@ async def test_resolved_issue_is_not_reopened() -> None:
     assert issue.status is IssueStatus.RESOLVED
 
 
-async def test_list_running_by_channel() -> None:
+async def test_list_by_channel() -> None:
+    """채널로 기수 설정을 찾는다. 진행 중·감시일은 ZEP 수신이 본다 (T53)."""
     repo = TortoiseAttendanceSettingsRepository()
-    running, paused, other = await create_cohort(), await create_cohort(), await create_cohort()
-    for cohort, status, channel in (
-        (running, AttendanceStatus.RUNNING, "CZEP"),
-        (paused, AttendanceStatus.PAUSED, "CZEP"),
-        (other, AttendanceStatus.RUNNING, "COTHER"),
-    ):
-        await repo.add(
-            AttendanceSettings(cohort_id=cohort.id, status=status, zep_log_channel_id=channel)
-        )
-    found = await repo.list_running_by_channel("CZEP")
-    assert [s.cohort_id for s in found] == [running.id]
+    first, second, other = await create_cohort(), await create_cohort(), await create_cohort()
+    for cohort, channel in ((first, "CZEP"), (second, "CZEP"), (other, "COTHER")):
+        await repo.add(AttendanceSettings(cohort_id=cohort.id, zep_log_channel_id=channel))
+    found = await repo.list_by_channel("CZEP")
+    assert {s.cohort_id for s in found} == {first.id, second.id}

@@ -1,10 +1,10 @@
-"""기수 출결 설정과 운영 상태 (decisions T15·T19·T37).
+"""기수 출결 설정 (decisions T19·T37·T53).
 
-- 설정 한 문서를 통째로 저장한다. 저장·시작·중지·운영 상태 전환마다 `revision` +1(낙관적 잠금).
+- 설정 한 문서를 통째로 저장한다. 저장마다 `revision` +1(낙관적 잠금).
 - 발송 조건(발송 켜기·채널·DM 문구·수업 일정·휴식 기준)이 바뀌면 `delivery_revision` +1.
-- 발송은 감시 중일 때만 켤 수 있고, 켤 때 Slack·Discord 중 하나 이상을 고른다.
-- 감시를 중지하거나 운영 상태를 바꾸면 감시·발송을 모두 끈다(T15).
-- 감시 시작 조건 중 기수 밖의 것(과정 알림 채널, Slack 봇 연결)은 서비스가 확인한다.
+- 발송을 켤 때 Slack·Discord 중 하나 이상을 고른다(감시와의 관계는 AT-13에서 정한다).
+- 감시 켜기·끄기는 없다. ZEP 로그 채널이 있는 진행 중 기수의 감시일이면 ZEP 이벤트를
+  받을 때마다 감시한다(T53, ZEP 수신이 확인한다).
 """
 
 import dataclasses
@@ -28,14 +28,13 @@ from app.contexts.attendance.domain.enums import (
     MAX_BREAK_LIMIT_MINUTES,
     MAX_CLOSED_DAYS,
     MIN_BREAK_LIMIT_MINUTES,
-    AttendanceStatus,
 )
 from app.shared.domain import AggregateRoot
 from app.shared.errors import BusinessRuleViolation, ConflictError
 
 MINUTES_PER_DAY = 24 * 60
 
-# 운영진이 설정 화면에서 바꾸는 항목 (감시 켜기·운영 상태는 따로)
+# 운영진이 설정 화면에서 바꾸는 항목
 EDITABLE_FIELDS = frozenset(
     {
         "notifications_enabled",
@@ -56,11 +55,6 @@ EDITABLE_FIELDS = frozenset(
 )
 # 바뀌면 이미 만든 발송이 무효가 되는 항목 (§2.6)
 DELIVERY_FIELDS = EDITABLE_FIELDS - {"zep_log_channel_id"}
-# 운영진이 고르는 운영 상태 (감시 중·중지는 시작·중지로만)
-SELECTABLE_STATUSES = frozenset(
-    {AttendanceStatus.DRAFT, AttendanceStatus.COMPLETED, AttendanceStatus.ARCHIVED}
-)
-CLOSED_STATUSES = frozenset({AttendanceStatus.COMPLETED, AttendanceStatus.ARCHIVED})
 
 
 def _rule(condition: bool, message: str, code: str = "invalid_attendance_settings") -> None:
@@ -75,12 +69,9 @@ def _default_dm_messages() -> dict[str, str]:
 @dataclass(kw_only=True, eq=False)
 class AttendanceSettings(AggregateRoot):
     cohort_id: uuid.UUID
-    status: AttendanceStatus = AttendanceStatus.DRAFT
-    monitoring_enabled: bool = False
     notifications_enabled: bool = False
     notify_slack: bool = True
     notify_discord: bool = False
-    activated_at: datetime | None = None
     zep_log_channel_id: str | None = None
     class_days: tuple[int, ...] = DEFAULT_CLASS_DAYS
     entry_minute: int = DEFAULT_ENTRY_MINUTE  # 정규 일정 시작 (T37)
@@ -107,10 +98,6 @@ class AttendanceSettings(AggregateRoot):
     @property
     def is_persisted(self) -> bool:
         return self.created_at is not None
-
-    @property
-    def is_closed(self) -> bool:
-        return self.status in CLOSED_STATUSES
 
     def _validate(self) -> None:
         _rule(
@@ -148,11 +135,6 @@ class AttendanceSettings(AggregateRoot):
         )
         if self.notifications_enabled:
             _rule(
-                self.monitoring_enabled,
-                "발송은 감시 중일 때만 켤 수 있습니다.",
-                "attendance_not_monitoring",
-            )
-            _rule(
                 self.notify_slack or self.notify_discord,
                 "발송을 켜려면 Slack·Discord 중 하나 이상을 고르세요.",
             )
@@ -176,50 +158,4 @@ class AttendanceSettings(AggregateRoot):
             updated,
             revision=self.revision + 1,
             delivery_revision=self.delivery_revision + (1 if delivery_changed else 0),
-        )
-
-    def started(self, now: datetime) -> "AttendanceSettings":
-        _rule(
-            not self.is_closed,
-            "종료·보관된 기수는 감시를 시작할 수 없습니다.",
-            "attendance_closed",
-        )
-        _rule(
-            self.zep_log_channel_id is not None,
-            "ZEP 로그 채널을 먼저 지정하세요.",
-            "attendance_zep_channel_missing",
-        )
-        return dataclasses.replace(
-            self,
-            status=AttendanceStatus.RUNNING,
-            monitoring_enabled=True,
-            activated_at=now,
-            revision=self.revision + 1,
-        )
-
-    def stopped(self) -> "AttendanceSettings":
-        """감시·발송을 끄고 운영 상태를 '중지'로 (종료·보관은 그대로, 원본 stop)."""
-        return dataclasses.replace(
-            self,
-            status=self.status if self.is_closed else AttendanceStatus.PAUSED,
-            monitoring_enabled=False,
-            notifications_enabled=False,
-            revision=self.revision + 1,
-            delivery_revision=self.delivery_revision + (1 if self.notifications_enabled else 0),
-        )
-
-    def with_status(self, status: AttendanceStatus) -> "AttendanceSettings":
-        """운영 상태 전환 (준비 중·종료·보관). 감시·발송을 모두 끈다 (원본 lifecycle)."""
-        _rule(
-            status in SELECTABLE_STATUSES,
-            "운영 상태는 준비 중·종료·보관 중에서 고릅니다. 감시는 시작·중지로 바꿉니다.",
-            "invalid_attendance_status",
-        )
-        return dataclasses.replace(
-            self,
-            status=status,
-            monitoring_enabled=False,
-            notifications_enabled=False,
-            revision=self.revision + 1,
-            delivery_revision=self.delivery_revision + (1 if self.notifications_enabled else 0),
         )

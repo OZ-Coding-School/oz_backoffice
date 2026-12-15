@@ -1,4 +1,4 @@
-"""기수 출결 설정 (decisions T15·T19·T24·T37).
+"""기수 출결 설정 (decisions T19·T24·T37·T53).
 
 시각은 한국 시각의 자정부터 지난 분(0~1440, 멘토링과 같은 규칙).
 알림 담당(조교·매니저)은 담당 배정에서 계산하므로 저장하지 않는다(T4).
@@ -19,7 +19,6 @@ from app.contexts.attendance.domain.enums import (
     DEFAULT_LATE_GRACE_MINUTES,
     DEFAULT_LUNCH_END_MINUTE,
     DEFAULT_LUNCH_START_MINUTE,
-    AttendanceStatus,
 )
 from app.shared.ids import new_id
 
@@ -29,12 +28,9 @@ class AttendanceSettingsModel(models.Model):
     cohort: fields.OneToOneRelation[Any] = fields.OneToOneField(
         "models.CohortModel", related_name=False, on_delete=fields.RESTRICT
     )
-    status = fields.CharEnumField(AttendanceStatus, max_length=20, default=AttendanceStatus.DRAFT)
-    monitoring_enabled = fields.BooleanField(default=False)
     notifications_enabled = fields.BooleanField(default=False)
     notify_slack = fields.BooleanField(default=True)
     notify_discord = fields.BooleanField(default=False)  # 수강생 Discord DM
-    activated_at = fields.DatetimeField(null=True)  # 마지막 감시 시작 시각
     # ZEP 로그 Slack 채널 (여러 기수가 같은 채널을 써도 된다, T18·T19)
     zep_log_channel_id = fields.CharField(max_length=32, null=True, db_index=True)
     # 수업 일정 (ISO 요일 1~7, 분). entry·exit는 정규 일정 시작·종료, late_grace는 ZEP 미입실 유예

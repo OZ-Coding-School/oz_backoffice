@@ -1,9 +1,8 @@
-"""기수 출결 감시 설정·감시 시작/중지·운영 상태·과정 알림 채널 (decisions T4·T15·T19).
+"""기수 출결 감시 설정·과정 알림 채널 (decisions T4·T19·T53).
 
-- 처음 조회하면 저장하지 않은 기본값(준비 중)을 돌려주고, 처음 저장할 때 행을 만든다.
-- 저장·시작·중지·운영 상태 전환은 `revision`이 다르면 409 `attendance_settings_conflict`.
-- [감시 시작] 조건: 종료·보관이 아님, ZEP 로그 채널, 과정 알림 채널,
-  Slack 봇 연결(워크스페이스 일치).
+- 처음 조회하면 저장하지 않은 기본값을 돌려주고, 처음 저장할 때 행을 만든다.
+- 저장은 `revision`이 다르면 409 `attendance_settings_conflict`.
+- 감시 켜기·끄기는 없다. ZEP 로그 채널이 있는 진행 중 기수의 감시일이면 ZEP 수신이 감시한다(T53).
 - 알림 담당(조교·매니저)은 담당 배정에서 계산해 함께 돌려준다(읽기 전용, T4).
 - 모든 변경은 `audit_logs`(target_type `attendance_settings`)에 전·후 스냅샷으로 남긴다
   (변경 이력은 `history`, 복원은 하지 않는다 T29).
@@ -17,13 +16,11 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Any, Protocol
 
-from app.contexts.attendance.domain.enums import AttendanceStatus
 from app.contexts.attendance.domain.repositories import AttendanceSettingsRepository
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.audit.application.recorder import AuditRecorder
-from app.core.clock import Clock
 from app.core.uow import UnitOfWork
-from app.shared.errors import BusinessRuleViolation, NotFoundError, PermissionDeniedError
+from app.shared.errors import NotFoundError, PermissionDeniedError
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,12 +83,6 @@ class AttendanceDirectory(Protocol):
     ) -> None: ...
 
 
-class SlackReadiness(Protocol):
-    async def slack_ready(self) -> bool:
-        """Slack 봇이 연결돼 있고 워크스페이스가 맞는지."""
-        ...
-
-
 @dataclass(frozen=True, slots=True)
 class SettingsView:
     settings: AttendanceSettings
@@ -130,16 +121,12 @@ class AttendanceSettingsService:
         *,
         settings: AttendanceSettingsRepository,
         directory: AttendanceDirectory,
-        slack: SlackReadiness,
         audit: AuditRecorder,
-        clock: Clock,
         uow: UnitOfWork,
     ) -> None:
         self._settings = settings
         self._directory = directory
-        self._slack = slack
         self._audit = audit
-        self._clock = clock
         self._uow = uow
 
     # ------------------------------------------------------------------ 기수 설정
@@ -158,51 +145,6 @@ class AttendanceSettingsService:
         self, cohort_id: uuid.UUID, values: dict[str, Any], *, revision: int, actor_id: uuid.UUID
     ) -> SettingsView:
         await self._mutate(cohort_id, revision, "update", actor_id, lambda s: s.changed(values))
-        return await self.get(cohort_id)
-
-    async def start(
-        self, cohort_id: uuid.UUID, *, revision: int, actor_id: uuid.UUID
-    ) -> SettingsView:
-        cohort = await self._cohort(cohort_id)
-        now = self._clock.now()
-
-        def start(s: AttendanceSettings) -> AttendanceSettings:
-            started = s.started(now)  # 종료·보관, ZEP 로그 채널은 도메인이 먼저 본다
-            if cohort.slack_channel_id is None:
-                raise BusinessRuleViolation(
-                    "과정 Slack 알림 채널을 먼저 지정하세요.",
-                    code="attendance_alert_channel_missing",
-                )
-            return started
-
-        # Slack 확인은 외부 호출이라 트랜잭션 밖에서 먼저 한다
-        if not await self._slack.slack_ready():
-            current = await self._settings.get_by_cohort(cohort_id)
-            start(current or AttendanceSettings(cohort_id=cohort_id))  # 기수 쪽 사유가 먼저
-            raise BusinessRuleViolation(
-                "Slack 봇이 연결되어 있지 않습니다. 봇 연결 상태를 확인하세요.",
-                code="attendance_slack_not_connected",
-            )
-        await self._mutate(cohort_id, revision, "start", actor_id, start)
-        return await self.get(cohort_id)
-
-    async def stop(
-        self, cohort_id: uuid.UUID, *, revision: int, actor_id: uuid.UUID
-    ) -> SettingsView:
-        await self._cohort(cohort_id)
-        await self._mutate(cohort_id, revision, "stop", actor_id, lambda s: s.stopped())
-        return await self.get(cohort_id)
-
-    async def change_status(
-        self,
-        cohort_id: uuid.UUID,
-        status: AttendanceStatus,
-        *,
-        revision: int,
-        actor_id: uuid.UUID,
-    ) -> SettingsView:
-        await self._cohort(cohort_id)
-        await self._mutate(cohort_id, revision, "status", actor_id, lambda s: s.with_status(status))
         return await self.get(cohort_id)
 
     # ------------------------------------------------------------------ 과정 알림 채널

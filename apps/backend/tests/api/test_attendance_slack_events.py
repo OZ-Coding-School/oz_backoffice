@@ -14,9 +14,10 @@ from httpx import AsyncClient
 from pydantic import SecretStr
 
 from app.contexts.academy.domain.entities import StudentAttendanceLink
-from app.contexts.academy.domain.enums import ZepNicknameSource
+from app.contexts.academy.domain.enums import CohortStatus, ZepNicknameSource
+from app.contexts.academy.infrastructure.models import CohortModel
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
-from app.contexts.attendance.domain.enums import AttendanceStatus, IssueType
+from app.contexts.attendance.domain.enums import IssueType
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.infrastructure.models import AttendanceDayModel, AttendanceIssueModel
 from app.contexts.attendance.infrastructure.repositories import (
@@ -92,14 +93,9 @@ async def _watched_student() -> None:
         student.id,
         StudentAttendanceLink(zep_nickname=NICK, zep_nickname_source=ZepNicknameSource.MANUAL),
     )
+    await CohortModel.filter(id=cohort.id).update(status=CohortStatus.ONGOING)
     await TortoiseAttendanceSettingsRepository().add(
-        AttendanceSettings(
-            cohort_id=cohort.id,
-            status=AttendanceStatus.RUNNING,
-            monitoring_enabled=True,
-            activated_at=AT - timedelta(days=7),
-            zep_log_channel_id=CHANNEL,
-        )
+        AttendanceSettings(cohort_id=cohort.id, zep_log_channel_id=CHANNEL)
     )
 
 

@@ -185,3 +185,4 @@ app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실�
 - 2026-12-15: HRD-Net 출결 API `HRD_DRIVER`·`HRD_API_KEY`, 작업 모듈 `app.workers.tasks.attendance`와 HRD 자동 연결 작업 (T47, AT-7b)
 - 2026-12-15: HRD 출결 5분 조회·06:00 재조회 작업 (T49, AT-8b)
 - 2026-12-15: HRD 자동 연결 작업 삭제 — 훈련생 ID는 명단 동기화가 Airtable `고유 ID`로 채움 (T50, AT-7c)
+- 2026-12-15: 출결 감시 켜기 삭제, ZEP 수신은 진행 중 기수·수강 중 수강생만 (T53, AT-10b)

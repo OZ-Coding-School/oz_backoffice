@@ -11,7 +11,6 @@ from app.contexts.academy.infrastructure.models import BootcampModel, StudentMod
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.attendance.domain.enums import (
     DEFAULT_DM_MESSAGES,
-    AttendanceStatus,
     BreakKind,
     DeliveryChannel,
     DeliveryKind,
@@ -47,8 +46,7 @@ async def _settings(**overrides: Any) -> AttendanceSettingsModel:
 async def test_settings_defaults() -> None:
     row = await _settings()
     await row.refresh_from_db()
-    assert row.status == AttendanceStatus.DRAFT
-    assert (row.monitoring_enabled, row.notifications_enabled) == (False, False)
+    assert row.notifications_enabled is False
     assert row.class_days == [1, 2, 3, 4, 5]
     assert (row.entry_minute, row.exit_minute, row.late_grace_minutes) == (600, 1130, 10)
     assert (row.lunch_start_minute, row.lunch_end_minute) == (710, 770)
@@ -90,15 +88,6 @@ async def test_settings_one_per_cohort_and_shared_zep_channel() -> None:
 async def test_settings_checks(overrides: dict[str, Any]) -> None:
     with pytest.raises(IntegrityError):
         await _settings(**overrides)
-
-
-@pytest.mark.parametrize(("column", "value"), [("status", "RUNNNING")])
-async def test_settings_enum_checks(column: str, value: str) -> None:
-    row = await _settings()
-    with pytest.raises(IntegrityError):
-        await connections.get("default").execute_query(
-            f'UPDATE attendance_settings SET "{column}" = $1 WHERE id = $2', [value, row.id]
-        )
 
 
 async def test_bootcamp_attendance_channel_column() -> None:

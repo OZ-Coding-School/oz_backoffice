@@ -1043,16 +1043,13 @@ Table mentoring_chat_reads {
 // 변경 이력·발송 확인은 audit_logs, 수강생 감시 상태·워커 상태는 Redis (T24)
 // ==============================================
 Table attendance_settings {
-  note: "기수 출결 감시 설정 1행 (T15·T19·T24). 시각은 한국 시각 자정부터 지난 분"
+  note: "기수 출결 감시 설정 1행 (T19·T24·T53). 시각은 한국 시각 자정부터 지난 분. 감시 켜기·끄기는 없다 (T53)"
 
   id uuid [pk, note: "default=uuid7 사용"]
   cohort_id uuid [not null, unique, ref: - cohorts.id]
-  status AttendanceStatus [not null, default: 'DRAFT', note: "운영 상태"]
-  monitoring_enabled bool [not null, default: false, note: "감시"]
-  notifications_enabled bool [not null, default: false, note: "발송 (감시 중일 때만)"]
+  notifications_enabled bool [not null, default: false, note: "발송 (감시와의 관계는 AT-13에서 정한다)"]
   notify_slack bool [not null, default: true, note: "과정 Slack 알림 채널"]
   notify_discord bool [not null, default: false, note: "수강생 Discord DM"]
-  activated_at timestamptz [null, note: "마지막 감시 시작 시각"]
   zep_log_channel_id varchar(32) [null, note: "ZEP 로그 Slack 채널 (여러 기수가 같은 채널 가능, 수신 때 찾는 인덱스)"]
   class_days "smallint[]" [not null, default: '{1,2,3,4,5}', note: "수업 요일 (ISO 1~7)"]
   entry_minute smallint [not null, default: 600, note: "일정 시작 10:00 (T37·T45)"]
@@ -1466,14 +1463,6 @@ Enum GuildTemplateApplicationStatus {
   IN_PROGRESS
   SUCCEEDED
   FAILED
-}
-
-Enum AttendanceStatus {
-  DRAFT [note: "준비 중"]
-  RUNNING [note: "감시 중"]
-  PAUSED [note: "중지"]
-  COMPLETED [note: "종료"]
-  ARCHIVED [note: "보관"]
 }
 
 Enum AttendanceBreakKind {
