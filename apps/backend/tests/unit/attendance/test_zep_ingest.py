@@ -1,4 +1,4 @@
-"""ZEP 이벤트 수신 서비스 (AT-10, decisions T17·T18·T52)."""
+"""ZEP 이벤트 수신 서비스 (AT-10, decisions T17·T18·T52·T53)."""
 
 import uuid
 from collections.abc import Sequence
@@ -14,7 +14,7 @@ from app.contexts.attendance.application.zep_ingest import (
     IngestOutcome,
     ZepIngestService,
 )
-from app.contexts.attendance.domain.enums import AttendanceStatus, BreakKind, IssueType
+from app.contexts.attendance.domain.enums import BreakKind, IssueType
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import (
     BreakRow,
@@ -24,12 +24,7 @@ from app.contexts.attendance.domain.state import (
     SlackRef,
     StudentDayState,
 )
-from app.contexts.attendance.domain.zep_ingest import (
-    StoredState,
-    ZepDaySnapshot,
-    initial_state,
-    starts_fresh,
-)
+from app.contexts.attendance.domain.zep_ingest import ZepDaySnapshot, initial_state
 from app.contexts.attendance.infrastructure.zep_state import (
     DUE_KEY,
     RedisZepStateStore,
@@ -46,7 +41,6 @@ CHANNEL = "CZEPLOG"
 COHORT = uuid.uuid4()
 OTHER = uuid.uuid4()
 KIM = uuid.uuid4()
-ACTIVATED = datetime(2026, 12, 1, 9, tzinfo=KST)
 
 
 def kst(hour: int, minute: int = 0, day: date = DAY) -> datetime:
@@ -67,9 +61,6 @@ def enter(nickname: str = "OZ_01_김오즈") -> str:
 
 def settings(cohort_id: uuid.UUID = COHORT, **values: object) -> AttendanceSettings:
     base: dict[str, object] = {
-        "status": AttendanceStatus.RUNNING,
-        "monitoring_enabled": True,
-        "activated_at": ACTIVATED,
         "zep_log_channel_id": CHANNEL,
     }
     return AttendanceSettings(cohort_id=cohort_id, **(base | values))  # type: ignore[arg-type]  # 테스트용 키워드
@@ -94,7 +85,7 @@ def student(
 class FakeSettings:
     items: list[AttendanceSettings] = field(default_factory=lambda: [settings()])
 
-    async def list_running_by_channel(self, channel_id: str) -> list[AttendanceSettings]:
+    async def list_by_channel(self, channel_id: str) -> list[AttendanceSettings]:
         return [s for s in self.items if s.zep_log_channel_id == channel_id]
 
 
@@ -104,9 +95,13 @@ class FakeDirectory:
         default_factory=lambda: {COHORT: [student()]}
     )
     holidays: set[date] = field(default_factory=set)
+    ongoing: set[uuid.UUID] = field(default_factory=lambda: {COHORT, OTHER})
 
     async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]:
         return self.rosters.get(cohort_id, [])
+
+    async def ongoing_cohort_ids(self) -> list[uuid.UUID]:
+        return list(self.ongoing)
 
     async def public_holidays(self, start: date, end: date) -> set[date]:
         return self.holidays
@@ -155,20 +150,20 @@ class FakeRecords:
 
 @dataclass
 class FakeStates:
-    items: dict[tuple[uuid.UUID, uuid.UUID], StoredState] = field(default_factory=dict)
+    items: dict[tuple[uuid.UUID, uuid.UUID], StudentDayState] = field(default_factory=dict)
     dues: dict[tuple[uuid.UUID, uuid.UUID], datetime | None] = field(default_factory=dict)
 
-    async def load(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> StoredState | None:
+    async def load(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> StudentDayState | None:
         return self.items.get((cohort_id, student_id))
 
     async def store(
         self,
         cohort_id: uuid.UUID,
         student_id: uuid.UUID,
-        stored: StoredState,
+        state: StudentDayState,
         due: datetime | None,
     ) -> None:
-        self.items[(cohort_id, student_id)] = stored
+        self.items[(cohort_id, student_id)] = state
         self.dues[(cohort_id, student_id)] = due
 
     def lock(
@@ -207,12 +202,11 @@ class Env:
 
 
 # ---------------------------------------------------------------- 상태 시작 규칙
-def test_starts_fresh_only_when_activated_before_day_and_no_zep() -> None:
-    empty = ZepDaySnapshot()
-    assert starts_fresh(kst(23, 59, date(2026, 12, 9)), DAY, empty)
-    assert not starts_fresh(kst(0, 0), DAY, empty)  # 그날 0시에 켬
-    assert not starts_fresh(None, DAY, empty)
-    assert not starts_fresh(ACTIVATED, DAY, ZepDaySnapshot(zep_entered_at=kst(9)))
+def test_starts_fresh_only_without_zep_values() -> None:
+    """그날 대상은 00:10에 정하므로 0시부터 지켜본 것으로 본다 (T53)."""
+    assert initial_state(DAY, ZepDaySnapshot()).known
+    assert not initial_state(DAY, ZepDaySnapshot(zep_entered_at=kst(9))).known
+    assert not initial_state(DAY, ZepDaySnapshot(ready_at=kst(9))).known
 
 
 def test_initial_state_unknown_carries_totals() -> None:
@@ -224,7 +218,7 @@ def test_initial_state_unknown_carries_totals() -> None:
         month_over_count=2,
         daily_exceeded=True,
     )
-    state = initial_state(DAY, kst(11), snapshot)
+    state = initial_state(DAY, snapshot)
     assert not state.known
     assert (state.ready_at, state.break_total, state.handled_break) == (
         kst(9, 5),
@@ -233,7 +227,7 @@ def test_initial_state_unknown_carries_totals() -> None:
     )
     assert state.month_over_count == 2
     assert state.daily_exceeded
-    fresh = initial_state(DAY, ACTIVATED, ZepDaySnapshot(month_over_count=1))
+    fresh = initial_state(DAY, ZepDaySnapshot(month_over_count=1))
     assert fresh.known
     assert fresh.month_over_count == 1
 
@@ -247,9 +241,7 @@ async def test_applies_event_and_stores_state() -> None:
     assert late.issues == (IssueDraft(IssueType.ZEP_LATE_ENTRY),)
     assert late.values.zep_first_entry_at == kst(9, 50)
     assert late.values.zep_camera_on_at == kst(10, 20)
-    stored = env.states.items[(COHORT, KIM)]
-    assert stored.activated_at == ACTIVATED
-    assert stored.state.ready_at == kst(10, 20)
+    assert env.states.items[(COHORT, KIM)].ready_at == kst(10, 20)
     assert env.states.dues[(COHORT, KIM)] == kst(18, 50)
 
 
@@ -281,11 +273,12 @@ async def test_bad_ts_is_unparsed() -> None:
 @pytest.mark.parametrize(
     "env",
     [
-        Env(settings=FakeSettings([])),  # 감시 중인 기수가 이 채널을 쓰지 않음
+        Env(settings=FakeSettings([])),  # 이 채널을 쓰는 기수가 없음
+        Env(directory=FakeDirectory(ongoing=set())),  # 진행 중이 아닌 기수 (T53)
         Env(directory=FakeDirectory(holidays={DAY})),
         Env(settings=FakeSettings([settings(closed_days=(DAY,))])),
     ],
-    ids=["no-running-cohort", "holiday", "closed-day"],
+    ids=["no-cohort", "not-ongoing", "holiday", "closed-day"],
 )
 async def test_not_watched_day(env: Env) -> None:
     assert await env.send(on(), kst(10)) is IngestOutcome.NOT_WATCHED
@@ -305,6 +298,7 @@ async def test_weekend_is_not_watched() -> None:
     ids=["not-enrolled", "paused", "no-nickname"],
 )
 async def test_unmonitored_students_are_unknown(roster: list[RosterStudent]) -> None:
+    """수강 상태·일시 제외는 이벤트를 받을 때 확인한다 (T53)."""
     env = Env(directory=FakeDirectory(rosters={COHORT: roster}))
     assert await env.send(on(), kst(10)) is IngestOutcome.UNKNOWN_NICKNAME
 
@@ -337,24 +331,9 @@ async def test_out_of_order_event_is_not_saved() -> None:
 
 
 # ---------------------------------------------------------------- 상태 다시 만들기
-async def test_activated_today_starts_unknown_without_late_issue() -> None:
-    env = Env(settings=FakeSettings([settings(activated_at=kst(10, 30))]))
-    await env.send(on(), kst(10, 40))
-    assert env.records.saved[-1].issues == ()  # 상태를 몰라 첫 이벤트는 판정 안 함
-    assert env.states.items[(COHORT, KIM)].state.known
-
-
-async def test_reactivation_rebuilds_and_closes_open_rows() -> None:
+async def test_lost_state_rebuilds_unknown_and_closes_open_rows() -> None:
+    """Redis 상태를 잃었는데 그날 ZEP 값이 있으면 모름으로 다시 만든다 (T52 ③)."""
     env = Env()
-    stale = StudentDayState(
-        day=DAY,
-        online=True,
-        ready_at=kst(10),
-        open_break=OpenInterval(BreakKind.CAMERA_OFF, since=kst(11), start=None),
-        last_event_at=kst(11),
-    )
-    env.states.items[(COHORT, KIM)] = StoredState(stale, ACTIVATED)
-    env.settings.items = [settings(activated_at=kst(14))]  # 다시 켬
     env.records.snapshot = ZepDaySnapshot(zep_entered_at=kst(9, 59), ready_at=kst(10))
     env.records.open_rows = 1
     env.records.after_close = ZepDaySnapshot(
@@ -362,22 +341,23 @@ async def test_reactivation_rebuilds_and_closes_open_rows() -> None:
     )
     await env.send(on(), kst(14, 5))
     assert env.records.closed == 1
-    state = env.states.items[(COHORT, KIM)].state
+    assert env.records.saved[-1].issues == ()  # 상태를 몰라 첫 이벤트는 판정 안 함
+    state = env.states.items[(COHORT, KIM)]
     assert state.break_total == timedelta(minutes=5)
     assert state.open_break is None
-    assert env.states.items[(COHORT, KIM)].activated_at == kst(14)
+    assert state.known
 
 
 async def test_previous_day_state_is_rebuilt() -> None:
     env = Env()
     old = StudentDayState(day=date(2026, 12, 9), ready_at=kst(10, day=date(2026, 12, 9)))
-    env.states.items[(COHORT, KIM)] = StoredState(old, ACTIVATED)
+    env.states.items[(COHORT, KIM)] = old
     await env.send(on(), kst(10, 20))
     assert env.records.saved[-1].issues == (IssueDraft(IssueType.ZEP_LATE_ENTRY),)  # 처음부터
 
 
 # ---------------------------------------------------------------- Redis
-def stored_example() -> StoredState:
+def stored_example() -> StudentDayState:
     ref = SlackRef(ts="1.5", text="꺼짐")
     state = StudentDayState(
         day=DAY,
@@ -399,13 +379,13 @@ def stored_example() -> StoredState:
         open_exit=OpenInterval(BreakKind.ZEP_EXIT, since=kst(11, 1), start=None),
         last_event_at=kst(11, 1),
     )
-    return StoredState(state, ACTIVATED)
+    return state
 
 
 def test_state_json_round_trip() -> None:
     stored = stored_example()
     assert load_state(dump_state(stored)) == stored
-    assert load_state(dump_state(StoredState(StudentDayState(day=DAY), None))).activated_at is None
+    assert load_state(dump_state(StudentDayState(day=DAY))) == StudentDayState(day=DAY)
 
 
 async def test_redis_store_and_due(fake_redis: FakeAsyncRedis) -> None:

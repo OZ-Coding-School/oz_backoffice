@@ -9,7 +9,6 @@ from tortoise import connections
 from tortoise.exceptions import IntegrityError
 
 from app.contexts.attendance.domain.enums import (
-    AttendanceStatus,
     BreakKind,
     HrdRecheckResult,
     IssueStatus,
@@ -40,12 +39,9 @@ class TortoiseAttendanceSettingsRepository(
     entity = AttendanceSettings
     fields = (
         "cohort_id",
-        "status",
-        "monitoring_enabled",
         "notifications_enabled",
         "notify_slack",
         "notify_discord",
-        "activated_at",
         "zep_log_channel_id",
         "class_days",
         "entry_minute",
@@ -82,10 +78,9 @@ class TortoiseAttendanceSettingsRepository(
         row = await AttendanceSettingsModel.select_for_update().get_or_none(cohort_id=cohort_id)
         return self.to_entity(row) if row else None
 
-    async def list_running_by_channel(self, channel_id: str) -> list[AttendanceSettings]:
-        rows = await AttendanceSettingsModel.filter(
-            zep_log_channel_id=channel_id, status=AttendanceStatus.RUNNING
-        )
+    async def list_by_channel(self, channel_id: str) -> list[AttendanceSettings]:
+        """이 채널을 ZEP 로그 채널로 쓰는 기수 설정 (진행 중·감시일은 ZEP 수신이 본다, T53)."""
+        rows = await AttendanceSettingsModel.filter(zep_log_channel_id=channel_id)
         return [self.to_entity(row) for row in rows]
 
     async def add(self, settings: AttendanceSettings) -> None:

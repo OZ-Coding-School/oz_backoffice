@@ -1,10 +1,7 @@
-"""출결 감시 설정·시작/중지·운영 상태·과정 알림 채널·변경 이력·점검 API (계획 AT-3a·AT-3b).
+"""출결 감시 설정·과정 알림 채널·변경 이력·점검 API (계획 AT-3a·AT-3b, T53).
 
 GET  /admin/cohorts/{cohort_id}/attendance/settings     감시 설정 + 알림 담당 (settings.read)
 PUT  /admin/cohorts/{cohort_id}/attendance/settings     설정 저장, revision (settings.manage)
-POST /admin/cohorts/{cohort_id}/attendance/start        감시 시작 (monitor.manage)
-POST /admin/cohorts/{cohort_id}/attendance/stop         감시·발송 중지 (monitor.manage)
-POST /admin/cohorts/{cohort_id}/attendance/status       운영 상태 전환 (settings.manage)
 GET  /admin/cohorts/{cohort_id}/attendance/changes      설정 변경 이력 (settings.read, T29)
 POST /admin/cohorts/{cohort_id}/attendance/setup-check  저장된 설정 점검 (settings.read, T29)
 GET  /admin/bootcamps/{bootcamp_id}/attendance/slack-channel   과정 알림 채널 (settings.read)
@@ -50,7 +47,6 @@ from app.contexts.attendance.application.setup_check import (
     CheckKey,
     CheckState,
 )
-from app.contexts.attendance.domain.enums import AttendanceStatus
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
 )
@@ -58,8 +54,6 @@ from app.contexts.attendance.presentation.connection_router import get_connectio
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.identity.application.auth_service import UserQueries
 from app.contexts.identity.domain.entities import User
-from app.core.clock import Clock
-from app.core.dependencies import get_clock
 from app.core.uow import UnitOfWork
 from app.shared.errors import BusinessRuleViolation
 
@@ -71,9 +65,6 @@ CohortReader = Annotated[User, Depends(require_permission(SETTINGS_READ, cohort_
 CohortManager = Annotated[
     User, Depends(require_permission(SETTINGS_MANAGE, cohort_param="cohort_id"))
 ]
-MonitorManager = Annotated[
-    User, Depends(require_permission("attendance.monitor.manage", cohort_param="cohort_id"))
-]
 AnyReader = Annotated[User, Depends(require_permission(SETTINGS_READ, any_scope=True))]
 BootcampManager = Annotated[
     User, Depends(require_permission(SETTINGS_MANAGE, bootcamp_param="bootcamp_id"))
@@ -82,15 +73,11 @@ BootcampManager = Annotated[
 
 def get_settings_service(
     request: Request,
-    connection: Annotated[AttendanceConnectionService, Depends(get_connection_service)],
-    clock: Annotated[Clock, Depends(get_clock)],
 ) -> AttendanceSettingsService:
     return AttendanceSettingsService(
         settings=TortoiseAttendanceSettingsRepository(),
         directory=cast("AttendanceDirectory", request.app.state.attendance_cohorts),
-        slack=connection,
         audit=cast("AuditRecorder", request.app.state.audit_recorder),
-        clock=clock,
         uow=UnitOfWork(),
     )
 
@@ -209,10 +196,6 @@ class AttendanceRevisionRequest(BaseModel):
     revision: int = Field(ge=0, description="조회한 설정의 revision (다르면 409)")
 
 
-class AttendanceStatusRequest(AttendanceRevisionRequest):
-    status: Literal[AttendanceStatus.DRAFT, AttendanceStatus.COMPLETED, AttendanceStatus.ARCHIVED]
-
-
 class AttendanceAlertStaffMemberResponse(BaseModel):
     employee_id: uuid.UUID
     name: str
@@ -229,9 +212,6 @@ class AttendanceAlertStaffResponse(BaseModel):
 class AttendanceSettingsResponse(AttendanceSettingsFields):
     cohort_id: uuid.UUID
     configured: bool = Field(description="저장된 설정이 있는지 (없으면 기본값)")
-    status: AttendanceStatus = Field(description="운영 상태")
-    monitoring_enabled: bool
-    activated_at: datetime | None = Field(description="마지막 감시 시작 시각")
     revision: int
     updated_at: datetime | None
     bootcamp_id: uuid.UUID
@@ -255,12 +235,9 @@ class AttendanceSettingsResponse(AttendanceSettingsFields):
         return cls(
             cohort_id=s.cohort_id,
             configured=view.configured,
-            status=s.status,
-            monitoring_enabled=s.monitoring_enabled,
             notifications_enabled=s.notifications_enabled,
             notify_slack=s.notify_slack,
             notify_discord=s.notify_discord,
-            activated_at=s.activated_at,
             zep_log_channel_id=s.zep_log_channel_id,
             class_days=list(s.class_days),
             entry_time=_label(s.entry_minute),
@@ -304,8 +281,8 @@ class AttendanceFieldChangeResponse(BaseModel):
 class AttendanceChangeResponse(BaseModel):
     id: uuid.UUID
     kind: HistoryKind = Field(
-        description="update 설정 저장 · start 감시 시작 · stop 중지 · status 운영 상태 · "
-        "alert_channel 과정 알림 채널"
+        description="update 설정 저장 · alert_channel 과정 알림 채널 · "
+        "start·stop·status는 감시 켜기를 없애기 전(T53) 기록"
     )
     actor_user_id: uuid.UUID | None
     actor_name: str | None
@@ -388,7 +365,7 @@ class AttendanceCreatedChannelResponse(BaseModel):
 async def get_settings(
     cohort_id: uuid.UUID, _: CohortReader, service: ServiceDep
 ) -> AttendanceSettingsResponse:
-    """저장 전이면 기본값(준비 중, `configured=false`, `revision=0`)을 준다."""
+    """저장 전이면 기본값(`configured=false`, `revision=0`)을 준다."""
     return AttendanceSettingsResponse.of(await service.get(cohort_id))
 
 
@@ -400,52 +377,11 @@ async def save_settings(
     service: ServiceDep,
 ) -> AttendanceSettingsResponse:
     """설정 한 문서를 저장한다(처음이면 만든다). revision이 다르면 409
-    `attendance_settings_conflict`. 발송은 감시 중일 때만 켤 수 있다(422
-    `attendance_not_monitoring`)."""
+    `attendance_settings_conflict`."""
     view = await service.save(
         cohort_id, body.to_values(), revision=body.revision, actor_id=admin.id
     )
     return AttendanceSettingsResponse.of(view)
-
-
-@router.post("/cohorts/{cohort_id}/attendance/start", response_model=AttendanceSettingsResponse)
-async def start_monitoring(
-    cohort_id: uuid.UUID,
-    body: AttendanceRevisionRequest,
-    admin: MonitorManager,
-    service: ServiceDep,
-) -> AttendanceSettingsResponse:
-    """감시 시작(운영 상태 '감시 중'). 조건이 안 되면 422: 종료·보관 `attendance_closed`,
-    ZEP 로그 채널 `attendance_zep_channel_missing`, 과정 알림 채널
-    `attendance_alert_channel_missing`, Slack 봇 `attendance_slack_not_connected`."""
-    return AttendanceSettingsResponse.of(
-        await service.start(cohort_id, revision=body.revision, actor_id=admin.id)
-    )
-
-
-@router.post("/cohorts/{cohort_id}/attendance/stop", response_model=AttendanceSettingsResponse)
-async def stop_monitoring(
-    cohort_id: uuid.UUID,
-    body: AttendanceRevisionRequest,
-    admin: MonitorManager,
-    service: ServiceDep,
-) -> AttendanceSettingsResponse:
-    """감시·발송을 모두 끄고 운영 상태를 '중지'로 바꾼다(종료·보관이면 상태는 그대로)."""
-    return AttendanceSettingsResponse.of(
-        await service.stop(cohort_id, revision=body.revision, actor_id=admin.id)
-    )
-
-
-@router.post("/cohorts/{cohort_id}/attendance/status", response_model=AttendanceSettingsResponse)
-async def change_status(
-    cohort_id: uuid.UUID, body: AttendanceStatusRequest, admin: CohortManager, service: ServiceDep
-) -> AttendanceSettingsResponse:
-    """운영 상태를 준비 중·종료·보관으로 바꾼다. 감시·발송은 모두 꺼진다(T15)."""
-    return AttendanceSettingsResponse.of(
-        await service.change_status(
-            cohort_id, AttendanceStatus(body.status), revision=body.revision, actor_id=admin.id
-        )
-    )
 
 
 @router.get("/cohorts/{cohort_id}/attendance/changes", response_model=AttendanceChangePageResponse)
@@ -457,8 +393,8 @@ async def list_changes(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     before: Annotated[uuid.UUID | None, Query(description="이전 응답의 next_before")] = None,
 ) -> AttendanceChangePageResponse:
-    """설정 변경 이력 (최신순). 그 기수 설정의 저장·시작·중지·운영 상태와 과정 알림 채널 변경을
-    함께 보여 준다. 복원은 하지 않는다(T29)."""
+    """설정 변경 이력 (최신순). 그 기수 설정의 저장과 과정 알림 채널 변경을 함께 보여 준다.
+    복원은 하지 않는다(T29)."""
     page = await service.page(cohort_id, limit=limit, before=before)
     actor_ids = list({e.actor_user_id for e in page.items if e.actor_user_id})
     found = await users.get_many(actor_ids) if actor_ids else {}

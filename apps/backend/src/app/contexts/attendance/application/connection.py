@@ -68,11 +68,6 @@ class AttendanceConnectionService:
             slack=await self._slack_status(), discord=await self._discord_status()
         )
 
-    async def slack_ready(self) -> bool:
-        """감시 시작 조건 (T15): 실제 Slack 연결이 되고 워크스페이스가 맞을 때만."""
-        slack = await self._slack_status()
-        return slack.state == "connected" and slack.team_matches is not False
-
     async def slack_status(self) -> SlackStatus:
         return await self._slack_status()
 

@@ -1,14 +1,14 @@
-"""ZEP 로그 Slack 메시지 수신 → 수강생 상태 전이 → 기록 (T17·T18·T52, 계획 AT-10).
+"""ZEP 로그 Slack 메시지 수신 → 수강생 상태 전이 → 기록 (T17·T18·T52·T53, 계획 AT-10).
 
 1. 메시지를 ZEP 이벤트로 해석하지 못하면 버린다. 시각은 Slack `ts`(T32),
    날짜는 그 시각의 KST 날짜.
-2. 이 채널을 ZEP 로그 채널로 쓰는 감시 중(RUNNING) 기수 중 그날이 감시일인
-   기수만 본다. 그날 0시부터 모든 이벤트를 받는다(T52 ①).
+2. 이 채널을 ZEP 로그 채널로 쓰는 기수 중 지금 진행 중이고 그날이 감시일인 기수만 본다
+   (감시 대상을 미리 정하지 않고 받을 때마다 확인, T53). 그날 0시부터 모든 이벤트를 받는다(T52 ①).
 3. 그 기수들의 감시 대상 수강생(수강 중, 일시 감시 제외 아님) 닉네임으로 찾는다.
    모르거나 여러 명이면 버린다(T18·T31).
-4. 수강생 잠금 안에서 Redis 상태를 읽고(없거나 날짜·감시 시작 시각이 다르면
-   기록에서 다시 만듦, T52 ②③) 이벤트를 반영해 일자·구간·확인 항목을 한
-   트랜잭션으로 저장한 뒤, 커밋되면 Redis 상태와 다음 확인 시각을 쓴다.
+4. 수강생 잠금 안에서 Redis 상태를 읽고(없거나 날짜가 다르면 기록에서 다시 만듦, T52 ③)
+   이벤트를 반영해 일자·구간·확인 항목을 한 트랜잭션으로 저장한 뒤, 커밋되면 Redis 상태와
+   다음 확인 시각을 쓴다.
 """
 
 import logging
@@ -36,7 +36,7 @@ from app.contexts.attendance.domain.state import (
     ZepEvent,
     apply_event,
 )
-from app.contexts.attendance.domain.zep_ingest import StoredState, initial_state
+from app.contexts.attendance.domain.zep_ingest import initial_state
 from app.contexts.attendance.domain.zep_log import parse_zep_message, slack_ts_to_datetime
 from app.core.uow import UnitOfWork
 from app.shared.time import business_date
@@ -45,13 +45,13 @@ logger = logging.getLogger(__name__)
 
 
 class ZepStateStore(Protocol):
-    async def load(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> StoredState | None: ...
+    async def load(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> StudentDayState | None: ...
 
     async def store(
         self,
         cohort_id: uuid.UUID,
         student_id: uuid.UUID,
-        stored: StoredState,
+        state: StudentDayState,
         due: datetime | None,
     ) -> None: ...
 
@@ -61,7 +61,7 @@ class ZepStateStore(Protocol):
 
 
 class ZepChannelSettings(Protocol):
-    async def list_running_by_channel(self, channel_id: str) -> list[AttendanceSettings]: ...
+    async def list_by_channel(self, channel_id: str) -> list[AttendanceSettings]: ...
 
 
 class ZepIngestDirectory(Protocol):
@@ -69,14 +69,16 @@ class ZepIngestDirectory(Protocol):
 
     async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]: ...
 
+    async def ongoing_cohort_ids(self) -> list[uuid.UUID]: ...
+
     async def public_holidays(self, start: date, end: date) -> set[date]: ...
 
 
 class IngestOutcome(StrEnum):
     APPLIED = "applied"
     UNPARSED = "unparsed"  # ZEP 형식이 아님
-    NOT_WATCHED = "not_watched"  # 감시 중인 기수의 ZEP 로그 채널이 아니거나 감시일이 아님
-    UNKNOWN_NICKNAME = "unknown_nickname"  # 감시 대상 수강생이 아님(강사·조교 등)
+    NOT_WATCHED = "not_watched"  # 진행 중 기수의 ZEP 로그 채널이 아니거나 감시일이 아님
+    UNKNOWN_NICKNAME = "unknown_nickname"  # 감시 대상 수강생이 아님(강사·조교·하차 등)
     AMBIGUOUS_NICKNAME = "ambiguous_nickname"  # 여러 기수에 같은 닉네임
     OUT_OF_ORDER = "out_of_order"  # 이미 반영한 이벤트보다 이르거나 같음
 
@@ -144,11 +146,15 @@ class ZepIngestService:
         return IngestResult(outcome, found.cohort_id, found.student_id)
 
     async def _watched(self, channel_id: str, day: date) -> dict[uuid.UUID, AttendanceSettings]:
-        running = await self._settings.list_running_by_channel(channel_id)
-        if not running:
+        rows = await self._settings.list_by_channel(channel_id)
+        if not rows:
+            return {}
+        ongoing = set(await self._directory.ongoing_cohort_ids())
+        targets = [s for s in rows if s.cohort_id in ongoing]
+        if not targets:
             return {}
         holidays = await self._directory.public_holidays(day, day)
-        return {s.cohort_id: s for s in running if is_monitoring_day(s, day, holidays)}
+        return {s.cohort_id: s for s in targets if is_monitoring_day(s, day, holidays)}
 
     async def _apply(
         self,
@@ -162,14 +168,10 @@ class ZepIngestService:
         async with self._states.lock(cohort_id, student_id):
             stored = await self._states.load(cohort_id, student_id)
             async with self._uow:
-                if (
-                    stored is None
-                    or stored.state.day != day
-                    or stored.activated_at != settings.activated_at
-                ):
-                    state = await self._rebuild(settings, student_id, day)
+                if stored is None or stored.day != day:
+                    state = await self._rebuild(student_id, day)
                 else:
-                    state = stored.state
+                    state = stored
                 outcome = apply_event(state, event, schedule)
                 if outcome.ignored:
                     return False
@@ -184,7 +186,7 @@ class ZepIngestService:
             await self._states.store(
                 cohort_id,
                 student_id,
-                StoredState(outcome.state, settings.activated_at),
+                outcome.state,
                 outcome.due,
             )
         if outcome.issues:
@@ -196,13 +198,11 @@ class ZepIngestService:
             )
         return True
 
-    async def _rebuild(
-        self, settings: AttendanceSettings, student_id: uuid.UUID, day: date
-    ) -> StudentDayState:
-        """기록에서 상태를 다시 만든다 (T52 ②③)."""
+    async def _rebuild(self, student_id: uuid.UUID, day: date) -> StudentDayState:
+        """기록에서 상태를 다시 만든다 (T52 ③)."""
         snapshot = await self._records.zep_snapshot(student_id, day)
-        state = initial_state(day, settings.activated_at, snapshot)
+        state = initial_state(day, snapshot)
         if not state.known and await self._records.close_open_intervals(student_id, day):
             snapshot = await self._records.zep_snapshot(student_id, day)
-            state = initial_state(day, settings.activated_at, snapshot)
+            state = initial_state(day, snapshot)
         return state

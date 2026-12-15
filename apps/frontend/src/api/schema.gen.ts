@@ -3711,79 +3711,16 @@ export interface paths {
         };
         /**
          * Get Settings
-         * @description 저장 전이면 기본값(준비 중, `configured=false`, `revision=0`)을 준다.
+         * @description 저장 전이면 기본값(`configured=false`, `revision=0`)을 준다.
          */
         get: operations["get_settings_api_v1_admin_cohorts__cohort_id__attendance_settings_get"];
         /**
          * Save Settings
          * @description 설정 한 문서를 저장한다(처음이면 만든다). revision이 다르면 409
-         *     `attendance_settings_conflict`. 발송은 감시 중일 때만 켤 수 있다(422
-         *     `attendance_not_monitoring`).
+         *     `attendance_settings_conflict`.
          */
         put: operations["save_settings_api_v1_admin_cohorts__cohort_id__attendance_settings_put"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/start": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start Monitoring
-         * @description 감시 시작(운영 상태 '감시 중'). 조건이 안 되면 422: 종료·보관 `attendance_closed`,
-         *     ZEP 로그 채널 `attendance_zep_channel_missing`, 과정 알림 채널
-         *     `attendance_alert_channel_missing`, Slack 봇 `attendance_slack_not_connected`.
-         */
-        post: operations["start_monitoring_api_v1_admin_cohorts__cohort_id__attendance_start_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Stop Monitoring
-         * @description 감시·발송을 모두 끄고 운영 상태를 '중지'로 바꾼다(종료·보관이면 상태는 그대로).
-         */
-        post: operations["stop_monitoring_api_v1_admin_cohorts__cohort_id__attendance_stop_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Change Status
-         * @description 운영 상태를 준비 중·종료·보관으로 바꾼다. 감시·발송은 모두 꺼진다(T15).
-         */
-        post: operations["change_status_api_v1_admin_cohorts__cohort_id__attendance_status_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3799,8 +3736,8 @@ export interface paths {
         };
         /**
          * List Changes
-         * @description 설정 변경 이력 (최신순). 그 기수 설정의 저장·시작·중지·운영 상태와 과정 알림 채널 변경을
-         *     함께 보여 준다. 복원은 하지 않는다(T29).
+         * @description 설정 변경 이력 (최신순). 그 기수 설정의 저장과 과정 알림 채널 변경을 함께 보여 준다.
+         *     복원은 하지 않는다(T29).
          */
         get: operations["list_changes_api_v1_admin_cohorts__cohort_id__attendance_changes_get"];
         put?: never;
@@ -5677,7 +5614,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description update 설정 저장 · start 감시 시작 · stop 중지 · status 운영 상태 · alert_channel 과정 알림 채널
+             * @description update 설정 저장 · alert_channel 과정 알림 채널 · start·stop·status는 감시 켜기를 없애기 전(T53) 기록
              * @enum {string}
              */
             kind: "update" | "start" | "stop" | "status" | "alert_channel";
@@ -6070,15 +6007,6 @@ export interface components {
              * @description 저장된 설정이 있는지 (없으면 기본값)
              */
             configured: boolean;
-            /** @description 운영 상태 */
-            status: components["schemas"]["AttendanceStatus"];
-            /** Monitoring Enabled */
-            monitoring_enabled: boolean;
-            /**
-             * Activated At
-             * @description 마지막 감시 시작 시각
-             */
-            activated_at: string | null;
             /** Revision */
             revision: number;
             /** Updated At */
@@ -6240,25 +6168,6 @@ export interface components {
              * @description Slack 오류 코드 (예: invalid_auth)
              */
             error?: string | null;
-        };
-        /**
-         * AttendanceStatus
-         * @description 기수 출결 운영 상태 (원본 lifecycle).
-         * @enum {string}
-         */
-        AttendanceStatus: "DRAFT" | "RUNNING" | "PAUSED" | "COMPLETED" | "ARCHIVED";
-        /** AttendanceStatusRequest */
-        AttendanceStatusRequest: {
-            /**
-             * Revision
-             * @description 조회한 설정의 revision (다르면 409)
-             */
-            revision: number;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "DRAFT" | "COMPLETED" | "ARCHIVED";
         };
         /** AvailableTimesResponse */
         AvailableTimesResponse: {
@@ -20920,111 +20829,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AttendanceSettingsUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceSettingsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    start_monitoring_api_v1_admin_cohorts__cohort_id__attendance_start_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cohort_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AttendanceRevisionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceSettingsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    stop_monitoring_api_v1_admin_cohorts__cohort_id__attendance_stop_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cohort_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AttendanceRevisionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceSettingsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    change_status_api_v1_admin_cohorts__cohort_id__attendance_status_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cohort_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AttendanceStatusRequest"];
             };
         };
         responses: {

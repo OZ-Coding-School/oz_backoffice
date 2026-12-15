@@ -6,16 +6,6 @@
 from enum import StrEnum
 
 
-class AttendanceStatus(StrEnum):
-    """기수 출결 운영 상태 (원본 lifecycle)."""
-
-    DRAFT = "DRAFT"  # 준비 중
-    RUNNING = "RUNNING"  # 감시 중
-    PAUSED = "PAUSED"  # 중지
-    COMPLETED = "COMPLETED"  # 종료
-    ARCHIVED = "ARCHIVED"  # 보관
-
-
 class LogCategory(StrEnum):
     """DM 문구 구분 (T19). 알림 PR(AT-13)에서 새 확인 항목에 맞춰 다시 정한다(T37)."""
 

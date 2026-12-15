@@ -156,7 +156,6 @@ async def test_default_then_save_and_conflict(client: AsyncClient, admin: dict[s
     assert first.status_code == 200, first.text
     current = first.json()
     assert current["configured"] is False
-    assert current["status"] == "DRAFT"
     assert (current["entry_time"], current["exit_time"]) == ("10:00", "18:50")
     assert (current["lunch_start_time"], current["lunch_end_time"]) == ("11:50", "12:50")
     assert (current["late_grace_minutes"], current["checkout_deadline_minutes"]) == (10, 60)
@@ -212,7 +211,6 @@ async def test_default_then_save_and_conflict(client: AsyncClient, admin: dict[s
         ({"exit_time": "23:30"}, "invalid_attendance_settings"),  # 퇴실 마감이 24:00을 넘음
         ({"lunch_start_time": "13:00"}, "invalid_attendance_settings"),
         ({"entry_time": "24:30"}, "invalid_attendance_settings"),
-        ({"notifications_enabled": True}, "attendance_not_monitoring"),
     ],
 )
 async def test_save_rule_violations(
@@ -248,93 +246,21 @@ async def test_save_schema_errors(
 
 
 @pytest.mark.usefixtures("http_client")
-async def test_start_conditions_then_notifications_and_stop(
-    client: AsyncClient, app: FastAPI, admin: dict[str, str]
-) -> None:
+async def test_no_monitoring_switch(client: AsyncClient, admin: dict[str, str]) -> None:
+    """감시 켜기·끄기는 없고 발송은 감시와 상관없이 켤 수 있다 (T53)."""
     cohort = await create_cohort()
-
-    async def start() -> httpx.Response:
-        current = (await client.get(url(cohort), headers=admin)).json()
-        return await client.post(
-            url(cohort, "start"), json={"revision": current["revision"]}, headers=admin
-        )
-
-    async def code_of(response: httpx.Response) -> str:
-        assert response.status_code == 422, response.text
-        return str(response.json()["error"]["code"])
-
-    # console 드라이버(기본)여도 기수 쪽 사유를 먼저 알려 준다
-    assert await code_of(await start()) == "attendance_zep_channel_missing"
+    for action in ("start", "stop", "status"):
+        response = await client.post(url(cohort, action), json={"revision": 0}, headers=admin)
+        assert response.status_code in (404, 405)
     current = (await client.get(url(cohort), headers=admin)).json()
-    await client.put(url(cohort), json=body(current, zep_log_channel_id=ZEP_CHANNEL), headers=admin)
-    assert await code_of(await start()) == "attendance_alert_channel_missing"
-    await client.put(
-        channel_url(cohort.bootcamp_id), json={"slack_channel_id": ALERT_CHANNEL}, headers=admin
-    )
-    assert await code_of(await start()) == "attendance_slack_not_connected"
-    connect_slack(app, team_id="T9")  # 다른 워크스페이스
-    assert await code_of(await start()) == "attendance_slack_not_connected"
-
-    connect_slack(app)
-    started = await start()
-    assert started.status_code == 200, started.text
-    running = started.json()
-    assert running["status"] == "RUNNING"
-    assert running["monitoring_enabled"] is True
-    assert running["activated_at"] is not None
-    assert running["bootcamp_slack_channel_id"] == ALERT_CHANNEL
-
-    sending = await client.put(
-        url(cohort), json=body(running, notifications_enabled=True), headers=admin
-    )
-    assert sending.status_code == 200, sending.text
-    assert sending.json()["notifications_enabled"] is True
-
-    stopped = await client.post(
-        url(cohort, "stop"), json={"revision": sending.json()["revision"]}, headers=admin
-    )
-    assert stopped.status_code == 200
-    assert stopped.json()["status"] == "PAUSED"
-    assert stopped.json()["monitoring_enabled"] is False
-    assert stopped.json()["notifications_enabled"] is False
-
-    completed = await client.post(
-        url(cohort, "status"),
-        json={"status": "COMPLETED", "revision": stopped.json()["revision"]},
+    saved = await client.put(
+        url(cohort),
+        json=body(current, zep_log_channel_id=ZEP_CHANNEL, notifications_enabled=True),
         headers=admin,
     )
-    assert completed.status_code == 200
-    assert completed.json()["status"] == "COMPLETED"
-    assert await code_of(await start()) == "attendance_closed"
-
-    bad = await client.post(
-        url(cohort, "status"),
-        json={"status": "RUNNING", "revision": completed.json()["revision"]},
-        headers=admin,
-    )
-    assert bad.status_code == 422
-    actions = [
-        a.action
-        for a in await AuditLogModel.filter(target_type="attendance_settings").order_by("id")
-    ]
-    assert actions == [
-        "attendance.settings.update",
-        "attendance.settings.start",
-        "attendance.settings.update",
-        "attendance.settings.stop",
-        "attendance.settings.status",
-    ]
-
-
-@pytest.mark.usefixtures("http_client")
-async def test_status_without_saved_settings(client: AsyncClient, admin: dict[str, str]) -> None:
-    cohort = await create_cohort()
-    response = await client.post(
-        url(cohort, "status"), json={"status": "ARCHIVED", "revision": 0}, headers=admin
-    )
-    assert response.status_code == 200
-    assert response.json()["configured"] is True
-    assert response.json()["status"] == "ARCHIVED"
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["notifications_enabled"] is True
+    assert "zep_target_date" not in saved.json()
 
 
 @pytest.mark.usefixtures("http_client")
@@ -385,16 +311,6 @@ async def test_permissions(client: AsyncClient, app: FastAPI, settings: Settings
     assert (await client.put(url(cohort), json=body(current), headers=reader)).status_code == 403
     assert (await client.put(url(cohort), json=body(current), headers=monitor)).status_code == 403
     assert (await client.put(url(cohort), json=body(current), headers=manager)).status_code == 200
-    stop = {"revision": 1}
-    assert (await client.post(url(cohort, "stop"), json=stop, headers=manager)).status_code == 403
-    assert (await client.post(url(cohort, "stop"), json=stop, headers=monitor)).status_code == 200
-    status = {"status": "DRAFT", "revision": 2}
-    assert (
-        await client.post(url(cohort, "status"), json=status, headers=monitor)
-    ).status_code == 403
-    assert (
-        await client.post(url(cohort, "status"), json=status, headers=manager)
-    ).status_code == 200
     missing = f"/api/v1/admin/cohorts/{uuid.uuid4()}/attendance/settings"
     admin = await create_super_admin("boss@nextrunners.co.kr", settings=settings)
     assert (await client.get(missing, headers=bearer(settings, admin.user))).status_code == 404
@@ -461,9 +377,8 @@ async def test_changes_merge_settings_and_alert_channel(
     await client.put(
         channel_url(cohort.bootcamp_id), json={"slack_channel_id": ALERT_CHANNEL}, headers=admin
     )
-    await client.post(
-        url(cohort, "status"), json={"status": "ARCHIVED", "revision": 1}, headers=admin
-    )
+    saved = (await client.get(url(cohort), headers=admin)).json()
+    await client.put(url(cohort), json=body(saved, break_limit_minutes=15), headers=admin)
     # 다른 기수의 설정 변경은 섞이지 않는다
     other_current = (await client.get(url(other), headers=admin)).json()
     await client.put(url(other), json=body(other_current, entry_time="08:00"), headers=admin)
@@ -471,9 +386,11 @@ async def test_changes_merge_settings_and_alert_channel(
     first = await client.get(changes_url, params={"limit": 2}, headers=admin)
     assert first.status_code == 200, first.text
     page = first.json()
-    assert [i["kind"] for i in page["items"]] == ["status", "alert_channel"]
+    assert [i["kind"] for i in page["items"]] == ["update", "alert_channel"]
     assert page["items"][0]["actor_name"]
-    assert {c["label"]: c["after"] for c in page["items"][0]["changes"]}["운영 상태"] == "보관"
+    assert {c["label"]: c["after"] for c in page["items"][0]["changes"]} == {
+        "1회 휴식 제한": "15분"
+    }
     assert page["items"][1]["changes"] == [
         {
             "field": "attendance_slack_channel_id",

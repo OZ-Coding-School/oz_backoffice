@@ -1,22 +1,19 @@
-"""기수 출결 감시 설정 규칙 (decisions T15·T19): 검증 경계값, revision, 시작·중지·운영 상태."""
+"""기수 출결 감시 설정 규칙 (decisions T19·T53): 검증 경계값, revision."""
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
 import pytest
 
 from app.contexts.attendance.domain.enums import (
     DEFAULT_DM_MESSAGES,
-    AttendanceStatus,
     LogCategory,
 )
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.shared.errors import BusinessRuleViolation, ConflictError
 
 pytestmark = pytest.mark.unit
-
-NOW = datetime(2026, 12, 10, 1, 0, tzinfo=UTC)
 
 
 def make(**values: Any) -> AttendanceSettings:
@@ -25,7 +22,6 @@ def make(**values: Any) -> AttendanceSettings:
 
 def test_defaults() -> None:
     s = make()
-    assert s.status == AttendanceStatus.DRAFT
     assert (s.entry_minute, s.exit_minute, s.late_grace_minutes) == (600, 1130, 10)
     assert (s.lunch_start_minute, s.lunch_end_minute) == (710, 770)
     assert (s.break_limit_minutes, s.checkout_deadline_minutes) == (20, 60)
@@ -64,8 +60,7 @@ def test_normalizes_lists_and_channel() -> None:
         {"dm_messages": {LogCategory.LATE_ENTRY.value: "a"}},
         {"dm_messages": {**DEFAULT_DM_MESSAGES, LogCategory.NO_ENTRY.value: "   "}},
         {"dm_messages": {**DEFAULT_DM_MESSAGES, LogCategory.NO_ENTRY.value: "가" * 1001}},
-        {"notifications_enabled": True},  # 감시 중이 아님
-        {"monitoring_enabled": True, "notifications_enabled": True, "notify_slack": False},
+        {"notifications_enabled": True, "notify_slack": False},
     ],
 )
 def test_rejects(values: dict[str, Any]) -> None:
@@ -95,7 +90,7 @@ def test_changed_bumps_revisions() -> None:
 
 def test_changed_rejects_unknown_field() -> None:
     with pytest.raises(BusinessRuleViolation):
-        make().changed({"monitoring_enabled": True})
+        make().changed({"status": "RUNNING"})  # 없앤 운영 상태 (T53)
 
 
 def test_check_revision() -> None:
@@ -105,53 +100,8 @@ def test_check_revision() -> None:
         s.check_revision(2)
 
 
-def test_start_requires_channel_and_open_status() -> None:
-    with pytest.raises(BusinessRuleViolation) as missing:
-        make().started(NOW)
-    assert missing.value.code == "attendance_zep_channel_missing"
-    for status in (AttendanceStatus.COMPLETED, AttendanceStatus.ARCHIVED):
-        with pytest.raises(BusinessRuleViolation) as closed:
-            make(status=status, zep_log_channel_id="C0ZEPLOG1").started(NOW)
-        assert closed.value.code == "attendance_closed"
-    started = make(status=AttendanceStatus.PAUSED, zep_log_channel_id="C0ZEPLOG1").started(NOW)
-    assert started.status == AttendanceStatus.RUNNING
-    assert started.monitoring_enabled
-    assert started.activated_at == NOW
-    assert started.revision == 1
-
-
-def test_notifications_only_while_monitoring_then_stop_turns_off() -> None:
-    running = make(zep_log_channel_id="C0ZEPLOG1").started(NOW)
-    sending = running.changed({"notifications_enabled": True, "notify_discord": True})
+def test_notifications_do_not_need_monitoring() -> None:
+    """감시 켜기를 없앴다 (T53). 발송과 감시의 관계는 AT-13에서 정한다."""
+    sending = make().changed({"notifications_enabled": True, "notify_discord": True})
     assert sending.notifications_enabled
     assert sending.delivery_revision == 1
-    stopped = sending.stopped()
-    assert stopped.status == AttendanceStatus.PAUSED
-    assert not stopped.monitoring_enabled
-    assert not stopped.notifications_enabled
-    assert stopped.delivery_revision == 2
-    # 발송이 꺼져 있었으면 발송 버전은 그대로
-    assert stopped.stopped().delivery_revision == 2
-
-
-def test_stop_keeps_closed_status() -> None:
-    assert make(status=AttendanceStatus.ARCHIVED).stopped().status == AttendanceStatus.ARCHIVED
-
-
-@pytest.mark.parametrize(
-    "status", [AttendanceStatus.DRAFT, AttendanceStatus.COMPLETED, AttendanceStatus.ARCHIVED]
-)
-def test_with_status_turns_everything_off(status: AttendanceStatus) -> None:
-    sending = (
-        make(zep_log_channel_id="C0ZEPLOG1").started(NOW).changed({"notifications_enabled": True})
-    )
-    changed = sending.with_status(status)
-    assert changed.status == status
-    assert not changed.monitoring_enabled
-    assert not changed.notifications_enabled
-
-
-@pytest.mark.parametrize("status", [AttendanceStatus.RUNNING, AttendanceStatus.PAUSED])
-def test_with_status_rejects_running_and_paused(status: AttendanceStatus) -> None:
-    with pytest.raises(BusinessRuleViolation):
-        make().with_status(status)

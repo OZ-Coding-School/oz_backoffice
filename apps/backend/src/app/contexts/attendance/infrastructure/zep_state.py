@@ -17,7 +17,6 @@ from redis.asyncio import Redis
 
 from app.contexts.attendance.domain.enums import BreakKind
 from app.contexts.attendance.domain.state import OpenInterval, SlackRef, StudentDayState
-from app.contexts.attendance.domain.zep_ingest import StoredState
 from app.shared.errors import ServiceUnavailableError
 
 STATE_TTL_SECONDS = 2 * 24 * 60 * 60
@@ -83,11 +82,9 @@ def _parse_interval(value: Any) -> OpenInterval | None:
     )
 
 
-def dump_state(stored: StoredState) -> str:
-    s = stored.state
+def dump_state(s: StudentDayState) -> str:
     return json.dumps(
         {
-            "activated_at": _time(stored.activated_at),
             "day": s.day.isoformat(),
             "known": s.known,
             "online": s.online,
@@ -107,9 +104,9 @@ def dump_state(stored: StoredState) -> str:
     )
 
 
-def load_state(raw: str | bytes) -> StoredState:
+def load_state(raw: str | bytes) -> StudentDayState:
     v = json.loads(raw)
-    state = StudentDayState(
+    return StudentDayState(
         day=date.fromisoformat(v["day"]),
         known=v["known"],
         online=v["online"],
@@ -125,7 +122,6 @@ def load_state(raw: str | bytes) -> StoredState:
         ended=v["ended"],
         last_event_at=_parse_time(v["last_event_at"]),
     )
-    return StoredState(state=state, activated_at=_parse_time(v["activated_at"]))
 
 
 # ---------------------------------------------------------------- 저장소
@@ -133,7 +129,7 @@ class RedisZepStateStore:
     def __init__(self, redis: "Redis") -> None:
         self._redis = redis
 
-    async def load(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> StoredState | None:
+    async def load(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> StudentDayState | None:
         raw = await self._redis.get(state_key(cohort_id, student_id))
         if raw is None:
             return None
@@ -146,12 +142,12 @@ class RedisZepStateStore:
         self,
         cohort_id: uuid.UUID,
         student_id: uuid.UUID,
-        stored: StoredState,
+        state: StudentDayState,
         due: datetime | None,
     ) -> None:
         member = due_member(cohort_id, student_id)
         async with self._redis.pipeline(transaction=True) as pipe:
-            pipe.set(state_key(cohort_id, student_id), dump_state(stored), ex=STATE_TTL_SECONDS)
+            pipe.set(state_key(cohort_id, student_id), dump_state(state), ex=STATE_TTL_SECONDS)
             if due is None:
                 pipe.zrem(DUE_KEY, member)
             else:

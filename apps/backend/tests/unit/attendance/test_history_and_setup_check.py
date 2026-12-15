@@ -19,7 +19,6 @@ from app.contexts.attendance.application.settings_service import (
     snapshot,
 )
 from app.contexts.attendance.application.setup_check import AttendanceSetupChecker
-from app.contexts.attendance.domain.enums import AttendanceStatus
 from app.contexts.attendance.domain.messaging import DirectoryChannel, MessagingError
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.audit.application.queries import AuditQueries
@@ -173,14 +172,13 @@ async def test_history_merges_settings_and_alert_channel_with_cursor() -> None:
         target_type="bootcamp",
         target_id=BOOTCAMP,
     )
-    stopped = started.with_status(AttendanceStatus.ARCHIVED)
-    await recorder.record(
+    await recorder.record(  # 감시 켜기를 없애기 전(T53) 운영 상태 기록도 그대로 보인다
         actor_user_id=actor,
         action="attendance.settings.status",
         target_type="attendance_settings",
         target_id=settings.id,
-        before=snapshot(started),
-        after=snapshot(stopped),
+        before={**snapshot(started), "status": "RUNNING"},
+        after={**snapshot(started), "status": "ARCHIVED"},
     )
     service = AttendanceHistoryService(
         settings=FakeSettingsRepo(started), directory=FakeDirectory(), audit=AuditQueries(logs)
