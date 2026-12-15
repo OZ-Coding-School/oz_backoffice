@@ -135,7 +135,9 @@ async def test_student_detail_has_member_and_mentoring_summary(
     api = f"/api/v1/admin/cohorts/{cohort.id}"
     member = await _approved("가수강")
     repo = TortoiseStudentRepository()
-    joined = make_student(cohort_id=cohort.id, name="가수강", user_id=member.id)
+    joined = make_student(
+        cohort_id=cohort.id, name="가수강", user_id=member.id, birth_date=date(2000, 1, 2)
+    )
     walk_in = make_student(cohort_id=cohort.id, name="나수강")
     for s in (joined, walk_in):
         await repo.add(s)
@@ -149,7 +151,11 @@ async def test_student_detail_has_member_and_mentoring_summary(
     detail = await client.get(f"{api}/students/{joined.id}", headers=admin)
     assert detail.status_code == 200, detail.text
     body = detail.json()
-    assert (body["name"], body["status"]) == ("가수강", "ENROLLED")
+    assert (body["name"], body["status"], body["birth_date"]) == (
+        "가수강",
+        "ENROLLED",
+        "2000-01-02",
+    )
     assert body["member"]["user_id"] == str(member.id)
     assert body["member"]["approved_at"] is not None
     m = body["mentoring"]
@@ -160,7 +166,7 @@ async def test_student_detail_has_member_and_mentoring_summary(
         0,
     )
     plain = (await client.get(f"{api}/students/{walk_in.id}", headers=admin)).json()
-    assert plain["member"] is None
+    assert (plain["member"], plain["birth_date"]) == (None, None)
 
     missing = await client.get(
         f"/api/v1/admin/cohorts/{other.id}/students/{joined.id}", headers=admin

@@ -12390,6 +12390,11 @@ export interface components {
             end_reason: string | null;
             /** Synced At */
             synced_at: string | null;
+            /**
+             * Birth Date
+             * @description 생년월일 (명단 원천, T46)
+             */
+            birth_date: string | null;
             /** @description 가입 계정 (미가입이면 null) */
             member: components["schemas"]["StudentMemberResponse"] | null;
             mentoring: components["schemas"]["StudentMentoringResponse"];

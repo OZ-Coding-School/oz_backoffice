@@ -313,6 +313,22 @@ async def test_student_zep_and_discord_unique_within_cohort() -> None:
         await StudentModel.filter(id=b.id).update(discord_user_id="111")
 
 
+async def test_student_hrd_trainee_id_unique_within_cohort() -> None:
+    """HRD 훈련생 ID (T46): 같은 기수 안에서만 유일, 연결 전(NULL)은 여럿."""
+    cohort, other = await create_cohort(), await create_cohort()
+    repo = TortoiseStudentRepository()
+    a, b, c = (
+        make_student(cohort_id=cohort.id),
+        make_student(cohort_id=cohort.id),
+        make_student(cohort_id=other.id),
+    )
+    for s in (a, b, c):
+        await repo.add(s)
+    await StudentModel.filter(id__in=[a.id, c.id]).update(hrd_trainee_id="T0001")
+    with pytest.raises(IntegrityError):
+        await StudentModel.filter(id=b.id).update(hrd_trainee_id="T0001")
+
+
 @pytest.mark.parametrize(
     "values",
     [
@@ -352,6 +368,7 @@ async def test_roster_saves_keep_attendance_columns() -> None:
         "attendance_paused_from": date(2026, 12, 1),
         "attendance_paused_until": date(2026, 12, 3),
         "attendance_pause_reason": "휴가",
+        "hrd_trainee_id": "T0001",
     }
     await StudentModel.filter(id=student.id).update(**attendance)
     student.name = "이름 바뀜"

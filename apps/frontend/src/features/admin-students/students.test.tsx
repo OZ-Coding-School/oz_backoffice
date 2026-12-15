@@ -65,6 +65,7 @@ const COHORTS = [
 
 const DETAIL: StudentDetail = {
   ...GA,
+  birth_date: null,
   member: { user_id: "u1", email: "ga@gmail.com", approved_at: "2026-11-03T01:00:00Z" },
   mentoring: {
     team_id: null,
