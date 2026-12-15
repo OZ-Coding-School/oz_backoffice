@@ -1,4 +1,4 @@
-"""기수 출결 감시 설정과 운영 상태 (decisions T15·T19).
+"""기수 출결 설정과 운영 상태 (decisions T15·T19·T37).
 
 - 설정 한 문서를 통째로 저장한다. 저장·시작·중지·운영 상태 전환마다 `revision` +1(낙관적 잠금).
 - 발송 조건(발송 켜기·채널·DM 문구·수업 일정·휴식 기준)이 바뀌면 `delivery_revision` +1.
@@ -14,21 +14,20 @@ from datetime import date, datetime
 from typing import Any
 
 from app.contexts.attendance.domain.enums import (
-    DEFAULT_ADMIN_BASIS,
     DEFAULT_BREAK_LIMIT_MINUTES,
+    DEFAULT_CHECKOUT_DEADLINE_MINUTES,
     DEFAULT_CLASS_DAYS,
-    DEFAULT_DAILY_BREAK_LIMIT_MINUTES,
     DEFAULT_DM_MESSAGES,
     DEFAULT_ENTRY_MINUTE,
     DEFAULT_EXIT_MINUTE,
     DEFAULT_LATE_GRACE_MINUTES,
     DEFAULT_LUNCH_END_MINUTE,
     DEFAULT_LUNCH_START_MINUTE,
-    DEFAULT_REENTRY_WAIT_MINUTES,
     DM_CATEGORIES,
     DM_MESSAGE_MAX_LENGTH,
+    MAX_BREAK_LIMIT_MINUTES,
     MAX_CLOSED_DAYS,
-    AdminBasis,
+    MIN_BREAK_LIMIT_MINUTES,
     AttendanceStatus,
 )
 from app.shared.domain import AggregateRoot
@@ -50,10 +49,8 @@ EDITABLE_FIELDS = frozenset(
         "lunch_start_minute",
         "lunch_end_minute",
         "closed_days",
+        "checkout_deadline_minutes",
         "break_limit_minutes",
-        "daily_break_limit_minutes",
-        "admin_basis",
-        "reentry_wait_minutes",
         "dm_messages",
     }
 )
@@ -86,16 +83,14 @@ class AttendanceSettings(AggregateRoot):
     activated_at: datetime | None = None
     zep_log_channel_id: str | None = None
     class_days: tuple[int, ...] = DEFAULT_CLASS_DAYS
-    entry_minute: int = DEFAULT_ENTRY_MINUTE
-    exit_minute: int = DEFAULT_EXIT_MINUTE
-    late_grace_minutes: int = DEFAULT_LATE_GRACE_MINUTES
+    entry_minute: int = DEFAULT_ENTRY_MINUTE  # 정규 일정 시작 (T37)
+    exit_minute: int = DEFAULT_EXIT_MINUTE  # 정규 일정 종료
+    late_grace_minutes: int = DEFAULT_LATE_GRACE_MINUTES  # ZEP 미입실 유예
+    checkout_deadline_minutes: int = DEFAULT_CHECKOUT_DEADLINE_MINUTES  # 퇴실 마감 = 종료 + 이 분
     lunch_start_minute: int = DEFAULT_LUNCH_START_MINUTE
     lunch_end_minute: int = DEFAULT_LUNCH_END_MINUTE
     closed_days: tuple[date, ...] = ()
-    break_limit_minutes: int = DEFAULT_BREAK_LIMIT_MINUTES
-    daily_break_limit_minutes: int = DEFAULT_DAILY_BREAK_LIMIT_MINUTES
-    admin_basis: AdminBasis = DEFAULT_ADMIN_BASIS
-    reentry_wait_minutes: int = DEFAULT_REENTRY_WAIT_MINUTES
+    break_limit_minutes: int = DEFAULT_BREAK_LIMIT_MINUTES  # 1회 휴식 제한
     dm_messages: dict[str, str] = field(default_factory=_default_dm_messages)
     revision: int = 0
     delivery_revision: int = 0
@@ -124,20 +119,24 @@ class AttendanceSettings(AggregateRoot):
         )
         for name in ("entry_minute", "exit_minute", "lunch_start_minute", "lunch_end_minute"):
             _rule(0 <= getattr(self, name) <= MINUTES_PER_DAY, "시각은 00:00~24:00입니다.")
-        _rule(self.late_grace_minutes >= 0, "지각 유예는 0분 이상입니다.")
+        _rule(self.late_grace_minutes >= 0, "ZEP 미입실 유예는 0분 이상입니다.")
         _rule(
             self.entry_minute + self.late_grace_minutes < self.exit_minute,
-            "퇴실 시간은 입실 시간 + 지각 유예보다 늦어야 합니다.",
+            "일정 종료는 일정 시작 + ZEP 미입실 유예보다 늦어야 합니다.",
+        )
+        _rule(
+            self.checkout_deadline_minutes >= 0
+            and self.exit_minute + self.checkout_deadline_minutes <= MINUTES_PER_DAY,
+            "퇴실 마감은 일정 종료 이후 24:00 안이어야 합니다.",
         )
         _rule(
             self.lunch_start_minute < self.lunch_end_minute,
             "점심 끝 시각은 시작 시각보다 늦어야 합니다.",
         )
         _rule(
-            self.break_limit_minutes >= 1 and self.daily_break_limit_minutes >= 1,
-            "휴식 제한은 1분 이상입니다.",
+            MIN_BREAK_LIMIT_MINUTES <= self.break_limit_minutes <= MAX_BREAK_LIMIT_MINUTES,
+            f"1회 휴식 제한은 {MIN_BREAK_LIMIT_MINUTES}~{MAX_BREAK_LIMIT_MINUTES}분입니다.",
         )
-        _rule(self.reentry_wait_minutes >= 0, "재입실 대기는 0분 이상입니다.")
         _rule(len(self.closed_days) <= MAX_CLOSED_DAYS, "휴강일이 너무 많습니다.")
         _rule(
             set(self.dm_messages) == {str(c) for c in DM_CATEGORIES},

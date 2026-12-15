@@ -11,7 +11,6 @@ from app.contexts.academy.infrastructure.models import BootcampModel, StudentMod
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.attendance.domain.enums import (
     DEFAULT_DM_MESSAGES,
-    AdminBasis,
     AttendanceStatus,
     DeliveryChannel,
     DeliveryKind,
@@ -46,11 +45,9 @@ async def test_settings_defaults() -> None:
     assert row.status == AttendanceStatus.DRAFT
     assert (row.monitoring_enabled, row.notifications_enabled) == (False, False)
     assert row.class_days == [1, 2, 3, 4, 5]
-    assert (row.entry_minute, row.exit_minute, row.late_grace_minutes) == (610, 1120, 10)
+    assert (row.entry_minute, row.exit_minute, row.late_grace_minutes) == (600, 1130, 10)
     assert (row.lunch_start_minute, row.lunch_end_minute) == (710, 770)
-    assert (row.break_limit_minutes, row.daily_break_limit_minutes) == (20, 60)
-    assert row.admin_basis == AdminBasis.DAILY_TOTAL
-    assert row.reentry_wait_minutes == 10
+    assert (row.break_limit_minutes, row.checkout_deadline_minutes) == (20, 60)
     assert row.zep_log_channel_id is None
     assert row.closed_days == []
     assert row.dm_messages == {str(k): v for k, v in DEFAULT_DM_MESSAGES.items()}
@@ -74,9 +71,10 @@ async def test_settings_one_per_cohort_and_shared_zep_channel() -> None:
         {"exit_minute": 1441},
         {"late_grace_minutes": -1},
         {"lunch_start_minute": 770, "lunch_end_minute": 770},
-        {"break_limit_minutes": 0},
-        {"daily_break_limit_minutes": 0},
-        {"reentry_wait_minutes": -1},
+        {"break_limit_minutes": 9},
+        {"break_limit_minutes": 31},
+        {"checkout_deadline_minutes": -1},
+        {"exit_minute": 1400, "checkout_deadline_minutes": 41},
         {"closed_days": [date(2026, 1, 1)] * 367},
         {"revision": -1},
         {"dm_messages": {"LATE_ENTRY": "a"}},
@@ -89,7 +87,7 @@ async def test_settings_checks(overrides: dict[str, Any]) -> None:
         await _settings(**overrides)
 
 
-@pytest.mark.parametrize(("column", "value"), [("status", "RUNNNING"), ("admin_basis", "WEEKLY")])
+@pytest.mark.parametrize(("column", "value"), [("status", "RUNNNING")])
 async def test_settings_enum_checks(column: str, value: str) -> None:
     row = await _settings()
     with pytest.raises(IntegrityError):

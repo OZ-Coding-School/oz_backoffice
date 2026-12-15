@@ -19,7 +19,7 @@ from app.contexts.attendance.application.settings_service import (
     snapshot,
 )
 from app.contexts.attendance.application.setup_check import AttendanceSetupChecker
-from app.contexts.attendance.domain.enums import AdminBasis, AttendanceStatus
+from app.contexts.attendance.domain.enums import AttendanceStatus
 from app.contexts.attendance.domain.messaging import DirectoryChannel, MessagingError
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.audit.application.queries import AuditQueries
@@ -98,19 +98,25 @@ def test_summarize_first_save_compares_with_defaults() -> None:
             "exit_minute": 24 * 60,
             "class_days": (1, 3, 5),
             "closed_days": (date(2026, 12, 25), date(2026, 12, 24)),
-            "admin_basis": AdminBasis.PER_BREAK,
+            "checkout_deadline_minutes": 0,
             "late_grace_minutes": 5,
             "dm_messages": snapshot(AttendanceSettings(cohort_id=COHORT))["dm_messages"]
             | {"NO_ENTRY": "{이름}님 입실해 주세요."},
         }
     )
     changes = {c.field: c for c in summarize(None, snapshot(saved), baseline=default)}
-    assert (changes["entry_minute"].label, changes["entry_minute"].before) == ("입실 시간", "10:10")
+    assert (changes["entry_minute"].label, changes["entry_minute"].before) == ("일정 시작", "10:00")
     assert changes["entry_minute"].after == "09:00"
     assert changes["exit_minute"].after == "24:00"
     assert changes["class_days"].after == "월, 수, 금"
     assert changes["closed_days"].after == "2026-12-24, 2026-12-25"
-    assert changes["admin_basis"].after == "회당 휴식시간 초과"
+    assert (
+        changes["checkout_deadline_minutes"].label,
+        changes["checkout_deadline_minutes"].after,
+    ) == (
+        "퇴실 마감(종료 후)",
+        "0분",
+    )
     assert changes["late_grace_minutes"].after == "5분"
     assert (changes["zep_log_channel_id"].before, changes["zep_log_channel_id"].after) == (
         None,

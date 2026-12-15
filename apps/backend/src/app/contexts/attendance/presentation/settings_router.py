@@ -50,7 +50,7 @@ from app.contexts.attendance.application.setup_check import (
     CheckKey,
     CheckState,
 )
-from app.contexts.attendance.domain.enums import AdminBasis, AttendanceStatus
+from app.contexts.attendance.domain.enums import AttendanceStatus
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
 )
@@ -166,16 +166,18 @@ class AttendanceSettingsFields(BaseModel):
         pattern=CHANNEL_PATTERN, description="ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)"
     )
     class_days: list[int] = Field(min_length=1, max_length=7, description="수업 요일 ISO 1~7")
-    entry_time: str = Field(pattern=TIME_PATTERN, description="입실 시간 (정규 일정 시작)")
-    exit_time: str = Field(pattern=TIME_PATTERN, description="퇴실 시간 (정규 일정 종료)")
-    late_grace_minutes: int = Field(ge=0, le=600, description="지각 유예(분)")
+    entry_time: str = Field(pattern=TIME_PATTERN, description="정규 일정 시작")
+    exit_time: str = Field(pattern=TIME_PATTERN, description="정규 일정 종료")
+    late_grace_minutes: int = Field(
+        ge=0, le=600, description="ZEP 미입실 유예(분): 시작 + 유예까지 ZEP 입실 + 카메라 ON"
+    )
+    checkout_deadline_minutes: int = Field(
+        ge=0, le=1440, description="퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)"
+    )
     lunch_start_time: str = Field(pattern=TIME_PATTERN)
     lunch_end_time: str = Field(pattern=TIME_PATTERN)
     closed_days: list[date] = Field(max_length=366, description="출결 휴강일 (T7)")
-    break_limit_minutes: int = Field(ge=1, le=600, description="회당 휴식 제한(분)")
-    daily_break_limit_minutes: int = Field(ge=1, le=1440, description="하루 휴식 총량(분)")
-    admin_basis: AdminBasis = Field(description="행정 처리 기준: 고른 쪽 초과가 '조치 필요'")
-    reentry_wait_minutes: int = Field(ge=0, le=600, description="재입실 대기(분)")
+    break_limit_minutes: int = Field(ge=10, le=30, description="1회 휴식 제한(분, 10~30)")
     dm_messages: dict[DmCategory, str] = Field(
         description="구분 5개 → 수강생 Discord DM 문구 (1,000자까지)"
     )
@@ -190,13 +192,11 @@ class AttendanceSettingsFields(BaseModel):
             "entry_minute": _minute(self.entry_time),
             "exit_minute": _minute(self.exit_time),
             "late_grace_minutes": self.late_grace_minutes,
+            "checkout_deadline_minutes": self.checkout_deadline_minutes,
             "lunch_start_minute": _minute(self.lunch_start_time),
             "lunch_end_minute": _minute(self.lunch_end_time),
             "closed_days": tuple(self.closed_days),
             "break_limit_minutes": self.break_limit_minutes,
-            "daily_break_limit_minutes": self.daily_break_limit_minutes,
-            "admin_basis": self.admin_basis,
-            "reentry_wait_minutes": self.reentry_wait_minutes,
             "dm_messages": dict(self.dm_messages),
         }
 
@@ -266,13 +266,11 @@ class AttendanceSettingsResponse(AttendanceSettingsFields):
             entry_time=_label(s.entry_minute),
             exit_time=_label(s.exit_minute),
             late_grace_minutes=s.late_grace_minutes,
+            checkout_deadline_minutes=s.checkout_deadline_minutes,
             lunch_start_time=_label(s.lunch_start_minute),
             lunch_end_time=_label(s.lunch_end_minute),
             closed_days=list(s.closed_days),
             break_limit_minutes=s.break_limit_minutes,
-            daily_break_limit_minutes=s.daily_break_limit_minutes,
-            admin_basis=s.admin_basis,
-            reentry_wait_minutes=s.reentry_wait_minutes,
             dm_messages=cast("dict[DmCategory, str]", s.dm_messages),
             revision=s.revision,
             updated_at=s.updated_at,

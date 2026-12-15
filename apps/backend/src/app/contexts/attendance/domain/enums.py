@@ -1,4 +1,4 @@
-"""출결 감시 값 종류와 기본값 (decisions T15·T19·T20·T22·T23).
+"""출결 값 종류와 기본값 (decisions T15·T19·T20·T22·T23·T37).
 
 시각은 멘토링과 같이 한국 시각의 '자정부터 지난 분'(0~1440)으로 다룬다.
 """
@@ -14,13 +14,6 @@ class AttendanceStatus(StrEnum):
     PAUSED = "PAUSED"  # 중지
     COMPLETED = "COMPLETED"  # 종료
     ARCHIVED = "ARCHIVED"  # 보관
-
-
-class AdminBasis(StrEnum):
-    """행정 처리(외출 처리) 기준 (T19). 고른 쪽 초과가 '조치 필요', 다른 쪽은 '확인 필요'."""
-
-    PER_BREAK = "PER_BREAK"  # 회당 휴식시간 초과
-    DAILY_TOTAL = "DAILY_TOTAL"  # 휴식시간 총량 초과
 
 
 class ZepEventType(StrEnum):
@@ -82,17 +75,17 @@ class DeliveryStatus(StrEnum):
     CANCELLED = "CANCELLED"
 
 
-# 기수 감시 설정 기본값 (T19)
+# 기수 출결 설정 기본값 (T37)
 DEFAULT_CLASS_DAYS = (1, 2, 3, 4, 5)  # 월~금 (ISO 요일)
-DEFAULT_ENTRY_MINUTE = 10 * 60 + 10  # 10:10
-DEFAULT_EXIT_MINUTE = 18 * 60 + 40  # 18:40
-DEFAULT_LATE_GRACE_MINUTES = 10
+DEFAULT_ENTRY_MINUTE = 10 * 60  # 일정 시작 10:00
+DEFAULT_EXIT_MINUTE = 18 * 60 + 50  # 일정 종료 18:50
+DEFAULT_LATE_GRACE_MINUTES = 10  # ZEP 미입실 유예
 DEFAULT_LUNCH_START_MINUTE = 11 * 60 + 50  # 11:50
 DEFAULT_LUNCH_END_MINUTE = 12 * 60 + 50  # 12:50
-DEFAULT_BREAK_LIMIT_MINUTES = 20
-DEFAULT_DAILY_BREAK_LIMIT_MINUTES = 60
-DEFAULT_ADMIN_BASIS = AdminBasis.DAILY_TOTAL
-DEFAULT_REENTRY_WAIT_MINUTES = 10
+DEFAULT_BREAK_LIMIT_MINUTES = 20  # 1회 휴식 제한
+MIN_BREAK_LIMIT_MINUTES = 10
+MAX_BREAK_LIMIT_MINUTES = 30
+DEFAULT_CHECKOUT_DEADLINE_MINUTES = 60  # 퇴실 마감 = 일정 종료 + 이 분 (T36)
 
 # 수강생 Discord DM을 보내는 구분 (정상이 아닌 판정, T19·T21)
 DM_CATEGORIES = (
