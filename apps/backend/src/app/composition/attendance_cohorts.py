@@ -9,6 +9,7 @@
 
 import uuid
 from collections.abc import Iterable
+from datetime import date
 
 from app.contexts.academy.application.academy_admin import AcademyAdminService
 from app.contexts.academy.application.student_attendance import StudentAttendanceService
@@ -32,6 +33,7 @@ from app.contexts.attendance.application.settings_service import (
 from app.contexts.attendance.domain.enums import MANAGER_POSITION_NAME
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.identity.infrastructure.repositories import TortoiseUserRepository
+from app.contexts.mentoring.infrastructure.repositories import TortoisePublicHolidayRepository
 from app.contexts.organization.domain.entities import Employee
 from app.contexts.organization.infrastructure.repositories import (
     TortoiseBootcampStaffRepository,
@@ -253,3 +255,8 @@ class AttendanceCohortsComposer:
         """진행 중 기수 (매일 HRD 자동 연결 대상, T47)."""
         cohorts = await TortoiseCohortRepository().list_by_statuses([CohortStatus.ONGOING])
         return [c.id for c in cohorts]
+
+    async def public_holidays(self, start: date, end: date) -> set[date]:
+        """법정공휴일 (감시일 계산, `public_holidays` 읽기만)."""
+        holidays = await TortoisePublicHolidayRepository().list_between(start, end)
+        return {h.holiday_date for h in holidays}
