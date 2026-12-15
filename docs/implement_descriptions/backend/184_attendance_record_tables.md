@@ -1,7 +1,7 @@
 # 184. 출결 기록 테이블 3개 (AT-8a)
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 상태: 완료
+- 관련 PR: #326
 - 관련 결정: `docs/decisions.md` T39~T43·**T48**
 - 계획: `docs/implement_plans/attendance_backend.md` AT-8a
 - 이전 기록: [183](183_attendance_hrd_link.md)
