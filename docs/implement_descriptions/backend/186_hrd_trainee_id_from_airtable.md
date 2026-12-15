@@ -1,7 +1,7 @@
 # 186. HRD 훈련생 ID를 Airtable `고유 ID`로 (AT-7c)
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 상태: 완료
+- 관련 PR: #328
 - 관련 결정: `docs/decisions.md` T46·T47·**T50**
 - 계획: `docs/implement_plans/attendance_backend.md` AT-7c
 - 이전 기록: [183](183_attendance_hrd_link.md) (이 기록이 연결 방식을 바꾼다)

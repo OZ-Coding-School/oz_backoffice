@@ -187,4 +187,4 @@
 | 183 | [HRD 클라이언트·수강생 연결 (AT-7b)](183_attendance_hrd_link.md) | 완료 (#325) |
 | 184 | [출결 기록 테이블 3개 (AT-8a)](184_attendance_record_tables.md) | 완료 (#326) |
 | 185 | [HRD 출결 조회 작업 (AT-8b)](185_attendance_hrd_poll.md) | 완료 (#327) |
-| 186 | [HRD 훈련생 ID를 Airtable `고유 ID`로 (AT-7c)](186_hrd_trainee_id_from_airtable.md) | PR 진행 중 |
+| 186 | [HRD 훈련생 ID를 Airtable `고유 ID`로 (AT-7c)](186_hrd_trainee_id_from_airtable.md) | 완료 (#328) |
