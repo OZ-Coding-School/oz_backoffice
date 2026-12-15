@@ -286,3 +286,48 @@ async def test_hrd_permissions(client: AsyncClient, settings: Settings) -> None:
     assert (
         await client.put(f"{url(cohort, kim)}/hrd", json=body, headers=manager)
     ).status_code == 200
+
+
+# ---------------------------------------------------------------- HRD 다시 동기화 (AT-8b, T49)
+@pytest.mark.usefixtures("http_client")
+async def test_hrd_resync(client: AsyncClient, admin: dict[str, str]) -> None:
+    cohort = await create_cohort()
+    ok = await client.post(hrd(cohort, "sync"), json={"date": "2026-01-05"}, headers=admin)
+    assert ok.status_code == 200, ok.text
+    assert ok.json() == {
+        "date": "2026-01-05",
+        "hrd_rows": 0,  # console 드라이버는 출결 행이 없다
+        "created": 0,
+        "updated": 0,
+        "unlinked": 0,
+        "recheck_match": 0,
+        "recheck_mismatch": 0,
+    }
+    assert (
+        await AuditLogModel.filter(action="attendance.hrd.resync", target_id=cohort.id).count() == 1
+    )
+
+    future = await client.post(hrd(cohort, "sync"), json={"date": "2100-01-01"}, headers=admin)
+    assert future.status_code == 422
+    assert future.json()["error"]["code"] == "attendance_hrd_sync_future"
+
+    hrd_cohort = await TortoiseHrdNetBootcampCohortRepository().get(cohort.hrd_net_cohort_id)
+    assert hrd_cohort is not None
+    await HrdNetBootcampModel.filter(id=hrd_cohort.hrd_net_bootcamp_id).update(hrd_net_id=None)
+    missing = await client.post(hrd(cohort, "sync"), json={"date": "2026-01-05"}, headers=admin)
+    assert missing.json()["error"]["code"] == "hrd_course_missing"
+
+
+@pytest.mark.usefixtures("http_client")
+async def test_hrd_resync_permissions(client: AsyncClient, settings: Settings) -> None:
+    cohort, other = await create_cohort(), await create_cohort()
+    reader = await _staff(settings, {"attendance.monitor.read"}, cohort)
+    manager = await _staff(
+        settings, {"attendance.monitor.read", "attendance.monitor.manage"}, cohort
+    )
+    body = {"date": "2026-01-05"}
+
+    assert (await client.post(hrd(cohort, "sync"), json=body)).status_code == 401
+    assert (await client.post(hrd(cohort, "sync"), json=body, headers=reader)).status_code == 403
+    assert (await client.post(hrd(other, "sync"), json=body, headers=manager)).status_code == 403
+    assert (await client.post(hrd(cohort, "sync"), json=body, headers=manager)).status_code == 200

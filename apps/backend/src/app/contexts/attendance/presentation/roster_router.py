@@ -11,8 +11,11 @@ POST /admin/cohorts/{cohort_id}/attendance/hrd/link               HRD 자동 연
 GET  /admin/cohorts/{cohort_id}/attendance/hrd/trainees           HRD 훈련생 목록 (roster.read)
 PUT  /admin/cohorts/{cohort_id}/attendance/roster/{student_id}/hrd  HRD 수동 연결·해제
                                                                  (roster.manage)
+POST /admin/cohorts/{cohort_id}/attendance/hrd/sync               날짜별 HRD 다시 동기화
+                                                                 (monitor.manage, T49)
 """
 
+import datetime as dt
 import uuid
 from datetime import date, datetime
 from typing import Annotated, cast
@@ -32,6 +35,10 @@ from app.contexts.attendance.application.hrd_link import (
     HrdLinkService,
     HrdTraineeView,
 )
+from app.contexts.attendance.application.hrd_sync import (
+    HrdAttendanceSyncService,
+    HrdSyncDirectory,
+)
 from app.contexts.attendance.application.roster import (
     AttendanceRosterService,
     ExcludedReason,
@@ -43,14 +50,17 @@ from app.contexts.attendance.application.roster import (
 from app.contexts.attendance.domain.enums import LogCategory
 from app.contexts.attendance.domain.hrd_link import UnlinkedReason
 from app.contexts.attendance.infrastructure.repositories import (
+    TortoiseAttendanceRecordStore,
     TortoiseAttendanceSettingsRepository,
 )
 from app.contexts.attendance.presentation.connection_router import get_connection_service
+from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.identity.domain.entities import User
 from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.dependencies import get_app_settings, get_clock, get_http_client
 from app.core.hrd import build_hrd_client
+from app.core.uow import UnitOfWork
 
 router = APIRouter(prefix="/admin", tags=["admin-attendance"])
 
@@ -99,6 +109,30 @@ def get_hrd_link_service(
 
 
 HrdDep = Annotated[HrdLinkService, Depends(get_hrd_link_service)]
+
+MonitorManager = Annotated[
+    User, Depends(require_permission("attendance.monitor.manage", cohort_param="cohort_id"))
+]
+
+
+def get_hrd_sync_service(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    http: Annotated[httpx.AsyncClient, Depends(get_http_client)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> HrdAttendanceSyncService:
+    return HrdAttendanceSyncService(
+        directory=cast("HrdSyncDirectory", request.app.state.attendance_cohorts),
+        settings=TortoiseAttendanceSettingsRepository(),
+        store=TortoiseAttendanceRecordStore(),
+        source=build_hrd_client(settings, http),
+        audit=cast("AuditRecorder", request.app.state.audit_recorder),
+        clock=clock,
+        uow=UnitOfWork(),
+    )
+
+
+HrdSyncDep = Annotated[HrdAttendanceSyncService, Depends(get_hrd_sync_service)]
 
 
 class AttendanceRosterLinkFields(BaseModel):
@@ -391,4 +425,38 @@ async def set_hrd_link(
     view = await roster.roster(cohort_id)
     return AttendanceRosterEntryResponse.of(
         next(e for e in view.entries if e.student.student_id == student_id)
+    )
+
+
+class HrdSyncRequest(BaseModel):
+    date: dt.date = Field(description="다시 동기화할 날짜 (한국 날짜, 오늘까지)")
+
+
+class HrdSyncResultResponse(BaseModel):
+    date: dt.date
+    hrd_rows: int = Field(description="그날 HRD 출결 행 수")
+    created: int = Field(description="새로 만든 일자 행")
+    updated: int = Field(description="HRD 값이 바뀐 일자 행")
+    unlinked: int = Field(description="수강생과 연결되지 않아 저장하지 않은 HRD 행")
+    recheck_match: int = Field(description="'HRD 반영' 체크한 확인 항목 중 HRD와 일치")
+    recheck_mismatch: int = Field(description="'HRD 반영' 체크한 확인 항목 중 불일치")
+
+
+@router.post("/cohorts/{cohort_id}/attendance/hrd/sync", response_model=HrdSyncResultResponse)
+async def resync_hrd_attendance(
+    cohort_id: uuid.UUID, body: HrdSyncRequest, admin: MonitorManager, service: HrdSyncDep
+) -> HrdSyncResultResponse:
+    """그날 HRD 출결을 다시 받아 일자 행을 덮어쓰고, 그날 'HRD 반영'을 체크한 확인 항목의
+    일치·불일치를 다시 매긴다(T49). 오늘 이후 날짜면 422 `attendance_hrd_sync_future`,
+    기수에 HRD 과정 ID가 없으면 404 `hrd_course_missing`, HRD 설정이 없으면 503
+    `hrd_not_configured`, 호출이 실패하면 503 `hrd_unavailable`."""
+    result = await service.resync(cohort_id, body.date, actor_id=admin.id)
+    return HrdSyncResultResponse(
+        date=result.day,
+        hrd_rows=result.hrd_rows,
+        created=result.created,
+        updated=result.updated,
+        unlinked=result.unlinked,
+        recheck_match=result.recheck_match,
+        recheck_mismatch=result.recheck_mismatch,
     )
