@@ -1,7 +1,7 @@
 # 181. 출결 설정 칸 정리·시각 계산 (AT-6)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #323
 - 관련 결정: `docs/decisions.md` T36·T37·T39·T44·**T45**
 - 계획: `docs/implement_plans/attendance_backend.md` §3.2·§4.1, AT-6
 - 이전 기록: [180](180_attendance_judgement.md) (AT-5b 판정 모듈은 이 PR에서 지움)
