@@ -1,7 +1,7 @@
 # 182. 수강생 생년월일·HRD 훈련생 ID 칸 (AT-7a)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #324
 - 관련 결정: `docs/decisions.md` T38·T43·**T46**
 - 계획: `docs/implement_plans/attendance_backend.md` AT-7a
 - 이전 기록: [181](181_attendance_settings_schedule.md)
