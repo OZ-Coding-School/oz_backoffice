@@ -183,3 +183,4 @@
 | 179 | [출결 판정 도메인 ① ZEP 로그 파서·닉네임 조회·감시 구간 (AT-5a)](179_attendance_zep_log_parser.md) | 완료 |
 | 180 | [출결 판정 도메인 ② 상태 전이·판정·DM 문구 (AT-5b)](180_attendance_judgement.md) | 완료 |
 | 181 | [출결 설정 칸 정리·시각 계산 (AT-6)](181_attendance_settings_schedule.md) | 완료 (#323) |
+| 182 | [수강생 생년월일·HRD 훈련생 ID 칸 (AT-7a)](182_student_birth_date_hrd_trainee.md) | PR 진행 중 |
