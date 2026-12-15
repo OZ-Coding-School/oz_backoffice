@@ -185,6 +185,7 @@ class TortoiseStudentRepository(TortoiseRepository[Student, StudentModel]):
         "name",
         "phone_number",
         "email",
+        "birth_date",
         "hrd_net_status",
         "source_fields",
         "synced_at",

@@ -64,6 +64,19 @@ def test_interpret_normalizes_record() -> None:
     assert record.source_fields["기수"] == ["헬스케어 3기"]
 
 
+def test_interpret_birth_date_is_kept_out_of_source_fields() -> None:
+    """생년월일은 칸으로만 저장하고 원천 필드 사본에는 넣지 않는다 (T46)."""
+    record = interpret("rec1", fields(생년월일="1999-03-07"), FIELDS)
+    assert isinstance(record, RosterRecord)
+    assert record.birth_date == date(1999, 3, 7)
+    assert "생년월일" not in record.source_fields
+    assert "생년월일" in FIELDS.fetch_fields()
+    for raw in (None, "", "모름", ["2001-12-31"]):
+        parsed = interpret("rec1", fields(생년월일=raw), FIELDS)
+        assert isinstance(parsed, RosterRecord)
+        assert parsed.birth_date == (date(2001, 12, 31) if isinstance(raw, list) else None)
+
+
 def test_interpret_bad_values() -> None:
     assert interpret("rec1", fields(기수=None), FIELDS) is None
     unmapped = interpret("rec1", fields(이름=None), FIELDS)

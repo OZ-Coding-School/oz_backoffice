@@ -123,7 +123,7 @@ async def _students(cohort: Cohort) -> dict[str, Student]:
 async def test_full_sync_creates_updates_and_is_idempotent() -> None:
     bootcamp, (c1, c2) = await _bootcamp_with_prefix("헬스케어", 1, 2)
     source = FakeRosterSource()
-    source.put("rec1", **record("김오즈", "헬스케어 1기"))
+    source.put("rec1", **record("김오즈", "헬스케어 1기", 생년월일="1999-03-07"))
     source.put(
         "rec2",
         **record(
@@ -153,6 +153,8 @@ async def test_full_sync_creates_updates_and_is_idempotent() -> None:
         None,
         c1.start_date,
     )
+    assert first.birth_date == date(1999, 3, 7)  # 생년월일 (T46)
+    assert "생년월일" not in (first.source_fields or {})
     dropped = (await _students(c2))["rec2"]
     assert (dropped.status, dropped.hrd_net_status, dropped.ended_at, dropped.end_reason) == (
         EnrollmentStatus.DROPPED,
@@ -170,6 +172,11 @@ async def test_full_sync_creates_updates_and_is_idempotent() -> None:
 
     again = await _run(svc, RosterSyncScope.ALL)
     assert (again.upserted_count, again.removed_count) == (0, 0)  # 멱등
+
+    source.put("rec1", **record("김오즈", "헬스케어 1기", 생년월일="1999-03-08"))
+    changed = await _run(svc, RosterSyncScope.ALL)
+    assert changed.upserted_count == 1  # 생년월일만 바뀌어도 갱신한다
+    assert (await _students(c1))["rec1"].birth_date == date(1999, 3, 8)
     assert bootcamp.id
 
 

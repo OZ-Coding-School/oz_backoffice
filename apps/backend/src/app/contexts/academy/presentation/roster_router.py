@@ -187,6 +187,7 @@ class StudentMentoringResponse(BaseModel):
 
 
 class StudentDetailResponse(RosterStudentResponse):
+    birth_date: date | None = Field(description="생년월일 (명단 원천, T46)")
     member: StudentMemberResponse | None = Field(description="가입 계정 (미가입이면 null)")
     mentoring: StudentMentoringResponse
 
@@ -330,6 +331,7 @@ async def get_cohort_student(
     m, a = d.mentoring, d.mentoring.account
     return StudentDetailResponse(
         **RosterStudentResponse.of(d.student).model_dump(),
+        birth_date=d.student.birth_date,
         member=StudentMemberResponse(
             user_id=d.member.user_id, email=d.member.email, approved_at=d.member.approved_at
         )

@@ -59,6 +59,7 @@ class RosterFieldMap:
     hrd_status: str = "HRD상태"
     dropped_on: str = "중도탈락일"
     training_end: str = "훈련종료일"
+    birth_date: str = "생년월일"  # HRD 훈련생 연결용 (T46). source_fields에는 넣지 않는다
 
     def fetch_fields(self) -> list[str]:
         return [
@@ -71,6 +72,7 @@ class RosterFieldMap:
             self.hrd_status,
             self.dropped_on,
             self.training_end,
+            self.birth_date,
         ]
 
 
@@ -97,6 +99,7 @@ class RosterRecord:
     enrollment_status: EnrollmentStatus
     hrd_status: StudentStatus
     ended_on: date | None
+    birth_date: date | None = None
     source_fields: dict[str, Any] = field(default_factory=dict)
 
 
@@ -224,7 +227,12 @@ def interpret(
         enrollment_status=enrollment,
         hrd_status=hrd_status,
         ended_on=ended_on,
-        source_fields={k: fields[k] for k in field_map.fetch_fields() if k in fields},
+        birth_date=_date(fields.get(field_map.birth_date)),
+        source_fields={
+            k: fields[k]
+            for k in field_map.fetch_fields()
+            if k in fields and k != field_map.birth_date
+        },
     )
 
 

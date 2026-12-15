@@ -37770,6 +37770,19 @@
             ],
             "title": "Synced At"
           },
+          "birth_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Date",
+            "description": "생년월일 (명단 원천, T46)"
+          },
           "member": {
             "anyOf": [
               {
@@ -37800,6 +37813,7 @@
           "ended_at",
           "end_reason",
           "synced_at",
+          "birth_date",
           "member",
           "mentoring"
         ],

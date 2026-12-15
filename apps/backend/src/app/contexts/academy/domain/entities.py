@@ -178,7 +178,7 @@ class Student(AggregateRoot):
     - 가입 전에는 `user_id`가 None이다.
       가입 시 이름 + 휴대폰으로 매칭되면 `claim()`으로 회원을 연결한다.
     - 필드 원천:
-      - Airtable: name, phone_number, email, hrd_net_status, source_fields
+      - Airtable: name, phone_number, email, birth_date, hrd_net_status, source_fields
         → `apply_source()`로만 갱신한다.
       - 백오피스: status, ended_at, end_reason → 동기화가 덮어쓰지 않는다.
     - Airtable 없이 운영진이 직접 등록한 수강생은 `airtable_record_id`가 None이다.
@@ -193,6 +193,7 @@ class Student(AggregateRoot):
     airtable_record_id: str | None = None
     phone_number: str | None = None
     email: str | None = None
+    birth_date: date | None = None  # HRD 훈련생 연결용 (T46)
     source_fields: dict[str, Any] | None = None
     synced_at: datetime | None = None
     is_removed_in_source: bool = False
@@ -240,11 +241,13 @@ class Student(AggregateRoot):
         hrd_net_status: StudentStatus,
         source_fields: dict[str, Any],
         synced_at: datetime,
+        birth_date: date | None = None,
     ) -> None:
         """Airtable 동기화 값을 반영한다. 백오피스가 관리하는 수강 상태는 바꾸지 않는다."""
         self.name = normalize_name(name)
         self.phone_number = normalize_phone(phone_number) if phone_number else None
         self.email = (email.strip().lower() or None) if email else None
+        self.birth_date = birth_date
         self.hrd_net_status = hrd_net_status
         self.source_fields = source_fields
         self.synced_at = synced_at

@@ -118,7 +118,7 @@
 | 대상 | 변경 | PR |
 | --- | --- | --- |
 | `attendance_settings` | 지움 `daily_break_limit_minutes`·`admin_basis`·`reentry_wait_minutes`, 더함 퇴실 마감(기본 종료 + 60분), `break_limit_minutes` CHECK 10~30, `entry_minute`·`exit_minute`은 정규 일정 시작·종료 (T37) | AT-6 |
-| `students` | 더함 HRD 훈련생 ID(`varchar null`, 기수 안 유일) (T43) | AT-7 |
+| `students` | 더함 HRD 훈련생 ID(`varchar null`, 기수 안 유일) (T43)·생년월일(`date null`, Airtable 원천) (T46) | AT-7a |
 | `zep_daily_logs` | **삭제** (T43) | AT-8 |
 | `attendance_days` | **새로** (§3.3) | AT-8 |
 | `attendance_breaks` | **새로** (§3.4) | AT-8 |
@@ -195,10 +195,14 @@
 - 정한 것(T45): 퇴실 마감은 종료 뒤 분(`checkout_deadline_minutes`, 기본 60), 지각 입실자 총량은 입실 완료 시각 기준, 기본 일정 10:00~18:50·점심 11:50~12:50, AT-5b 판정 모듈은 지금 지움
 - 테스트: 계산 경계값(점심이 마감 계산에 걸치는 경우, 버림), 마이그레이션 왕복
 
-### AT-7. HRD 클라이언트·수강생 연결 🔒
+### AT-7a. 생년월일·HRD 훈련생 ID 칸 (T46)
+- 마이그레이션 58: `students.birth_date`(Airtable `생년월일`, 명단 동기화가 채움)·`hrd_trainee_id`(기수 안에서 유일)
+- 수강생 상세 API에 생년월일
+- 테스트: 레코드 해석(형식·빈 값, `source_fields`에서 뺌), 동기화 생성·갱신, 유일 제약
+
+### AT-7b. HRD 클라이언트·수강생 연결 🔒
 - `integrations/hrd/`: 수강생 출결 상태·월별 출결 조회, console 드라이버(고정 데이터), http 드라이버(타임아웃·오류 변환), 응답 파서(휴가 코드 없음, `"0000"`)
-- 마이그레이션: `students` HRD 훈련생 ID
-- 수강생 연결: 이름 + 생년월일로 찾아 저장, 못 찾음·여럿은 목록으로 보여 주고 수동 연결. API는 수강생 연결 화면 범위(`attendance.roster`). **`students`에는 생년월일 칸이 없다** — 명단 원천(`source_fields`)에 있는지 확인하고, 없으면 이름만으로 맞출지·칸을 더할지 그때 묻는다
+- 수강생 연결: 이름 + 생년월일로 찾아 `hrd_trainee_id`에 저장, 못 찾음·여럿은 목록으로 보여 주고 수동 연결. API는 수강생 연결 화면 범위(`attendance.roster`)
 - 개발용 CLI로 실제 호출(키는 `.env`) → **당일 값 반영 시점 확인**을 기록에 남긴다
 - 정할 것: 자동 연결 시점(명단 동기화 후·버튼·CLI), 실패 표시
 - 테스트: respx로 응답 고정, 파서 경계, 연결 규칙
@@ -269,7 +273,8 @@
 - [x] AT-5a 파서·닉네임 조회·감시 구간 (#320, 구현 기록 179)
 - [x] AT-5b 상태 전이·판정 (#321, 구현 기록 180 — AT-9에서 다시 만듦, T35)
 - [x] AT-6 설정 칸 정리·시각 계산 (#323, 구현 기록 181)
-- [ ] AT-7 HRD 클라이언트·수강생 연결 🔒
+- [x] AT-7a 생년월일·HRD 훈련생 ID 칸 (#324, 구현 기록 182)
+- [ ] AT-7b HRD 클라이언트·수강생 연결 🔒
 - [ ] AT-8 기록 테이블 3개·HRD 조회 작업
 - [ ] AT-9 판정 도메인 다시 만들기
 - [ ] AT-10 ZEP 수신 연결 🔒
