@@ -212,9 +212,11 @@
 - 마이그레이션 59: `zep_daily_logs` 삭제(발송 큐의 `zep_daily_log_id`도), `attendance_days`·`attendance_breaks`·`attendance_issues`(§3.3~3.5)
 - 테스트: 제약(값·관계·부분 유니크·복합 FK), 마이그레이션 왕복
 
-### AT-8b. HRD 조회 작업
-- `attendance.hrd_poll`(5분)·`attendance.hrd_recheck`(다음 날): 일자 행 HRD 칸 upsert, 바뀐 것만 갱신
-- 테스트: upsert 멱등, 다음 날 덮어쓰기, 감시 꺼짐·감시일 아님
+### AT-8b. HRD 조회 작업 (T49, 구현 기록 185)
+- `attendance.hrd.poll`(5분)·`attendance.hrd.recheck`(매일 06:00): 일자 행 HRD 칸 upsert, 바뀐 것만 갱신
+- 날짜별 다시 동기화 `POST …/attendance/hrd/sync`(`attendance.monitor.manage`)
+- 정한 것(T49): 진행 중 기수 전부의 감시일, 감시 시작 ~ 다음 날 00:10, 연결 안 된 HRD 행은 건수만, 재조회는 반영 체크한 확인 항목의 일치·불일치
+- 테스트: upsert 멱등, 다음 날 덮어쓰기, 감시일 아님
 
 ### AT-9. 판정 도메인 다시 만들기
 - AT-5b의 `state.py`·`judgement.py`를 §4.2·§4.3으로 다시 쓴다(입력 형식·`due` 방식·테스트 틀은 이어서 쓴다). 월 경고 횟수는 입력으로 받는다
@@ -279,7 +281,7 @@
 - [x] AT-7a 생년월일·HRD 훈련생 ID 칸 (#324, 구현 기록 182)
 - [x] AT-7b HRD 클라이언트·수강생 연결 (#325, 구현 기록 183)
 - [x] AT-8a 기록 테이블 3개 (#326, 구현 기록 184)
-- [ ] AT-8b HRD 조회 작업
+- [ ] AT-8b HRD 조회 작업 (구현 기록 185)
 - [ ] AT-9 판정 도메인 다시 만들기
 - [ ] AT-10 ZEP 수신 연결 🔒
 - [ ] AT-11 1분 작업

@@ -186,3 +186,4 @@
 | 182 | [수강생 생년월일·HRD 훈련생 ID 칸 (AT-7a)](182_student_birth_date_hrd_trainee.md) | 완료 (#324) |
 | 183 | [HRD 클라이언트·수강생 연결 (AT-7b)](183_attendance_hrd_link.md) | 완료 (#325) |
 | 184 | [출결 기록 테이블 3개 (AT-8a)](184_attendance_record_tables.md) | 완료 (#326) |
+| 185 | [HRD 출결 조회 작업 (AT-8b)](185_attendance_hrd_poll.md) | PR 진행 중 |
