@@ -209,7 +209,7 @@ gcloud pubsub subscriptions create oz-meet-events-pull \
 1. [api.slack.com/apps](https://api.slack.com/apps)에서 앱을 만든다(기존 Auto_monitor 앱을 그대로 써도 된다. 예전 예시 파일에 토큰이 들어간 이력이 있어 **토큰 재발급을 권장**한다). Slack CLI로 만드는 워크플로우용 앱(Deno 함수)이 아니라 일반 앱이어야 Request URL을 넣을 수 있다. **Request URL은 앱마다 하나**라 개발용(터널 주소)과 운영용 앱을 따로 만든다.
 2. **OAuth & Permissions → Bot Token Scopes**: `channels:history`, `groups:history`(로그 채널 메시지 이벤트를 받는 데 필요. 채널을 읽어 오지는 않는다), `channels:read`, `groups:read`, `users:read`, `chat:write`, `groups:write`(화면에서 비공개 알림·ZEP 로그 채널 만들기, T27). 워크스페이스에 설치하고 **Bot User OAuth Token**(`xoxb-…`)을 복사한다.
 3. **Basic Information → Signing Secret**을 복사한다. 워크스페이스 ID(`T…`)는 연결 상태 화면(`GET /api/v1/admin/attendance/connection`)의 `team_id`로도 확인할 수 있다.
-4. **Event Subscriptions**: 켜고 Request URL `https://<백엔드>/api/v1/integrations/slack/events`(Slack이 `url_verification`으로 확인하므로 AT-6 배포 뒤에 넣는다), **Subscribe to bot events**에 `message.channels`·`message.groups`. **Interactivity**: Request URL `https://<백엔드>/api/v1/integrations/slack/interactions`(AT-9 뒤). 바꾸면 앱을 다시 설치한다.
+4. **Event Subscriptions**: 켜고 Request URL `https://<백엔드>/api/v1/integrations/slack/events`(AT-10에서 만듦. Slack이 `url_verification`으로 확인하므로 백엔드가 떠 있어야 저장된다), **Subscribe to bot events**에 `message.channels`·`message.groups`. **Interactivity**: Request URL `https://<백엔드>/api/v1/integrations/slack/interactions`(알림 버튼을 쓰기로 하면 AT-13 뒤). 바꾸면 앱을 다시 설치한다.
 5. **ZEP 로그 채널**과 **과정별 Slack 알림 채널**에 봇을 초대한다(`/invite @봇`). 출결 설정 화면의 [채널 만들기]로 만든 채널에는 봇이 이미 들어가 있다. 봇은 들어간 채널의 새 메시지만 받는다. 채널 ID(`C…`)는 채널 정보 맨 아래에서 복사해 기수 감시 설정·과정 알림 채널에 넣는다.
 6. 환경 변수: `SLACK_DRIVER=slack`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_WORKSPACE_ID`.
 
@@ -221,6 +221,7 @@ gcloud pubsub subscriptions create oz-meet-events-pull \
 
 ### 9-3. 확인
 - 설정 > 외부 연결 화면(FA-2) 또는 `GET /api/v1/admin/attendance/connection`: Slack `connected`·`team_matches: true`, Discord `connected`이면 된다. 실패하면 `state: error`와 오류 코드(`invalid_auth`, `http_401` 등)가 나온다.
+- 수신(AT-10): 서명(`SLACK_SIGNING_SECRET`, ±300초)이 틀리면 401, 다른 워크스페이스(`team_id` ≠ `SLACK_WORKSPACE_ID`)면 403. 감시 중(RUNNING)이고 그날이 감시일인 기수의 ZEP 로그 채널 메시지만 판정하고, 나머지(다른 채널·수정·삭제·입장 알림·ZEP 형식이 아닌 글·모르는 닉네임)는 200으로 받고 버린다. 판정되면 그날 `attendance_days` 행에 ZEP 입실·카메라 ON 시각이 채워진다.
 - 기수 [감시 시작]은 Slack이 `connected`이고 워크스페이스가 `SLACK_WORKSPACE_ID`와 같을 때만 된다(console·토큰 없음·다른 워크스페이스면 422 `attendance_slack_not_connected`, T15).
 
 ## 10. HRD-Net 훈련기관 API (출결)
