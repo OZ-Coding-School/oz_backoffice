@@ -14483,6 +14483,27 @@
         }
       }
     },
+    "/api/v1/integrations/slack/events": {
+      "post": {
+        "tags": [
+          "integrations"
+        ],
+        "summary": "Receive Slack Event",
+        "operationId": "receive_slack_event_api_v1_integrations_slack_events_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlackEventAck"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/discord/guilds": {
       "get": {
         "tags": [
@@ -37175,6 +37196,28 @@
           "expires_in"
         ],
         "title": "SignupTokenResponse"
+      },
+      "SlackEventAck": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "default": true
+          },
+          "challenge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Challenge"
+          }
+        },
+        "type": "object",
+        "title": "SlackEventAck"
       },
       "StaffAccessResponse": {
         "properties": {
