@@ -191,4 +191,4 @@
 | 187 | [출결 판정 도메인 (AT-9)](187_attendance_judgement.md) | 완료 (#329) |
 | 188 | [ZEP 로그 수신 연결 (AT-10)](188_attendance_zep_receive.md) | 완료 (#330) |
 | 189 | [출결 감시 켜기 삭제·수신 때 감시 조건 확인 (AT-10b)](189_attendance_monitor_switch.md) | 완료 (#331) |
-| 190 | [출결 기록 테이블 재구성·수강생 현재 상태 (AT-10c)](190_attendance_record_restructure.md) | PR 진행 중 |
+| 190 | [출결 기록 테이블 재구성·수강생 현재 상태 (AT-10c)](190_attendance_record_restructure.md) | 완료 (#332) |

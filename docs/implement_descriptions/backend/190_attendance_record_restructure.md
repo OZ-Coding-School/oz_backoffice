@@ -1,7 +1,7 @@
 # 190. 출결 기록 테이블 재구성·수강생 현재 상태 (AT-10c)
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 상태: 완료
+- 관련 PR: #332
 - 관련 결정: `docs/decisions.md` **T54** (T53 ⑤⑥ 세부, T40·T41·T49·T51 ⑧·T52 ②③ 변경)
 - 계획: `docs/implement_plans/attendance_backend.md` AT-10c
 - 이전 기록: [189](189_attendance_monitor_switch.md)
