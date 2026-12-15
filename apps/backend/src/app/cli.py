@@ -4,7 +4,7 @@
     docker compose exec api python -m app.cli create-super-admin kim@nextrunners.co.kr --name 김오즈
     docker compose exec api python -m app.cli seed-dev-org
     docker compose exec api python -m app.cli send-test-mail someone@gmail.com
-    docker compose exec api python -m app.cli hrd-check <기수 ID> [--link]
+    docker compose exec api python -m app.cli hrd-check <기수 ID>
     docker compose exec -T api python -m app.cli export-openapi > apps/frontend/openapi.json
 
 composition root라 각 컨텍스트의 infrastructure를 직접 조립한다.
@@ -31,8 +31,6 @@ from app.contexts.academy.infrastructure.repositories import (
 )
 from app.contexts.access.application.bootstrap import SuperAdminBootstrap, SuperAdminResult
 from app.contexts.access.domain.catalog import DEV_POSITION_PERMISSIONS
-from app.contexts.attendance.application.hrd_link import HrdLinkService
-from app.contexts.attendance.domain.hrd_link import LinkStudent, LinkTrainee, plan_links
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.audit.infrastructure.repositories import TortoiseAuditLogRepository
 from app.contexts.identity.application.user_admin import UserAdministration
@@ -172,11 +170,11 @@ async def fill_zep_nicknames() -> str:
     return f"기수 {len(cohort_ids)}개, ZEP 닉네임 {changed}명을 채우거나 바꿨습니다."
 
 
-async def hrd_check(cohort_id: uuid.UUID, *, link: bool, settings: Settings) -> str:
-    """HRD-Net 실제 호출 확인 (decisions T47). 이름·생년월일 같은 개인정보는 출력하지 않는다.
+async def hrd_check(cohort_id: uuid.UUID, *, settings: Settings) -> str:
+    """HRD-Net 실제 호출 확인 (decisions T47·T50). 이름·생년월일 같은 개인정보는 출력하지 않는다.
 
-    훈련생 수·자동 연결 결과(--link가 없으면 저장하지 않고 미리 보기)·이번 달 출결 행 수와
-    오늘 입실·퇴실 반영 수를 보여 준다. 당일 값이 언제 반영되는지 확인할 때 쓴다.
+    HRD 훈련생 수와 명단 동기화가 저장한 HRD 훈련생 ID(Airtable `고유 ID`)의 일치 수, 이번 달
+    출결 행 수와 오늘 입실·퇴실 반영 수를 보여 준다. 당일 값이 언제 반영되는지 확인할 때 쓴다.
     """
     clock = SystemClock()
     directory = AttendanceCohortsComposer(AuditRecorder(TortoiseAuditLogRepository(), clock), clock)
@@ -189,42 +187,18 @@ async def hrd_check(cohort_id: uuid.UUID, *, link: bool, settings: Settings) -> 
             raise ServiceUnavailableError(
                 "HRD-Net 연동이 설정되지 않았습니다.", code="hrd_not_configured"
             )
-        trainees = await source.trainees(*course)
+        trainees = {t.trainee_id for t in await source.trainees(*course)}
         today = business_date(clock.now())
         records = await source.monthly_attendance(*course, today.year, today.month)
-        lines = [
-            f"드라이버: {settings.hrd_driver}, HRD 과정 {course[0]} {course[1]}회차",
-            f"HRD 훈련생 {len(trainees)}명 (생년월일 있음 "
-            f"{sum(t.birth_date is not None for t in trainees)}명)",
-        ]
-        students = await directory.roster(cohort_id)
-        if link:
-            result = await HrdLinkService(directory=directory, source=source).auto_link(
-                cohort_id, actor_id=None
-            )
-            linked, already = result.linked, result.already_linked
-            unlinked = [(u.student_id, u.reason) for u in result.unlinked]
-            hrd_only = len(result.hrd_only)
-        else:
-            plan = plan_links(
-                [
-                    LinkStudent(s.student_id, s.name, s.birth_date, s.link.hrd_trainee_id)
-                    for s in students
-                ],
-                [LinkTrainee(t.trainee_id, t.name, t.birth_date) for t in trainees],
-            )
-            linked, already = len(plan.links), plan.already_linked
-            unlinked = [(u.student_id, u.reason) for u in plan.unlinked]
-            hrd_only = len(plan.hrd_only)
-    reasons = Counter(reason for _, reason in unlinked)
-    statuses = {s.student_id: s.status for s in students}
-    missing_statuses = Counter(statuses[sid] for sid, r in unlinked if r == "not_found")
-    lines += [
-        f"자동 연결{'' if link else ' (미리 보기, 저장 안 함)'}: "
-        f"새로 {linked}명, 이미 {already}명, "
-        f"생년월일 없음 {reasons['no_birth_date']}명, 못 찾음 {reasons['not_found']}명, "
-        f"여럿 {reasons['ambiguous']}명, HRD에만 {hrd_only}명",
-        f"못 찾은 수강생의 수강 상태 {dict(missing_statuses)}",
+    students = await directory.roster(cohort_id)
+    stored = {s.hrd_trainee_id: s.status for s in students if s.hrd_trainee_id}
+    missing = Counter(s.status for s in students if s.hrd_trainee_id not in trainees)
+    lines = [
+        f"드라이버: {settings.hrd_driver}, HRD 과정 {course[0]} {course[1]}회차",
+        f"HRD 훈련생 {len(trainees)}명, 수강생 {len(students)}명 중 HRD 훈련생 ID 있음 "
+        f"{len(stored)}명, HRD와 일치 {len(trainees & stored.keys())}명, "
+        f"HRD에만 {len(trainees - stored.keys())}명",
+        f"HRD와 맞지 않는 수강생의 수강 상태 {dict(missing)}",
         f"{today:%Y-%m} 출결 {len(records)}행, 날짜 {len({r.day for r in records})}일"
         + (f", 마지막 {max(r.day for r in records)}" if records else ""),
     ]
@@ -252,10 +226,9 @@ def _parser() -> argparse.ArgumentParser:
         help="모든 기수 수강생의 ZEP 닉네임을 자동 규칙대로 채운다 (멱등, decisions T33)",
     )
     hrd = commands.add_parser(
-        "hrd-check", help="HRD-Net 출결 API 실제 호출 확인 (개인정보 없이 건수만, T47)"
+        "hrd-check", help="HRD-Net 출결 API 실제 호출 확인 (개인정보 없이 건수만, T47·T50)"
     )
     hrd.add_argument("cohort_id", type=uuid.UUID, help="기수 ID")
-    hrd.add_argument("--link", action="store_true", help="자동 연결을 실제로 저장한다")
     mail = commands.add_parser("send-test-mail", help="현재 MAIL_DRIVER로 테스트 메일을 보낸다")
     mail.add_argument("to", help="받는 주소")
     commands.add_parser(
@@ -303,7 +276,7 @@ async def _run(args: argparse.Namespace, settings: Settings) -> str:
         if args.command == "fill-zep-nicknames":
             return await fill_zep_nicknames()
         if args.command == "hrd-check":
-            return await hrd_check(args.cohort_id, link=args.link, settings=settings)
+            return await hrd_check(args.cohort_id, settings=settings)
         result = await create_super_admin(args.email, settings=settings, name=args.name)
         lines = [
             f"최고 관리자: {result.user.email} ({result.user.name})",

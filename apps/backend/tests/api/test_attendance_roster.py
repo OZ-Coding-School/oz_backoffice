@@ -177,11 +177,25 @@ async def test_roster_permissions(client: AsyncClient, settings: Settings) -> No
     assert (await client.put(url(cohort, kim), json=link(), headers=manager)).status_code == 200
 
 
-# ---------------------------------------------------------------- HRD 연결 (AT-7b, T47)
-# 테스트 설정은 HRD_DRIVER=console → 고정 훈련생 1 김오즈(2000-01-01)·2 이오즈(1999-05-05)·3 박오즈
-KIM_ID, LEE_ID, PARK_ID = "100000000001", "100000000002", "100000000003"
+# ---------------------------------------------------------------- HRD 훈련생 ID (T50)
+async def test_roster_shows_hrd_trainee_id(client: AsyncClient, admin: dict[str, str]) -> None:
+    """명단 동기화가 채운 HRD 훈련생 ID를 보여 주기만 한다 (예전 연결 API는 없앰)."""
+    cohort = await create_cohort()
+    repo = TortoiseStudentRepository()
+    kim = make_student(cohort_id=cohort.id, name="김오즈", hrd_trainee_id="100000000001")
+    lee = make_student(cohort_id=cohort.id, name="이오즈")
+    for s in (kim, lee):
+        await repo.add(s)
+    data = (await client.get(url(cohort), headers=admin)).json()
+    rows = {r["student_id"]: r["hrd_trainee_id"] for r in data["items"]}
+    assert rows == {str(kim.id): "100000000001", str(lee.id): None}
+    assert data["counts"]["hrd_unlinked"] == 1
+    for removed in ("link", "trainees"):
+        method = client.post if removed == "link" else client.get
+        assert (await method(hrd(cohort, removed), headers=admin)).status_code in (404, 405)
 
 
+# 테스트 설정은 HRD_DRIVER=console (출결 행 없음)
 @pytest.fixture
 async def http_client(app: FastAPI) -> AsyncIterator[None]:
     """HRD 의존성이 꺼내는 공용 HTTP 클라이언트 (console 드라이버라 호출하지 않는다)."""
@@ -192,100 +206,6 @@ async def http_client(app: FastAPI) -> AsyncIterator[None]:
 
 def hrd(cohort: Cohort, path: str) -> str:
     return f"/api/v1/admin/cohorts/{cohort.id}/attendance/hrd/{path}"
-
-
-@pytest.mark.usefixtures("http_client")
-async def test_hrd_link_flow(client: AsyncClient, admin: dict[str, str]) -> None:
-    cohort = await create_cohort("AH", cohort_number=7)
-    (kim,) = await _students(cohort, "김오즈", birth_date=date(2000, 1, 1))
-    (lee,) = await _students(cohort, "이 오즈", birth_date=date(1999, 5, 5))
-    (choi,) = await _students(cohort, "최오즈")  # 생년월일 없음
-
-    linked = await client.post(hrd(cohort, "link"), headers=admin)
-    assert linked.status_code == 200, linked.text
-    body = linked.json()
-    assert (body["linked"], body["already_linked"]) == (2, 0)
-    assert body["unlinked"] == [
-        {"student_id": str(choi), "name": "최오즈", "reason": "no_birth_date"}
-    ]
-    assert [t["trainee_id"] for t in body["hrd_only"]] == [PARK_ID]
-    assert (
-        await AuditLogModel.filter(action="academy.student.hrd_trainee", target_id=kim).count() == 1
-    )
-
-    rows = {
-        r["student_id"]: r for r in (await client.get(url(cohort), headers=admin)).json()["items"]
-    }
-    assert (rows[str(kim)]["hrd_trainee_id"], rows[str(lee)]["hrd_trainee_id"]) == (KIM_ID, LEE_ID)
-    counts = (await client.get(url(cohort), headers=admin)).json()["counts"]
-    assert counts["hrd_unlinked"] == 1
-
-    again = (await client.post(hrd(cohort, "link"), headers=admin)).json()
-    assert (again["linked"], again["already_linked"]) == (0, 2)
-
-    trainees = await client.get(hrd(cohort, "trainees"), headers=admin)
-    assert trainees.status_code == 200
-    owners = {t["trainee_id"]: t["student_id"] for t in trainees.json()["items"]}
-    assert owners == {KIM_ID: str(kim), LEE_ID: str(lee), PARK_ID: None}
-
-    # 수동 연결: 남의 훈련생은 409, 없는 훈련생 404, 비어 있는 훈련생은 연결
-    taken = await client.put(f"{url(cohort, choi)}/hrd", json={"trainee_id": KIM_ID}, headers=admin)
-    assert taken.status_code == 409
-    assert taken.json()["error"]["code"] == "attendance_hrd_trainee_taken"
-    missing = await client.put(f"{url(cohort, choi)}/hrd", json={"trainee_id": "9"}, headers=admin)
-    assert missing.json()["error"]["code"] == "hrd_trainee_not_found"
-    manual = await client.put(
-        f"{url(cohort, choi)}/hrd", json={"trainee_id": PARK_ID}, headers=admin
-    )
-    assert manual.status_code == 200, manual.text
-    assert manual.json()["hrd_trainee_id"] == PARK_ID
-
-    # 해제
-    cleared = await client.put(f"{url(cohort, kim)}/hrd", json={"trainee_id": None}, headers=admin)
-    assert cleared.json()["hrd_trainee_id"] is None
-    assert (
-        await AuditLogModel.filter(action="academy.student.hrd_trainee", target_id=kim).count() == 2
-    )
-
-    other = await create_cohort()
-    assert (
-        await client.put(f"{url(other, kim)}/hrd", json={"trainee_id": None}, headers=admin)
-    ).status_code == 404
-
-
-@pytest.mark.usefixtures("http_client")
-async def test_hrd_course_missing(client: AsyncClient, admin: dict[str, str]) -> None:
-    cohort = await create_cohort()
-    hrd_cohort = await TortoiseHrdNetBootcampCohortRepository().get(cohort.hrd_net_cohort_id)
-    assert hrd_cohort is not None
-    await HrdNetBootcampModel.filter(id=hrd_cohort.hrd_net_bootcamp_id).update(hrd_net_id=None)
-    for response in [
-        await client.post(hrd(cohort, "link"), headers=admin),
-        await client.get(hrd(cohort, "trainees"), headers=admin),
-    ]:
-        assert response.status_code == 404
-        assert response.json()["error"]["code"] == "hrd_course_missing"
-
-
-@pytest.mark.usefixtures("http_client")
-async def test_hrd_permissions(client: AsyncClient, settings: Settings) -> None:
-    cohort, other = await create_cohort(), await create_cohort()
-    (kim,) = await _students(cohort, "김오즈")
-    reader = await _staff(settings, {"attendance.roster.read"}, cohort)
-    manager = await _staff(settings, {"attendance.roster.read", "attendance.roster.manage"}, cohort)
-
-    assert (await client.post(hrd(cohort, "link"))).status_code == 401
-    assert (await client.get(hrd(cohort, "trainees"), headers=reader)).status_code == 200
-    assert (await client.get(hrd(other, "trainees"), headers=reader)).status_code == 403
-    assert (await client.post(hrd(cohort, "link"), headers=reader)).status_code == 403
-    body = {"trainee_id": None}
-    assert (
-        await client.put(f"{url(cohort, kim)}/hrd", json=body, headers=reader)
-    ).status_code == 403
-    assert (await client.post(hrd(cohort, "link"), headers=manager)).status_code == 200
-    assert (
-        await client.put(f"{url(cohort, kim)}/hrd", json=body, headers=manager)
-    ).status_code == 200
 
 
 # ---------------------------------------------------------------- HRD 다시 동기화 (AT-8b, T49)

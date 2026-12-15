@@ -123,7 +123,7 @@ class StudentModel(models.Model):
     name = fields.CharField(max_length=50)
     phone_number = fields.CharField(max_length=11, null=True)
     email = fields.CharField(max_length=255, null=True)
-    birth_date = fields.DateField(null=True)  # HRD 훈련생 연결용 (T46)
+    birth_date = fields.DateField(null=True)  # Airtable `생년월일` (T46)
     hrd_net_status = fields.CharEnumField(StudentStatus, max_length=30)
     source_fields = fields.JSONField[dict[str, Any] | None](null=True)
     synced_at = fields.DatetimeField(null=True)
@@ -143,7 +143,9 @@ class StudentModel(models.Model):
     attendance_paused_from = fields.DateField(null=True)
     attendance_paused_until = fields.DateField(null=True)
     attendance_pause_reason = fields.CharField(max_length=200, null=True)
-    hrd_trainee_id = fields.CharField(max_length=32, null=True)  # HRD-Net 훈련생 ID (T38·T46)
+    hrd_trainee_id = fields.CharField(
+        max_length=32, null=True
+    )  # HRD-Net 훈련생 ID = Airtable `고유 ID` (T50)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 

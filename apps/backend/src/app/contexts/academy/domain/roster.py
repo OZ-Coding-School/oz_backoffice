@@ -1,10 +1,13 @@
 """Airtable 수강생 명단 레코드 해석 (decisions A18·A19). 순수 함수만 둔다.
 
 레코드 → 기수 라벨("헬스케어 3기") 분해, 이름·휴대폰·이메일 정규화, 상태 매핑.
+HRD 훈련생 ID는 `고유 ID`(12자리 숫자)를 그대로 쓰고, 같은 기수에서 겹치면 비운다(T50).
 """
 
 import re
 import uuid
+from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -14,6 +17,7 @@ from app.shared.errors import BusinessRuleViolation
 from app.shared.normalization import normalize_name, normalize_phone
 
 _COHORT_LABEL = re.compile(r"^(?P<prefix>.+?)\s*(?P<number>\d+)기$")
+_HRD_TRAINEE_ID = re.compile(r"^\d{12}$")  # HRD-Net 훈련생 ID (2026-12-15 실데이터 전부 12자리)
 
 # Airtable `상태` → 수강 상태 (A19)
 ENROLLMENT_BY_STATUS: dict[str, EnrollmentStatus] = {
@@ -59,7 +63,8 @@ class RosterFieldMap:
     hrd_status: str = "HRD상태"
     dropped_on: str = "중도탈락일"
     training_end: str = "훈련종료일"
-    birth_date: str = "생년월일"  # HRD 훈련생 연결용 (T46). source_fields에는 넣지 않는다
+    birth_date: str = "생년월일"  # T46. source_fields에는 넣지 않는다
+    hrd_trainee_id: str = "고유 ID"  # HRD-Net 훈련생 ID (T50). source_fields에는 넣지 않는다
 
     def fetch_fields(self) -> list[str]:
         return [
@@ -73,6 +78,7 @@ class RosterFieldMap:
             self.dropped_on,
             self.training_end,
             self.birth_date,
+            self.hrd_trainee_id,
         ]
 
 
@@ -100,6 +106,8 @@ class RosterRecord:
     hrd_status: StudentStatus
     ended_on: date | None
     birth_date: date | None = None
+    hrd_trainee_id: str | None = None
+    hrd_trainee_id_invalid: bool = False  # 값이 있는데 형식이 틀려 비웠음 (매핑 실패로 알림)
     source_fields: dict[str, Any] = field(default_factory=dict)
 
 
@@ -110,7 +118,9 @@ class UnmappedRecord:
     record_id: str
     name: str | None
     cohort_label: str | None
-    reason: str  # cohort_not_found | cohort_changed | invalid_name
+    # cohort_not_found | cohort_changed | invalid_name (동기화 안 함)
+    # invalid_hrd_trainee_id | duplicate_hrd_trainee_id (동기화하되 HRD 훈련생 ID만 비움, T50)
+    reason: str
     existing_student_id: uuid.UUID | None = None
 
     def as_json(self) -> dict[str, Any]:
@@ -175,6 +185,25 @@ def _date(value: Any) -> date | None:
         return None
 
 
+def _hrd_trainee_id(value: Any) -> tuple[str | None, bool]:
+    """(값, 형식 오류). 비었으면 (None, False), 12자리 숫자가 아니면 (None, True)."""
+    text = _text(value)
+    if text is None:
+        return None, False
+    return (text, False) if _HRD_TRAINEE_ID.match(text) else (None, True)
+
+
+def duplicate_hrd_trainee_ids(
+    entries: Iterable[tuple[uuid.UUID, uuid.UUID, str | None]],
+) -> set[uuid.UUID]:
+    """(수강생, 기수, HRD 훈련생 ID) 중 같은 기수에서 ID가 겹치는 수강생들 (T50: 모두 비운다)."""
+    owners: dict[tuple[uuid.UUID, str], list[uuid.UUID]] = defaultdict(list)
+    for student_id, cohort_id, trainee_id in entries:
+        if trainee_id:
+            owners[(cohort_id, trainee_id)].append(student_id)
+    return {sid for group in owners.values() if len(group) > 1 for sid in group}
+
+
 def enrollment_status_of(status_text: str | None, hrd_status: StudentStatus) -> EnrollmentStatus:
     """`상태`가 없거나 모르는 값이면 `HRD상태`로 보조 판단하고, 그것도 없으면 수강 중으로 본다."""
     if status_text in ENROLLMENT_BY_STATUS:
@@ -211,6 +240,7 @@ def interpret(
     hrd_text = _text(fields.get(field_map.hrd_status))
     hrd_status = HRD_STATUS_BY_TEXT.get(hrd_text or "", StudentStatus.UNKNOWN)
     enrollment = enrollment_status_of(status_text, hrd_status)
+    hrd_trainee_id, hrd_trainee_id_invalid = _hrd_trainee_id(fields.get(field_map.hrd_trainee_id))
     ended_on = None
     if enrollment is EnrollmentStatus.DROPPED:
         ended_on = _date(fields.get(field_map.dropped_on))
@@ -228,10 +258,12 @@ def interpret(
         hrd_status=hrd_status,
         ended_on=ended_on,
         birth_date=_date(fields.get(field_map.birth_date)),
+        hrd_trainee_id=hrd_trainee_id,
+        hrd_trainee_id_invalid=hrd_trainee_id_invalid,
         source_fields={
             k: fields[k]
             for k in field_map.fetch_fields()
-            if k in fields and k != field_map.birth_date
+            if k in fields and k not in (field_map.birth_date, field_map.hrd_trainee_id)
         },
     )
 

@@ -77,8 +77,8 @@ ACTOR = uuid.uuid4()
 
 def roster() -> list[RosterStudent]:
     return [
-        RosterStudent(KIM, "김오즈", "ENROLLED", RosterLink(hrd_trainee_id="1")),
-        RosterStudent(LEE, "이오즈", "ENROLLED", RosterLink(hrd_trainee_id="2")),
+        RosterStudent(KIM, "김오즈", "ENROLLED", RosterLink(), hrd_trainee_id="1"),
+        RosterStudent(LEE, "이오즈", "ENROLLED", RosterLink(), hrd_trainee_id="2"),
         RosterStudent(uuid.uuid4(), "연결안됨", "ENROLLED", RosterLink()),
     ]
 

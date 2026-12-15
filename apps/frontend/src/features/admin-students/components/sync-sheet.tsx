@@ -32,6 +32,8 @@ const REASONS: Record<string, string> = {
   cohort_changed: "다른 기수로 바뀜",
   invalid_name: "이름이 올바르지 않음",
   invalid_cohort_record: "기수 정보 없음",
+  invalid_hrd_trainee_id: "고유 ID 형식이 올바르지 않음",
+  duplicate_hrd_trainee_id: "같은 기수에 고유 ID 중복",
 };
 const STATUS: Record<SyncRun["status"], { label: string; badge: "info" | "success" | "destructive" }> = {
   RUNNING: { label: "진행 중", badge: "info" },

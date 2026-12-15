@@ -3973,72 +3973,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/hrd/link": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Link Hrd Trainees
-         * @description HRD 수강생 출결 상태 API를 불러 이름 + 생년월일로 수강생과 자동 연결한다(T47).
-         *     이미 연결된 수강생·훈련생은 건드리지 않는다. 기수에 HRD 과정 ID·회차가 없으면 404
-         *     `hrd_course_missing`, HRD 설정이 없으면 503 `hrd_not_configured`, 호출이 실패하면 503
-         *     `hrd_unavailable`.
-         */
-        post: operations["link_hrd_trainees_api_v1_admin_cohorts__cohort_id__attendance_hrd_link_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/hrd/trainees": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Hrd Trainees
-         * @description 그 기수의 HRD 훈련생(HRD 응답 순서)과 연결된 수강생. 수동 연결에서 고를 때 쓴다.
-         *     오류는 자동 연결과 같다.
-         */
-        get: operations["get_hrd_trainees_api_v1_admin_cohorts__cohort_id__attendance_hrd_trainees_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/roster/{student_id}/hrd": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set Hrd Link
-         * @description 수강생 한 명을 HRD 훈련생과 손으로 연결하거나(trainee_id) 해제한다(null). 이 기수의
-         *     HRD 훈련생이 아니면 404 `hrd_trainee_not_found`, 다른 수강생에게 연결돼 있으면 409
-         *     `attendance_hrd_trainee_taken`. 해제는 HRD를 부르지 않는다.
-         */
-        put: operations["set_hrd_link_api_v1_admin_cohorts__cohort_id__attendance_roster__student_id__hrd_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/cohorts/{cohort_id}/attendance/hrd/sync": {
         parameters: {
             query?: never;
@@ -5993,7 +5927,7 @@ export interface components {
             pause_reason: string | null;
             /**
              * Hrd Trainee Id
-             * @description 연결된 HRD-Net 훈련생 ID (없으면 연결 안 됨)
+             * @description HRD-Net 훈련생 ID. 명단 동기화가 Airtable `고유 ID`로 채움 (없으면 null, T50)
              */
             hrd_trainee_id: string | null;
             /**
@@ -9957,34 +9891,6 @@ export interface components {
             /** Self Pay Amount */
             self_pay_amount?: number | null;
         };
-        /** HrdLinkRequest */
-        HrdLinkRequest: {
-            /**
-             * Trainee Id
-             * @description 연결할 HRD 훈련생 ID (null이면 연결 해제)
-             */
-            trainee_id: string | null;
-        };
-        /** HrdLinkResultResponse */
-        HrdLinkResultResponse: {
-            /**
-             * Linked
-             * @description 이번에 새로 연결한 수강생 수
-             */
-            linked: number;
-            /**
-             * Already Linked
-             * @description 이미 연결돼 있던 수강생 수
-             */
-            already_linked: number;
-            /** Unlinked */
-            unlinked: components["schemas"]["HrdUnlinkedStudentResponse"][];
-            /**
-             * Hrd Only
-             * @description 어느 수강생과도 연결되지 않은 HRD 훈련생
-             */
-            hrd_only: components["schemas"]["HrdTraineeResponse"][];
-        };
         /** HrdLinkedBootcamp */
         HrdLinkedBootcamp: {
             /**
@@ -10060,49 +9966,6 @@ export interface components {
              * @description 'HRD 반영' 체크한 확인 항목 중 불일치
              */
             recheck_mismatch: number;
-        };
-        /** HrdTraineeResponse */
-        HrdTraineeResponse: {
-            /**
-             * Trainee Id
-             * @description HRD-Net 훈련생 ID
-             */
-            trainee_id: string;
-            /** Name */
-            name: string;
-            /** Birth Date */
-            birth_date: string | null;
-            /**
-             * Status Name
-             * @description HRD 훈련생 상태 (훈련중·중도탈락·정상수료…)
-             */
-            status_name: string;
-            /**
-             * Student Id
-             * @description 연결된 이 기수 수강생 (없으면 null)
-             */
-            student_id: string | null;
-        };
-        /** HrdTraineesResponse */
-        HrdTraineesResponse: {
-            /** Items */
-            items: components["schemas"]["HrdTraineeResponse"][];
-        };
-        /** HrdUnlinkedStudentResponse */
-        HrdUnlinkedStudentResponse: {
-            /**
-             * Student Id
-             * Format: uuid
-             */
-            student_id: string;
-            /** Name */
-            name: string;
-            /**
-             * Reason
-             * @description no_birth_date 생년월일 없음 · not_found 못 찾음 · ambiguous 여럿 맞음
-             * @enum {string}
-             */
-            reason: "no_birth_date" | "not_found" | "ambiguous";
         };
         /** ImageUploadRequest */
         ImageUploadRequest: {
@@ -21476,104 +21339,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceDiscordTestResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    link_hrd_trainees_api_v1_admin_cohorts__cohort_id__attendance_hrd_link_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cohort_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HrdLinkResultResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_hrd_trainees_api_v1_admin_cohorts__cohort_id__attendance_hrd_trainees_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cohort_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HrdTraineesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    set_hrd_link_api_v1_admin_cohorts__cohort_id__attendance_roster__student_id__hrd_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cohort_id: string;
-                student_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HrdLinkRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceRosterEntryResponse"];
                 };
             };
             /** @description Validation Error */

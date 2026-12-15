@@ -38,7 +38,7 @@ def _snapshot(link: StudentAttendanceLink) -> dict[str, Any]:
     return {
         k: (v.isoformat() if hasattr(v, "isoformat") else v)
         for k, v in dataclasses.asdict(link).items()
-        if k not in ("zep_nickname_changed_at", "hrd_trainee_id")  # HRD 연결은 따로 기록
+        if k != "zep_nickname_changed_at"
     }
 
 
@@ -66,35 +66,6 @@ class StudentAttendanceService:
         links = await self._students.attendance_links([s.id for s in students])
         return [(s, links.get(s.id, StudentAttendanceLink())) for s in students]
 
-    async def set_hrd_trainee_ids(
-        self, changes: list[tuple[uuid.UUID, str | None]], *, actor_id: uuid.UUID | None
-    ) -> None:
-        """HRD 훈련생 ID를 한 트랜잭션에서 바꾼다 (T47, 자동 연결은 actor_id=None).
-
-        같은 기수에 이미 연결된 훈련생 ID면 `attendance_hrd_trainee_taken`(409).
-        """
-        if not changes:
-            return
-        async with self._uow:
-            before = await self._students.attendance_links([sid for sid, _ in changes])
-            for student_id, trainee_id in changes:
-                current = before.get(student_id)
-                if current is None:
-                    raise NotFoundError("수강생을 찾을 수 없습니다.", code="student_not_found")
-                if current.hrd_trainee_id == trainee_id:
-                    continue
-                await self._students.save_attendance_link(
-                    student_id, dataclasses.replace(current, hrd_trainee_id=trainee_id)
-                )
-                await self._audit.record(
-                    actor_user_id=actor_id,
-                    action="academy.student.hrd_trainee",
-                    target_type="student",
-                    target_id=student_id,
-                    before={"hrd_trainee_id": current.hrd_trainee_id},
-                    after={"hrd_trainee_id": trainee_id},
-                )
-
     async def save_link(
         self, student_id: uuid.UUID, link: StudentAttendanceLink, *, actor_id: uuid.UUID
     ) -> None:
@@ -106,10 +77,7 @@ class StudentAttendanceService:
                 student_id, StudentAttendanceLink()
             )
             # 자동 변경 시각은 자동 계산만 쓴다. 운영진 저장은 지우고(자동으로 되돌리면 다시 채움)
-            # HRD 훈련생 ID는 set_hrd_trainee_ids만 바꾼다
-            link = dataclasses.replace(
-                link, zep_nickname_changed_at=None, hrd_trainee_id=before.hrd_trainee_id
-            )
+            link = dataclasses.replace(link, zep_nickname_changed_at=None)
             if dataclasses.replace(before, zep_nickname_changed_at=None) == link:
                 return
             await self._students.save_attendance_link(student_id, link)

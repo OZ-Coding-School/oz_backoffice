@@ -1,3 +1,4 @@
+import uuid
 from datetime import date
 
 import pytest
@@ -9,6 +10,7 @@ from app.contexts.academy.domain.roster import (
     RosterFieldMap,
     RosterRecord,
     UnmappedRecord,
+    duplicate_hrd_trainee_ids,
     enrollment_status_of,
     interpret,
     parse_cohort_label,
@@ -75,6 +77,30 @@ def test_interpret_birth_date_is_kept_out_of_source_fields() -> None:
         parsed = interpret("rec1", fields(생년월일=raw), FIELDS)
         assert isinstance(parsed, RosterRecord)
         assert parsed.birth_date == (date(2001, 12, 31) if isinstance(raw, list) else None)
+
+
+def test_interpret_hrd_trainee_id() -> None:
+    """`고유 ID`(12자리 숫자)는 HRD 훈련생 ID 칸으로만, 형식이 틀리면 비우고 표시 (T50)."""
+    assert "고유 ID" in FIELDS.fetch_fields()
+    ok = interpret("rec1", fields(**{"고유 ID": " 100000000001 "}), FIELDS)
+    assert isinstance(ok, RosterRecord)
+    assert (ok.hrd_trainee_id, ok.hrd_trainee_id_invalid) == ("100000000001", False)
+    assert "고유 ID" not in ok.source_fields
+    for raw, invalid in ((None, False), ("", False), ("12345", True), ("A00000000001", True)):
+        parsed = interpret("rec1", fields(**{"고유 ID": raw}), FIELDS)
+        assert isinstance(parsed, RosterRecord)
+        assert (parsed.hrd_trainee_id, parsed.hrd_trainee_id_invalid) == (None, invalid)
+    listed = interpret("rec1", fields(**{"고유 ID": ["100000000002"]}), FIELDS)
+    assert isinstance(listed, RosterRecord)
+    assert listed.hrd_trainee_id == "100000000002"
+
+
+def test_duplicate_hrd_trainee_ids_within_cohort() -> None:
+    c1, c2 = uuid.uuid4(), uuid.uuid4()
+    a, b, c, d, e = (uuid.uuid4() for _ in range(5))
+    entries = [(a, c1, "1"), (b, c1, "1"), (c, c2, "1"), (d, c1, None), (e, c1, "2")]
+    assert duplicate_hrd_trainee_ids(entries) == {a, b}
+    assert duplicate_hrd_trainee_ids([]) == set()
 
 
 def test_interpret_bad_values() -> None:

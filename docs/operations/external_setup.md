@@ -225,10 +225,10 @@ gcloud pubsub subscriptions create oz-meet-events-pull \
 
 ## 10. HRD-Net 훈련기관 API (출결)
 
-공식 출결은 HRD-Net 수강생 출결 API로 확인하고(decisions T38), 수강생과는 훈련생 ID로 연결한다(T46·T47).
+공식 출결은 HRD-Net 수강생 출결 API로 확인하고(decisions T38), 수강생과는 훈련생 ID로 연결한다. 훈련생 ID는 Airtable 수강생 정보의 `고유 ID`를 명단 동기화가 저장한다(T50).
 
 1. 훈련기관 담당자가 발급받은 **HRD-Net(고용24) 훈련기관 API 인증키**를 쓴다. 쓰는 API는 `HRDPOA60_4.jsp` 하나다(수강생 출결 상태 정보, `srchTorgId=student_detail`이면 월별 출결정보). 요청 주소는 실제 API 주소로 302를 보내고 클라이언트가 따라간다.
 2. 환경 변수: `HRD_DRIVER=http`, `HRD_API_KEY=<인증키>`. 키 값은 `.env`나 비밀 저장소에만 둔다. 키는 쿼리 파라미터로 가므로 백엔드는 httpx 요청 로그에서 `authKey` 값을 `***`로 가린다. 로컬 기본값은 `console`(고정 자료, 외부 호출 없음)이다.
 3. 기수마다 학사 > HRD 과정의 **HRD 과정 ID**와 회차가 있어야 한다. 없으면 404 `hrd_course_missing`.
-4. 확인: `docker compose exec api python -m app.cli hrd-check <기수 ID>` — 훈련생 수, 자동 연결 미리 보기(저장하지 않음), 이번 달 출결 행 수, 오늘 입실·퇴실 수와 코드 분포를 건수로만 보여 준다(이름·생년월일은 출력하지 않음). `--link`를 붙이면 연결을 실제로 저장한다. `HRD_DRIVER`가 console이면 `-e HRD_DRIVER=http`로 그 명령만 바꿔 실행할 수 있다.
+4. 확인: `docker compose exec api python -m app.cli hrd-check <기수 ID>` — HRD 훈련생 수와 저장된 훈련생 ID의 일치 수, 이번 달 출결 행 수, 오늘 입실·퇴실 수와 코드 분포를 건수로만 보여 준다(이름·생년월일은 출력하지 않음). `HRD_DRIVER`가 console이면 `-e HRD_DRIVER=http`로 그 명령만 바꿔 실행할 수 있다.
 5. 당일 반영(2026-12-15 확인): 입실·퇴실 시각은 당일 조회에 나오지만 출결 코드는 퇴실 전까지 `02`(결석)이고 일찍 나가면 `05`(조퇴)다. 확정 코드는 다음 날 다시 조회한다(AT-8).

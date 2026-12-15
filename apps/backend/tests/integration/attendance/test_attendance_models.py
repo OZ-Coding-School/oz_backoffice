@@ -425,7 +425,8 @@ async def test_student_pause_allows_open_end_and_same_day() -> None:
 
 
 async def test_roster_saves_keep_attendance_columns() -> None:
-    """T3·T13: 명단 동기화(save·save_many)는 출결 칸을 덮어쓰지 않는다."""
+    """T3·T13: 명단 동기화(save·save_many)는 출결 칸을 덮어쓰지 않는다.
+    HRD 훈련생 ID는 Airtable `고유 ID`라 동기화가 쓴다(T50)."""
     student = make_student(cohort_id=(await create_cohort()).id)
     repo = TortoiseStudentRepository()
     await repo.add(student)
@@ -436,14 +437,14 @@ async def test_roster_saves_keep_attendance_columns() -> None:
         "attendance_paused_from": date(2026, 12, 1),
         "attendance_paused_until": date(2026, 12, 3),
         "attendance_pause_reason": "휴가",
-        "hrd_trainee_id": "T0001",
     }
     await StudentModel.filter(id=student.id).update(**attendance)
     student.name = "이름 바뀜"
+    student.hrd_trainee_id = "100000000001"
     await repo.save(student)
     await repo.save_many([student], now=NOW)
     row = await StudentModel.get(id=student.id)
-    assert row.name == "이름 바뀜"
+    assert (row.name, row.hrd_trainee_id) == ("이름 바뀜", "100000000001")
     assert {k: getattr(row, k) for k in attendance} == attendance
 
 
