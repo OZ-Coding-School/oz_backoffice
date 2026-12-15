@@ -109,6 +109,11 @@ class Settings(BaseSettings):
     # 공공데이터포털 서비스 키 (일반 인증키 Decoding 값)
     holiday_api_key: SecretStr = SecretStr("")
 
+    # HRD-Net 출결 API (decisions T38·T47). console은 고정 자료(개발·테스트)이며,
+    # 운영(environment=production)에서는 연결 안 됨으로 본다(503). 키는 로그·응답에 남기지 않는다
+    hrd_driver: Literal["console", "http"] = "console"
+    hrd_api_key: SecretStr = SecretStr("")
+
     # 출결 감시 Slack·Discord 봇 (decisions T5·T10). console은 호출하지 않는 개발용 드라이버이며,
     # 운영(environment=production)에서는 연결 안 됨으로 본다(503). 토큰은 API로 돌려주지 않는다
     slack_driver: Literal["console", "slack"] = "console"

@@ -3,7 +3,7 @@
 워커:      uv run taskiq worker app.workers.broker:broker <작업 모듈들>
 스케줄러:  uv run taskiq scheduler app.workers.broker:scheduler <작업 모듈들>
 작업 모듈: app.workers.tasks.roster app.workers.tasks.contracts app.workers.tasks.notifications
-          app.workers.tasks.mentoring app.workers.tasks.discord
+          app.workers.tasks.mentoring app.workers.tasks.discord app.workers.tasks.attendance
 (작업 모듈을 함께 넘겨야 등록된다. 새 작업 모듈을 만들면 docker-compose.yml 명령에도 추가한다)
 
 태스크는 각 컨텍스트에서 `@broker.task`로 정의하지 않고, 이 패키지의 tasks 모듈에서
@@ -17,6 +17,7 @@ from tortoise import Tortoise
 
 from app.core.config import get_settings
 from app.core.database import build_tortoise_config
+from app.core.logging import redact_secret_params
 
 _settings = get_settings()
 
@@ -29,6 +30,7 @@ scheduler = TaskiqScheduler(broker=broker, sources=[LabelScheduleSource(broker)]
 
 @broker.on_event(TaskiqEvents.WORKER_STARTUP)
 async def _startup(_: TaskiqState) -> None:
+    redact_secret_params()  # 외부 API 인증키가 httpx 요청 로그에 남지 않게 (T47)
     await Tortoise.init(
         config=build_tortoise_config(_settings.database_url, with_aerich=False),
         _enable_global_fallback=True,
