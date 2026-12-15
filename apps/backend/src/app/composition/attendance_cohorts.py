@@ -191,7 +191,7 @@ class AttendanceCohortsComposer:
                 student_id=student.id,
                 name=student.name,
                 status=str(student.status),
-                birth_date=student.birth_date,
+                hrd_trainee_id=student.hrd_trainee_id,
                 link=RosterLink(
                     zep_nickname=link.zep_nickname,
                     zep_nickname_source=(
@@ -206,7 +206,6 @@ class AttendanceCohortsComposer:
                     paused_from=link.paused_from,
                     paused_until=link.paused_until,
                     pause_reason=link.pause_reason,
-                    hrd_trainee_id=link.hrd_trainee_id,
                 ),
             )
             for student, link in rows
@@ -228,15 +227,9 @@ class AttendanceCohortsComposer:
                 paused_from=link.paused_from,
                 paused_until=link.paused_until,
                 pause_reason=link.pause_reason,
-                hrd_trainee_id=link.hrd_trainee_id,
             ),
             actor_id=actor_id,
         )
-
-    async def set_hrd_trainee_ids(
-        self, changes: list[tuple[uuid.UUID, str | None]], *, actor_id: uuid.UUID | None
-    ) -> None:
-        await self._student_attendance().set_hrd_trainee_ids(changes, actor_id=actor_id)
 
     async def hrd_course(self, cohort_id: uuid.UUID) -> tuple[str, int] | None:
         """기수의 HRD 과정 ID·회차 (T38). 연결된 HRD 회차가 없으면 None."""

@@ -178,8 +178,10 @@ class Student(AggregateRoot):
     - 가입 전에는 `user_id`가 None이다.
       가입 시 이름 + 휴대폰으로 매칭되면 `claim()`으로 회원을 연결한다.
     - 필드 원천:
-      - Airtable: name, phone_number, email, birth_date, hrd_net_status, source_fields
-        → `apply_source()`로만 갱신한다.
+      - Airtable: name, phone_number, email, birth_date, hrd_trainee_id, hrd_net_status,
+        source_fields → `apply_source()`로만 갱신한다.
+    - `hrd_trainee_id`: HRD-Net 훈련생 ID, Airtable `고유 ID`(T50). 기수 안에서 유일하다.
+      형식이 틀리거나 같은 기수에서 겹치면 동기화가 비운다.
       - 백오피스: status, ended_at, end_reason → 동기화가 덮어쓰지 않는다.
     - Airtable 없이 운영진이 직접 등록한 수강생은 `airtable_record_id`가 None이다.
     - (회원, 기수)는 유일하다. 회원 1명이 여러 기수를 들을 수 있다 (재수강).
@@ -193,7 +195,8 @@ class Student(AggregateRoot):
     airtable_record_id: str | None = None
     phone_number: str | None = None
     email: str | None = None
-    birth_date: date | None = None  # HRD 훈련생 연결용 (T46)
+    birth_date: date | None = None  # Airtable `생년월일` (T46)
+    hrd_trainee_id: str | None = None  # HRD-Net 훈련생 ID = Airtable `고유 ID` (T50)
     source_fields: dict[str, Any] | None = None
     synced_at: datetime | None = None
     is_removed_in_source: bool = False
@@ -210,6 +213,11 @@ class Student(AggregateRoot):
         _require(
             self.airtable_record_id is None or bool(self.airtable_record_id.strip()),
             "Airtable 레코드 ID가 비어 있습니다.",
+            "invalid_student",
+        )
+        _require(
+            self.hrd_trainee_id is None or 0 < len(self.hrd_trainee_id.strip()) <= 32,
+            "HRD 훈련생 ID는 32자까지입니다.",
             "invalid_student",
         )
         _require(
@@ -242,16 +250,22 @@ class Student(AggregateRoot):
         source_fields: dict[str, Any],
         synced_at: datetime,
         birth_date: date | None = None,
+        hrd_trainee_id: str | None = None,
     ) -> None:
         """Airtable 동기화 값을 반영한다. 백오피스가 관리하는 수강 상태는 바꾸지 않는다."""
         self.name = normalize_name(name)
         self.phone_number = normalize_phone(phone_number) if phone_number else None
         self.email = (email.strip().lower() or None) if email else None
         self.birth_date = birth_date
+        self.hrd_trainee_id = hrd_trainee_id
         self.hrd_net_status = hrd_net_status
         self.source_fields = source_fields
         self.synced_at = synced_at
         self.is_removed_in_source = False
+
+    def clear_hrd_trainee_id(self) -> None:
+        """같은 기수에서 HRD 훈련생 ID가 겹칠 때 동기화가 비운다 (T50)."""
+        self.hrd_trainee_id = None
 
     def sync_enrollment(
         self, status: EnrollmentStatus, *, ended_on: date | None, reason: str | None
@@ -363,7 +377,6 @@ class StudentAttendanceLink:
       닉네임과 출처는 함께 있거나 함께 없다.
       `zep_nickname_changed_at`은 자동 값이 바뀐 시각(읽기용).
     - 일시 감시 제외: 시작일과 사유가 함께 있어야 하고, 끝일은 비울 수 있다(끝 없음).
-    - `hrd_trainee_id`: HRD-Net 훈련생 ID (T46·T47). 기수 안에서 유일.
     """
 
     zep_nickname: str | None = None
@@ -373,15 +386,9 @@ class StudentAttendanceLink:
     paused_from: date | None = None
     paused_until: date | None = None
     pause_reason: str | None = None
-    hrd_trainee_id: str | None = None
 
     def __post_init__(self) -> None:
         code = "invalid_student_attendance"
-        _require(
-            self.hrd_trainee_id is None or 0 < len(self.hrd_trainee_id.strip()) <= 32,
-            "HRD 훈련생 ID는 32자까지입니다.",
-            code,
-        )
         _require(
             self.zep_nickname is None or 0 < len(self.zep_nickname.strip()) <= ZEP_NICKNAME_MAX,
             f"ZEP 닉네임은 {ZEP_NICKNAME_MAX}자까지입니다.",

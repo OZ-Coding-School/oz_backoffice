@@ -7,10 +7,6 @@ GET  /admin/cohorts/{cohort_id}/attendance/discord/members        기수 디스�
                                                                  (roster.read, AT-4b)
 POST /admin/cohorts/{cohort_id}/attendance/discord/test           시험 DM — 운영진 본인에게만
                                                                  (roster.manage, T31)
-POST /admin/cohorts/{cohort_id}/attendance/hrd/link               HRD 자동 연결 (roster.manage, T47)
-GET  /admin/cohorts/{cohort_id}/attendance/hrd/trainees           HRD 훈련생 목록 (roster.read)
-PUT  /admin/cohorts/{cohort_id}/attendance/roster/{student_id}/hrd  HRD 수동 연결·해제
-                                                                 (roster.manage)
 POST /admin/cohorts/{cohort_id}/attendance/hrd/sync               날짜별 HRD 다시 동기화
                                                                  (monitor.manage, T49)
 """
@@ -30,11 +26,6 @@ from app.contexts.attendance.application.discord_tools import (
     AttendanceDiscordService,
     DiscordToolsDirectory,
 )
-from app.contexts.attendance.application.hrd_link import (
-    HrdLinkDirectory,
-    HrdLinkService,
-    HrdTraineeView,
-)
 from app.contexts.attendance.application.hrd_sync import (
     HrdAttendanceSyncService,
     HrdSyncDirectory,
@@ -48,7 +39,6 @@ from app.contexts.attendance.application.roster import (
     RosterLink,
 )
 from app.contexts.attendance.domain.enums import LogCategory
-from app.contexts.attendance.domain.hrd_link import UnlinkedReason
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseAttendanceSettingsRepository,
@@ -96,19 +86,6 @@ def get_discord_service(
 
 DiscordDep = Annotated[AttendanceDiscordService, Depends(get_discord_service)]
 
-
-def get_hrd_link_service(
-    request: Request,
-    settings: Annotated[Settings, Depends(get_app_settings)],
-    http: Annotated[httpx.AsyncClient, Depends(get_http_client)],
-) -> HrdLinkService:
-    return HrdLinkService(
-        directory=cast("HrdLinkDirectory", request.app.state.attendance_cohorts),
-        source=build_hrd_client(settings, http),
-    )
-
-
-HrdDep = Annotated[HrdLinkService, Depends(get_hrd_link_service)]
 
 MonitorManager = Annotated[
     User, Depends(require_permission("attendance.monitor.manage", cohort_param="cohort_id"))
@@ -171,7 +148,9 @@ class AttendanceRosterEntryResponse(BaseModel):
     paused_from: date | None
     paused_until: date | None
     pause_reason: str | None
-    hrd_trainee_id: str | None = Field(description="연결된 HRD-Net 훈련생 ID (없으면 연결 안 됨)")
+    hrd_trainee_id: str | None = Field(
+        description="HRD-Net 훈련생 ID. 명단 동기화가 Airtable `고유 ID`로 채움 (없으면 null, T50)"
+    )
     monitored: bool = Field(description="오늘 감시 대상인지")
     excluded_reason: ExcludedReason | None = Field(
         description="not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간"
@@ -192,7 +171,7 @@ class AttendanceRosterEntryResponse(BaseModel):
             paused_from=link.paused_from,
             paused_until=link.paused_until,
             pause_reason=link.pause_reason,
-            hrd_trainee_id=link.hrd_trainee_id,
+            hrd_trainee_id=s.hrd_trainee_id,
             monitored=e.monitored,
             excluded_reason=e.excluded_reason,
         )
@@ -329,105 +308,7 @@ async def send_discord_test(
     return AttendanceDiscordTestResponse(sent=result.sent, content=result.content)
 
 
-# ---------------------------------------------------------------- HRD 연결 (AT-7b, T47)
-class HrdTraineeResponse(BaseModel):
-    trainee_id: str = Field(description="HRD-Net 훈련생 ID")
-    name: str
-    birth_date: date | None
-    status_name: str = Field(description="HRD 훈련생 상태 (훈련중·중도탈락·정상수료…)")
-    student_id: uuid.UUID | None = Field(description="연결된 이 기수 수강생 (없으면 null)")
-
-    @classmethod
-    def of(cls, t: HrdTraineeView) -> "HrdTraineeResponse":
-        return cls(
-            trainee_id=t.trainee_id,
-            name=t.name,
-            birth_date=t.birth_date,
-            status_name=t.status_name,
-            student_id=t.student_id,
-        )
-
-
-class HrdUnlinkedStudentResponse(BaseModel):
-    student_id: uuid.UUID
-    name: str
-    reason: UnlinkedReason = Field(
-        description="no_birth_date 생년월일 없음 · not_found 못 찾음 · ambiguous 여럿 맞음"
-    )
-
-
-class HrdLinkResultResponse(BaseModel):
-    linked: int = Field(description="이번에 새로 연결한 수강생 수")
-    already_linked: int = Field(description="이미 연결돼 있던 수강생 수")
-    unlinked: list[HrdUnlinkedStudentResponse]
-    hrd_only: list[HrdTraineeResponse] = Field(
-        description="어느 수강생과도 연결되지 않은 HRD 훈련생"
-    )
-
-
-class HrdTraineesResponse(BaseModel):
-    items: list[HrdTraineeResponse]
-
-
-class HrdLinkRequest(BaseModel):
-    trainee_id: str | None = Field(
-        max_length=32, description="연결할 HRD 훈련생 ID (null이면 연결 해제)"
-    )
-
-
-@router.post("/cohorts/{cohort_id}/attendance/hrd/link", response_model=HrdLinkResultResponse)
-async def link_hrd_trainees(
-    cohort_id: uuid.UUID, admin: RosterManager, service: HrdDep
-) -> HrdLinkResultResponse:
-    """HRD 수강생 출결 상태 API를 불러 이름 + 생년월일로 수강생과 자동 연결한다(T47).
-    이미 연결된 수강생·훈련생은 건드리지 않는다. 기수에 HRD 과정 ID·회차가 없으면 404
-    `hrd_course_missing`, HRD 설정이 없으면 503 `hrd_not_configured`, 호출이 실패하면 503
-    `hrd_unavailable`."""
-    result = await service.auto_link(cohort_id, actor_id=admin.id)
-    return HrdLinkResultResponse(
-        linked=result.linked,
-        already_linked=result.already_linked,
-        unlinked=[
-            HrdUnlinkedStudentResponse(student_id=u.student_id, name=u.name, reason=u.reason)
-            for u in result.unlinked
-        ],
-        hrd_only=[HrdTraineeResponse.of(t) for t in result.hrd_only],
-    )
-
-
-@router.get("/cohorts/{cohort_id}/attendance/hrd/trainees", response_model=HrdTraineesResponse)
-async def get_hrd_trainees(
-    cohort_id: uuid.UUID, _: RosterReader, service: HrdDep
-) -> HrdTraineesResponse:
-    """그 기수의 HRD 훈련생(HRD 응답 순서)과 연결된 수강생. 수동 연결에서 고를 때 쓴다.
-    오류는 자동 연결과 같다."""
-    return HrdTraineesResponse(
-        items=[HrdTraineeResponse.of(t) for t in await service.trainees(cohort_id)]
-    )
-
-
-@router.put(
-    "/cohorts/{cohort_id}/attendance/roster/{student_id}/hrd",
-    response_model=AttendanceRosterEntryResponse,
-)
-async def set_hrd_link(
-    cohort_id: uuid.UUID,
-    student_id: uuid.UUID,
-    body: HrdLinkRequest,
-    admin: RosterManager,
-    service: HrdDep,
-    roster: ServiceDep,
-) -> AttendanceRosterEntryResponse:
-    """수강생 한 명을 HRD 훈련생과 손으로 연결하거나(trainee_id) 해제한다(null). 이 기수의
-    HRD 훈련생이 아니면 404 `hrd_trainee_not_found`, 다른 수강생에게 연결돼 있으면 409
-    `attendance_hrd_trainee_taken`. 해제는 HRD를 부르지 않는다."""
-    await service.set_link(cohort_id, student_id, body.trainee_id, actor_id=admin.id)
-    view = await roster.roster(cohort_id)
-    return AttendanceRosterEntryResponse.of(
-        next(e for e in view.entries if e.student.student_id == student_id)
-    )
-
-
+# ---------------------------------------------------------------- HRD 다시 동기화 (AT-8b, T49)
 class HrdSyncRequest(BaseModel):
     date: dt.date = Field(description="다시 동기화할 날짜 (한국 날짜, 오늘까지)")
 

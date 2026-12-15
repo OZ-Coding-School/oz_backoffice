@@ -38,6 +38,7 @@ from app.contexts.academy.domain.roster import (
     RosterRecord,
     UnmappedRecord,
     cohort_formula,
+    duplicate_hrd_trainee_ids,
     interpret,
     prefixes_formula,
 )
@@ -79,6 +80,7 @@ def _changes(student: Student) -> tuple[Any, ...]:
         student.phone_number,
         student.email,
         student.birth_date,
+        student.hrd_trainee_id,
         student.hrd_net_status,
         student.status,
         student.ended_at,
@@ -305,6 +307,8 @@ class RosterSyncService:
         changed: list[Student] = []
         unmapped: list[UnmappedRecord] = list(master_unmapped)
         seen: set[str] = set()
+        synced: dict[uuid.UUID, tuple[Student, RosterRecord]] = {}
+        before_values: dict[uuid.UUID, tuple[Any, ...]] = {}
         for record_id, fields in fetched:
             seen.add(record_id)
             interpreted = interpret(record_id, fields, self._fields)
@@ -329,12 +333,18 @@ class RosterSyncService:
             if cohort is None:
                 unmapped.append(_unmapped(interpreted, "cohort_not_found", student))
                 continue
-            if student is None:
-                created.append(self._new_student(interpreted, cohort, now))
-                continue
-            if student.cohort_id != cohort.id:
+            if student is not None and student.cohort_id != cohort.id:
                 unmapped.append(_unmapped(interpreted, "cohort_changed", student))
                 continue
+            if interpreted.hrd_trainee_id_invalid:
+                unmapped.append(_unmapped(interpreted, "invalid_hrd_trainee_id", student))
+            if student is None:
+                new_student = self._new_student(interpreted, cohort, now)
+                created.append(new_student)
+                synced[new_student.id] = (new_student, interpreted)
+                continue
+            synced[student.id] = (student, interpreted)
+            before_values[student.id] = _changes(student)
             before = _changes(student)
             identity_before = (student.name, student.phone_number)
             student.apply_source(
@@ -342,6 +352,7 @@ class RosterSyncService:
                 phone_number=interpreted.phone_number,
                 email=interpreted.email,
                 birth_date=interpreted.birth_date,
+                hrd_trainee_id=interpreted.hrd_trainee_id,
                 hrd_net_status=interpreted.hrd_status,
                 source_fields=interpreted.source_fields,
                 synced_at=now,
@@ -371,8 +382,37 @@ class RosterSyncService:
         for student in removed:
             student.mark_removed_in_source()
 
-        await self._students.add_many(created)
+        # 같은 기수에서 HRD 훈련생 ID가 겹치면 모두 비운다 (T50). 이번에 받지 않은 수강생
+        # (원천 삭제 등)의 예전 값도 함께 본다.
+        touched = {s.cohort_id for s, _ in synced.values()}
+        removed_by_id = {s.id: s for s in removed}
+        others = [
+            removed_by_id.get(s.id, s)  # 원천 삭제로 저장할 객체를 그대로 고친다
+            for s in await self._students.list_sourced_by_cohorts(list(touched))
+            if s.id not in synced
+        ]
+        pool = [s for s, _ in synced.values()] + others
+        duplicates = duplicate_hrd_trainee_ids((s.id, s.cohort_id, s.hrd_trainee_id) for s in pool)
+        changed_ids = {s.id for s in [*changed, *removed]}
+        created_ids = {s.id for s in created}
+        for student in pool:
+            if student.id not in duplicates:
+                continue
+            student.clear_hrd_trainee_id()
+            if student.id in synced:
+                unmapped.append(
+                    _unmapped(synced[student.id][1], "duplicate_hrd_trainee_id", student)
+                )
+            if student.id in created_ids or student.id in changed_ids:
+                continue
+            if student.id in before_values and _changes(student) == before_values[student.id]:
+                continue  # 이미 비어 있었다
+            changed.append(student)
+            changed_ids.add(student.id)
+
+        # 바뀐 행을 먼저 저장해야 새 수강생이 옮겨 간 HRD 훈련생 ID와 겹치지 않는다
         await self._students.save_many([*changed, *removed], now=now)
+        await self._students.add_many(created)
         # ZEP 닉네임 자동 계산 (T33): 범위의 기수 + 새 수강생이 들어간 기수
         await self._nicknames.refresh(
             {c.id for c in scope.cohorts} | {s.cohort_id for s in created}
@@ -394,6 +434,7 @@ class RosterSyncService:
             phone_number=record.phone_number,
             email=record.email,
             birth_date=record.birth_date,
+            hrd_trainee_id=record.hrd_trainee_id,
             hrd_net_status=record.hrd_status,
             source_fields=record.source_fields,
             synced_at=now,

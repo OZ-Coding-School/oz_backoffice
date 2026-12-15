@@ -181,9 +181,9 @@ class HrdAttendanceSyncService:
             for record in await self._source.monthly_attendance(*course, year, month):
                 by_day[record.day].append(record)
         linked = {
-            s.link.hrd_trainee_id: s.student_id
+            s.hrd_trainee_id: s.student_id
             for s in await self._directory.roster(cohort_id)
-            if s.link.hrd_trainee_id
+            if s.hrd_trainee_id
         }
         return [
             await self._apply(cohort_id, day, by_day.get(day, []), linked, recheck=recheck)

@@ -458,3 +458,76 @@ async def test_students_are_mapped_by_cohort_record_link() -> None:
     # 과정 범위 동기화에서 다른 과정 기수를 가리키는 링크는 범위 밖이라 건너뛴다
     other = await _run(service(source), RosterSyncScope.BOOTCAMP, bootcamp_id=bootcamp.id)
     assert other.unmapped_count == 0
+
+
+def uid(value: Any) -> dict[str, Any]:
+    return {"고유 ID": value}
+
+
+async def test_hrd_trainee_id_from_unique_id_field() -> None:
+    """`고유 ID` → HRD 훈련생 ID (T50): 형식 오류·같은 기수 중복은 비우고 매핑 실패에 남긴다."""
+    _, (c1, c2) = await _bootcamp_with_prefix("헬스케어", 1, 2)
+    source = FakeRosterSource()
+    source.put("rec1", **record("김오즈", "헬스케어 1기", **uid("100000000001")))
+    source.put("rec2", **record("이오즈", "헬스케어 1기", **uid("100000000002")))
+    source.put("rec3", **record("박오즈", "헬스케어 1기", **uid("12345")))  # 형식 오류
+    source.put("rec4", **record("최오즈", "헬스케어 2기", **uid("100000000001")))  # 다른 기수
+    source.put("rec5", **record("정오즈", "헬스케어 1기"))  # 비어 있음
+    svc = service(source)
+
+    run = await _run(svc, RosterSyncScope.ALL)
+    assert run.status is RosterSyncStatus.SUCCEEDED, run.error_message
+    s1, s2 = await _students(c1), await _students(c2)
+    ids = {k: v.hrd_trainee_id for k, v in s1.items()}
+    assert ids == {"rec1": "100000000001", "rec2": "100000000002", "rec3": None, "rec5": None}
+    assert s2["rec4"].hrd_trainee_id == "100000000001"
+    assert [(u["airtable_record_id"], u["reason"]) for u in run.unmapped_records] == [
+        ("rec3", "invalid_hrd_trainee_id")
+    ]
+    assert "고유 ID" not in (s1["rec1"].source_fields or {})
+
+    # 두 수강생이 값을 맞바꿔도 기수 안 유일 제약에 걸리지 않는다
+    source.put("rec1", **record("김오즈", "헬스케어 1기", **uid("100000000002")))
+    source.put("rec2", **record("이오즈", "헬스케어 1기", **uid("100000000001")))
+    swapped = await _run(svc, RosterSyncScope.ALL)
+    assert swapped.status is RosterSyncStatus.SUCCEEDED, swapped.error_message
+    s1 = await _students(c1)
+    assert (s1["rec1"].hrd_trainee_id, s1["rec2"].hrd_trainee_id) == (
+        "100000000002",
+        "100000000001",
+    )
+
+    # 같은 기수에서 겹치면 둘 다 비운다 (새 수강생도)
+    source.put("rec5", **record("정오즈", "헬스케어 1기", **uid("100000000002")))
+    source.put("rec6", **record("강오즈", "헬스케어 1기", **uid("100000000001")))
+    duplicated = await _run(svc, RosterSyncScope.ALL)
+    assert duplicated.status is RosterSyncStatus.SUCCEEDED, duplicated.error_message
+    s1 = await _students(c1)
+    assert {k: v.hrd_trainee_id for k, v in s1.items()} == {
+        "rec1": None,
+        "rec2": None,
+        "rec3": None,
+        "rec5": None,
+        "rec6": None,
+    }
+    reasons = {(u["airtable_record_id"], u["reason"]) for u in duplicated.unmapped_records}
+    assert reasons == {
+        ("rec3", "invalid_hrd_trainee_id"),
+        *((r, "duplicate_hrd_trainee_id") for r in ("rec1", "rec2", "rec5", "rec6")),
+    }
+
+    # 원천에서 지워진 수강생의 예전 값과 겹쳐도 비운다
+    for r in ("rec5", "rec6"):
+        del source.records[r]
+    source.put("rec1", **record("김오즈", "헬스케어 1기", **uid("100000000001")))
+    source.put("rec2", **record("이오즈", "헬스케어 1기", **uid("100000000002")))
+    await _run(svc, RosterSyncScope.ALL)
+    del source.records["rec2"]
+    source.put("rec7", **record("윤오즈", "헬스케어 1기", **uid("100000000002")))
+    later = await _run(svc, RosterSyncScope.ALL)
+    s1 = await _students(c1)
+    assert (s1["rec2"].is_removed_in_source, s1["rec2"].hrd_trainee_id) == (True, None)
+    assert s1["rec7"].hrd_trainee_id is None
+    assert ("rec7", "duplicate_hrd_trainee_id") in {
+        (u["airtable_record_id"], u["reason"]) for u in later.unmapped_records
+    }

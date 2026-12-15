@@ -172,7 +172,6 @@ ATTENDANCE_LINK_COLUMNS = {
     "paused_from": "attendance_paused_from",
     "paused_until": "attendance_paused_until",
     "pause_reason": "attendance_pause_reason",
-    "hrd_trainee_id": "hrd_trainee_id",
 }
 
 
@@ -187,6 +186,7 @@ class TortoiseStudentRepository(TortoiseRepository[Student, StudentModel]):
         "phone_number",
         "email",
         "birth_date",
+        "hrd_trainee_id",
         "hrd_net_status",
         "source_fields",
         "synced_at",
@@ -242,6 +242,9 @@ class TortoiseStudentRepository(TortoiseRepository[Student, StudentModel]):
     async def save_many(self, students: list[Student], *, now: datetime) -> None:
         if not students:
             return
+        # HRD 훈련생 ID는 기수 안에서 유일하다. 수강생끼리 값을 맞바꾸면 한 문장 안에서도 겹치므로
+        # 먼저 비우고 다시 쓴다 (T50, 호출하는 쪽 트랜잭션 안)
+        await StudentModel.filter(id__in=[s.id for s in students]).update(hrd_trainee_id=None)
         rows = [StudentModel(id=s.id, **self.to_values(s), updated_at=now) for s in students]
         await StudentModel.bulk_update(rows, fields=[*self.fields, "updated_at"], batch_size=500)
 
@@ -272,11 +275,6 @@ class TortoiseStudentRepository(TortoiseRepository[Student, StudentModel]):
         try:
             await StudentModel.filter(id=student_id).update(**values)
         except IntegrityError as exc:
-            if "uid_students_cohort__59f64f" in str(exc) or "hrd_trainee_id" in str(exc):
-                raise ConflictError(
-                    "같은 기수의 다른 수강생에게 연결된 HRD 훈련생입니다.",
-                    code="attendance_hrd_trainee_taken",
-                ) from exc
             if "uid_students_cohort__27013c" in str(exc) or "zep_nickname" in str(exc):
                 raise ConflictError(
                     "같은 기수에 같은 ZEP 닉네임이 있습니다.", code="attendance_nickname_taken"
