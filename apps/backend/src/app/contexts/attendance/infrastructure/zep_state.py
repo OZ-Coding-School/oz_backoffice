@@ -3,13 +3,15 @@
 수강생 현재 상태는 DB `attendance_presences`에 둔다(T53 ⑥). Redis에는 잃어도 되는 것만 둔다.
 - `oz:attendance:due`: 다음 확인 시각 정렬 집합(멤버 `{cohort_id}:{student_id}`, 1분 작업이 쓴다).
 - `oz:attendance:lock:{cohort_id}:{student_id}`: 수강생 잠금 10초. 잡지 못하면 잠깐 기다린다.
+- `oz:attendance:lock:tick`: 1분 작업을 한 번에 하나만 (AT-11). 못 잡으면 그 회차는 건너뛴다.
 """
 
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import cast
 
 from redis.asyncio import Redis
 
@@ -19,6 +21,8 @@ LOCK_TTL_MS = 10_000
 LOCK_WAIT_SECONDS = 5.0
 LOCK_RETRY_SECONDS = 0.05
 DUE_KEY = "oz:attendance:due"
+TICK_LOCK_KEY = "oz:attendance:lock:tick"
+TICK_LEASE_MS = 120_000  # 1분 작업 상한 (다음 회차와 겹치면 다음 회차가 건너뜀)
 
 
 def due_member(cohort_id: uuid.UUID, student_id: uuid.UUID) -> str:
@@ -37,6 +41,33 @@ class RedisZepCoordinator:
             await self._redis.zrem(DUE_KEY, member)
         else:
             await self._redis.zadd(DUE_KEY, {member: due.timestamp()})
+
+    async def due_until(self, now: datetime) -> list[tuple[uuid.UUID, uuid.UUID, datetime]]:
+        """확인 시각이 `now` 이하인 (기수, 수강생, 확인 시각), 이른 순."""
+        rows = await self._redis.zrangebyscore(DUE_KEY, "-inf", now.timestamp(), withscores=True)
+        found = []
+        for member, score in cast("list[tuple[str | bytes, float]]", rows):
+            parsed = _parse_member(_text(member))
+            if parsed is not None:
+                found.append((*parsed, datetime.fromtimestamp(float(score), UTC)))
+        return found
+
+    async def due_of(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> datetime | None:
+        score = await self._redis.zscore(DUE_KEY, due_member(cohort_id, student_id))
+        return None if score is None else datetime.fromtimestamp(score, UTC)
+
+    @asynccontextmanager
+    async def tick(self) -> AsyncIterator[bool]:
+        """1분 작업 단일 실행 잠금. 못 잡으면 False."""
+        token = uuid.uuid4().hex
+        acquired = bool(await self._redis.set(TICK_LOCK_KEY, token, nx=True, px=TICK_LEASE_MS))
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                value = await self._redis.get(TICK_LOCK_KEY)
+                if value is not None and _text(value) == token:
+                    await self._redis.delete(TICK_LOCK_KEY)
 
     @asynccontextmanager
     async def lock(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> AsyncIterator[None]:
@@ -57,6 +88,14 @@ class RedisZepCoordinator:
             value = await self._redis.get(key)
             if value is not None and _text(value) == token:
                 await self._redis.delete(key)
+
+
+def _parse_member(member: str) -> tuple[uuid.UUID, uuid.UUID] | None:
+    cohort, _, student = member.partition(":")
+    try:
+        return uuid.UUID(cohort), uuid.UUID(student)
+    except ValueError:
+        return None
 
 
 def _text(value: str | bytes) -> str:
