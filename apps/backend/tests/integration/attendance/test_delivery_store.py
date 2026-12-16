@@ -15,6 +15,7 @@ from app.contexts.attendance.domain.enums import (
     DeliveryStatus,
     HistoryType,
 )
+from app.contexts.attendance.domain.summary import summary_delivery_id
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.models import (
     AttendanceDeliveryModel,
@@ -224,3 +225,41 @@ async def test_console_messages_are_not_updated() -> None:
     row = await AttendanceDeliveryModel.get(id=delivery_id)
     assert row.update_due_at is None
     assert await STORE.claim_update(NOW) is None
+
+
+async def test_enqueue_and_claim_summary() -> None:
+    cohort_id, _ = await _owner()
+    no_settings = (await create_cohort()).id
+    yesterday = DAY - timedelta(days=1)
+    targets = [(cohort_id, yesterday), (no_settings, yesterday)]
+
+    assert await STORE.enqueue_summaries(targets, NOW) == 1  # 설정이 없는 기수는 건너뜀
+    assert await STORE.enqueue_summaries(targets, NOW) == 0  # 이미 있으면 건너뜀
+    assert await STORE.enqueue_summaries([], NOW) == 0
+    row = await AttendanceDeliveryModel.get(id=summary_delivery_id(cohort_id, yesterday))
+    assert (row.kind, row.status, row.message) == (
+        DeliveryKind.DAILY_SUMMARY,
+        DeliveryStatus.PENDING,
+        {"date": "2026-12-09"},
+    )
+    assert row.history_id is None  # type: ignore[attr-defined]
+
+    assert await STORE.claim_alert(NOW) is None  # 즉시 알림 잡기는 요약을 잡지 않는다
+    job = await STORE.claim_summary(NOW)
+    assert job is not None
+    assert (job.cohort_id, job.day, job.attempts, job.claimed_at) == (
+        cohort_id,
+        yesterday,
+        1,
+        NOW,
+    )
+    assert await STORE.claim_summary(NOW) is None
+    await STORE.finish_alert(
+        job, SendOutcome(DeliveryStatus.SENT), channel_id="C1", ts="1.2", now=NOW
+    )
+    row = await AttendanceDeliveryModel.get(id=job.id)
+    assert (row.status, row.provider_channel_id, row.provider_message_id) == (
+        DeliveryStatus.SENT,
+        "C1",
+        "1.2",
+    )

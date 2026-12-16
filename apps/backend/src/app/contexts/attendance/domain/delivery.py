@@ -10,7 +10,7 @@
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from app.contexts.attendance.domain.enums import DeliveryStatus
 
@@ -33,6 +33,17 @@ class AlertJob:
     cohort_id: uuid.UUID
     history_id: uuid.UUID
     attempts: int  # 이번 시도를 센 값
+    claimed_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SummaryJob:
+    """보내려고 잡은 아침 요약 한 건 (AT-13b-2). 기록은 즉시 알림과 같이 `claimed_at`으로."""
+
+    id: str
+    cohort_id: uuid.UUID
+    day: date  # 요약할 날 (전날)
+    attempts: int
     claimed_at: datetime
 
 

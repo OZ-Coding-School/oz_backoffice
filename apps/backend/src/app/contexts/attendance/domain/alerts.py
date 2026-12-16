@@ -117,28 +117,40 @@ def title(history: HistoryRecord) -> str:
 def evidence(history: HistoryRecord, break_limit_minutes: int) -> str:
     """근거 줄 (시각 · 무엇이 있었는지)."""
     at = _at(history.occurred_at)
+    found = detail(history, break_limit_minutes)
+    return f"{at} · {found}" if found else at
+
+
+def detail(history: HistoryRecord, break_limit_minutes: int) -> str | None:
+    """근거에서 시각을 뺀 설명. 없으면 None."""
     interval = history.interval
     match history.type:
         case HistoryType.ZEP_LATE_ENTRY:
-            return f"{at} · 이 시각까지 ZEP 입실·카메라 ON이 없음"
+            return "이 시각까지 ZEP 입실·카메라 ON이 없음"
         case HistoryType.BREAK_OVER_LIMIT if interval is not None:
             span = (
                 f"{_hm(interval.started_at)}~{_hm(interval.ended_at)} ({interval.minutes}분)"
                 if interval.ended_at is not None
                 else f"{_hm(interval.started_at)}부터"
             )
-            return f"{at} · 카메라 OFF {span} / 제한 {break_limit_minutes}분"
+            return f"카메라 OFF {span} / 제한 {break_limit_minutes}분"
         case HistoryType.DAILY_BREAK_EXCEEDED:
-            return f"{at} · 오늘 휴식 합계가 하루 총량을 넘음"
+            return "오늘 휴식 합계가 하루 총량을 넘음"
         case HistoryType.EARLY_EXIT if interval is not None:
-            return f"{at} · {_hm(interval.started_at)} ZEP 퇴장 후 돌아오지 않음"
+            return f"{_hm(interval.started_at)} ZEP 퇴장 후 돌아오지 않음"
         case HistoryType.REENTRY if interval is not None and interval.ended_at is not None:
             return (
-                f"{at} · ZEP 퇴장 {_hm(interval.started_at)} → 재입장 "
+                f"ZEP 퇴장 {_hm(interval.started_at)} → 재입장 "
                 f"{_hm(interval.ended_at)} ({interval.minutes}분)"
             )
+        case HistoryType.LATE_CHECKOUT:
+            return "퇴실 마감 뒤 HRD 퇴실"
+        case HistoryType.NO_CHECKOUT:
+            return "퇴실 마감까지 HRD 퇴실 기록 없음"
+        case HistoryType.NO_PARTICIPATION:
+            return "그날 ZEP 입실 + 카메라 ON이 한 번도 없음"
         case _:
-            return at
+            return None
 
 
 def processed_line(history: HistoryRecord, checked_by_name: str | None) -> str | None:

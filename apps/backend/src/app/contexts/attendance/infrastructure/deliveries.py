@@ -20,6 +20,7 @@ from app.contexts.attendance.domain.delivery import (
     SEND_LEASE,
     AlertJob,
     SendOutcome,
+    SummaryJob,
     UpdateJob,
 )
 from app.contexts.attendance.domain.enums import DeliveryKind, DeliveryStatus
@@ -40,6 +41,23 @@ WHERE h.attend_date = $1
   AND h.needs_check
   AND h.type = ANY($4::text[])
   AND NOT EXISTS (SELECT 1 FROM attendance_deliveries d WHERE d.history_id = h.id)
+ON CONFLICT (id) DO NOTHING
+RETURNING id
+"""
+
+_ENQUEUE_SUMMARIES = """
+INSERT INTO attendance_deliveries
+    (id, cohort_id, kind, channel, history_id, delivery_revision, message, status, due_at,
+     attempts, transitions, update_attempts, manual_retries, created_at)
+SELECT encode(sha256(convert_to(
+           'DAILY_SUMMARY:' || t.cohort_id::text || ':' || t.day::text || ':SLACK', 'UTF8')),
+           'hex'),
+       t.cohort_id, 'DAILY_SUMMARY', 'SLACK', NULL, s.delivery_revision,
+       jsonb_build_object('date', t.day::text), 'PENDING',
+       $3, 0, jsonb_build_array(jsonb_build_object('at', $4::text, 'status', 'PENDING')),
+       0, 0, $3
+FROM unnest($1::uuid[], $2::date[]) AS t(cohort_id, day)
+JOIN attendance_settings s ON s.cohort_id = t.cohort_id
 ON CONFLICT (id) DO NOTHING
 RETURNING id
 """
@@ -66,6 +84,21 @@ WHERE d.id = (
     FOR UPDATE SKIP LOCKED
 )
 RETURNING d.id, d.cohort_id, d.history_id, d.attempts, d.sending_at
+"""
+
+_CLAIM_SUMMARY = """
+UPDATE attendance_deliveries d
+SET status = 'SENDING', attempts = d.attempts + 1, sending_at = $1, lease_until = $2,
+    transitions = d.transitions || jsonb_build_array(
+        jsonb_build_object('at', $3::text, 'status', 'SENDING'))
+WHERE d.id = (
+    SELECT id FROM attendance_deliveries
+    WHERE status = 'PENDING' AND kind = 'DAILY_SUMMARY' AND due_at <= $1
+    ORDER BY due_at, id
+    LIMIT 1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING d.id, d.cohort_id, (d.message ->> 'date')::date AS day, d.attempts, d.sending_at
 """
 
 _FINISH_ALERT = """
@@ -111,6 +144,15 @@ class TortoiseDeliveryStore:
         types = sorted(t.value for t in IN_CLASS_ALERT_TYPES)
         return len(await _query(_ENQUEUE, [day, now, now.isoformat(), types]))
 
+    async def enqueue_summaries(
+        self, targets: Sequence[tuple[uuid.UUID, date]], now: datetime
+    ) -> int:
+        if not targets:
+            return 0
+        cohort_ids = [c for c, _ in targets]
+        days = [d for _, d in targets]
+        return len(await _query(_ENQUEUE_SUMMARIES, [cohort_ids, days, now, now.isoformat()]))
+
     async def expire_leases(self, now: datetime) -> int:
         return len(await _query(_EXPIRE, [now, now.isoformat()]))
 
@@ -127,9 +169,22 @@ class TortoiseDeliveryStore:
             claimed_at=row["sending_at"],
         )
 
+    async def claim_summary(self, now: datetime) -> SummaryJob | None:
+        rows = await _query(_CLAIM_SUMMARY, [now, now + SEND_LEASE, now.isoformat()])
+        if not rows:
+            return None
+        row = rows[0]
+        return SummaryJob(
+            id=row["id"],
+            cohort_id=row["cohort_id"],
+            day=row["day"],
+            attempts=row["attempts"],
+            claimed_at=row["sending_at"],
+        )
+
     async def finish_alert(
         self,
-        job: AlertJob,
+        job: AlertJob | SummaryJob,
         outcome: SendOutcome,
         *,
         channel_id: str | None,

@@ -27,6 +27,7 @@ from app.contexts.attendance.domain.alerts import (
 from app.contexts.attendance.domain.enums import BreakKind, CheckResult, CheckStatus, HistoryType
 from app.contexts.attendance.domain.history_check import HistoryRecord
 from app.contexts.attendance.domain.state import IntervalRow
+from app.contexts.attendance.domain.summary import MAX_STUDENTS, SummaryContext, render_summary
 from app.shared.time import KST
 
 pytestmark = pytest.mark.unit
@@ -200,3 +201,38 @@ def test_render_processed_replaces_buttons_with_line() -> None:
     assert "담당" not in message.blocks[1]["elements"][0]["text"]
     assert [b["type"] for b in message.blocks] == ["section", "context", "context"]
     assert message.blocks[2]["elements"][0]["text"] == "✅ 정정 불필요 · 김조교 · 12/10(목) 15:00"
+
+
+def test_summary_caps_students_and_counts_rest() -> None:
+    day = date(2026, 12, 9)
+    records = [
+        HistoryRecord(
+            id=uuid.uuid4(),
+            cohort_id=uuid.uuid4(),
+            student_id=uuid.uuid4(),
+            attend_date=day,
+            type=HistoryType.NO_PARTICIPATION,
+            occurred_at=datetime(2026, 12, 9, 18, 50, tzinfo=KST),
+            needs_check=True,
+            check_status=CheckStatus.PENDING,
+        )
+        for _ in range(MAX_STUDENTS + 2)
+    ]
+    message = render_summary(
+        SummaryContext(
+            day=day,
+            cohort_label="AIG 7기",
+            pending=records,
+            student_names={},
+            past_pending=0,
+            break_limit_minutes=10,
+            tag_slack_ids=(),
+            histories_url="https://bo.example/h",
+        )
+    )
+    sections = [b for b in message.blocks if b["type"] == "section"]
+    assert len(sections) == 1 + MAX_STUDENTS
+    assert len(message.blocks) <= 50
+    notes = [b["elements"][0]["text"] for b in message.blocks if b["type"] == "context"]
+    assert notes[-1] == "외 2명은 히스토리 화면에서 확인하세요."
+    assert "종일 미참여 · 18:50" in sections[1]["text"]["text"]
