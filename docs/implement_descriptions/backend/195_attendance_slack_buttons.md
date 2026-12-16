@@ -1,6 +1,6 @@
 # 195. 출결 Slack 알림 버튼·사유 창 (AT-13b-1)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #337
 - 관련 결정: `docs/decisions.md` **T58** ③⑤, **T59** ⑤
 - 계획: `docs/implement_plans/attendance_backend.md` AT-13b
