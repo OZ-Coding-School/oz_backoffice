@@ -4,6 +4,7 @@
 - `attendance_breaks`: 카메라 OFF 휴식·수업 중 ZEP 퇴실 구간 한 번 = 한 행. 근거 Slack 메시지(T28).
 - `attendance_histories`: ZEP 참고 히스토리와 확인 필요 유형의 확인 상태 (T53·T54).
 - `attendance_presences`: 수강생 ZEP 현재 상태 (수강생당 한 행, 날짜를 넘어 이어짐, T53 ⑥).
+- `attendance_corrections`·`attendance_correction_histories`: 출결 정정 기록·근거 (T56·T57).
 시각 중 HRD 입실·퇴실은 한국 시각의 자정부터 지난 분(HRD가 분 단위로 준다), ZEP 시각은 Slack `ts`.
 영구 보관한다(현재 상태는 고쳐 씀). 허용 값·관계 CHECK와 부분 유니크·복합 FK는
 마이그레이션 raw SQL에 있다.
@@ -13,6 +14,7 @@ from typing import Any
 
 from tortoise import fields, models
 
+from app.contexts.attendance.domain.correction import CorrectionStatus
 from app.contexts.attendance.domain.enums import (
     BreakKind,
     CheckResult,
@@ -142,3 +144,60 @@ class AttendancePresenceModel(models.Model):
 
     class Meta:
         table = "attendance_presences"
+
+
+class AttendanceCorrectionModel(models.Model):
+    """출결 정정 기록 (T56·T57). 근거 히스토리는 `attendance_correction_histories`."""
+
+    id = fields.UUIDField(primary_key=True, default=new_id)
+    cohort: fields.ForeignKeyRelation[Any] = fields.ForeignKeyField(
+        "models.CohortModel", related_name=False, on_delete=fields.RESTRICT
+    )
+    student: fields.ForeignKeyRelation[Any] = fields.ForeignKeyField(
+        "models.StudentModel", related_name=False, on_delete=fields.RESTRICT
+    )
+    attend_date = fields.DateField()  # 한국 날짜
+    status = fields.CharEnumField(CorrectionStatus, max_length=20)
+    # 요청 내용: HRD 출결 코드 01·02·03·04·05, 입실·퇴실 시각(자정부터 분, 선택), 사유
+    requested_code = fields.CharField(max_length=2)
+    requested_entry_minute = fields.SmallIntField(null=True)
+    requested_exit_minute = fields.SmallIntField(null=True)
+    reason = fields.TextField()
+    memo = fields.TextField(null=True)
+    requested_by: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
+        "models.UserModel", related_name=False, null=True, on_delete=fields.SET_NULL
+    )
+    requested_at = fields.DatetimeField()  # 처음 요청한 시각 (30일 기준)
+    # 반영됐을 때 시각과 그때 HRD 값
+    reflected_at = fields.DatetimeField(null=True)
+    reflected_hrd_status_code = fields.CharField(max_length=2, null=True)
+    reflected_hrd_entry_minute = fields.SmallIntField(null=True)
+    reflected_hrd_exit_minute = fields.SmallIntField(null=True)
+    closed_at = fields.DatetimeField(null=True)  # 미반영·취소된 시각
+    canceled_by: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
+        "models.UserModel", related_name=False, null=True, on_delete=fields.SET_NULL
+    )
+    created_at = fields.DatetimeField(auto_now_add=True)
+    updated_at = fields.DatetimeField(auto_now=True)
+
+    class Meta:
+        table = "attendance_corrections"
+        indexes = (("cohort", "attend_date"), ("cohort", "status"), ("student", "attend_date"))
+
+
+class AttendanceCorrectionHistoryModel(models.Model):
+    """정정 기록의 근거 히스토리 (취소된 정정의 근거도 남는다)."""
+
+    id = fields.UUIDField(primary_key=True, default=new_id)
+    correction: fields.ForeignKeyRelation[Any] = fields.ForeignKeyField(
+        "models.AttendanceCorrectionModel", related_name=False, on_delete=fields.CASCADE
+    )
+    history: fields.ForeignKeyRelation[Any] = fields.ForeignKeyField(
+        "models.AttendanceHistoryModel", related_name=False, on_delete=fields.RESTRICT
+    )
+    created_at = fields.DatetimeField(auto_now_add=True)
+
+    class Meta:
+        table = "attendance_correction_histories"
+        unique_together = (("correction", "history"),)
+        indexes = (("history",),)

@@ -94,6 +94,9 @@ class HistoryResponse(BaseModel):
     checked_by_name: str | None
     checked_at: datetime | None
     memo: str | None
+    correction_id: uuid.UUID | None = Field(
+        description="묶인 출결 정정 기록 (정정 요청함일 때, 취소된 정정 제외)"
+    )
 
 
 class HistoryCounts(BaseModel):
@@ -116,7 +119,7 @@ class HistoryCheckRequest(BaseModel):
     )
 
 
-def _response(view: HistoryView) -> HistoryResponse:
+def history_response(view: HistoryView) -> HistoryResponse:
     r = view.record
     interval = r.interval
     return HistoryResponse(
@@ -145,6 +148,7 @@ def _response(view: HistoryView) -> HistoryResponse:
         checked_by_name=view.checked_by_name,
         checked_at=r.checked_at,
         memo=r.memo,
+        correction_id=r.correction_id,
     )
 
 
@@ -174,7 +178,7 @@ async def list_histories(
         ),
     )
     return HistoryPageResponse(
-        items=[_response(v) for v in page.items],
+        items=[history_response(v) for v in page.items],
         counts=HistoryCounts(**page.counts),
         next_cursor=page.next_cursor,
     )
@@ -186,7 +190,7 @@ async def list_histories(
 async def get_history(
     cohort_id: uuid.UUID, history_id: uuid.UUID, _: MonitorReader, service: ServiceDep
 ) -> HistoryResponse:
-    return _response(await service.get(cohort_id, history_id))
+    return history_response(await service.get(cohort_id, history_id))
 
 
 @router.post(
@@ -207,4 +211,4 @@ async def check_history(
         counted_as_break=body.counted_as_break,
         actor_id=admin.id,
     )
-    return _response(view)
+    return history_response(view)

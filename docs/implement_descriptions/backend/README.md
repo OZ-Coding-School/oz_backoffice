@@ -194,3 +194,4 @@
 | 190 | [출결 기록 테이블 재구성·수강생 현재 상태 (AT-10c)](190_attendance_record_restructure.md) | 완료 (#332) |
 | 191 | [출결 1분 작업·하루 마감·수강 준비 완료 (AT-11)](191_attendance_tick.md) | 완료 (#333) |
 | 192 | [출결 히스토리 조회·확인 (AT-12a)](192_attendance_history_check.md) | 완료 (#334) |
+| 193 | [출결 정정 기록 (AT-12b)](193_attendance_correction.md) | 완료 (#335) |
