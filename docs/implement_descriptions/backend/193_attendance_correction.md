@@ -1,6 +1,6 @@
 # 193. 출결 정정 기록 (AT-12b)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #335
 - 관련 결정: `docs/decisions.md` **T56**(③~⑦·⑨), **T57**
 - 계획: `docs/implement_plans/attendance_backend.md` AT-12b
