@@ -21657,15 +21657,10 @@
       },
       "AttendanceSettingsResponse": {
         "properties": {
-          "notifications_enabled": {
+          "slack_alerts_enabled": {
             "type": "boolean",
-            "title": "Notifications Enabled",
-            "description": "발송 (감시 중일 때만 켤 수 있다, T15)"
-          },
-          "notify_slack": {
-            "type": "boolean",
-            "title": "Notify Slack",
-            "description": "과정 Slack 알림 채널로 운영진 알림"
+            "title": "Slack Alerts Enabled",
+            "description": "과정 Slack 알림 채널로 운영진 알림 (수업 중 확인 필요 즉시, T58)"
           },
           "notify_discord": {
             "type": "boolean",
@@ -21815,8 +21810,7 @@
         },
         "type": "object",
         "required": [
-          "notifications_enabled",
-          "notify_slack",
+          "slack_alerts_enabled",
           "notify_discord",
           "zep_log_channel_id",
           "class_days",
@@ -21841,15 +21835,10 @@
       },
       "AttendanceSettingsUpdateRequest": {
         "properties": {
-          "notifications_enabled": {
+          "slack_alerts_enabled": {
             "type": "boolean",
-            "title": "Notifications Enabled",
-            "description": "발송 (감시 중일 때만 켤 수 있다, T15)"
-          },
-          "notify_slack": {
-            "type": "boolean",
-            "title": "Notify Slack",
-            "description": "과정 Slack 알림 채널로 운영진 알림"
+            "title": "Slack Alerts Enabled",
+            "description": "과정 Slack 알림 채널로 운영진 알림 (수업 중 확인 필요 즉시, T58)"
           },
           "notify_discord": {
             "type": "boolean",
@@ -21958,8 +21947,7 @@
         },
         "type": "object",
         "required": [
-          "notifications_enabled",
-          "notify_slack",
+          "slack_alerts_enabled",
           "notify_discord",
           "zep_log_channel_id",
           "class_days",
@@ -32057,16 +32045,11 @@
       "HistoryCheckRequest": {
         "properties": {
           "memo": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 1000
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Memo"
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Memo",
+            "description": "확인 사유 (필수, T58 ⑤)"
           },
           "counted_as_break": {
             "anyOf": [
@@ -32082,6 +32065,9 @@
           }
         },
         "type": "object",
+        "required": [
+          "memo"
+        ],
         "title": "HistoryCheckRequest"
       },
       "HistoryCounts": {

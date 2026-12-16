@@ -2,7 +2,8 @@
 
 - 목록: 기간·수강생·유형·확인 상태로 거르고 일이 생긴 시각 최신순, 커서는 마지막 항목 id.
   확인 상태별 건수(확인 대기·확인 완료·참고)를 함께 준다.
-- 확인: '정정 불필요' + 메모·휴식 처리. 다시 고를 수 있고 감사 로그를 남긴다.
+- 확인: '정정 불필요' + 사유(필수)·휴식 처리. 다시 고를 수 있고 감사 로그를 남긴다.
+  이미 보낸 Slack 알림을 고치도록 예약하고 커밋 뒤 발송 작업을 깨운다(T58 ④).
   휴식 처리를 켜면 그날 하루 휴식 총량을 다시 보고 넘으면 '하루 휴식 초과'를 더한다.
 """
 
@@ -10,6 +11,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Protocol
 
+from app.contexts.attendance.application.alert_sender import AlertKicker
 from app.contexts.attendance.application.roster import RosterStudent
 from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.history_check import (
@@ -22,6 +24,7 @@ from app.contexts.attendance.domain.history_check import (
 from app.contexts.attendance.domain.repositories import (
     AttendanceSettingsRepository,
     DayHistoryStore,
+    DeliveryStore,
     HistoryStore,
 )
 from app.contexts.attendance.domain.schedule import DaySchedule
@@ -68,10 +71,14 @@ class HistoryCheckService:
         day_histories: DayHistoryStore,
         settings: AttendanceSettingsRepository,
         directory: HistoryDirectory,
+        deliveries: DeliveryStore,
+        alerts: AlertKicker,
         audit: AuditRecorder,
         clock: Clock,
         uow: UnitOfWork,
     ) -> None:
+        self._deliveries = deliveries
+        self._alerts = alerts
         self._histories = histories
         self._day_histories = day_histories
         self._settings = settings
@@ -110,7 +117,7 @@ class HistoryCheckService:
         cohort_id: uuid.UUID,
         history_id: uuid.UUID,
         *,
-        memo: str | None,
+        memo: str,
         counted_as_break: bool | None,
         actor_id: uuid.UUID,
     ) -> HistoryView:
@@ -128,6 +135,8 @@ class HistoryCheckService:
                 await self._histories.set_counted_as_break(record.interval.id, changed)
                 if changed:
                     added = await self._recheck_daily_total(updated)
+            await self._deliveries.request_updates([record.id], now)
+            self._uow.on_commit(self._alerts.kick)
             await self._audit.record(
                 actor_user_id=actor_id,
                 action="attendance.history.check",

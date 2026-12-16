@@ -61,6 +61,7 @@ from app.core.notifications import build_mail_sender, build_sms_sender
 from app.core.redis import create_redis
 from app.core.storage import build_s3_storage
 from app.workers.broker import broker
+from app.workers.tasks.attendance import TaskiqAlertKicker
 from app.workers.tasks.discord import (
     TaskiqExecutionDispatcher,
     TaskiqTemplateApplicationDispatcher,
@@ -147,6 +148,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # 디스코드 › 서버의 기수 연결은 학사 서비스로 cohorts.discord_guild_id를 바꾼다 (G4)
     app.state.discord_cohort_links = DiscordCohortLinksComposer(app.state.audit_recorder)
     app.state.attendance_cohorts = AttendanceCohortsComposer(app.state.audit_recorder, clock)
+    # 출결 Slack 즉시 알림: ZEP 수신·히스토리 확인·정정 뒤 발송 작업을 바로 깨운다 (T58)
+    app.state.attendance_alerts = TaskiqAlertKicker()
     # 메시지 변수의 기수 정보·담당자 태그 (G12·G13)
     app.state.discord_message_contexts = DiscordMessageContextComposer()
     app.state.discord_task_cohorts = DiscordTaskCohortsComposer()

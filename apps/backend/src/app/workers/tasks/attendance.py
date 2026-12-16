@@ -4,7 +4,9 @@
 - `attendance.hrd.recheck`: 매일 06:00 KST 전날과 반영 대기 출결 정정이 있는 날짜를 다시 받음.
   지난 날을 받으면 이어서 하루 마감 히스토리를 만들고(AT-11, T55) 출결 정정과 비교한다.
   끝나면 처음 요청 뒤 30일이 지난 반영 대기 정정을 '미반영'으로 둔다(AT-12b, T56·T57).
-- `attendance.tick`: 매분 감시 제외 정리와 다음 확인 시각 처리(AT-11, T53 ⑥).
+- `attendance.tick`: 매분 감시 제외 정리와 다음 확인 시각 처리(AT-11, T53 ⑥). 끝나면 발송을 깨운다.
+- `attendance.deliveries.send`: 매분(그리고 ZEP 수신·화면 처리 직후) Slack 운영진 즉시 알림
+  발송과 보낸 메시지 고치기(AT-13a, T58). Slack 설정이 없으면 건너뛴다.
 HRD 설정이 없으면 조회는 건너뛴다(30일 미반영 처리는 한다). 기수마다 따로 처리하고 실패한 기수는
 로그만 남긴다(개인정보 없이 건수).
 """
@@ -15,13 +17,18 @@ import uuid
 import httpx
 
 from app.composition.attendance_cohorts import AttendanceCohortsComposer
+from app.contexts.attendance.application.alert_sender import AlertSender
 from app.contexts.attendance.application.attendance_tick import AttendanceTickService
 from app.contexts.attendance.application.hrd_sync import HrdAttendanceSyncService, HrdSyncResult
+from app.contexts.attendance.domain.messaging import SlackPoster
+from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
+from app.contexts.attendance.infrastructure.messaging import ConsoleSlackPoster, SlackPosterGateway
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseAttendanceSettingsRepository,
     TortoiseCorrectionStore,
     TortoiseDayHistoryStore,
+    TortoiseHistoryStore,
     TortoiseZepRecordStore,
 )
 from app.contexts.attendance.infrastructure.zep_state import RedisZepCoordinator
@@ -30,6 +37,7 @@ from app.contexts.audit.infrastructure.repositories import TortoiseAuditLogRepos
 from app.core.clock import SystemClock
 from app.core.config import get_settings
 from app.core.hrd import build_hrd_client
+from app.core.messaging import build_slack
 from app.core.redis import create_redis
 from app.core.uow import UnitOfWork
 from app.workers.broker import broker
@@ -130,3 +138,51 @@ async def attendance_tick() -> None:
             result.failed,
             ",".join(result.needs_check) or "-",
         )
+    await send_attendance_deliveries.kiq()
+
+
+def _slack_poster(http: httpx.AsyncClient) -> SlackPoster | None:
+    setup = build_slack(get_settings(), http)
+    if setup.state == "console":
+        return ConsoleSlackPoster()
+    if setup.client is None:
+        return None
+    return SlackPosterGateway(setup.client)
+
+
+@broker.task(task_name="attendance.deliveries.send", schedule=[EVERY_MINUTE])
+async def send_attendance_deliveries() -> None:
+    async with httpx.AsyncClient() as http:
+        poster = _slack_poster(http)
+        if poster is None:
+            return
+        clock = SystemClock()
+        settings = get_settings()
+        sender = AlertSender(
+            deliveries=TortoiseDeliveryStore(),
+            histories=TortoiseHistoryStore(),
+            settings=TortoiseAttendanceSettingsRepository(),
+            directory=AttendanceCohortsComposer(
+                AuditRecorder(TortoiseAuditLogRepository(), clock), clock
+            ),
+            poster=poster,
+            clock=clock,
+            frontend_base_url=settings.frontend_base_url,
+        )
+        summary = await sender.run()
+    if summary.results or summary.expired or summary.updated or summary.update_failed:
+        logger.info(
+            "출결 Slack 알림: 큐 %d, 결과 %s, 전달 불명 %d, 고침 %d, 고치기 실패 %d",
+            summary.enqueued,
+            summary.results,
+            summary.expired,
+            summary.updated,
+            summary.update_failed,
+        )
+
+
+class TaskiqAlertKicker:
+    """발송 작업을 바로 깨운다 (API → taskiq). app.main이 app.state에 연결한다."""
+
+    async def kick(self) -> None:
+        await send_attendance_deliveries.kiq()

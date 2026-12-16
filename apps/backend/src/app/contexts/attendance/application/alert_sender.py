@@ -40,6 +40,12 @@ from app.shared.time import business_date
 logger = logging.getLogger(__name__)
 
 
+class AlertKicker(Protocol):
+    """발송 작업을 바로 깨운다 (`app.workers.tasks.attendance.TaskiqAlertKicker`)."""
+
+    async def kick(self) -> None: ...
+
+
 class AlertDirectory(Protocol):
     """`app.composition.attendance_cohorts`가 구현한다."""
 

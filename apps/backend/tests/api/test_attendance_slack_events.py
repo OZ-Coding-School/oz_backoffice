@@ -87,7 +87,7 @@ def camera_on(nickname: str = NICK) -> str:
     return f":camera: *{nickname}* 님의 카메라가 on 되었습니다"
 
 
-async def _watched_student() -> None:
+async def _watched_student(*, alerts: bool = False) -> None:
     cohort = await create_cohort(code="OZ")
     student = make_student(cohort_id=cohort.id, name="김오즈")
     repo = TortoiseStudentRepository()
@@ -98,7 +98,9 @@ async def _watched_student() -> None:
     )
     await CohortModel.filter(id=cohort.id).update(status=CohortStatus.ONGOING)
     await TortoiseAttendanceSettingsRepository().add(
-        AttendanceSettings(cohort_id=cohort.id, zep_log_channel_id=CHANNEL)
+        AttendanceSettings(
+            cohort_id=cohort.id, zep_log_channel_id=CHANNEL, slack_alerts_enabled=alerts
+        )
     )
 
 
@@ -122,7 +124,9 @@ async def test_other_workspace_is_403(client: AsyncClient) -> None:
     assert res.json()["error"]["code"] == "slack_workspace_mismatch"
 
 
-async def test_message_is_judged_and_saved(client: AsyncClient, fake_redis: FakeAsyncRedis) -> None:
+async def test_message_is_judged_and_saved(
+    app: FastAPI, client: AsyncClient, fake_redis: FakeAsyncRedis
+) -> None:
     await _watched_student()
     res = await client.post(URL, **signed(message(camera_on())))
     assert res.status_code == 200
@@ -141,6 +145,20 @@ async def test_message_is_judged_and_saved(client: AsyncClient, fake_redis: Fake
     again = await client.post(URL, **signed(message(camera_on())))
     assert again.status_code == 200
     assert await AttendanceHistoryModel.all().count() == 3
+    assert app.state.attendance_alerts.kicks == 0  # Slack 운영진 알림이 꺼져 있음
+
+
+async def test_check_history_kicks_alert_sender_when_enabled(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    await _watched_student(alerts=True)
+    assert (await client.post(URL, **signed(message(camera_on())))).status_code == 200
+    assert app.state.attendance_alerts.kicks == 1
+    later = AT + timedelta(minutes=1)
+    off = f":camera: *{NICK}* 님의 카메라가 off 되었습니다"
+    res = await client.post(URL, **signed(message(off, at=later), sent_at=later))
+    assert res.status_code == 200
+    assert app.state.attendance_alerts.kicks == 1  # 확인 필요 히스토리가 없으면 깨우지 않음
 
 
 @pytest.mark.parametrize(

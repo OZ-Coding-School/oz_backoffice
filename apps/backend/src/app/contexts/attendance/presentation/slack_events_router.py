@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from redis.asyncio import Redis
 
+from app.contexts.attendance.application.alert_sender import AlertKicker
 from app.contexts.attendance.application.zep_ingest import (
     ZepChannelSettings,
     ZepIngestDirectory,
@@ -96,7 +97,9 @@ async def receive_slack_event(
     if payload.get("type") == "event_callback":
         message = _message(payload.get("event"))
         if message is not None:
-            await service.receive(**message)
+            result = await service.receive(**message)
+            if result.alert:
+                await cast("AlertKicker", request.app.state.attendance_alerts).kick()
     return SlackEventAck()
 
 

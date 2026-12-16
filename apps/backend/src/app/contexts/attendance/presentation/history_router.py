@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from app.contexts.access.presentation.dependencies import require_permission
+from app.contexts.attendance.application.alert_sender import AlertKicker
 from app.contexts.attendance.application.history_check import (
     HistoryCheckService,
     HistoryDirectory,
@@ -30,6 +31,7 @@ from app.contexts.attendance.domain.history_check import (
     CheckFilter,
     HistoryQuery,
 )
+from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
     TortoiseDayHistoryStore,
@@ -59,6 +61,8 @@ def get_history_service(
         day_histories=TortoiseDayHistoryStore(),
         settings=TortoiseAttendanceSettingsRepository(),
         directory=cast("HistoryDirectory", request.app.state.attendance_cohorts),
+        deliveries=TortoiseDeliveryStore(),
+        alerts=cast("AlertKicker", request.app.state.attendance_alerts),
         audit=cast("AuditRecorder", request.app.state.audit_recorder),
         clock=clock,
         uow=UnitOfWork(),
@@ -112,7 +116,9 @@ class HistoryPageResponse(BaseModel):
 
 
 class HistoryCheckRequest(BaseModel):
-    memo: str | None = Field(default=None, max_length=MEMO_MAX_LENGTH)
+    memo: str = Field(
+        min_length=1, max_length=MEMO_MAX_LENGTH, description="확인 사유 (필수, T58 ⑤)"
+    )
     counted_as_break: bool | None = Field(
         default=None,
         description="재입실(수업 중 퇴실 구간이 있었던)만: 그 구간을 휴식으로 처리. 없으면 그대로",

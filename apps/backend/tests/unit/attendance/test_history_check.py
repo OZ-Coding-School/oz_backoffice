@@ -83,20 +83,29 @@ def test_check_again_overwrites_last_checker_and_memo() -> None:
     first, _ = check(history(), memo="처음", counted_as_break=None, actor_id=ACTOR, now=NOW)
     other = uuid.uuid4()
     later = NOW + timedelta(hours=1)
-    again, _ = check(first, memo=" ", counted_as_break=None, actor_id=other, now=later)
-    assert (again.checked_by, again.checked_at, again.memo) == (other, later, None)
+    again, _ = check(first, memo="다시", counted_as_break=None, actor_id=other, now=later)
+    assert (again.checked_by, again.checked_at, again.memo) == (other, later, "다시")
+
+
+@pytest.mark.parametrize("memo", ["", "   "])
+def test_memo_is_required(memo: str) -> None:
+    with pytest.raises(BusinessRuleViolation) as e:
+        check(history(), memo=memo, counted_as_break=None, actor_id=ACTOR, now=NOW)
+    assert e.value.code == "attendance_memo_required"
 
 
 def test_reference_history_is_not_checkable() -> None:
     with pytest.raises(BusinessRuleViolation) as e:
-        check(history(needs_check=False), memo=None, counted_as_break=None, actor_id=ACTOR, now=NOW)
+        check(
+            history(needs_check=False), memo="확인", counted_as_break=None, actor_id=ACTOR, now=NOW
+        )
     assert e.value.code == "attendance_history_not_checkable"
 
 
 def test_history_in_correction_cannot_be_checked() -> None:
     record = history(check_status=CheckStatus.DONE, check_result=CheckResult.CORRECTION_REQUESTED)
     with pytest.raises(ConflictError) as e:
-        check(record, memo=None, counted_as_break=None, actor_id=ACTOR, now=NOW)
+        check(record, memo="확인", counted_as_break=None, actor_id=ACTOR, now=NOW)
     assert e.value.code == "attendance_history_in_correction"
 
 
@@ -110,14 +119,14 @@ def test_memo_length_limit() -> None:
 def test_break_treatment_on_reentry_exit_interval() -> None:
     row = interval(kst(11), 15, BreakKind.ZEP_EXIT)
     done, changed = check(
-        history(row=row), memo=None, counted_as_break=True, actor_id=ACTOR, now=NOW
+        history(row=row), memo="확인", counted_as_break=True, actor_id=ACTOR, now=NOW
     )
     assert changed is True
     assert done.interval is not None
     assert done.interval.counted_as_break
-    same, unchanged = check(done, memo=None, counted_as_break=True, actor_id=ACTOR, now=NOW)
+    same, unchanged = check(done, memo="확인", counted_as_break=True, actor_id=ACTOR, now=NOW)
     assert unchanged is None
-    _, off = check(same, memo=None, counted_as_break=False, actor_id=ACTOR, now=NOW)
+    _, off = check(same, memo="확인", counted_as_break=False, actor_id=ACTOR, now=NOW)
     assert off is False
 
 
@@ -131,7 +140,7 @@ def test_break_treatment_on_reentry_exit_interval() -> None:
 )
 def test_break_treatment_only_for_reentry_with_exit(record: HistoryRecord) -> None:
     with pytest.raises(BusinessRuleViolation) as e:
-        check(record, memo=None, counted_as_break=True, actor_id=ACTOR, now=NOW)
+        check(record, memo="확인", counted_as_break=True, actor_id=ACTOR, now=NOW)
     assert e.value.code == "attendance_break_treatment_not_allowed"
 
 

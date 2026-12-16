@@ -6,6 +6,7 @@
 - 취소: 반영 대기만. 행은 '취소'로 남고 근거 히스토리는 확인 대기로 돌아간다.
 - 반영 비교·30일 미반영은 HRD 동기화(`hrd_sync`)가 한다.
 - 잠금 순서는 정정 → 히스토리(id 순)다. 변경은 감사 로그에 남긴다.
+- 묶거나 푼 근거 히스토리의 보낸 Slack 알림은 다시 그리도록 예약한다(T58 ④, 취소면 버튼이 돌아옴).
 - HRD 훈련생 ID가 없는 수강생도 만들 수 있다. 응답의 `hrd_linked`로 화면이 Airtable 고유 ID 입력을
   안내한다(T57).
 """
@@ -14,8 +15,10 @@ import dataclasses
 import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
+from app.contexts.attendance.application.alert_sender import AlertKicker
 from app.contexts.attendance.application.history_check import (
     MAX_LIMIT,
     HistoryDirectory,
@@ -34,6 +37,7 @@ from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.repositories import (
     AttendanceRecordStore,
     CorrectionStore,
+    DeliveryStore,
     HistoryStore,
 )
 from app.contexts.audit.application.recorder import AuditRecorder
@@ -85,10 +89,14 @@ class CorrectionService:
         histories: HistoryStore,
         records: AttendanceRecordStore,
         directory: HistoryDirectory,
+        deliveries: DeliveryStore,
+        alerts: AlertKicker,
         audit: AuditRecorder,
         clock: Clock,
         uow: UnitOfWork,
     ) -> None:
+        self._deliveries = deliveries
+        self._alerts = alerts
         self._corrections = corrections
         self._histories = histories
         self._records = records
@@ -159,6 +167,7 @@ class CorrectionService:
             await self._corrections.add_correction(correction)
             for history in histories:
                 await self._histories.save_check(rules.bind(history, actor_id=actor_id, now=now))
+            await self._redraw_alerts(correction.history_ids, now)
             await self._audit.record(
                 actor_user_id=actor_id,
                 action="attendance.correction.create",
@@ -214,6 +223,7 @@ class CorrectionService:
                 await self._histories.save_check(
                     rules.bind(locked[history_id], actor_id=actor_id, now=now)
                 )
+            await self._redraw_alerts(current ^ set(updated.history_ids), now)
             await self._audit.record(
                 actor_user_id=actor_id,
                 action="attendance.correction.update",
@@ -237,6 +247,7 @@ class CorrectionService:
             await self._corrections.save_correction(canceled)
             for history in histories:
                 await self._histories.save_check(rules.unbind(history))
+            await self._redraw_alerts(correction.history_ids, now)
             await self._audit.record(
                 actor_user_id=actor_id,
                 action="attendance.correction.cancel",
@@ -246,6 +257,14 @@ class CorrectionService:
                 after=_snapshot(canceled),
             )
         return await self.get(cohort_id, correction_id)
+
+    async def _redraw_alerts(self, history_ids: Iterable[uuid.UUID], now: datetime) -> None:
+        """묶거나 푼 근거의 보낸 Slack 알림을 고치도록 예약하고 커밋 뒤 발송을 깨운다 (T58 ④)."""
+        ids = sorted(set(history_ids))
+        if not ids:
+            return
+        await self._deliveries.request_updates(ids, now)
+        self._uow.on_commit(self._alerts.kick)
 
     async def _lock_histories(
         self, cohort_id: uuid.UUID, ids: set[uuid.UUID]
