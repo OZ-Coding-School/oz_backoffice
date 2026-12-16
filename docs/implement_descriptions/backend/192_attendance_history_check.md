@@ -1,6 +1,6 @@
 # 192. 출결 히스토리 조회·확인 (AT-12a)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #334
 - 관련 결정: `docs/decisions.md` **T56** (T53 ⑤·T54 ④ 세부)
 - 계획: `docs/implement_plans/attendance_backend.md` AT-12a

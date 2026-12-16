@@ -193,4 +193,4 @@
 | 189 | [출결 감시 켜기 삭제·수신 때 감시 조건 확인 (AT-10b)](189_attendance_monitor_switch.md) | 완료 (#331) |
 | 190 | [출결 기록 테이블 재구성·수강생 현재 상태 (AT-10c)](190_attendance_record_restructure.md) | 완료 (#332) |
 | 191 | [출결 1분 작업·하루 마감·수강 준비 완료 (AT-11)](191_attendance_tick.md) | 완료 (#333) |
-| 192 | [출결 히스토리 조회·확인 (AT-12a)](192_attendance_history_check.md) | PR 진행 중 (#334) |
+| 192 | [출결 히스토리 조회·확인 (AT-12a)](192_attendance_history_check.md) | 완료 (#334) |
