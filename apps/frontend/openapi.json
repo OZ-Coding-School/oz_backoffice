@@ -14306,6 +14306,300 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/histories": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "List Histories",
+        "operationId": "list_histories_api_v1_admin_cohorts__cohort_id__attendance_histories_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "student_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Student Id"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryType"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "name": "check",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "done",
+                    "reference"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Check"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryPageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/histories/{history_id}": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Get History",
+        "operationId": "get_history_api_v1_admin_cohorts__cohort_id__attendance_histories__history_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "history_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "History Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/histories/{history_id}/check": {
+      "post": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Check History",
+        "operationId": "check_history_api_v1_admin_cohorts__cohort_id__attendance_histories__history_id__check_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "history_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "History Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryCheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integrations/slack/events": {
       "post": {
         "tags": [
@@ -22070,6 +22364,15 @@
         ],
         "title": "BotTaskType"
       },
+      "BreakKind": {
+        "type": "string",
+        "enum": [
+          "CAMERA_OFF",
+          "ZEP_EXIT"
+        ],
+        "title": "BreakKind",
+        "description": "휴식 기록 종류 (T39·T43)."
+      },
       "BulkReactivateRequest": {
         "properties": {
           "assignment_ids": {
@@ -22349,6 +22652,23 @@
           "TEAM"
         ],
         "title": "ChatThreadKind"
+      },
+      "CheckResult": {
+        "type": "string",
+        "enum": [
+          "NO_CORRECTION",
+          "CORRECTION_REQUESTED"
+        ],
+        "title": "CheckResult"
+      },
+      "CheckStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "DONE"
+        ],
+        "title": "CheckStatus",
+        "description": "확인 필요 히스토리의 확인 상태 (T53)."
       },
       "CloseBody": {
         "properties": {
@@ -30681,6 +31001,321 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HistoryCheckRequest": {
+        "properties": {
+          "memo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memo"
+          },
+          "counted_as_break": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted As Break",
+            "description": "재입실(수업 중 퇴실 구간이 있었던)만: 그 구간을 휴식으로 처리. 없으면 그대로"
+          }
+        },
+        "type": "object",
+        "title": "HistoryCheckRequest"
+      },
+      "HistoryCounts": {
+        "properties": {
+          "pending": {
+            "type": "integer",
+            "title": "Pending",
+            "description": "확인 대기"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done",
+            "description": "확인 완료"
+          },
+          "reference": {
+            "type": "integer",
+            "title": "Reference",
+            "description": "참고 (확인 필요 아님)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pending",
+          "done",
+          "reference"
+        ],
+        "title": "HistoryCounts"
+      },
+      "HistoryIntervalResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BreakKind",
+            "description": "CAMERA_OFF 카메라 OFF 휴식 · ZEP_EXIT 수업 중 ZEP 퇴실"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes",
+            "description": "수업 시간(점심 제외) 안의 분, 올림"
+          },
+          "over_limit_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over Limit Seq",
+            "description": "1회 휴식 제한 초과 그달 순번"
+          },
+          "counted_as_break": {
+            "type": "boolean",
+            "title": "Counted As Break",
+            "description": "재입실 확인에서 휴식으로 처리함"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "started_at",
+          "ended_at",
+          "minutes",
+          "over_limit_seq",
+          "counted_as_break"
+        ],
+        "title": "HistoryIntervalResponse"
+      },
+      "HistoryPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/HistoryCounts",
+            "description": "확인 상태 조건만 빼고 같은 조건의 건수"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "counts",
+          "next_cursor"
+        ],
+        "title": "HistoryPageResponse"
+      },
+      "HistoryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "student_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Student Id"
+          },
+          "student_name": {
+            "type": "string",
+            "title": "Student Name"
+          },
+          "attend_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Attend Date"
+          },
+          "type": {
+            "$ref": "#/components/schemas/HistoryType"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At",
+            "description": "일이 생긴 시각 (이벤트·제한에 닿은 시각 등)"
+          },
+          "message_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Text",
+            "description": "근거 ZEP 로그 메시지"
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryIntervalResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "근거 구간"
+          },
+          "needs_check": {
+            "type": "boolean",
+            "title": "Needs Check"
+          },
+          "check_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "check_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checked_by_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked By Id"
+          },
+          "checked_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked By Name"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "memo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "student_id",
+          "student_name",
+          "attend_date",
+          "type",
+          "occurred_at",
+          "message_text",
+          "interval",
+          "needs_check",
+          "check_status",
+          "check_result",
+          "checked_by_id",
+          "checked_by_name",
+          "checked_at",
+          "memo"
+        ],
+        "title": "HistoryResponse"
+      },
+      "HistoryType": {
+        "type": "string",
+        "enum": [
+          "FIRST_ENTRY",
+          "READY",
+          "EXIT",
+          "REENTRY",
+          "ZEP_LATE_ENTRY",
+          "BREAK_OVER_LIMIT",
+          "DAILY_BREAK_EXCEEDED",
+          "EARLY_EXIT",
+          "LATE_CHECKOUT",
+          "NO_CHECKOUT",
+          "NO_PARTICIPATION"
+        ],
+        "title": "HistoryType",
+        "description": "ZEP 참고 히스토리 유형 (T53·T54·T55)."
       },
       "HolidayCreate": {
         "properties": {

@@ -1,0 +1,187 @@
+"""출결 히스토리 조회·확인 (decisions T53·T54 ④·T56, 계획 AT-12a).
+
+- 목록: 기간·수강생·유형·확인 상태로 거르고 일이 생긴 시각 최신순, 커서는 마지막 항목 id.
+  확인 상태별 건수(확인 대기·확인 완료·참고)를 함께 준다.
+- 확인: '정정 불필요' + 메모·휴식 처리. 다시 고를 수 있고 감사 로그를 남긴다.
+  휴식 처리를 켜면 그날 하루 휴식 총량을 다시 보고 넘으면 '하루 휴식 초과'를 더한다.
+"""
+
+import uuid
+from dataclasses import dataclass
+from typing import Protocol
+
+from app.contexts.attendance.application.roster import RosterStudent
+from app.contexts.attendance.domain.enums import HistoryType
+from app.contexts.attendance.domain.history_check import (
+    CheckFilter,
+    HistoryQuery,
+    HistoryRecord,
+    check,
+    daily_break_exceeded,
+)
+from app.contexts.attendance.domain.repositories import (
+    AttendanceSettingsRepository,
+    DayHistoryStore,
+    HistoryStore,
+)
+from app.contexts.attendance.domain.schedule import DaySchedule
+from app.contexts.attendance.domain.settings import AttendanceSettings
+from app.contexts.audit.application.recorder import AuditRecorder
+from app.core.clock import Clock
+from app.core.uow import UnitOfWork
+from app.shared.errors import NotFoundError
+
+MAX_LIMIT = 100
+
+
+class HistoryDirectory(Protocol):
+    """`app.composition.attendance_cohorts`가 구현한다."""
+
+    async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]: ...
+
+    async def user_names(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryView:
+    record: HistoryRecord
+    student_name: str
+    checked_by_name: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryPage:
+    items: list[HistoryView]
+    counts: dict[CheckFilter, int]
+    next_cursor: uuid.UUID | None
+
+
+def _not_found() -> NotFoundError:
+    return NotFoundError("히스토리를 찾을 수 없습니다.", code="attendance_history_not_found")
+
+
+class HistoryCheckService:
+    def __init__(
+        self,
+        *,
+        histories: HistoryStore,
+        day_histories: DayHistoryStore,
+        settings: AttendanceSettingsRepository,
+        directory: HistoryDirectory,
+        audit: AuditRecorder,
+        clock: Clock,
+        uow: UnitOfWork,
+    ) -> None:
+        self._histories = histories
+        self._day_histories = day_histories
+        self._settings = settings
+        self._directory = directory
+        self._audit = audit
+        self._clock = clock
+        self._uow = uow
+
+    async def page(self, cohort_id: uuid.UUID, query: HistoryQuery) -> HistoryPage:
+        limit = max(1, min(query.limit, MAX_LIMIT))
+        page = HistoryQuery(
+            start=query.start,
+            end=query.end,
+            student_id=query.student_id,
+            types=query.types,
+            check=query.check,
+            before=query.before,
+            limit=limit + 1,
+        )
+        records = await self._histories.list_histories(cohort_id, page)
+        counts = await self._histories.count_histories(cohort_id, query)
+        more = len(records) > limit
+        records = records[:limit]
+        items = await self._views(cohort_id, records)
+        return HistoryPage(items=items, counts=counts, next_cursor=records[-1].id if more else None)
+
+    async def get(self, cohort_id: uuid.UUID, history_id: uuid.UUID) -> HistoryView:
+        record = await self._histories.get_history(cohort_id, history_id)
+        if record is None:
+            raise _not_found()
+        (view,) = await self._views(cohort_id, [record])
+        return view
+
+    async def check(
+        self,
+        cohort_id: uuid.UUID,
+        history_id: uuid.UUID,
+        *,
+        memo: str | None,
+        counted_as_break: bool | None,
+        actor_id: uuid.UUID,
+    ) -> HistoryView:
+        now = self._clock.now()
+        async with self._uow:
+            record = await self._histories.get_history(cohort_id, history_id, lock=True)
+            if record is None:
+                raise _not_found()
+            updated, changed = check(
+                record, memo=memo, counted_as_break=counted_as_break, actor_id=actor_id, now=now
+            )
+            await self._histories.save_check(updated)
+            added = False
+            if changed is not None and record.interval is not None:
+                await self._histories.set_counted_as_break(record.interval.id, changed)
+                if changed:
+                    added = await self._recheck_daily_total(updated)
+            await self._audit.record(
+                actor_user_id=actor_id,
+                action="attendance.history.check",
+                target_type="attendance_history",
+                target_id=record.id,
+                before=_snapshot(record),
+                after={**_snapshot(updated), "daily_break_exceeded_added": added},
+            )
+        return await self.get(cohort_id, history_id)
+
+    async def _recheck_daily_total(self, record: HistoryRecord) -> bool:
+        """휴식 처리를 켠 뒤 하루 총량을 다시 본다. '하루 휴식 초과'를 새로 만들었으면 True."""
+        day, student_id = record.attend_date, record.student_id
+        recorded = await self._day_histories.history_types(record.cohort_id, day)
+        if HistoryType.DAILY_BREAK_EXCEEDED in recorded.get(student_id, set()):
+            return False
+        schedule = DaySchedule.of(await self._cohort_settings(record.cohort_id), day)
+        draft = daily_break_exceeded(
+            await self._histories.day_intervals(student_id, day),
+            await self._histories.ready_at(student_id, day),
+            schedule,
+        )
+        if draft is None:
+            return False
+        added = await self._day_histories.add_histories(
+            record.cohort_id, day, {student_id: [draft]}
+        )
+        return added > 0
+
+    async def _cohort_settings(self, cohort_id: uuid.UUID) -> AttendanceSettings:
+        return await self._settings.get_by_cohort(cohort_id) or AttendanceSettings(
+            cohort_id=cohort_id
+        )
+
+    async def _views(self, cohort_id: uuid.UUID, records: list[HistoryRecord]) -> list[HistoryView]:
+        if not records:
+            return []
+        names = {s.student_id: s.name for s in await self._directory.roster(cohort_id)}
+        checkers = {r.checked_by for r in records if r.checked_by is not None}
+        users = await self._directory.user_names(checkers) if checkers else {}
+        return [
+            HistoryView(
+                record=r,
+                student_name=names.get(r.student_id, ""),
+                checked_by_name=users.get(r.checked_by) if r.checked_by else None,
+            )
+            for r in records
+        ]
+
+
+def _snapshot(record: HistoryRecord) -> dict[str, object]:
+    return {
+        "check_status": record.check_status.value if record.check_status else None,
+        "check_result": record.check_result.value if record.check_result else None,
+        "memo": record.memo,
+        "counted_as_break": record.interval.counted_as_break if record.interval else None,
+    }

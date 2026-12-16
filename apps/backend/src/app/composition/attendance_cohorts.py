@@ -86,6 +86,11 @@ class AttendanceCohortsComposer:
         ]
         return await self._members(list(dict.fromkeys(employee_ids)))
 
+    async def user_names(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+        """회원 이름 (확인한 사람 등)."""
+        users = await TortoiseUserRepository().list_by_ids(list(user_ids))
+        return {u.id: u.name for u in users}
+
     async def staff_member(self, user_id: uuid.UUID) -> AlertStaffMember | None:
         employee = await TortoiseEmployeeRepository().get_by_user(user_id)
         if employee is None:

@@ -3933,6 +3933,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/histories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Histories */
+        get: operations["list_histories_api_v1_admin_cohorts__cohort_id__attendance_histories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/histories/{history_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get History */
+        get: operations["get_history_api_v1_admin_cohorts__cohort_id__attendance_histories__history_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/histories/{history_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check History */
+        post: operations["check_history_api_v1_admin_cohorts__cohort_id__attendance_histories__history_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/slack/events": {
         parameters: {
             query?: never;
@@ -6426,6 +6477,12 @@ export interface components {
          * @enum {string}
          */
         BotTaskType: "ROLE_AUTOMATION" | "RESERVATION_MESSAGE";
+        /**
+         * BreakKind
+         * @description 휴식 기록 종류 (T39·T43).
+         * @enum {string}
+         */
+        BreakKind: "CAMERA_OFF" | "ZEP_EXIT";
         /** BulkReactivateRequest */
         BulkReactivateRequest: {
             /** Assignment Ids */
@@ -6542,6 +6599,17 @@ export interface components {
          * @enum {string}
          */
         ChatThreadKind: "DIRECT" | "TEAM";
+        /**
+         * CheckResult
+         * @enum {string}
+         */
+        CheckResult: "NO_CORRECTION" | "CORRECTION_REQUESTED";
+        /**
+         * CheckStatus
+         * @description 확인 필요 히스토리의 확인 상태 (T53).
+         * @enum {string}
+         */
+        CheckStatus: "PENDING" | "DONE";
         /** CloseBody */
         CloseBody: {
             /**
@@ -9518,6 +9586,127 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HistoryCheckRequest */
+        HistoryCheckRequest: {
+            /** Memo */
+            memo?: string | null;
+            /**
+             * Counted As Break
+             * @description 재입실(수업 중 퇴실 구간이 있었던)만: 그 구간을 휴식으로 처리. 없으면 그대로
+             */
+            counted_as_break?: boolean | null;
+        };
+        /** HistoryCounts */
+        HistoryCounts: {
+            /**
+             * Pending
+             * @description 확인 대기
+             */
+            pending: number;
+            /**
+             * Done
+             * @description 확인 완료
+             */
+            done: number;
+            /**
+             * Reference
+             * @description 참고 (확인 필요 아님)
+             */
+            reference: number;
+        };
+        /** HistoryIntervalResponse */
+        HistoryIntervalResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** @description CAMERA_OFF 카메라 OFF 휴식 · ZEP_EXIT 수업 중 ZEP 퇴실 */
+            kind: components["schemas"]["BreakKind"];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Minutes
+             * @description 수업 시간(점심 제외) 안의 분, 올림
+             */
+            minutes: number;
+            /**
+             * Over Limit Seq
+             * @description 1회 휴식 제한 초과 그달 순번
+             */
+            over_limit_seq: number | null;
+            /**
+             * Counted As Break
+             * @description 재입실 확인에서 휴식으로 처리함
+             */
+            counted_as_break: boolean;
+        };
+        /** HistoryPageResponse */
+        HistoryPageResponse: {
+            /** Items */
+            items: components["schemas"]["HistoryResponse"][];
+            /** @description 확인 상태 조건만 빼고 같은 조건의 건수 */
+            counts: components["schemas"]["HistoryCounts"];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** HistoryResponse */
+        HistoryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /** Student Name */
+            student_name: string;
+            /**
+             * Attend Date
+             * Format: date
+             */
+            attend_date: string;
+            type: components["schemas"]["HistoryType"];
+            /**
+             * Occurred At
+             * Format: date-time
+             * @description 일이 생긴 시각 (이벤트·제한에 닿은 시각 등)
+             */
+            occurred_at: string;
+            /**
+             * Message Text
+             * @description 근거 ZEP 로그 메시지
+             */
+            message_text: string | null;
+            /** @description 근거 구간 */
+            interval: components["schemas"]["HistoryIntervalResponse"] | null;
+            /** Needs Check */
+            needs_check: boolean;
+            check_status: components["schemas"]["CheckStatus"] | null;
+            check_result: components["schemas"]["CheckResult"] | null;
+            /** Checked By Id */
+            checked_by_id: string | null;
+            /** Checked By Name */
+            checked_by_name: string | null;
+            /** Checked At */
+            checked_at: string | null;
+            /** Memo */
+            memo: string | null;
+        };
+        /**
+         * HistoryType
+         * @description ZEP 참고 히스토리 유형 (T53·T54·T55).
+         * @enum {string}
+         */
+        HistoryType: "FIRST_ENTRY" | "READY" | "EXIT" | "REENTRY" | "ZEP_LATE_ENTRY" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_EXCEEDED" | "EARLY_EXIT" | "LATE_CHECKOUT" | "NO_CHECKOUT" | "NO_PARTICIPATION";
         /** HolidayCreate */
         HolidayCreate: {
             /**
@@ -21195,6 +21384,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HrdSyncResultResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_histories_api_v1_admin_cohorts__cohort_id__attendance_histories_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+                student_id?: string | null;
+                type?: components["schemas"]["HistoryType"][] | null;
+                check?: ("pending" | "done" | "reference") | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryPageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_history_api_v1_admin_cohorts__cohort_id__attendance_histories__history_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                history_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_history_api_v1_admin_cohorts__cohort_id__attendance_histories__history_id__check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                history_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryResponse"];
                 };
             };
             /** @description Validation Error */
