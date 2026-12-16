@@ -3,12 +3,14 @@
 - 수업 중 생기는 확인 필요 히스토리(ZEP 입실 지연·1회 휴식 초과·하루 휴식 초과·조기 퇴실·재입실)만
   즉시 보낸다. 하루 마감 항목은 아침 요약(AT-13b)에 넣는다.
 - 모양: 한 줄 제목(유형·수강생·기수) + 근거 줄 + 담당 조교 태그 + 버튼.
-  확인 대기면 [정정 처리] 링크 버튼(AT-13b에서 [정정 불필요]·[휴식으로 처리]를 더한다),
+  확인 대기면 [정정 불필요]·(수업 중 퇴실이 있었던 재입실이면) [휴식으로 처리]·[정정 처리 ↗](링크).
+  앞의 두 버튼은 사유 창을 열고 확인 완료로 처리한다(AT-13b, T58 ③).
   처리됐으면 버튼 없이 처리 줄(정정 불필요·휴식 처리·정정 요청함 + 처리자·시각)을 붙인다.
 - 보낼 때와 고칠 때 모두 지금 히스토리 상태로 다시 만든다(보내기 전에 처리됐으면 처리 줄과 함께).
 """
 
 import hashlib
+import json
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -51,6 +53,16 @@ TYPE_LABELS: dict[HistoryType, str] = {
     HistoryType.NO_PARTICIPATION: "종일 미참여",
 }
 WEEKDAYS = "월화수목금토일"
+
+# Slack 버튼·사유 창 (AT-13b, T58 ③)
+ACTION_NO_CORRECTION = "attendance_no_correction"
+ACTION_COUNT_AS_BREAK = "attendance_count_as_break"
+ACTION_CORRECTION_LINK = "attendance_correction_open"
+CHECK_ACTIONS = frozenset({ACTION_NO_CORRECTION, ACTION_COUNT_AS_BREAK})
+CHECK_CALLBACK = "attendance_history_check"
+MEMO_BLOCK = "memo"
+MEMO_MAX_LENGTH = 1000
+ACTION_TITLES = {ACTION_NO_CORRECTION: "정정 불필요", ACTION_COUNT_AS_BREAK: "휴식으로 처리"}
 
 
 def alert_delivery_id(history_id: uuid.UUID) -> str:
@@ -148,6 +160,90 @@ def processed_line(history: HistoryRecord, checked_by_name: str | None) -> str |
     return f"✅ 정정 불필요 · {who} · {when}"
 
 
+def can_count_as_break(history: HistoryRecord) -> bool:
+    """[휴식으로 처리]: 수업 중 ZEP 퇴실 구간이 있었던 재입실만."""
+    interval = history.interval
+    return (
+        history.type is HistoryType.REENTRY
+        and interval is not None
+        and interval.kind is BreakKind.ZEP_EXIT
+    )
+
+
+def action_value(history: HistoryRecord) -> str:
+    return f"{history.cohort_id}:{history.id}"
+
+
+def parse_action_value(value: str) -> tuple[uuid.UUID, uuid.UUID] | None:
+    """버튼 값 → (기수 id, 히스토리 id). 형식이 아니면 None."""
+    cohort, _, history = value.partition(":")
+    try:
+        return uuid.UUID(cohort), uuid.UUID(history)
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class CheckRequest:
+    """사유 창에 담아 두는 값 (`private_metadata`)."""
+
+    action: str
+    cohort_id: uuid.UUID
+    history_id: uuid.UUID
+    channel_id: str  # 안내를 보낼 채널 (누른 메시지의 채널)
+
+
+def check_modal(request: CheckRequest, heading: str) -> dict[str, Any]:
+    """[정정 불필요]·[휴식으로 처리]의 사유 창."""
+    note = (
+        "이 퇴실 구간을 하루 휴식에 넣고 하루 휴식 총량을 다시 봅니다."
+        if request.action == ACTION_COUNT_AS_BREAK
+        else "출결 정정 없이 확인 완료로 둡니다."
+    )
+    metadata = {
+        "action": request.action,
+        "cohort_id": str(request.cohort_id),
+        "history_id": str(request.history_id),
+        "channel_id": request.channel_id,
+    }
+    return {
+        "type": "modal",
+        "callback_id": CHECK_CALLBACK,
+        "private_metadata": json.dumps(metadata),
+        "title": {"type": "plain_text", "text": ACTION_TITLES[request.action]},
+        "submit": {"type": "plain_text", "text": "확인"},
+        "close": {"type": "plain_text", "text": "취소"},
+        "blocks": [
+            {"type": "section", "text": {"type": "mrkdwn", "text": f"{heading}\n{note}"}},
+            {
+                "type": "input",
+                "block_id": MEMO_BLOCK,
+                "label": {"type": "plain_text", "text": "사유"},
+                "element": {
+                    "type": "plain_text_input",
+                    "action_id": MEMO_BLOCK,
+                    "multiline": True,
+                    "max_length": MEMO_MAX_LENGTH,
+                },
+            },
+        ],
+    }
+
+
+def parse_check_request(metadata: str) -> CheckRequest | None:
+    try:
+        data = json.loads(metadata)
+        request = CheckRequest(
+            action=str(data["action"]),
+            cohort_id=uuid.UUID(str(data["cohort_id"])),
+            history_id=uuid.UUID(str(data["history_id"])),
+            channel_id=str(data.get("channel_id") or ""),
+        )
+    except (ValueError, KeyError, TypeError):
+        return None
+    return request if request.action in CHECK_ACTIONS else None
+
+
 def render(context: AlertContext) -> SlackMessage:
     history = context.history
     head = f"*{title(history)}* · {context.student_name} ({context.cohort_label})"
@@ -167,15 +263,39 @@ def render(context: AlertContext) -> SlackMessage:
             {
                 "type": "actions",
                 "block_id": f"history:{history.id}",
-                "elements": [
-                    {
-                        "type": "button",
-                        "action_id": "attendance_correction_open",
-                        "text": {"type": "plain_text", "text": "정정 처리 ↗"},
-                        "url": context.correction_url,
-                    }
-                ],
+                "elements": _buttons(context),
             }
         )
     text = f"{title(history)} · {context.student_name} ({context.cohort_label})"
     return SlackMessage(text=text, blocks=blocks)
+
+
+def _buttons(context: AlertContext) -> list[dict[str, Any]]:
+    value = action_value(context.history)
+    buttons: list[dict[str, Any]] = [
+        {
+            "type": "button",
+            "action_id": ACTION_NO_CORRECTION,
+            "text": {"type": "plain_text", "text": "정정 불필요"},
+            "style": "primary",
+            "value": value,
+        }
+    ]
+    if can_count_as_break(context.history):
+        buttons.append(
+            {
+                "type": "button",
+                "action_id": ACTION_COUNT_AS_BREAK,
+                "text": {"type": "plain_text", "text": "휴식으로 처리"},
+                "value": value,
+            }
+        )
+    buttons.append(
+        {
+            "type": "button",
+            "action_id": ACTION_CORRECTION_LINK,
+            "text": {"type": "plain_text", "text": "정정 처리 ↗"},
+            "url": context.correction_url,
+        }
+    )
+    return buttons

@@ -220,6 +220,16 @@ class SlackWebClient:
             blocks=json.dumps(blocks, ensure_ascii=False),
         )
 
+    async def open_view(self, trigger_id: str, view: dict[str, Any]) -> None:
+        """버튼을 누른 사람에게 창을 연다 (`views.open`, trigger_id는 3초 안에만 쓸 수 있다)."""
+        await self.call(
+            "views.open", trigger_id=trigger_id, view=json.dumps(view, ensure_ascii=False)
+        )
+
+    async def post_ephemeral(self, channel_id: str, user_id: str, text: str) -> None:
+        """채널에서 그 사람에게만 보이는 글 (`chat.postEphemeral`, `chat:write`)."""
+        await self.call("chat.postEphemeral", channel=channel_id, user=user_id, text=text)
+
     async def _paginate(self, method: str, key: str, **params: Any) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
         cursor = ""

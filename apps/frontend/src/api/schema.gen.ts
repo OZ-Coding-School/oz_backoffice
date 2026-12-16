@@ -4068,6 +4068,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/slack/interactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receive Slack Interaction */
+        post: operations["receive_slack_interaction_api_v1_integrations_slack_interactions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/guilds": {
         parameters: {
             query?: never;
@@ -12616,6 +12633,15 @@ export interface components {
             ok: boolean;
             /** Challenge */
             challenge?: string | null;
+        };
+        /** SlackInteractionAck */
+        SlackInteractionAck: {
+            /** Response Action */
+            response_action?: string | null;
+            /** Errors */
+            errors?: {
+                [key: string]: string;
+            } | null;
         };
         /** StaffAccessResponse */
         StaffAccessResponse: {
@@ -22027,6 +22053,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SlackEventAck"];
+                };
+            };
+        };
+    };
+    receive_slack_interaction_api_v1_integrations_slack_interactions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackInteractionAck"];
                 };
             };
         };
