@@ -6,8 +6,9 @@
 출결 값은 HRD를 따르고(T53) 여기서는 참고 히스토리와 휴식·ZEP 퇴실 구간만 만든다.
 
 - **준비 시각**: 그날 ZEP 접속 + 카메라 ON을 처음 맞춘 시각. 이때부터 휴식을 센다.
-  시작 + 미입실 유예보다 늦으면(종료 전) 'ZEP 입실 지연'. 하루 휴식 총량 기준(T51 ③).
-  전날부터 카메라를 켠 채면 그날 0시를 준비 시각으로 본다.
+  '수강 준비 완료' 히스토리를 남기고(T55), 시작 + 미입실 유예보다 늦으면(종료 전) 'ZEP 입실
+  지연'. 하루 휴식 총량 기준(T51 ③). 전날부터 카메라를 켠 채면 그날 0시를 준비 시각으로 본다
+  (근거 메시지 없음). 그래서 카메라를 켠 채면 다음 확인 시각에 다음 날 0시를 넣는다.
 - **진행 중 휴식(CAMERA_OFF)**: 그날 준비된 뒤 접속한 채 카메라가 꺼진 동안(시작 = 카메라가
   바뀐 시각). **진행 중 ZEP 퇴실(ZEP_EXIT)**: 그날 준비된 뒤 퇴장한 동안(시작 = 접속이 바뀐
   시각). 구간 행은 수업 시간(시작 ~ 종료, 점심 제외)에 걸친 시간이 생기면 만들고,
@@ -21,6 +22,8 @@
 - **수업 종료**: 진행 중 구간을 종료 시각으로 닫고, 그날 준비된 수강생이 그때 퇴장해 있거나
   카메라가 꺼져 있으면 '조기 퇴실'(확인 필요). 종료 뒤 이벤트를 이미 반영했으면(종료 때 상태를
   모름) 보지 않는다.
+- **감시 제외**: 하차·일시 감시 제외가 되면 1분 작업이 진행 중 구간을 발견한 시각에 닫는다
+  (`close_now`, T53 ⑥). 현재 상태 행은 호출하는 쪽이 지운다.
 - **순서**: 마지막으로 반영한 이벤트 시각보다 이르거나 같은 이벤트는 버린다. 이벤트를 반영하기
   전에 그 시각까지의 시간 기준 처리를 먼저 한다(1분 작업이 늦어도 결과가 같다).
 """
@@ -207,6 +210,21 @@ def advance(presence: Presence, record: DayRecord, now: datetime, schedule: DayS
     return run.outcome(now)
 
 
+def close_now(
+    presence: Presence, record: DayRecord, now: datetime, schedule: DaySchedule
+) -> Outcome:
+    """`now`까지 처리하고 진행 중 구간을 `now`에 닫는다 (하차·일시 감시 제외, T53 ⑥).
+
+    다음 확인 시각은 없다. 현재 상태 행은 호출하는 쪽이 지운다.
+    """
+    run = _Run.of(presence, record, schedule)
+    _start_day(run)
+    _advance(run, now)
+    _close(run, BreakKind.CAMERA_OFF, now, None)
+    _close(run, BreakKind.ZEP_EXIT, now, None)
+    return dataclasses.replace(run.outcome(now), due=None)
+
+
 def open_since(presence: Presence, kind: BreakKind, schedule: DaySchedule) -> datetime | None:
     """그날 진행 중인 구간의 시작 시각 (저장소가 그 행을 찾을 때 쓴다)."""
     run = _Run.of(presence, DayRecord(), schedule)
@@ -325,6 +343,7 @@ def _start_day(run: _Run) -> None:
     midnight = at_minute(run.schedule.day, 0)
     if run.ready is None and p.online and p.camera_on and p.camera_at and p.camera_at < midnight:
         run.set(ready_at=midnight)
+        run.add(HistoryDraft(HistoryType.READY, midnight, needs_check=False))
 
 
 def _advance(run: _Run, now: datetime) -> None:
@@ -357,12 +376,17 @@ def _end_of_class(run: _Run) -> None:
 
 
 def _next_due(run: _Run, now: datetime) -> datetime | None:
-    """다음에 시간 기준 처리가 필요한 시각."""
+    """다음에 시간 기준 처리가 필요한 시각.
+
+    카메라를 켠 채면 다음 날 0시(그날 준비 시각·'수강 준비 완료'를 남긴다)도 넣는다.
+    """
     schedule = run.schedule
-    ready = run.ready
+    p, ready = run.p, run.ready
+    midnight = at_minute(schedule.day + timedelta(days=1), 0)
+    overnight = [midnight] if p.online and p.camera_on and now < midnight else []
     if ready is None or now >= schedule.end:
-        return None
-    candidates = [schedule.end]
+        return min(overnight, default=None)
+    candidates = [schedule.end, *overnight]
     since = _since(run, BreakKind.CAMERA_OFF)
     row = run.break_row
     if since is not None and (row is None or row.ended_at is None):
@@ -440,6 +464,7 @@ def _camera_on(run: _Run, event: ZepEvent) -> None:
     run.break_row = None
     if run.ready is None:
         run.set(ready_at=at)
+        run.add(HistoryDraft(HistoryType.READY, at, needs_check=False, message=event.message))
         schedule = run.schedule
         if schedule.zep_grace_deadline < at < schedule.end:
             run.add(HistoryDraft(HistoryType.ZEP_LATE_ENTRY, at, needs_check=True))

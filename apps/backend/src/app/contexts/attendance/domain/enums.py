@@ -27,9 +27,10 @@ class BreakKind(StrEnum):
 
 
 class HistoryType(StrEnum):
-    """ZEP 참고 히스토리 유형 (T53·T54)."""
+    """ZEP 참고 히스토리 유형 (T53·T54·T55)."""
 
     FIRST_ENTRY = "FIRST_ENTRY"  # 최초 입실 (그날 첫 ZEP 입장)
+    READY = "READY"  # 수강 준비 완료 (그날 ZEP 입실 + 카메라 ON을 처음 맞춤, T55)
     EXIT = "EXIT"  # 퇴실 (감시 구간 안 ZEP 퇴장)
     REENTRY = "REENTRY"  # 재입실 (감시 구간 안 두 번째부터의 입장)
     ZEP_LATE_ENTRY = "ZEP_LATE_ENTRY"  # ZEP 입실 지연 (5-2)
@@ -45,6 +46,7 @@ class HistoryType(StrEnum):
 ONCE_PER_DAY = frozenset(
     {
         HistoryType.FIRST_ENTRY,
+        HistoryType.READY,
         HistoryType.ZEP_LATE_ENTRY,
         HistoryType.DAILY_BREAK_EXCEEDED,
         HistoryType.EARLY_EXIT,

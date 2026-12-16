@@ -1,10 +1,11 @@
 """attendance 리포지토리 Protocol."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Protocol
 
+from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import DayRecord, HistoryDraft, IntervalRow, Presence
@@ -44,10 +45,30 @@ class AttendanceRecordStore(Protocol):
         ...
 
 
+class DayHistoryStore(Protocol):
+    """하루 마감 히스토리 (T55)."""
+
+    async def history_types(
+        self, cohort_id: uuid.UUID, day: date
+    ) -> dict[uuid.UUID, set[HistoryType]]:
+        """그날 수강생별 히스토리 유형."""
+        ...
+
+    async def add_histories(
+        self, cohort_id: uuid.UUID, day: date, histories: Mapping[uuid.UUID, Sequence[HistoryDraft]]
+    ) -> int:
+        """히스토리 추가 (유일 제약에 걸리면 건너뜀). 새로 만든 수."""
+        ...
+
+
 class ZepRecordStore(Protocol):
     """ZEP 현재 상태와 그날 구간·히스토리 (T53·T54)."""
 
     async def presence(self, student_id: uuid.UUID) -> Presence | None: ...
+
+    async def presence_owners(self) -> list[tuple[uuid.UUID, uuid.UUID]]:
+        """현재 상태 행이 있는 (기수, 수강생)."""
+        ...
 
     async def day_record(
         self,
@@ -67,9 +88,10 @@ class ZepRecordStore(Protocol):
         student_id: uuid.UUID,
         day: date,
         *,
-        presence: Presence,
+        presence: Presence | None,
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
     ) -> None:
-        """현재 상태 upsert, 구간 행 upsert(id), 히스토리 추가(유일 제약에 걸리면 건너뜀)."""
+        """현재 상태 upsert(None이면 삭제, T53 ⑥), 구간 행 upsert(id),
+        히스토리 추가(유일 제약에 걸리면 건너뜀)."""
         ...

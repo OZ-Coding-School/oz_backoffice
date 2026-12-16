@@ -1,14 +1,19 @@
 """attendance 리포지토리 구현 (Tortoise)."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Any
 
 from tortoise import connections
 from tortoise.exceptions import IntegrityError
 
-from app.contexts.attendance.domain.enums import ONCE_PER_DAY, BreakKind, CheckStatus
+from app.contexts.attendance.domain.enums import (
+    ONCE_PER_DAY,
+    BreakKind,
+    CheckStatus,
+    HistoryType,
+)
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import (
@@ -231,7 +236,54 @@ INSERT INTO "attendance_histories" (
     "created_at", "updated_at")
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())
 ON CONFLICT DO NOTHING
+RETURNING "id"
 """
+
+
+async def _insert_history(
+    db: Any, cohort_id: uuid.UUID, student_id: uuid.UUID, day: date, h: HistoryDraft
+) -> int:
+    # execute_query는 INSERT 결과 'INSERT 0 n'의 0(oid)을 건수로 읽어 RETURNING 행으로 센다
+    rows = await db.execute_query_dict(
+        _INSERT_HISTORY,
+        [
+            new_id(),
+            cohort_id,
+            student_id,
+            day,
+            h.type.value,
+            h.at,
+            h.break_id,
+            h.message.ts if h.message else None,
+            h.message.text if h.message else None,
+            h.needs_check,
+            CheckStatus.PENDING.value if h.needs_check else None,
+        ],
+    )
+    return len(rows)
+
+
+class TortoiseDayHistoryStore:
+    async def history_types(
+        self, cohort_id: uuid.UUID, day: date
+    ) -> dict[uuid.UUID, set[HistoryType]]:
+        rows = await AttendanceHistoryModel.filter(cohort_id=cohort_id, attend_date=day).values(
+            "student_id", "type"
+        )
+        found: dict[uuid.UUID, set[HistoryType]] = {}
+        for row in rows:
+            found.setdefault(row["student_id"], set()).add(HistoryType(row["type"]))
+        return found
+
+    async def add_histories(
+        self, cohort_id: uuid.UUID, day: date, histories: Mapping[uuid.UUID, Sequence[HistoryDraft]]
+    ) -> int:
+        db = _db()
+        added = 0
+        for student_id, drafts in histories.items():
+            for h in drafts:
+                added += await _insert_history(db, cohort_id, student_id, day, h)
+        return added
 
 
 class TortoiseZepRecordStore:
@@ -249,6 +301,10 @@ class TortoiseZepRecordStore:
             ready_at=row.ready_at,
             last_event_at=row.last_event_at,
         )
+
+    async def presence_owners(self) -> list[tuple[uuid.UUID, uuid.UUID]]:
+        rows = await AttendancePresenceModel.all().values_list("cohort_id", "student_id")
+        return [(c, s) for c, s in rows]
 
     async def day_record(
         self,
@@ -297,30 +353,15 @@ class TortoiseZepRecordStore:
         student_id: uuid.UUID,
         day: date,
         *,
-        presence: Presence,
+        presence: Presence | None,
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
     ) -> None:
         db = _db()
-        p = presence
-        await db.execute_query(
-            _UPSERT_PRESENCE,
-            [
-                new_id(),
-                cohort_id,
-                student_id,
-                p.online,
-                p.online_at,
-                p.online_message.ts if p.online_message else None,
-                p.online_message.text if p.online_message else None,
-                p.camera_on,
-                p.camera_at,
-                p.camera_message.ts if p.camera_message else None,
-                p.camera_message.text if p.camera_message else None,
-                p.ready_at,
-                p.last_event_at,
-            ],
-        )
+        if presence is None:
+            await AttendancePresenceModel.filter(student_id=student_id).delete()
+        else:
+            await self._upsert_presence(db, cohort_id, student_id, presence)
         for b in breaks:
             await db.execute_query(
                 _UPSERT_BREAK,
@@ -342,19 +383,27 @@ class TortoiseZepRecordStore:
                 ],
             )
         for h in histories:
-            await db.execute_query(
-                _INSERT_HISTORY,
-                [
-                    new_id(),
-                    cohort_id,
-                    student_id,
-                    day,
-                    h.type.value,
-                    h.at,
-                    h.break_id,
-                    h.message.ts if h.message else None,
-                    h.message.text if h.message else None,
-                    h.needs_check,
-                    CheckStatus.PENDING.value if h.needs_check else None,
-                ],
-            )
+            await _insert_history(db, cohort_id, student_id, day, h)
+
+    @staticmethod
+    async def _upsert_presence(
+        db: Any, cohort_id: uuid.UUID, student_id: uuid.UUID, p: Presence
+    ) -> None:
+        await db.execute_query(
+            _UPSERT_PRESENCE,
+            [
+                new_id(),
+                cohort_id,
+                student_id,
+                p.online,
+                p.online_at,
+                p.online_message.ts if p.online_message else None,
+                p.online_message.text if p.online_message else None,
+                p.camera_on,
+                p.camera_at,
+                p.camera_message.ts if p.camera_message else None,
+                p.camera_message.text if p.camera_message else None,
+                p.ready_at,
+                p.last_event_at,
+            ],
+        )

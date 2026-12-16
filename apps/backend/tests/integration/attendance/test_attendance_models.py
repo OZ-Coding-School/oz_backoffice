@@ -253,6 +253,13 @@ async def test_history_once_per_day_types() -> None:
     await _history(owner, attend_date=date(2026, 12, 3))  # 다른 날은 따로
 
 
+async def test_history_ready_is_reference_once_per_day() -> None:
+    owner = await _student()
+    await _history(owner, type=HistoryType.READY)  # 수강 준비 완료 (T55)
+    with pytest.raises(IntegrityError):
+        await _history(owner, type=HistoryType.READY, occurred_at=NOW.replace(minute=5))
+
+
 async def test_history_per_message_and_per_break() -> None:
     owner = await _student()
     await _history(owner, type=HistoryType.EXIT, message_ts="1.1")

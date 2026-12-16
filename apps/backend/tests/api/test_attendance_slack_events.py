@@ -130,13 +130,17 @@ async def test_message_is_judged_and_saved(client: AsyncClient, fake_redis: Fake
     presence = await AttendancePresenceModel.get()
     assert (presence.online, presence.camera_on, presence.ready_at) == (True, True, AT)
     histories = await AttendanceHistoryModel.all().order_by("type")
-    # 입장 메시지 없이 카메라가 켜져 최초 입실, 10:10 유예 뒤라 ZEP 입실 지연
-    assert [h.type for h in histories] == [HistoryType.FIRST_ENTRY, HistoryType.ZEP_LATE_ENTRY]
+    # 입장 메시지 없이 카메라가 켜져 최초 입실·수강 준비 완료, 10:10 유예 뒤라 ZEP 입실 지연
+    assert [h.type for h in histories] == [
+        HistoryType.FIRST_ENTRY,
+        HistoryType.READY,
+        HistoryType.ZEP_LATE_ENTRY,
+    ]
     assert await fake_redis.zcard("oz:attendance:due") == 1
     # Slack 재시도(같은 메시지)는 순서 규칙으로 걸러진다
     again = await client.post(URL, **signed(message(camera_on())))
     assert again.status_code == 200
-    assert await AttendanceHistoryModel.all().count() == 2
+    assert await AttendanceHistoryModel.all().count() == 3
 
 
 @pytest.mark.parametrize(

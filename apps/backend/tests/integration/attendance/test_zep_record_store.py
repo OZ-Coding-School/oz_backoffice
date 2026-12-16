@@ -1,5 +1,5 @@
-"""ZEP 기록 저장소 (AT-10c, T53·T54): 현재 상태·구간 upsert, 히스토리 한 번, 그날 기록 읽기,
-채널로 설정 찾기."""
+"""ZEP 기록 저장소 (AT-10c·AT-11, T53·T54·T55): 현재 상태·구간 upsert, 히스토리 한 번,
+그날 기록 읽기, 채널로 설정 찾기, 감시 제외 시 현재 상태 삭제, 하루 마감 히스토리."""
 
 import dataclasses
 import uuid
@@ -25,6 +25,7 @@ from app.contexts.attendance.infrastructure.models import (
 )
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
+    TortoiseDayHistoryStore,
     TortoiseZepRecordStore,
 )
 from tests.factories.academy import create_cohort, make_student
@@ -104,6 +105,39 @@ async def test_presence_round_trip_and_upsert() -> None:
     await _save(student, state=changed)
     assert await store.presence(student.id) == changed
     assert await AttendancePresenceModel.filter(student_id=student.id).count() == 1
+
+
+async def test_presence_owners_and_delete_with_closing_rows() -> None:
+    student, other = await _student(), await _student()
+    store = TortoiseZepRecordStore()
+    await _save(student)
+    await _save(other)
+    owners = await store.presence_owners()
+    assert sorted(owners) == sorted([(student.cohort_id, student.id), (other.cohort_id, other.id)])
+    row = camera_off(ended_at=T0 + timedelta(minutes=3), minutes=3)
+    await store.save_zep(
+        student.cohort_id, student.id, DAY, presence=None, breaks=[row], histories=[]
+    )
+    assert await store.presence(student.id) is None
+    assert await store.presence_owners() == [(other.cohort_id, other.id)]
+    assert (await AttendanceBreakModel.get(id=row.id)).minutes == 3
+
+
+async def test_day_history_store() -> None:
+    student, other = await _student(), await _student()
+    histories = TortoiseDayHistoryStore()
+    ready = HistoryDraft(HistoryType.READY, T0, False)
+    await _save(student, histories=[HistoryDraft(HistoryType.FIRST_ENTRY, T0, False), ready])
+    assert await histories.history_types(student.cohort_id, DAY) == {
+        student.id: {HistoryType.FIRST_ENTRY, HistoryType.READY}
+    }
+    assert await histories.history_types(student.cohort_id, DAY + timedelta(days=1)) == {}
+    no_checkout = HistoryDraft(HistoryType.NO_CHECKOUT, T0 + timedelta(hours=9), True)
+    drafts = {student.id: [no_checkout], other.id: [no_checkout]}
+    assert await histories.add_histories(student.cohort_id, DAY, drafts) == 2
+    assert await histories.add_histories(student.cohort_id, DAY, drafts) == 0  # 하루 한 번
+    saved = await AttendanceHistoryModel.get(student_id=other.id)
+    assert (saved.type, saved.check_status) == (HistoryType.NO_CHECKOUT, CheckStatus.PENDING)
 
 
 async def test_break_upsert_and_history_once() -> None:
