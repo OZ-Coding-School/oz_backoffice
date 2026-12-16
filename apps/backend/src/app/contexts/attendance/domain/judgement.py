@@ -1,7 +1,8 @@
 """하루 마감 히스토리 (decisions T36·T40·T51 ⑦·T53·T54, 계획 §4.3).
 
-출결 값은 HRD를 따르고(T53) 최종 출결 계산은 없다. 하루 마감(다음 날 00:10 마지막 HRD 조회 뒤,
-AT-11)에는 HRD 값과 그날 ZEP 기록을 함께 보고 확인 필요 히스토리를 만든다.
+출결 값은 HRD를 따르고(T53) 최종 출결 계산은 없다. 하루 마감(그날의 마지막 HRD 조회 뒤,
+06:00 재조회 뒤, 지난 날 [다시 동기화] 뒤, AT-11·T55)에는 HRD 값과 그날 ZEP 기록을 함께 보고
+확인 필요 히스토리를 만든다.
 
 - HRD 훈련생 ID가 있고 그날 HRD 입실 QR이 있는 수강생만 본다(T51 ①).
 - 퇴실 QR이 퇴실 마감 뒤면 '늦은 퇴실', 없으면 '미퇴실'.
@@ -27,7 +28,7 @@ class DayFacts:
     linked: bool  # HRD 훈련생 ID가 있음
     hrd: HrdDayValues | None  # 그날 HRD 행 (없으면 None)
     zep_entered: bool  # 그날 ZEP에 들어옴 ('최초 입실' 히스토리)
-    ready: bool  # 그날 ZEP 입실 + 카메라 ON이 있었음 (준비 시각)
+    ready: bool  # 그날 ZEP 입실 + 카메라 ON이 있었음 ('수강 준비 완료' 히스토리, T55)
 
 
 def is_dropped(hrd: HrdDayValues | None) -> bool:

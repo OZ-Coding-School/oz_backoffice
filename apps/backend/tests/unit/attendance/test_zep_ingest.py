@@ -104,7 +104,7 @@ class Saved:
     cohort_id: uuid.UUID
     student_id: uuid.UUID
     day: date
-    presence: Presence
+    presence: Presence | None
     breaks: tuple[IntervalRow, ...]
     histories: tuple[HistoryDraft, ...]
 
@@ -117,6 +117,9 @@ class FakeRecords:
 
     async def presence(self, student_id: uuid.UUID) -> Presence | None:
         return self.presences.get(student_id)
+
+    async def presence_owners(self) -> list[tuple[uuid.UUID, uuid.UUID]]:
+        return [(s.cohort_id, s.student_id) for s in self.saved if s.presence is not None]
 
     async def day_record(
         self,
@@ -136,11 +139,14 @@ class FakeRecords:
         student_id: uuid.UUID,
         day: date,
         *,
-        presence: Presence,
+        presence: Presence | None,
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
     ) -> None:
-        self.presences[student_id] = presence
+        if presence is None:
+            self.presences.pop(student_id, None)
+        else:
+            self.presences[student_id] = presence
         self.saved.append(
             Saved(cohort_id, student_id, day, presence, tuple(breaks), tuple(histories))
         )
@@ -200,7 +206,7 @@ async def test_applies_event_and_stores_state() -> None:
     assert await env.send(on("oz_01_김오즈"), kst(10, 20)) is IngestOutcome.APPLIED  # 대소문자 무시
     first, late = env.records.saved
     assert [h.type for h in first.histories] == [HistoryType.FIRST_ENTRY]
-    assert [h.type for h in late.histories] == [HistoryType.ZEP_LATE_ENTRY]
+    assert [h.type for h in late.histories] == [HistoryType.READY, HistoryType.ZEP_LATE_ENTRY]
     assert (late.cohort_id, late.student_id, late.day) == (COHORT, KIM, DAY)
     presence = env.records.presences[KIM]
     assert presence.online
@@ -213,7 +219,7 @@ async def test_applies_event_and_stores_state() -> None:
 async def test_events_before_watch_start_are_received() -> None:
     env = Env()
     assert await env.send(on(), kst(0, 5)) is IngestOutcome.APPLIED  # 그날 0시부터 (T52 ①)
-    assert env.records.types() == [HistoryType.FIRST_ENTRY]
+    assert env.records.types() == [HistoryType.FIRST_ENTRY, HistoryType.READY]
 
 
 @pytest.mark.parametrize(
@@ -312,7 +318,7 @@ async def test_presence_carries_between_events() -> None:
         kst(10, 40),
         10,
     )
-    assert env.records.types() == [HistoryType.FIRST_ENTRY]
+    assert env.records.types() == [HistoryType.FIRST_ENTRY, HistoryType.READY]
 
 
 async def test_previous_day_presence_starts_new_day() -> None:
@@ -327,7 +333,10 @@ async def test_previous_day_presence_starts_new_day() -> None:
         last_event_at=kst(19, day=yesterday),
     )
     await env.send(on(), kst(10, 20))
-    assert env.records.types() == [HistoryType.ZEP_LATE_ENTRY]  # 오늘은 아직 준비 전이었음
+    assert env.records.types() == [
+        HistoryType.READY,
+        HistoryType.ZEP_LATE_ENTRY,
+    ]  # 오늘은 아직 준비 전이었음
     assert env.records.presences[KIM].ready_at == kst(10, 20)
 
 
