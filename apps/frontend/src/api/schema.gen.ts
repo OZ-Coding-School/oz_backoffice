@@ -6050,15 +6050,10 @@ export interface components {
         /** AttendanceSettingsResponse */
         AttendanceSettingsResponse: {
             /**
-             * Notifications Enabled
-             * @description 발송 (감시 중일 때만 켤 수 있다, T15)
+             * Slack Alerts Enabled
+             * @description 과정 Slack 알림 채널로 운영진 알림 (수업 중 확인 필요 즉시, T58)
              */
-            notifications_enabled: boolean;
-            /**
-             * Notify Slack
-             * @description 과정 Slack 알림 채널로 운영진 알림
-             */
-            notify_slack: boolean;
+            slack_alerts_enabled: boolean;
             /**
              * Notify Discord
              * @description 수강생 Discord DM
@@ -6145,15 +6140,10 @@ export interface components {
         /** AttendanceSettingsUpdateRequest */
         AttendanceSettingsUpdateRequest: {
             /**
-             * Notifications Enabled
-             * @description 발송 (감시 중일 때만 켤 수 있다, T15)
+             * Slack Alerts Enabled
+             * @description 과정 Slack 알림 채널로 운영진 알림 (수업 중 확인 필요 즉시, T58)
              */
-            notifications_enabled: boolean;
-            /**
-             * Notify Slack
-             * @description 과정 Slack 알림 채널로 운영진 알림
-             */
-            notify_slack: boolean;
+            slack_alerts_enabled: boolean;
             /**
              * Notify Discord
              * @description 수강생 Discord DM
@@ -9896,8 +9886,11 @@ export interface components {
         };
         /** HistoryCheckRequest */
         HistoryCheckRequest: {
-            /** Memo */
-            memo?: string | null;
+            /**
+             * Memo
+             * @description 확인 사유 (필수, T58 ⑤)
+             */
+            memo: string;
             /**
              * Counted As Break
              * @description 재입실(수업 중 퇴실 구간이 있었던)만: 그 구간을 휴식으로 처리. 없으면 그대로

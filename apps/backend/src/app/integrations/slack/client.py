@@ -6,6 +6,7 @@
 """
 
 import asyncio
+import json
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -49,6 +50,12 @@ class SlackChannel:
     name: str
     is_private: bool
     is_member: bool  # 봇이 채널에 들어가 있는지
+
+
+@dataclass(frozen=True, slots=True)
+class SlackPosted:
+    channel_id: str
+    ts: str  # 메시지 id (chat.update에 쓴다)
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +194,31 @@ class SlackWebClient:
             display = str(profile.get("display_name") or real_name or row.get("name") or "")
             members.append(SlackMember(id=str(row["id"]), name=display, real_name=real_name))
         return members
+
+    async def post_message(
+        self, channel_id: str, text: str, blocks: list[dict[str, Any]]
+    ) -> SlackPosted:
+        """채널에 메시지를 보낸다 (`chat:write`). `text`는 알림·검색용 대체 글."""
+        data = await self.call(
+            "chat.postMessage",
+            channel=channel_id,
+            text=text,
+            blocks=json.dumps(blocks, ensure_ascii=False),
+            unfurl_links="false",
+        )
+        return SlackPosted(channel_id=str(data.get("channel") or channel_id), ts=str(data["ts"]))
+
+    async def update_message(
+        self, channel_id: str, ts: str, text: str, blocks: list[dict[str, Any]]
+    ) -> None:
+        """보낸 메시지를 고친다 (`chat.update`, 봇이 보낸 메시지만)."""
+        await self.call(
+            "chat.update",
+            channel=channel_id,
+            ts=ts,
+            text=text,
+            blocks=json.dumps(blocks, ensure_ascii=False),
+        )
 
     async def _paginate(self, method: str, key: str, **params: Any) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []

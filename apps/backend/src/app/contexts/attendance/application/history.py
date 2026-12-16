@@ -86,8 +86,7 @@ def _label_of(labels: dict[str, str]) -> Callable[[Any], str]:
 FIELDS: dict[str, tuple[str, Callable[[Any], str]]] = {
     "status": ("운영 상태", _label_of(STATUS_LABELS)),
     "monitoring_enabled": ("감시", _switch),
-    "notifications_enabled": ("발송", _switch),
-    "notify_slack": ("Slack 알림", _switch),
+    "slack_alerts_enabled": ("Slack 운영진 알림", _switch),
     "notify_discord": ("Discord DM", _switch),
     "zep_log_channel_id": ("ZEP 로그 채널", str),
     "class_days": ("수업 요일", _days),

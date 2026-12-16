@@ -130,8 +130,7 @@ async def _staff(
 
 def body(current: dict[str, Any], **changes: Any) -> dict[str, Any]:
     keys = (
-        "notifications_enabled",
-        "notify_slack",
+        "slack_alerts_enabled",
         "notify_discord",
         "zep_log_channel_id",
         "class_days",
@@ -255,11 +254,11 @@ async def test_no_monitoring_switch(client: AsyncClient, admin: dict[str, str]) 
     current = (await client.get(url(cohort), headers=admin)).json()
     saved = await client.put(
         url(cohort),
-        json=body(current, zep_log_channel_id=ZEP_CHANNEL, notifications_enabled=True),
+        json=body(current, zep_log_channel_id=ZEP_CHANNEL, slack_alerts_enabled=True),
         headers=admin,
     )
     assert saved.status_code == 200, saved.text
-    assert saved.json()["notifications_enabled"] is True
+    assert saved.json()["slack_alerts_enabled"] is True
     assert "zep_target_date" not in saved.json()
 
 

@@ -4,15 +4,25 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient
 
 from app.cli import create_super_admin
 from app.contexts.academy.domain.entities import Cohort, Student
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
-from app.contexts.attendance.domain.enums import BreakKind, CheckResult, HistoryType
+from app.contexts.attendance.domain.alerts import alert_delivery_id
+from app.contexts.attendance.domain.enums import (
+    BreakKind,
+    CheckResult,
+    DeliveryChannel,
+    DeliveryKind,
+    DeliveryStatus,
+    HistoryType,
+)
 from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow, Presence, SlackRef
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
+    AttendanceDeliveryModel,
     AttendanceHistoryModel,
 )
 from app.contexts.attendance.infrastructure.repositories import TortoiseZepRecordStore
@@ -197,10 +207,12 @@ async def test_check_and_recheck_with_break_treatment(
     assert exceeded.attendance_break_id == exit_.id  # type: ignore[attr-defined]  # FK의 _id 칸
 
     again = await client.post(
-        url(cohort, reentry.id, "/check"), json={"counted_as_break": False}, headers=manager
+        url(cohort, reentry.id, "/check"),
+        json={"memo": "다시 확인", "counted_as_break": False},
+        headers=manager,
     )
     assert again.status_code == 200
-    assert again.json()["memo"] is None
+    assert again.json()["memo"] == "다시 확인"
     assert again.json()["interval"]["counted_as_break"] is False
     # 끈다고 하루 휴식 초과를 지우지 않는다
     assert await AttendanceHistoryModel.filter(type=HistoryType.DAILY_BREAK_EXCEEDED).count() == 1
@@ -216,7 +228,7 @@ async def test_check_errors(client: AsyncClient, admin: dict[str, str]) -> None:
     kim = await _student(cohort)
     await _day(kim)
     ready = await _history(kim, HistoryType.READY)
-    res = await client.post(url(cohort, ready.id, "/check"), json={}, headers=admin)
+    res = await client.post(url(cohort, ready.id, "/check"), json={"memo": "확인"}, headers=admin)
     assert (res.status_code, res.json()["error"]["code"]) == (
         422,
         "attendance_history_not_checkable",
@@ -226,11 +238,18 @@ async def test_check_errors(client: AsyncClient, admin: dict[str, str]) -> None:
         url(cohort, reentry.id, "/check"), json={"memo": "가" * 1001}, headers=admin
     )
     assert too_long.status_code == 422
+    for body in ({}, {"memo": ""}):
+        no_memo = await client.post(url(cohort, reentry.id, "/check"), json=body, headers=admin)
+        assert no_memo.status_code == 422  # 사유 필수 (T58 ⑤)
+    blank = await client.post(url(cohort, reentry.id, "/check"), json={"memo": "  "}, headers=admin)
+    assert blank.json()["error"]["code"] == "attendance_memo_required"
     reentry.check_status = "DONE"  # type: ignore[assignment]  # 정정 기록(AT-12b)에 묶였다고 본다
     reentry.check_result = CheckResult.CORRECTION_REQUESTED
     reentry.checked_at = datetime.now(UTC)
     await reentry.save()
-    locked = await client.post(url(cohort, reentry.id, "/check"), json={}, headers=admin)
+    locked = await client.post(
+        url(cohort, reentry.id, "/check"), json={"memo": "확인"}, headers=admin
+    )
     assert (locked.status_code, locked.json()["error"]["code"]) == (
         409,
         "attendance_history_in_correction",
@@ -247,7 +266,36 @@ async def test_permissions(client: AsyncClient, settings: Settings) -> None:
     reentry = await _history(kim, HistoryType.REENTRY)
     assert (await client.get(url(cohort))).status_code == 401
     reader = await _staff(settings, {"attendance.monitor.read"}, cohort)
-    check = await client.post(url(cohort, reentry.id, "/check"), json={}, headers=reader)
+    check = await client.post(
+        url(cohort, reentry.id, "/check"), json={"memo": "확인"}, headers=reader
+    )
     assert check.status_code == 403
     elsewhere = await _staff(settings, {"attendance.monitor.manage"}, other)
     assert (await client.get(url(cohort), headers=elsewhere)).status_code == 403
+
+
+async def test_check_requests_slack_alert_update(
+    app: FastAPI, client: AsyncClient, admin: dict[str, str]
+) -> None:
+    cohort = await create_cohort("AH", cohort_number=7)
+    kim = await _student(cohort)
+    await _day(kim)
+    reentry = await _history(kim, HistoryType.REENTRY)
+    sent = await AttendanceDeliveryModel.create(
+        id=alert_delivery_id(reentry.id),
+        cohort_id=cohort.id,
+        kind=DeliveryKind.HISTORY_ALERT,
+        channel=DeliveryChannel.SLACK,
+        history=reentry,
+        delivery_revision=0,
+        message={},
+        status=DeliveryStatus.SENT,
+        due_at=datetime.now(UTC),
+        provider_channel_id="C1",
+        provider_message_id="1765.1",
+    )
+    res = await client.post(url(cohort, reentry.id, "/check"), json={"memo": "확인"}, headers=admin)
+    assert res.status_code == 200
+    await sent.refresh_from_db()
+    assert sent.update_due_at is not None
+    assert app.state.attendance_alerts.kicks == 1

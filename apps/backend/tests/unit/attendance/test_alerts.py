@@ -1,0 +1,158 @@
+"""Slack 운영진 즉시 알림 문구 (AT-13a, decisions T58 ①②④)."""
+
+import hashlib
+import uuid
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from app.contexts.attendance.domain.alerts import (
+    IN_CLASS_ALERT_TYPES,
+    AlertContext,
+    alert_delivery_id,
+    evidence,
+    processed_line,
+    render,
+    title,
+)
+from app.contexts.attendance.domain.enums import BreakKind, CheckResult, CheckStatus, HistoryType
+from app.contexts.attendance.domain.history_check import HistoryRecord
+from app.contexts.attendance.domain.state import IntervalRow
+from app.shared.time import KST
+
+pytestmark = pytest.mark.unit
+
+DAY = date(2026, 12, 10)  # 목요일
+
+
+def kst(hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 12, 10, hour, minute, tzinfo=KST)
+
+
+def row(
+    start: datetime,
+    minutes: int,
+    kind: BreakKind = BreakKind.CAMERA_OFF,
+    *,
+    open_: bool = False,
+    seq: int | None = None,
+    counted: bool = False,
+) -> IntervalRow:
+    return IntervalRow(
+        id=uuid.uuid4(),
+        kind=kind,
+        started_at=start,
+        start=None,
+        ended_at=None if open_ else start + timedelta(minutes=minutes),
+        minutes=minutes,
+        over_limit_seq=seq,
+        counted_as_break=counted,
+    )
+
+
+def history(
+    type_: HistoryType, interval: IntervalRow | None = None, /, **values: object
+) -> HistoryRecord:
+    base: dict[str, object] = {
+        "id": uuid.uuid4(),
+        "cohort_id": uuid.uuid4(),
+        "student_id": uuid.uuid4(),
+        "attend_date": DAY,
+        "type": type_,
+        "occurred_at": kst(14, 5),
+        "interval": interval,
+        "needs_check": True,
+        "check_status": CheckStatus.PENDING,
+    }
+    return HistoryRecord(**(base | values))  # type: ignore[arg-type]  # 테스트용 키워드
+
+
+def context(record: HistoryRecord, **values: object) -> AlertContext:
+    base: dict[str, object] = {
+        "history": record,
+        "student_name": "홍길동",
+        "cohort_label": "AIG 7기",
+        "break_limit_minutes": 10,
+        "assistant_slack_ids": ["U1", "U2"],
+        "correction_url": "https://bo.example/admin/attendance/corrections?history=1",
+    }
+    return AlertContext(**(base | values))  # type: ignore[arg-type]  # 테스트용 키워드
+
+
+def test_in_class_types_exclude_day_end_and_reference() -> None:
+    assert HistoryType.NO_CHECKOUT not in IN_CLASS_ALERT_TYPES
+    assert HistoryType.LATE_CHECKOUT not in IN_CLASS_ALERT_TYPES
+    assert HistoryType.NO_PARTICIPATION not in IN_CLASS_ALERT_TYPES
+    assert HistoryType.READY not in IN_CLASS_ALERT_TYPES
+    assert len(IN_CLASS_ALERT_TYPES) == 5
+
+
+def test_delivery_id_is_deterministic_sha256() -> None:
+    history_id = uuid.UUID("00000000-0000-7000-8000-000000000001")
+    expected = hashlib.sha256(f"HISTORY_ALERT:{history_id}:SLACK".encode()).hexdigest()
+    assert alert_delivery_id(history_id) == expected
+
+
+def test_title_counts_month_order_for_break_over_limit() -> None:
+    record = history(HistoryType.BREAK_OVER_LIMIT, row(kst(14), 15, seq=2))
+    assert title(record) == "1회 휴식 초과 (이번 달 2번째)"
+    assert title(history(HistoryType.EARLY_EXIT)) == "조기 퇴실"
+
+
+def test_evidence_lines() -> None:
+    assert evidence(history(HistoryType.ZEP_LATE_ENTRY), 10) == (
+        "12/10(목) 14:05 · 이 시각까지 ZEP 입실·카메라 ON이 없음"
+    )
+    closed = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13, 50), 15, seq=2))
+    assert evidence(closed, 10) == "12/10(목) 14:05 · 카메라 OFF 13:50~14:05 (15분) / 제한 10분"
+    still = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13, 50), 15, open_=True, seq=2))
+    assert evidence(still, 10) == "12/10(목) 14:05 · 카메라 OFF 13:50부터 / 제한 10분"
+    exit_row = row(kst(13, 30), 20, BreakKind.ZEP_EXIT)
+    assert evidence(history(HistoryType.REENTRY, exit_row), 10) == (
+        "12/10(목) 14:05 · ZEP 퇴장 13:30 → 재입장 13:50 (20분)"
+    )
+    early = history(HistoryType.EARLY_EXIT, row(kst(16), 0, BreakKind.ZEP_EXIT, open_=True))
+    assert evidence(early, 10) == "12/10(목) 14:05 · 16:00 ZEP 퇴장 후 돌아오지 않음"
+    assert evidence(history(HistoryType.DAILY_BREAK_EXCEEDED), 10) == (
+        "12/10(목) 14:05 · 오늘 휴식 합계가 하루 총량을 넘음"
+    )
+
+
+def test_processed_lines() -> None:
+    pending = history(HistoryType.ZEP_LATE_ENTRY)
+    assert processed_line(pending, None) is None
+    done = {"check_status": CheckStatus.DONE, "checked_at": kst(15, 30)}
+    no_fix = history(HistoryType.ZEP_LATE_ENTRY, check_result=CheckResult.NO_CORRECTION, **done)
+    assert processed_line(no_fix, "김조교") == "✅ 정정 불필요 · 김조교 · 12/10(목) 15:30"
+    asked = history(HistoryType.EARLY_EXIT, check_result=CheckResult.CORRECTION_REQUESTED, **done)
+    assert processed_line(asked, None) == "📝 정정 요청함 · 운영진 · 12/10(목) 15:30"
+    counted = row(kst(13, 30), 20, BreakKind.ZEP_EXIT, counted=True)
+    rest = history(HistoryType.REENTRY, counted, check_result=CheckResult.NO_CORRECTION, **done)
+    assert processed_line(rest, "김조교") == "☕ 휴식으로 처리 · 김조교 · 12/10(목) 15:30"
+
+
+def test_render_pending_has_link_button_and_tags() -> None:
+    record = history(HistoryType.ZEP_LATE_ENTRY)
+    message = render(context(record))
+    assert message.text == "ZEP 입실 지연 · 홍길동 (AIG 7기)"
+    assert message.blocks[0]["text"]["text"] == "🟠 *ZEP 입실 지연* · 홍길동 (AIG 7기)"
+    assert message.blocks[1]["elements"][0]["text"].endswith("담당: <@U1> <@U2>")
+    actions = message.blocks[2]
+    assert actions["type"] == "actions"
+    assert actions["block_id"] == f"history:{record.id}"
+    button = actions["elements"][0]
+    assert button["url"] == "https://bo.example/admin/attendance/corrections?history=1"
+
+
+def test_render_processed_replaces_buttons_with_line() -> None:
+    record = history(
+        HistoryType.ZEP_LATE_ENTRY,
+        check_status=CheckStatus.DONE,
+        check_result=CheckResult.NO_CORRECTION,
+        checked_at=kst(15),
+    )
+    message = render(context(record, assistant_slack_ids=[], checked_by_name="김조교"))
+    assert message.blocks[0]["text"]["text"].startswith("⚪ ")
+    assert "담당" not in message.blocks[1]["elements"][0]["text"]
+    assert [b["type"] for b in message.blocks] == ["section", "context", "context"]
+    assert message.blocks[2]["elements"][0]["text"] == "✅ 정정 불필요 · 김조교 · 12/10(목) 15:00"

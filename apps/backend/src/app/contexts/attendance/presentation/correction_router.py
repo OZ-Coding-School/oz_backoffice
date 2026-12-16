@@ -15,6 +15,7 @@ from typing import Annotated, cast
 from fastapi import APIRouter, Depends, Query, Request, status
 from pydantic import BaseModel, Field
 
+from app.contexts.attendance.application.alert_sender import AlertKicker
 from app.contexts.attendance.application.correction import (
     CorrectionDetail,
     CorrectionService,
@@ -30,6 +31,7 @@ from app.contexts.attendance.domain.correction import (
 )
 from app.contexts.attendance.domain.history_check import MEMO_MAX_LENGTH
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
+from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseCorrectionStore,
@@ -60,6 +62,8 @@ def get_correction_service(
         histories=TortoiseHistoryStore(),
         records=TortoiseAttendanceRecordStore(),
         directory=cast("HistoryDirectory", request.app.state.attendance_cohorts),
+        deliveries=TortoiseDeliveryStore(),
+        alerts=cast("AlertKicker", request.app.state.attendance_alerts),
         audit=cast("AuditRecorder", request.app.state.audit_recorder),
         clock=clock,
         uow=UnitOfWork(),

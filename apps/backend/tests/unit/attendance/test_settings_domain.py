@@ -60,7 +60,6 @@ def test_normalizes_lists_and_channel() -> None:
         {"dm_messages": {LogCategory.LATE_ENTRY.value: "a"}},
         {"dm_messages": {**DEFAULT_DM_MESSAGES, LogCategory.NO_ENTRY.value: "   "}},
         {"dm_messages": {**DEFAULT_DM_MESSAGES, LogCategory.NO_ENTRY.value: "가" * 1001}},
-        {"notifications_enabled": True, "notify_slack": False},
     ],
 )
 def test_rejects(values: dict[str, Any]) -> None:
@@ -100,8 +99,9 @@ def test_check_revision() -> None:
         s.check_revision(2)
 
 
-def test_notifications_do_not_need_monitoring() -> None:
-    """감시 켜기를 없앴다 (T53). 발송과 감시의 관계는 AT-13에서 정한다."""
-    sending = make().changed({"notifications_enabled": True, "notify_discord": True})
-    assert sending.notifications_enabled
+def test_slack_alerts_switch_bumps_delivery_revision() -> None:
+    """Slack 운영진 알림은 따로 켠다 (T58 ⑨, 기본 꺼짐)."""
+    assert make().slack_alerts_enabled is False
+    sending = make().changed({"slack_alerts_enabled": True})
+    assert sending.slack_alerts_enabled
     assert sending.delivery_revision == 1

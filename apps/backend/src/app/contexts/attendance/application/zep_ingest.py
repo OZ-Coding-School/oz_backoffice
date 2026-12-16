@@ -84,6 +84,7 @@ class IngestResult:
     outcome: IngestOutcome
     cohort_id: uuid.UUID | None = None
     student_id: uuid.UUID | None = None
+    alert: bool = False  # Slack 운영진 알림을 켠 기수에 확인 필요 히스토리가 생김 (T58)
 
 
 def nickname_candidates(
@@ -137,9 +138,15 @@ class ZepIngestService:
             )
         settings = watched[found.cohort_id]
         event = ZepEvent(message.action, at, SlackRef(ts=ts, text=text))
-        applied = await self._apply(settings, found.student_id, day, event)
-        outcome = IngestOutcome.APPLIED if applied else IngestOutcome.OUT_OF_ORDER
-        return IngestResult(outcome, found.cohort_id, found.student_id)
+        checks = await self._apply(settings, found.student_id, day, event)
+        if checks is None:
+            return IngestResult(IngestOutcome.OUT_OF_ORDER, found.cohort_id, found.student_id)
+        return IngestResult(
+            IngestOutcome.APPLIED,
+            found.cohort_id,
+            found.student_id,
+            alert=bool(checks) and settings.slack_alerts_enabled,
+        )
 
     async def _watched(self, channel_id: str, day: date) -> dict[uuid.UUID, AttendanceSettings]:
         rows = await self._settings.list_by_channel(channel_id)
@@ -158,7 +165,8 @@ class ZepIngestService:
         student_id: uuid.UUID,
         day: date,
         event: ZepEvent,
-    ) -> bool:
+    ) -> list[str] | None:
+        """반영했으면 새 확인 필요 히스토리 유형, 반영하지 않았으면 None."""
         cohort_id = settings.cohort_id
         schedule = DaySchedule.of(settings, day)
         async with self._coordinator.lock(cohort_id, student_id):
@@ -172,7 +180,7 @@ class ZepIngestService:
                 )
                 outcome = apply_event(presence, record, event, schedule)
                 if outcome.ignored:
-                    return False
+                    return None
                 await self._records.save_zep(
                     cohort_id,
                     student_id,
@@ -190,4 +198,4 @@ class ZepIngestService:
                 student_id,
                 ",".join(checks),
             )
-        return True
+        return checks

@@ -37,8 +37,7 @@ MINUTES_PER_DAY = 24 * 60
 # 운영진이 설정 화면에서 바꾸는 항목
 EDITABLE_FIELDS = frozenset(
     {
-        "notifications_enabled",
-        "notify_slack",
+        "slack_alerts_enabled",
         "notify_discord",
         "zep_log_channel_id",
         "class_days",
@@ -69,8 +68,7 @@ def _default_dm_messages() -> dict[str, str]:
 @dataclass(kw_only=True, eq=False)
 class AttendanceSettings(AggregateRoot):
     cohort_id: uuid.UUID
-    notifications_enabled: bool = False
-    notify_slack: bool = True
+    slack_alerts_enabled: bool = False  # 과정 Slack 알림 채널로 운영진 알림 (T58 ⑨)
     notify_discord: bool = False
     zep_log_channel_id: str | None = None
     class_days: tuple[int, ...] = DEFAULT_CLASS_DAYS
@@ -133,11 +131,6 @@ class AttendanceSettings(AggregateRoot):
             all(0 < len(v) <= DM_MESSAGE_MAX_LENGTH for v in self.dm_messages.values()),
             f"DM 문구는 1~{DM_MESSAGE_MAX_LENGTH}자입니다.",
         )
-        if self.notifications_enabled:
-            _rule(
-                self.notify_slack or self.notify_discord,
-                "발송을 켜려면 Slack·Discord 중 하나 이상을 고르세요.",
-            )
 
     # ------------------------------------------------------------------ 변경
     def check_revision(self, revision: int) -> None:

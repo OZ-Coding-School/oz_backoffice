@@ -4,15 +4,25 @@ import uuid
 from datetime import UTC, date, datetime
 
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient
 
 from app.cli import create_super_admin
 from app.contexts.academy.domain.entities import Cohort, Student
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
-from app.contexts.attendance.domain.enums import HistoryType
+from app.contexts.attendance.domain.alerts import alert_delivery_id
+from app.contexts.attendance.domain.enums import (
+    DeliveryChannel,
+    DeliveryKind,
+    DeliveryStatus,
+    HistoryType,
+)
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import HistoryDraft
-from app.contexts.attendance.infrastructure.models import AttendanceHistoryModel
+from app.contexts.attendance.infrastructure.models import (
+    AttendanceDeliveryModel,
+    AttendanceHistoryModel,
+)
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseDayHistoryStore,
@@ -144,7 +154,9 @@ async def test_create_binds_evidence_and_blocks_second_pending(
 
     # 묶인 히스토리는 확인 API로 바꾸지 않는다
     check = await client.post(
-        history_url(cohort, ids[HistoryType.EARLY_EXIT]) + "/check", headers=admin, json={}
+        history_url(cohort, ids[HistoryType.EARLY_EXIT]) + "/check",
+        headers=admin,
+        json={"memo": "확인"},
     )
     assert check.json()["error"]["code"] == "attendance_history_in_correction"
     # 같은 수강생·날짜 반영 대기는 하나
@@ -257,11 +269,24 @@ async def test_update_evidence_request_and_memo(client: AsyncClient, admin: dict
 
 
 async def test_cancel_returns_evidence_and_allows_new(
-    client: AsyncClient, admin: dict[str, str]
+    app: FastAPI, client: AsyncClient, admin: dict[str, str]
 ) -> None:
     cohort = await create_cohort("AF", cohort_number=7)
     kim = await _student(cohort)
     ids = await _histories(kim)
+    sent = await AttendanceDeliveryModel.create(
+        id=alert_delivery_id(ids[HistoryType.EARLY_EXIT]),
+        cohort_id=cohort.id,
+        kind=DeliveryKind.HISTORY_ALERT,
+        channel=DeliveryChannel.SLACK,
+        history_id=ids[HistoryType.EARLY_EXIT],
+        delivery_revision=0,
+        message={},
+        status=DeliveryStatus.SENT,
+        due_at=datetime.now(UTC),
+        provider_channel_id="C1",
+        provider_message_id="1765.1",
+    )
     first = (
         await client.post(url(cohort), headers=admin, json=_body(ids[HistoryType.EARLY_EXIT]))
     ).json()
@@ -275,6 +300,10 @@ async def test_cancel_returns_evidence_and_allows_new(
     assert body["history_ids"] == [str(ids[HistoryType.EARLY_EXIT])]  # 취소된 근거도 남는다
     (evidence,) = body["histories"]
     assert (evidence["check_status"], evidence["correction_id"]) == ("PENDING", None)
+    # 만들 때와 취소할 때 보낸 Slack 알림을 다시 그리도록 예약한다 (T58 ④)
+    await sent.refresh_from_db()
+    assert sent.update_due_at is not None
+    assert app.state.attendance_alerts.kicks == 2
 
     again = await client.post(url(cohort, first["id"], "/cancel"), headers=admin)
     assert again.json()["error"]["code"] == "attendance_correction_not_cancelable"

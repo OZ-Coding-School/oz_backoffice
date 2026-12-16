@@ -55,8 +55,7 @@ class TortoiseAttendanceSettingsRepository(
     entity = AttendanceSettings
     fields = (
         "cohort_id",
-        "notifications_enabled",
-        "notify_slack",
+        "slack_alerts_enabled",
         "notify_discord",
         "zep_log_channel_id",
         "class_days",

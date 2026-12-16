@@ -70,8 +70,8 @@ class CheckResult(StrEnum):
 
 
 class DeliveryKind(StrEnum):
-    LOG_ALERT = "LOG_ALERT"  # 정상이 아닌 판정 알림 (T21)
-    DAILY_SUMMARY = "DAILY_SUMMARY"  # 수업 종료 요약
+    HISTORY_ALERT = "HISTORY_ALERT"  # 수업 중 확인 필요 히스토리 즉시 알림 (T58 ①)
+    DAILY_SUMMARY = "DAILY_SUMMARY"  # 아침 요약 (AT-13b)
 
 
 class DeliveryChannel(StrEnum):
