@@ -6,7 +6,7 @@ from datetime import date, datetime
 from typing import Protocol
 
 from app.contexts.attendance.domain.correction import Correction, CorrectionQuery, CorrectionStatus
-from app.contexts.attendance.domain.delivery import AlertJob, SendOutcome, UpdateJob
+from app.contexts.attendance.domain.delivery import AlertJob, SendOutcome, SummaryJob, UpdateJob
 from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.history_check import CheckFilter, HistoryQuery, HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
@@ -148,9 +148,19 @@ class DeliveryStore(Protocol):
         """보낼 때가 된 즉시 알림 한 건을 잡는다 (SENDING, 시도 + 1, lease)."""
         ...
 
+    async def enqueue_summaries(
+        self, targets: Sequence[tuple[uuid.UUID, date]], now: datetime
+    ) -> int:
+        """(기수, 요약할 날) 아침 요약을 큐에 넣는다 (이미 있으면 건너뜀). 새로 넣은 수."""
+        ...
+
+    async def claim_summary(self, now: datetime) -> SummaryJob | None:
+        """보낼 때가 된 아침 요약 한 건을 잡는다 (SENDING, 시도 + 1, lease)."""
+        ...
+
     async def finish_alert(
         self,
-        job: AlertJob,
+        job: AlertJob | SummaryJob,
         outcome: SendOutcome,
         *,
         channel_id: str | None,
