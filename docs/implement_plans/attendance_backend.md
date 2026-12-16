@@ -114,7 +114,7 @@
 | 담당자 Slack 태그 | `employees.slack_member_id` |
 | 공휴일 | `public_holidays` (읽기만) |
 | 설정 변경 이력·처리 기록 | `audit_logs` |
-| 발송 큐 | `attendance_deliveries`(연결 대상은 AT-13에서 일자·휴식·확인 항목으로 정리) |
+| 발송 큐 | `attendance_deliveries`(즉시 알림은 히스토리 연결 `history_id`, 보낸 메시지 고치기 예약 칸, AT-13a) |
 
 ### 3.2 바꾸는 것
 | 대상 | 변경 | PR |
@@ -283,10 +283,11 @@
 - 테스트: 상태 전이, 같은 수강생·날짜 반영 대기 하나, 반영 비교(코드·시각), 30일, 권한
 
 ### AT-13. 알림 (T58, PR 셋)
-#### AT-13a. 발송 큐 정리·발송 워커·Slack 즉시 알림·메시지 갱신
+#### AT-13a. 발송 큐 정리·발송 워커·Slack 즉시 알림·메시지 갱신 ✅ (#336, T58 ⑫⑬: 그날 안이면 늦어도 보냄, 이미 처리됐으면 처리 줄과 함께, 발송 이력은 AT-14)
 - `attendance_deliveries` 정리(히스토리 연결, 종류), 기수 설정 스위치 Slack·DM 따로·`dm_messages` 삭제, 발송 워커(상태 머신, 재시도, 불확실)
 - 수업 중 확인 필요 히스토리가 생기면 과정 알림 채널로 즉시(조교 태그, [정정 처리] 링크), 화면에서 확인·정정하면 메시지에 처리 줄, 히스토리 확인 사유 필수
 - 테스트: 발송 키 중복 없음, 상태 머신, 태그 대상, 메시지 갱신
+- 실제: 기수 설정 `slack_alerts_enabled`(`notifications_enabled`·`notify_slack` 대신, `notify_discord`·`dm_messages`는 AT-13c), 마이그레이션 64, 매분 `attendance.deliveries.send` + ZEP 수신·1분 작업·화면 처리 뒤 바로 깨움, [정정 처리] 링크는 `/admin/attendance/corrections?cohort=&history=`(FA 화면 주소)
 #### AT-13b. Slack 버튼·아침 요약
 - `POST /integrations/slack/interactions`: [정정 불필요]·[휴식으로 처리] → 사유 창 → 확인 완료, 누른 사람 권한(직원 Slack ID + 그 기수 `attendance.monitor.manage`)
 - 매일 08:00 기수별 요약(전날 확인 대기 수강생별 + 지난 미확인 건수, 마감 항목 조교 + 매니저 태그)
@@ -339,5 +340,5 @@
 - [x] AT-10c 기록 테이블 재구성 (#332, 구현 기록 190)
 - [x] AT-11 1분 작업 (#333, 구현 기록 191)
 - [x] AT-12 히스토리 확인·출결 정정 기록 — [x] AT-12a 히스토리 확인 (#334, 구현 기록 192) · [x] AT-12b 출결 정정 기록 (#335, 구현 기록 193, T57)
-- [ ] AT-13 알림 — [ ] AT-13a 발송 큐·Slack 즉시 알림 · [ ] AT-13b Slack 버튼·아침 요약 · [ ] AT-13c 수강생 DM
+- [ ] AT-13 알림 — [x] AT-13a 발송 큐·Slack 즉시 알림 (#336) · [ ] AT-13b Slack 버튼·아침 요약 · [ ] AT-13c 수강생 DM
 - [ ] AT-14 현황·히스토리 조회·운영 경고·전환 절차
