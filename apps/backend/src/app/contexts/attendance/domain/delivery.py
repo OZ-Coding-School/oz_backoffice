@@ -8,6 +8,7 @@
 - 보낸 메시지 고치기(처리 줄)는 5번까지 1분 간격으로 다시 한다.
 """
 
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -22,6 +23,30 @@ BATCH_SIZE = 50
 
 RATE_LIMITED = frozenset({"ratelimited", "http_429"})
 UNKNOWN_RESULT = frozenset({"network_error", "invalid_response"})
+
+
+@dataclass(frozen=True, slots=True)
+class AlertJob:
+    """보내려고 잡은 즉시 알림 한 건. `claimed_at`(= sending_at)으로 결과를 기록한다."""
+
+    id: str
+    cohort_id: uuid.UUID
+    history_id: uuid.UUID
+    attempts: int  # 이번 시도를 센 값
+    claimed_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateJob:
+    """고치려고 잡은 보낸 메시지 한 건. `claimed_until`(= 잡은 뒤의 update_due_at)으로 기록한다."""
+
+    id: str
+    cohort_id: uuid.UUID
+    history_id: uuid.UUID
+    channel_id: str
+    ts: str
+    attempts: int  # 이번 시도를 센 값
+    claimed_until: datetime
 
 
 @dataclass(frozen=True, slots=True)

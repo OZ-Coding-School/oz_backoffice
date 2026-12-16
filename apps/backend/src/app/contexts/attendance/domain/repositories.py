@@ -6,6 +6,7 @@ from datetime import date, datetime
 from typing import Protocol
 
 from app.contexts.attendance.domain.correction import Correction, CorrectionQuery, CorrectionStatus
+from app.contexts.attendance.domain.delivery import AlertJob, SendOutcome, UpdateJob
 from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.history_check import CheckFilter, HistoryQuery, HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
@@ -128,6 +129,49 @@ class CorrectionStore(Protocol):
 
     async def expire(self, requested_before: datetime, now: datetime) -> int:
         """이 시각 이전에 요청한 반영 대기 정정을 '미반영'으로. 바꾼 수."""
+        ...
+
+
+class DeliveryStore(Protocol):
+    """발송 큐 (AT-13a, T21·T58). 여러 워커가 함께 돌아도 한 건은 한 곳만 잡는다."""
+
+    async def enqueue_alerts(self, day: date, now: datetime) -> int:
+        """Slack 운영진 알림을 켠 기수의 그날 수업 중 확인 필요 히스토리를 큐에 넣는다
+        (이미 있으면 건너뜀). 새로 넣은 수."""
+        ...
+
+    async def expire_leases(self, now: datetime) -> int:
+        """lease가 지난 보내는 중 행을 UNCERTAIN으로. 바꾼 수."""
+        ...
+
+    async def claim_alert(self, now: datetime) -> AlertJob | None:
+        """보낼 때가 된 즉시 알림 한 건을 잡는다 (SENDING, 시도 + 1, lease)."""
+        ...
+
+    async def finish_alert(
+        self,
+        job: AlertJob,
+        outcome: SendOutcome,
+        *,
+        channel_id: str | None,
+        ts: str | None,
+        now: datetime,
+    ) -> None:
+        """결과 기록 (상태·오류·다음 시각·보낸 메시지·상태 이력)."""
+        ...
+
+    async def request_updates(self, history_ids: Sequence[uuid.UUID], now: datetime) -> None:
+        """이 히스토리들의 보낸 알림을 다시 그리도록 예약한다 (처리 줄·버튼, T58 ④)."""
+        ...
+
+    async def claim_update(self, now: datetime) -> UpdateJob | None:
+        """고칠 때가 된 보낸 메시지 한 건을 잡는다 (시도 + 1, lease)."""
+        ...
+
+    async def finish_update(
+        self, job: UpdateJob, *, error: str | None, retry_at: datetime | None
+    ) -> None:
+        """성공이면 예약을 지우고, 실패면 다음 시각(없으면 포기). 그사이 새 예약이 있으면 둔다."""
         ...
 
 
