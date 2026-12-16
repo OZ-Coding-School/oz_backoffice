@@ -7,10 +7,19 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app.contexts.attendance.domain.alerts import (
+    ACTION_COUNT_AS_BREAK,
+    ACTION_NO_CORRECTION,
+    CHECK_CALLBACK,
     IN_CLASS_ALERT_TYPES,
+    MEMO_BLOCK,
     AlertContext,
+    CheckRequest,
     alert_delivery_id,
+    can_count_as_break,
+    check_modal,
     evidence,
+    parse_action_value,
+    parse_check_request,
     processed_line,
     render,
     title,
@@ -140,8 +149,43 @@ def test_render_pending_has_link_button_and_tags() -> None:
     actions = message.blocks[2]
     assert actions["type"] == "actions"
     assert actions["block_id"] == f"history:{record.id}"
-    button = actions["elements"][0]
-    assert button["url"] == "https://bo.example/admin/attendance/corrections?history=1"
+    no_fix, link = actions["elements"]
+    assert (no_fix["action_id"], no_fix["value"]) == (
+        ACTION_NO_CORRECTION,
+        f"{record.cohort_id}:{record.id}",
+    )
+    assert link["url"] == "https://bo.example/admin/attendance/corrections?history=1"
+
+
+def test_reentry_after_exit_gets_break_button() -> None:
+    exit_row = row(kst(13, 30), 20, BreakKind.ZEP_EXIT)
+    message = render(context(history(HistoryType.REENTRY, exit_row)))
+    ids = [b["action_id"] for b in message.blocks[2]["elements"]]
+    assert ids == [ACTION_NO_CORRECTION, ACTION_COUNT_AS_BREAK, "attendance_correction_open"]
+    camera = row(kst(13, 30), 20)  # 카메라 OFF 구간은 휴식 처리 대상이 아님
+    assert not can_count_as_break(history(HistoryType.REENTRY, camera))
+    assert not can_count_as_break(history(HistoryType.EARLY_EXIT, exit_row))
+
+
+def test_action_value_round_trip() -> None:
+    record = history(HistoryType.EARLY_EXIT)
+    assert parse_action_value(f"{record.cohort_id}:{record.id}") == (record.cohort_id, record.id)
+    assert parse_action_value("x:y") is None
+    assert parse_action_value("") is None
+
+
+def test_check_modal_round_trip() -> None:
+    request = CheckRequest(ACTION_COUNT_AS_BREAK, uuid.uuid4(), uuid.uuid4(), "C1")
+    view = check_modal(request, "*재입실* · 홍길동 (AIG 7기)")
+    assert view["callback_id"] == CHECK_CALLBACK
+    assert view["title"]["text"] == "휴식으로 처리"
+    assert view["blocks"][1]["block_id"] == MEMO_BLOCK
+    assert view["blocks"][1]["element"]["max_length"] == 1000
+    assert parse_check_request(view["private_metadata"]) == request
+    assert parse_check_request("{}") is None
+    assert parse_check_request("not json") is None
+    other = view["private_metadata"].replace(ACTION_COUNT_AS_BREAK, "delete_all")
+    assert parse_check_request(other) is None
 
 
 def test_render_processed_replaces_buttons_with_line() -> None:

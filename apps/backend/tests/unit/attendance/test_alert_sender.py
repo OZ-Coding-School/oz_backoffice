@@ -217,7 +217,7 @@ async def test_sends_to_bootcamp_channel_with_assistant_tags_and_link() -> None:
     assert channel == "C-ALERT"
     assert text == "ZEP 입실 지연 · 홍길동 (AIG 7기)"
     assert blocks[1]["elements"][0]["text"].endswith("담당: <@U1>")  # 매니저는 태그 안 함
-    assert blocks[2]["elements"][0]["url"] == (
+    assert blocks[2]["elements"][-1]["url"] == (
         f"https://bo.example/admin/attendance/corrections?cohort={COHORT}&history={record.id}"
     )
     assert world.deliveries.finished == [

@@ -93,6 +93,18 @@ class SlackPosterGateway:
         except SlackApiError as e:
             raise MessagingError(e.error) from e
 
+    async def open_view(self, trigger_id: str, view: dict[str, Any]) -> None:
+        try:
+            await self._client.open_view(trigger_id, view)
+        except SlackApiError as e:
+            raise MessagingError(e.error) from e
+
+    async def post_ephemeral(self, channel_id: str, user_id: str, text: str) -> None:
+        try:
+            await self._client.post_ephemeral(channel_id, user_id, text)
+        except SlackApiError as e:
+            raise MessagingError(e.error) from e
+
 
 class ConsoleSlackPoster:
     """console 드라이버: 보내지 않고 로그(발송 id·채널만)를 남긴 뒤 보낸 것으로 본다."""
@@ -105,6 +117,12 @@ class ConsoleSlackPoster:
         self, channel_id: str, ts: str, text: str, blocks: list[dict[str, Any]]
     ) -> None:
         logger.info("[console] Slack 알림 수정 (채널 %s)", channel_id)
+
+    async def open_view(self, trigger_id: str, view: dict[str, Any]) -> None:
+        logger.info("[console] Slack 창 열기 (%s)", view.get("callback_id"))
+
+    async def post_ephemeral(self, channel_id: str, user_id: str, text: str) -> None:
+        logger.info("[console] Slack 안내 (채널 %s)", channel_id)
 
 
 class DiscordGateway:
