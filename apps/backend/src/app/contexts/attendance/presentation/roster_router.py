@@ -42,6 +42,7 @@ from app.contexts.attendance.domain.enums import LogCategory
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseAttendanceSettingsRepository,
+    TortoiseDayHistoryStore,
 )
 from app.contexts.attendance.presentation.connection_router import get_connection_service
 from app.contexts.audit.application.recorder import AuditRecorder
@@ -102,6 +103,7 @@ def get_hrd_sync_service(
         directory=cast("HrdSyncDirectory", request.app.state.attendance_cohorts),
         settings=TortoiseAttendanceSettingsRepository(),
         store=TortoiseAttendanceRecordStore(),
+        histories=TortoiseDayHistoryStore(),
         source=build_hrd_client(settings, http),
         audit=cast("AuditRecorder", request.app.state.audit_recorder),
         clock=clock,

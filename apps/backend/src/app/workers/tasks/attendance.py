@@ -2,6 +2,7 @@
 
 - `attendance.hrd.poll`: 5분마다 진행 중 기수의 감시일 HRD 출결을 일자 행에 반영.
 - `attendance.hrd.recheck`: 매일 06:00 KST 전날을 다시 받아 덮어씀.
+  지난 날을 받으면 이어서 하루 마감 히스토리를 만든다(AT-11, T55).
 - `attendance.tick`: 매분 감시 제외 정리와 다음 확인 시각 처리(AT-11, T53 ⑥).
 HRD 설정이 없으면 건너뛴다. 기수마다 따로 처리하고 실패한 기수는 로그만 남긴다(개인정보 없이 건수).
 """
@@ -17,6 +18,7 @@ from app.contexts.attendance.application.hrd_sync import HrdAttendanceSyncServic
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseAttendanceSettingsRepository,
+    TortoiseDayHistoryStore,
     TortoiseZepRecordStore,
 )
 from app.contexts.attendance.infrastructure.zep_state import RedisZepCoordinator
@@ -46,6 +48,7 @@ def _sync_service(http: httpx.AsyncClient) -> HrdAttendanceSyncService | None:
         directory=AttendanceCohortsComposer(audit, clock),
         settings=TortoiseAttendanceSettingsRepository(),
         store=TortoiseAttendanceRecordStore(),
+        histories=TortoiseDayHistoryStore(),
         source=source,
         audit=audit,
         clock=clock,
@@ -59,9 +62,9 @@ def _log_results(label: str, results: dict[uuid.UUID, list[HrdSyncResult] | str]
             logger.warning("HRD %s 실패 (기수 %s): %s", label, cohort_id, result)
             continue
         for r in result:
-            if r.created or r.updated or r.unlinked:
+            if r.created or r.updated or r.unlinked or r.closed:
                 logger.info(
-                    "HRD %s (기수 %s, %s): 행 %d, 새로 %d, 바뀜 %d, 연결 안 됨 %d",
+                    "HRD %s (기수 %s, %s): 행 %d, 새로 %d, 바뀜 %d, 연결 안 됨 %d, 마감 %d",
                     label,
                     cohort_id,
                     r.day,
@@ -69,6 +72,7 @@ def _log_results(label: str, results: dict[uuid.UUID, list[HrdSyncResult] | str]
                     r.created,
                     r.updated,
                     r.unlinked,
+                    r.closed,
                 )
 
 

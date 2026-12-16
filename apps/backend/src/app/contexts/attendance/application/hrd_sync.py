@@ -4,11 +4,15 @@
 - 다음 날 재조회(`recheck_daily`, 매일 06:00): 전날이 감시일이면 다시 받아 덮어쓴다.
   (확인 항목의 HRD 반영 비교는 없앴다. 출결 정정은 AT-12의 정정 기록, T53)
 - 날짜별 다시 동기화(`resync`): 운영진 버튼. 그날을 재조회와 같이 처리한다.
+- 하루 마감(AT-11, T55): 받은 날이 이미 지난 날이면(0시 ~ 0시 10분의 전날 조회, 06:00 재조회,
+  지난 날 다시 동기화) 받은 뒤 이어서 그날 감시 대상 수강생의 미퇴실·늦은 퇴실·종일 미참여
+  히스토리를 만든다. 이미 있는 것은 그대로 두고 새로 생긴 것만 더한다.
 
 월별 출결 한 번에 기수 한 달치가 온다. 수강생과 연결되지 않은 HRD 행은 저장하지 않고 건수만
 돌려준다. 일자 행은 HRD 값이 처음 올 때 만들고, HRD 칸은 바뀐 것만 고친다.
 """
 
+import dataclasses
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
@@ -16,14 +20,18 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Protocol
 
-from app.contexts.attendance.application.roster import RosterStudent
+from app.contexts.attendance.application.roster import RosterStudent, build_entries
+from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues, poll_dates
+from app.contexts.attendance.domain.judgement import DayFacts, closing_histories
 from app.contexts.attendance.domain.repositories import (
     AttendanceRecordStore,
     AttendanceSettingsRepository,
+    DayHistoryStore,
 )
-from app.contexts.attendance.domain.schedule import is_monitoring_day
+from app.contexts.attendance.domain.schedule import DaySchedule, is_monitoring_day
 from app.contexts.attendance.domain.settings import AttendanceSettings
+from app.contexts.attendance.domain.state import HistoryDraft
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.core.clock import Clock
 from app.core.uow import UnitOfWork
@@ -62,6 +70,7 @@ class HrdSyncResult:
     created: int  # 새로 만든 일자 행
     updated: int  # HRD 칸이 바뀐 일자 행
     unlinked: int  # 수강생과 연결되지 않아 저장하지 않은 HRD 행
+    closed: int = 0  # 하루 마감으로 새로 만든 히스토리 (지난 날만)
 
 
 def _not_configured() -> ServiceUnavailableError:
@@ -84,6 +93,7 @@ class HrdAttendanceSyncService:
         directory: HrdSyncDirectory,
         settings: AttendanceSettingsRepository,
         store: AttendanceRecordStore,
+        histories: DayHistoryStore,
         source: HrdAttendanceSource | None,
         audit: AuditRecorder,
         clock: Clock,
@@ -92,6 +102,7 @@ class HrdAttendanceSyncService:
         self._directory = directory
         self._settings = settings
         self._store = store
+        self._histories = histories
         self._source = source
         self._audit = audit
         self._clock = clock
@@ -172,15 +183,44 @@ class HrdAttendanceSyncService:
         for year, month in sorted({(d.year, d.month) for d in dates}):
             for record in await self._source.monthly_attendance(*course, year, month):
                 by_day[record.day].append(record)
-        linked = {
-            s.hrd_trainee_id: s.student_id
-            for s in await self._directory.roster(cohort_id)
-            if s.hrd_trainee_id
-        }
-        return [
-            await self._apply(cohort_id, day, by_day.get(day, []), linked, recheck=recheck)
-            for day in dates
-        ]
+        students = await self._directory.roster(cohort_id)
+        linked = {s.hrd_trainee_id: s.student_id for s in students if s.hrd_trainee_id}
+        today = business_date(self._clock.now())
+        results = []
+        for day in dates:
+            result = await self._apply(cohort_id, day, by_day.get(day, []), linked, recheck=recheck)
+            if day < today:
+                closed = await self._close_day(cohort_id, day, students)
+                result = dataclasses.replace(result, closed=closed)
+            results.append(result)
+        return results
+
+    async def _close_day(
+        self, cohort_id: uuid.UUID, day: date, students: list[RosterStudent]
+    ) -> int:
+        """하루 마감 히스토리 (그날 감시 대상 수강생만, T55)."""
+        schedule = DaySchedule.of(await self._cohort_settings(cohort_id), day)
+        drafts: dict[uuid.UUID, list[HistoryDraft]] = {}
+        async with self._uow:
+            hrd = await self._store.hrd_values(cohort_id, day)
+            types = await self._histories.history_types(cohort_id, day)
+            for entry in build_entries(students, day):
+                if not entry.monitored:
+                    continue
+                student = entry.student
+                recorded = types.get(student.student_id, set())
+                facts = DayFacts(
+                    linked=bool(student.hrd_trainee_id),
+                    hrd=hrd.get(student.student_id),
+                    zep_entered=HistoryType.FIRST_ENTRY in recorded,
+                    ready=HistoryType.READY in recorded,
+                )
+                found = closing_histories(facts, schedule, recorded)
+                if found:
+                    drafts[student.student_id] = found
+            if not drafts:
+                return 0
+            return await self._histories.add_histories(cohort_id, day, drafts)
 
     async def _apply(
         self,

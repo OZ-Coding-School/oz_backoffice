@@ -1,6 +1,10 @@
-"""HRD 출결 동기화 (AT-8b·AT-10c, decisions T38·T49·T53): 조회할 날짜·바뀐 칸·재조회."""
+"""HRD 출결 동기화 (AT-8b·AT-10c·AT-11, decisions T38·T49·T53·T55).
+
+조회할 날짜·바뀐 칸·재조회·하루 마감.
+"""
 
 import uuid
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -8,8 +12,10 @@ import pytest
 
 from app.contexts.attendance.application.hrd_sync import HrdAttendanceSyncService, HrdSyncResult
 from app.contexts.attendance.application.roster import RosterLink, RosterStudent
+from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues, poll_dates
 from app.contexts.attendance.domain.settings import AttendanceSettings
+from app.contexts.attendance.domain.state import HistoryDraft
 from app.core.clock import FixedClock
 from app.integrations.hrd.client import HrdAttendance
 from app.shared.errors import BusinessRuleViolation, NotFoundError, ServiceUnavailableError
@@ -63,21 +69,27 @@ def roster() -> list[RosterStudent]:
 
 
 def row(
-    trainee: str, day: date, code: str | None = "02", entry: int | None = None
+    trainee: str,
+    day: date,
+    code: str | None = "02",
+    entry: int | None = None,
+    exit_: int | None = None,
 ) -> HrdAttendance:
-    return HrdAttendance(trainee, "x", day, code, "결석" if code == "02" else "출석", entry, None)
+    name = "결석" if code == "02" else "출석"
+    return HrdAttendance(trainee, "x", day, code, name, entry, exit_)
 
 
 @dataclass
 class FakeDirectory:
     course: tuple[str, int] | None = ("AIG001", 7)
     holidays: set[date] = field(default_factory=set)
+    students: list[RosterStudent] = field(default_factory=roster)
 
     async def hrd_course(self, cohort_id: uuid.UUID) -> tuple[str, int] | None:
         return self.course
 
     async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]:
-        return roster()
+        return self.students
 
     async def ongoing_cohort_ids(self) -> list[uuid.UUID]:
         return [COHORT]
@@ -142,6 +154,38 @@ class FakeSource:
         return [r for r in self.rows if (r.day.year, r.day.month) == (year, month)]
 
 
+@dataclass
+class FakeHistories:
+    items: list[tuple[uuid.UUID, date, HistoryDraft]] = field(default_factory=list)
+
+    def has(self, student_id: uuid.UUID, day: date, *types: HistoryType) -> None:
+        for t in types:
+            self.items.append((student_id, day, HistoryDraft(t, kst(day, 10), needs_check=False)))
+
+    def types(self, student_id: uuid.UUID, day: date) -> list[HistoryType]:
+        return [h.type for sid, d, h in self.items if (sid, d) == (student_id, day)]
+
+    async def history_types(
+        self, cohort_id: uuid.UUID, day: date
+    ) -> dict[uuid.UUID, set[HistoryType]]:
+        found: dict[uuid.UUID, set[HistoryType]] = {}
+        for sid, d, h in self.items:
+            if d == day:
+                found.setdefault(sid, set()).add(h.type)
+        return found
+
+    async def add_histories(
+        self, cohort_id: uuid.UUID, day: date, histories: Mapping[uuid.UUID, Sequence[HistoryDraft]]
+    ) -> int:
+        added = 0
+        for sid, drafts in histories.items():
+            for h in drafts:
+                if h.type not in self.types(sid, day):  # 하루 한 번 유일 제약
+                    self.items.append((sid, day, h))
+                    added += 1
+        return added
+
+
 class FakeUow:
     async def __aenter__(self) -> "FakeUow":
         return self
@@ -169,11 +213,13 @@ def service(
     source: FakeSource | None,
     directory: FakeDirectory | None = None,
     audit: FakeAudit | None = None,
+    histories: FakeHistories | None = None,
 ) -> HrdAttendanceSyncService:
     return HrdAttendanceSyncService(
         directory=directory or FakeDirectory(),
         settings=FakeSettings(),
         store=store,
+        histories=histories or FakeHistories(),
         source=source,
         audit=audit or FakeAudit(),  # type: ignore[arg-type]  # 기록만 확인하는 가짜
         clock=FixedClock(now.astimezone(UTC)),
@@ -254,3 +300,79 @@ async def test_resync_button() -> None:
         await service(kst(TUE, 14), store, source, FakeDirectory(course=None)).resync(
             COHORT, MON, actor_id=ACTOR
         )
+
+
+# ---------------------------------------------------------------- 하루 마감 (AT-11, T55)
+DEADLINE = 19 * 60 + 50  # 퇴실 마감 = 종료 18:50 + 60분
+
+
+async def test_poll_during_day_does_not_close() -> None:
+    histories = FakeHistories()
+    source = FakeSource([row("1", TUE, "01", 600)])
+    (result,) = only(await service(kst(TUE, 20), FakeStore(), source, histories=histories).poll())
+    assert result.closed == 0
+    assert histories.items == []
+
+
+async def test_poll_after_midnight_closes_yesterday_once() -> None:
+    store, histories = FakeStore(), FakeHistories()
+    histories.has(KIM, MON, HistoryType.FIRST_ENTRY, HistoryType.READY)
+    source = FakeSource([row("1", MON, "01", 600), row("2", MON, "02")])  # 이오즈는 입실 QR 없음
+    (result,) = only(await service(kst(TUE, 0, 0), store, source, histories=histories).poll())
+    assert result.closed == 1
+    assert histories.types(KIM, MON)[-1] == HistoryType.NO_CHECKOUT
+    assert histories.types(LEE, MON) == []
+    (again,) = only(await service(kst(TUE, 0, 5), store, source, histories=histories).poll())
+    assert again.closed == 0  # 이미 있는 것은 그대로
+
+
+async def test_recheck_adds_only_new_closing_histories() -> None:
+    store, histories = FakeStore(), FakeHistories()
+    histories.has(KIM, MON, HistoryType.FIRST_ENTRY, HistoryType.READY)
+    source = FakeSource([row("1", MON, "01", 600)])
+    await service(kst(TUE, 0, 0), store, source, histories=histories).poll()
+    source.rows = [row("1", MON, "01", 600, DEADLINE + 1)]  # 다음 날 퇴실 QR이 늦게 반영됨
+    (result,) = only(await service(kst(TUE, 6), store, source, histories=histories).recheck_daily())
+    assert result.closed == 1
+    assert histories.types(KIM, MON)[2:] == [HistoryType.NO_CHECKOUT, HistoryType.LATE_CHECKOUT]
+
+
+async def test_closing_no_participation_needs_ready() -> None:
+    histories = FakeHistories()
+    histories.has(KIM, MON, HistoryType.FIRST_ENTRY)  # 들어왔지만 카메라를 켜지 않음
+    source = FakeSource([row("1", MON, "01", 600, 1130), row("2", MON, "01", 600, 1130)])
+    await service(kst(TUE, 6), FakeStore(), source, histories=histories).recheck_daily()
+    assert histories.types(KIM, MON)[1:] == [HistoryType.NO_PARTICIPATION]
+    assert histories.types(LEE, MON) == [HistoryType.NO_PARTICIPATION]
+    (no_participation,) = [h for sid, _, h in histories.items if sid == LEE]
+    assert (no_participation.at, no_participation.needs_check) == (kst(MON, 18, 50), True)
+
+
+async def test_closing_only_monitored_and_not_dropped() -> None:
+    paused, left, dropped = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    students = [
+        RosterStudent(paused, "a", "ENROLLED", RosterLink(paused_from=MON), hrd_trainee_id="3"),
+        RosterStudent(left, "b", "DROPPED", RosterLink(), hrd_trainee_id="4"),
+        RosterStudent(dropped, "c", "ENROLLED", RosterLink(), hrd_trainee_id="5"),
+    ]
+    histories = FakeHistories()
+    source = FakeSource(
+        [row("3", MON, "01", 600), row("4", MON, "01", 600), row("5", MON, "99", 600)]
+    )
+    directory = FakeDirectory(students=students)
+    await service(kst(TUE, 6), FakeStore(), source, directory, histories=histories).recheck_daily()
+    assert histories.items == []
+
+
+async def test_resync_closes_past_day_only() -> None:
+    histories = FakeHistories()
+    source = FakeSource([row("1", MON, "01", 600), row("1", TUE, "01", 600)])
+    store = FakeStore()
+    today = await service(kst(TUE, 23), store, source, histories=histories).resync(
+        COHORT, TUE, actor_id=ACTOR
+    )
+    assert today.closed == 0
+    past = await service(kst(TUE, 23), store, source, histories=histories).resync(
+        COHORT, MON, actor_id=ACTOR
+    )
+    assert past.closed == 2  # 미퇴실 + 종일 미참여
