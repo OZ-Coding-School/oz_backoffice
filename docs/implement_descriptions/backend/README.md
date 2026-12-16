@@ -196,3 +196,4 @@
 | 192 | [출결 히스토리 조회·확인 (AT-12a)](192_attendance_history_check.md) | 완료 (#334) |
 | 193 | [출결 정정 기록 (AT-12b)](193_attendance_correction.md) | 완료 (#335) |
 | 194 | [출결 Slack 즉시 알림·발송 큐 (AT-13a)](194_attendance_slack_alert.md) | 완료 (#336) |
+| 195 | [출결 Slack 알림 버튼·사유 창 (AT-13b-1)](195_attendance_slack_buttons.md) | PR 진행 중 (#337) |
