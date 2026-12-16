@@ -2,6 +2,8 @@
 
 import hashlib
 import hmac
+import json
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
@@ -235,3 +237,27 @@ async def test_invite_reports_failed_users() -> None:
     assert await client.invite("C9", ["U1"]) == {}
     assert await client.invite("C9", []) == {}
     assert len(route.calls) == 3
+
+
+@respx.mock
+async def test_post_and_update_message() -> None:
+    post = respx.post(BASE_URL + "chat.postMessage").mock(
+        return_value=httpx.Response(200, json={"ok": True, "channel": "C9", "ts": "1765.0001"})
+    )
+    update = respx.post(BASE_URL + "chat.update")
+    update.side_effect = [
+        httpx.Response(200, json={"ok": True}),
+        httpx.Response(200, json={"ok": False, "error": "message_not_found"}),
+    ]
+    client = await _client([])
+    blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": "조기 퇴실"}}]
+    posted = await client.post_message("C9", "조기 퇴실", blocks)
+    assert (posted.channel_id, posted.ts) == ("C9", "1765.0001")
+    sent = parse_qs(post.calls[0].request.content.decode())
+    assert json.loads(sent["blocks"][0]) == blocks
+    assert sent["unfurl_links"] == ["false"]
+    await client.update_message("C9", "1765.0001", "조기 퇴실", [])
+    assert parse_qs(update.calls[0].request.content.decode())["ts"] == ["1765.0001"]
+    with pytest.raises(SlackApiError) as e:
+        await client.update_message("C9", "1765.0001", "조기 퇴실", [])
+    assert e.value.error == "message_not_found"

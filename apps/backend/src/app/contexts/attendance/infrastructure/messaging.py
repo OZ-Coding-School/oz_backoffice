@@ -4,14 +4,22 @@ SlackDirectory·DiscordDirectory 구현. 외부 오류는 `MessagingError(reason
 reason은 상대 서비스의 오류 코드만 담는다(토큰·본문 없음).
 """
 
+import logging
+from typing import Any
+
 from app.contexts.attendance.domain.messaging import (
     DirectoryChannel,
     DirectoryMember,
     MessagingError,
+    PostedMessage,
     SlackIdentity,
 )
 from app.integrations.discord.client import DiscordApiError, DiscordClient
 from app.integrations.slack.client import SlackApiError, SlackWebClient
+
+logger = logging.getLogger(__name__)
+
+CONSOLE_TS = "console"
 
 
 class SlackGateway:
@@ -62,6 +70,41 @@ class SlackGateway:
 
     async def invite(self, channel_id: str, user_ids: list[str]) -> dict[str, str]:
         return await self._client.invite(channel_id, user_ids)
+
+
+class SlackPosterGateway:
+    """과정 알림 채널 발송 (AT-13a)."""
+
+    def __init__(self, client: SlackWebClient) -> None:
+        self._client = client
+
+    async def post(self, channel_id: str, text: str, blocks: list[dict[str, Any]]) -> PostedMessage:
+        try:
+            posted = await self._client.post_message(channel_id, text, blocks)
+        except SlackApiError as e:
+            raise MessagingError(e.error) from e
+        return PostedMessage(channel_id=posted.channel_id, ts=posted.ts)
+
+    async def update(
+        self, channel_id: str, ts: str, text: str, blocks: list[dict[str, Any]]
+    ) -> None:
+        try:
+            await self._client.update_message(channel_id, ts, text, blocks)
+        except SlackApiError as e:
+            raise MessagingError(e.error) from e
+
+
+class ConsoleSlackPoster:
+    """console 드라이버: 보내지 않고 로그(발송 id·채널만)를 남긴 뒤 보낸 것으로 본다."""
+
+    async def post(self, channel_id: str, text: str, blocks: list[dict[str, Any]]) -> PostedMessage:
+        logger.info("[console] Slack 알림 (채널 %s, 블록 %d개)", channel_id, len(blocks))
+        return PostedMessage(channel_id=channel_id, ts=CONSOLE_TS)
+
+    async def update(
+        self, channel_id: str, ts: str, text: str, blocks: list[dict[str, Any]]
+    ) -> None:
+        logger.info("[console] Slack 알림 수정 (채널 %s)", channel_id)
 
 
 class DiscordGateway:

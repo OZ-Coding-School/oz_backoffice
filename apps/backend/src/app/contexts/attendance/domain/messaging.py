@@ -4,7 +4,7 @@
 """
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 
 class MessagingError(Exception):
@@ -70,3 +70,22 @@ class DiscordDirectory(Protocol):
     async def send_direct_message(self, user_id: str, content: str) -> None:
         """DM을 보낸다. 실패는 `MessagingError`(`dm_blocked`·`unknown_user`·`http_*`)."""
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class PostedMessage:
+    channel_id: str
+    ts: str
+
+
+class SlackPoster(Protocol):
+    """과정 알림 채널 발송 (AT-13, T58). 실패는 `MessagingError`(Slack 오류 코드 또는 `http_5xx`·
+    `network_error`·`invalid_response`)."""
+
+    async def post(
+        self, channel_id: str, text: str, blocks: list[dict[str, Any]]
+    ) -> PostedMessage: ...
+
+    async def update(
+        self, channel_id: str, ts: str, text: str, blocks: list[dict[str, Any]]
+    ) -> None: ...
