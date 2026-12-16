@@ -13,13 +13,16 @@ from app.contexts.attendance.domain.enums import DeliveryChannel, DeliveryKind, 
 
 
 class AttendanceDeliveryModel(models.Model):
-    # 알림 sha256(…, AT-13에서 다시 정함), 요약 sha256(cohort:daily_summary:date:part)
+    # 즉시 알림 sha256(HISTORY_ALERT:{history_id}:SLACK), 요약은 AT-13b에서 정한다
     id = fields.CharField(max_length=64, primary_key=True)
     cohort: fields.ForeignKeyRelation[Any] = fields.ForeignKeyField(
         "models.CohortModel", related_name=False, on_delete=fields.RESTRICT
     )
     kind = fields.CharEnumField(DeliveryKind, max_length=20)
-    # 연결 대상(일자·휴식·확인 항목)은 알림 PR(AT-13)에서 더한다. zep_daily_log는 T43으로 없앴다
+    # 즉시 알림의 히스토리 (HISTORY_ALERT면 필수, T58)
+    history: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
+        "models.AttendanceHistoryModel", related_name=False, null=True, on_delete=fields.CASCADE
+    )
     channel = fields.CharEnumField(DeliveryChannel, max_length=10)
     delivery_revision = fields.IntField()
     message = fields.JSONField[dict[str, Any]]()
@@ -33,8 +36,10 @@ class AttendanceDeliveryModel(models.Model):
     provider_channel_id = fields.CharField(max_length=32, null=True)
     message_url = fields.CharField(max_length=500, null=True)
     transitions = fields.JSONField[list[Any]](default=list)
-    # 사유 처리(T22) 뒤 Slack 메시지 표시 수정 예약
-    resolution_update = fields.JSONField[dict[str, Any] | None](null=True)
+    # 보낸 메시지 고치기 예약 (처리 줄 붙이기·버튼 되돌리기, T58 ④)
+    update_due_at = fields.DatetimeField(null=True)
+    update_attempts = fields.SmallIntField(default=0)
+    update_error = fields.TextField(null=True)
     edit_lease_until = fields.DatetimeField(null=True)
     manual_retries = fields.SmallIntField(default=0)
     reviewed_by: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
@@ -51,4 +56,6 @@ class AttendanceDeliveryModel(models.Model):
             ("status", "lease_until"),
             ("cohort", "created_at"),
             ("cohort", "status", "created_at"),
+            ("history",),
+            ("update_due_at",),
         )

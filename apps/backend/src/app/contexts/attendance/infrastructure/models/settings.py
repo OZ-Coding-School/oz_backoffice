@@ -28,8 +28,7 @@ class AttendanceSettingsModel(models.Model):
     cohort: fields.OneToOneRelation[Any] = fields.OneToOneField(
         "models.CohortModel", related_name=False, on_delete=fields.RESTRICT
     )
-    notifications_enabled = fields.BooleanField(default=False)
-    notify_slack = fields.BooleanField(default=True)
+    slack_alerts_enabled = fields.BooleanField(default=False)
     notify_discord = fields.BooleanField(default=False)  # 수강생 Discord DM
     # ZEP 로그 Slack 채널 (여러 기수가 같은 채널을 써도 된다, T18·T19)
     zep_log_channel_id = fields.CharField(max_length=32, null=True, db_index=True)

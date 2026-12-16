@@ -44,7 +44,7 @@ async def _settings(**overrides: Any) -> AttendanceSettingsModel:
 async def test_settings_defaults() -> None:
     row = await _settings()
     await row.refresh_from_db()
-    assert row.notifications_enabled is False
+    assert row.slack_alerts_enabled is False
     assert row.class_days == [1, 2, 3, 4, 5]
     assert (row.entry_minute, row.exit_minute, row.late_grace_minutes) == (600, 1130, 10)
     assert (row.lunch_start_minute, row.lunch_end_minute) == (710, 770)
@@ -339,7 +339,7 @@ async def _delivery(**overrides: Any) -> AttendanceDeliveryModel:
     values: dict[str, Any] = {
         "id": "a" * 64,
         "cohort_id": overrides.pop("cohort_id", None) or (await create_cohort()).id,
-        "kind": DeliveryKind.LOG_ALERT,
+        "kind": DeliveryKind.DAILY_SUMMARY,
         "channel": DeliveryChannel.SLACK,
         "delivery_revision": 1,
         "message": {"text": "알림"},
@@ -354,9 +354,19 @@ async def test_delivery_defaults_and_idempotent_key() -> None:
     await row.refresh_from_db()
     assert row.status == DeliveryStatus.PENDING
     assert (row.attempts, row.manual_retries, row.transitions) == (0, 0, [])
-    assert row.resolution_update is None
+    assert (row.update_due_at, row.update_attempts, row.history_id) == (None, 0, None)  # type: ignore[attr-defined]
     with pytest.raises(IntegrityError):
         await _delivery(cohort_id=row.cohort_id)  # type: ignore[attr-defined]
+
+
+async def test_history_alert_needs_history_and_follows_its_deletion() -> None:
+    owner = await _student()
+    with pytest.raises(IntegrityError):
+        await _delivery(cohort_id=owner[0], kind=DeliveryKind.HISTORY_ALERT)
+    history = await _history(owner, type=HistoryType.EARLY_EXIT, **_pending())
+    row = await _delivery(cohort_id=owner[0], kind=DeliveryKind.HISTORY_ALERT, history=history)
+    await history.delete()
+    assert not await AttendanceDeliveryModel.filter(id=row.id).exists()
 
 
 @pytest.mark.parametrize(
@@ -364,6 +374,8 @@ async def test_delivery_defaults_and_idempotent_key() -> None:
     [
         ("status", "RETRY"),
         ("kind", "ALERT"),  # 원본 구분은 없앴다
+        ("kind", "LOG_ALERT"),  # T58에서 HISTORY_ALERT로
+        ("update_attempts", -1),
         ("channel", "EMAIL"),
         ("review_decision", "MAYBE"),
         ("manual_retries", 4),

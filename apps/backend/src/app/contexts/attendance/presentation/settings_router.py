@@ -146,8 +146,9 @@ def _label(minute: int) -> str:
 class AttendanceSettingsFields(BaseModel):
     """설정 한 문서 (PUT). 값 제한은 도메인·DB가 다시 검사한다."""
 
-    notifications_enabled: bool = Field(description="발송 (감시 중일 때만 켤 수 있다, T15)")
-    notify_slack: bool = Field(description="과정 Slack 알림 채널로 운영진 알림")
+    slack_alerts_enabled: bool = Field(
+        description="과정 Slack 알림 채널로 운영진 알림 (수업 중 확인 필요 즉시, T58)"
+    )
     notify_discord: bool = Field(description="수강생 Discord DM")
     zep_log_channel_id: str | None = Field(
         pattern=CHANNEL_PATTERN, description="ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)"
@@ -171,8 +172,7 @@ class AttendanceSettingsFields(BaseModel):
 
     def to_values(self) -> dict[str, object]:
         return {
-            "notifications_enabled": self.notifications_enabled,
-            "notify_slack": self.notify_slack,
+            "slack_alerts_enabled": self.slack_alerts_enabled,
             "notify_discord": self.notify_discord,
             "zep_log_channel_id": self.zep_log_channel_id,
             "class_days": tuple(self.class_days),
@@ -235,8 +235,7 @@ class AttendanceSettingsResponse(AttendanceSettingsFields):
         return cls(
             cohort_id=s.cohort_id,
             configured=view.configured,
-            notifications_enabled=s.notifications_enabled,
-            notify_slack=s.notify_slack,
+            slack_alerts_enabled=s.slack_alerts_enabled,
             notify_discord=s.notify_discord,
             zep_log_channel_id=s.zep_log_channel_id,
             class_days=list(s.class_days),
