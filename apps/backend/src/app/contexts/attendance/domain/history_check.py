@@ -57,6 +57,7 @@ class HistoryRecord:
     checked_by: uuid.UUID | None = None
     checked_at: datetime | None = None
     memo: str | None = None
+    correction_id: uuid.UUID | None = None  # 묶인 출결 정정 기록 (취소된 것 제외, AT-12b)
 
 
 def check(

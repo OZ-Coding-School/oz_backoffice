@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Protocol
 
+from app.contexts.attendance.domain.correction import Correction, CorrectionQuery, CorrectionStatus
 from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.history_check import CheckFilter, HistoryQuery, HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
@@ -89,6 +90,44 @@ class HistoryStore(Protocol):
 
     async def ready_at(self, student_id: uuid.UUID, day: date) -> datetime | None:
         """그날 '수강 준비 완료' 시각."""
+        ...
+
+
+class CorrectionStore(Protocol):
+    """출결 정정 기록 (AT-12b, T56·T57)."""
+
+    async def list_corrections(
+        self, cohort_id: uuid.UUID, query: CorrectionQuery
+    ) -> list[Correction]: ...
+
+    async def count_corrections(
+        self, cohort_id: uuid.UUID, query: CorrectionQuery
+    ) -> dict[CorrectionStatus, int]:
+        """상태(커서·상태 조건 빼고)별 건수."""
+        ...
+
+    async def get_correction(
+        self, cohort_id: uuid.UUID, correction_id: uuid.UUID, *, lock: bool = False
+    ) -> Correction | None: ...
+
+    async def add_correction(self, correction: Correction) -> None:
+        """행과 근거 연결을 만든다. 같은 수강생·날짜에 반영 대기가 있으면 ConflictError."""
+        ...
+
+    async def save_correction(self, correction: Correction) -> None:
+        """칸을 고치고 근거 연결을 `history_ids`에 맞춘다."""
+        ...
+
+    async def pending_on(self, cohort_id: uuid.UUID, day: date) -> list[Correction]:
+        """그날 반영 대기 정정 (행 잠금)."""
+        ...
+
+    async def pending_dates(self, before: date) -> dict[uuid.UUID, set[date]]:
+        """`before` 이전 날짜의 반영 대기 정정이 있는 기수별 날짜."""
+        ...
+
+    async def expire(self, requested_before: datetime, now: datetime) -> int:
+        """이 시각 이전에 요청한 반영 대기 정정을 '미반영'으로. 바꾼 수."""
         ...
 
 
