@@ -197,4 +197,4 @@
 | 193 | [출결 정정 기록 (AT-12b)](193_attendance_correction.md) | 완료 (#335) |
 | 194 | [출결 Slack 즉시 알림·발송 큐 (AT-13a)](194_attendance_slack_alert.md) | 완료 (#336) |
 | 195 | [출결 Slack 알림 버튼·사유 창 (AT-13b-1)](195_attendance_slack_buttons.md) | 완료 (#337) |
-| 196 | [출결 Slack 아침 요약 (AT-13b-2)](196_attendance_morning_summary.md) | PR 진행 중 (#338) |
+| 196 | [출결 Slack 아침 요약 (AT-13b-2)](196_attendance_morning_summary.md) | 완료 (#338) |
