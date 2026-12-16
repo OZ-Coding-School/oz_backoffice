@@ -81,7 +81,7 @@ app.workers.tasks.notifications   # 메일 발송 (재시도 3회)
 app.workers.tasks.mentoring       # 배정 만료(매일 00:00 KST), 대기 신청 만료·Meet 공간 보완(10분마다), 수강 종료 처리, Meet 공간 생성,
                                   # Meet 이벤트 구독 갱신(6시간마다)·처리, worker 시작 시 Meet 이벤트 실시간 수신
                                   # (취소·반려·자동 취소 작업은 채팅 안내를 남기고 Redis로 알림, P15-2)
-app.workers.tasks.attendance      # 출결: HRD 출결 5분 조회·매일 06:00 재조회 (T49)
+app.workers.tasks.attendance      # 출결: HRD 출결 5분 조회·매일 06:00 재조회 (T49)·하루 마감, 1분 작업 (T55)
 app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실행·즉시 발송·정기 실행, 역할부여는 전체 1건씩 G15), 서버 템플릿 적용(DB-9c)
 ```
 - Meet 이벤트 실시간 수신(Pub/Sub streaming pull)은 **worker 프로세스 안에서** 돈다(A50). worker를 여러 대 띄우면 수신기도 여러 개가 되지만 Pub/Sub가 메시지를 나눠 주고 중복은 Redis로 거른다. 별도 컨테이너나 공개 주소는 필요 없다.
@@ -167,8 +167,9 @@ app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실�
 | `mentoring.meet.artifacts.sync` | 매시 정각 | 종료 7일 이내 세션 녹화·전사·요약 보완 수집·남은 정리(M20). 설정이 없으면 건너뜀 |
 | `mentoring.meet.events.subscribe` | 6시간마다 | 주최 계정 Meet 이벤트 구독 생성·갱신. 설정이 없으면 건너뜀 |
 | `mentoring.public_holidays.sync` | 매일 03:00 | 특일 정보 API에서 올해·내년 법정공휴일을 받아 그해를 통째로 교체(0건이면 비움, 실패면 유지). 키가 없으면 건너뜀 |
-| `attendance.hrd.poll` | 5분마다 | 진행 중 기수의 감시일 HRD 출결을 감시 시작부터 다음 날 00:10까지 받아 일자 행에 저장(T49). 연결 안 된 HRD 행은 건수만. HRD 설정이 없으면 건너뜀 |
-| `attendance.hrd.recheck` | 매일 06:00 | 어제(감시일이면)의 HRD 출결을 다시 받아 일자 행을 덮어씀(T49·T54) |
+| `attendance.hrd.poll` | 5분마다 | 진행 중 기수의 감시일 HRD 출결을 감시 시작부터 다음 날 00:10까지 받아 일자 행에 저장(T49). 연결 안 된 HRD 행은 건수만. HRD 설정이 없으면 건너뜀. 0시~0시 10분에 전날을 받으면 하루 마감 히스토리(미퇴실·늦은 퇴실·종일 미참여)를 만듦(T55) |
+| `attendance.hrd.recheck` | 매일 06:00 | 어제(감시일이면)의 HRD 출결을 다시 받아 일자 행을 덮어씀(T49·T54). 받은 뒤 하루 마감 히스토리를 보완(T55) |
+| `attendance.tick` | 매분 | 감시 조건에 맞지 않는 수강생의 진행 중 구간을 닫고 현재 상태 삭제, Redis `oz:attendance:due`가 지난 수강생의 시간 기준 처리(T55). 한 번에 하나만(Redis 잠금 `oz:attendance:lock:tick`) |
 | `mentoring.meet.sync` | 10분마다 | 공간 없는 시작 전 예정 세션에 Meet 공간 생성, 취소된 세션 공간 막기. `MEET_DRIVER=disabled`면 건너뜀 |
 
 - 모두 멱등이라 scheduler가 멈췄다 다시 떠도 밀린 대상을 처리한다. 매일 작업은 서버 시간대와 무관하게 `cron_offset=Asia/Seoul`로 동작한다(10분마다·매시간 작업은 시간대와 무관).
