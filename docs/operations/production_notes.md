@@ -168,7 +168,7 @@ app.workers.tasks.discord         # 디스코드 봇 작업 실행 (수동 실�
 | `mentoring.meet.events.subscribe` | 6시간마다 | 주최 계정 Meet 이벤트 구독 생성·갱신. 설정이 없으면 건너뜀 |
 | `mentoring.public_holidays.sync` | 매일 03:00 | 특일 정보 API에서 올해·내년 법정공휴일을 받아 그해를 통째로 교체(0건이면 비움, 실패면 유지). 키가 없으면 건너뜀 |
 | `attendance.hrd.poll` | 5분마다 | 진행 중 기수의 감시일 HRD 출결을 감시 시작부터 다음 날 00:10까지 받아 일자 행에 저장(T49). 연결 안 된 HRD 행은 건수만. HRD 설정이 없으면 건너뜀. 0시~0시 10분에 전날을 받으면 하루 마감 히스토리(미퇴실·늦은 퇴실·종일 미참여)를 만듦(T55) |
-| `attendance.hrd.recheck` | 매일 06:00 | 어제(감시일이면)의 HRD 출결을 다시 받아 일자 행을 덮어씀(T49·T54). 받은 뒤 하루 마감 히스토리를 보완(T55) |
+| `attendance.hrd.recheck` | 매일 06:00 | 어제(감시일이면)와 반영 대기 출결 정정이 있는 지난 날짜의 HRD 출결을 다시 받아 일자 행을 덮어씀(T49·T54·T56). 받은 뒤 하루 마감 히스토리를 보완(T55)하고 출결 정정과 비교, 끝나면 처음 요청 뒤 30일 지난 반영 대기 정정을 미반영으로(T57, HRD 설정이 없어도) |
 | `attendance.tick` | 매분 | 감시 조건에 맞지 않는 수강생의 진행 중 구간을 닫고 현재 상태 삭제, Redis `oz:attendance:due`가 지난 수강생의 시간 기준 처리(T55). 한 번에 하나만(Redis 잠금 `oz:attendance:lock:tick`) |
 | `mentoring.meet.sync` | 10분마다 | 공간 없는 시작 전 예정 세션에 Meet 공간 생성, 취소된 세션 공간 막기. `MEET_DRIVER=disabled`면 건너뜀 |
 
