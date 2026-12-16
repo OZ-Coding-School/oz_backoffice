@@ -1,6 +1,6 @@
 # 194. 출결 Slack 즉시 알림·발송 큐 (AT-13a)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #336
 - 관련 결정: `docs/decisions.md` **T58**(①②④⑤⑨⑪⑫⑬), T21(원본 outbox 규칙)
 - 계획: `docs/implement_plans/attendance_backend.md` AT-13a

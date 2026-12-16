@@ -195,4 +195,4 @@
 | 191 | [출결 1분 작업·하루 마감·수강 준비 완료 (AT-11)](191_attendance_tick.md) | 완료 (#333) |
 | 192 | [출결 히스토리 조회·확인 (AT-12a)](192_attendance_history_check.md) | 완료 (#334) |
 | 193 | [출결 정정 기록 (AT-12b)](193_attendance_correction.md) | 완료 (#335) |
-| 194 | [출결 Slack 즉시 알림·발송 큐 (AT-13a)](194_attendance_slack_alert.md) | PR 진행 중 (#336) |
+| 194 | [출결 Slack 즉시 알림·발송 큐 (AT-13a)](194_attendance_slack_alert.md) | 완료 (#336) |
