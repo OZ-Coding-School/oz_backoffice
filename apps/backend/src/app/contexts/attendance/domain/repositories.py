@@ -6,6 +6,7 @@ from datetime import date, datetime
 from typing import Protocol
 
 from app.contexts.attendance.domain.enums import HistoryType
+from app.contexts.attendance.domain.history_check import CheckFilter, HistoryQuery, HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import DayRecord, HistoryDraft, IntervalRow, Presence
@@ -58,6 +59,36 @@ class DayHistoryStore(Protocol):
         self, cohort_id: uuid.UUID, day: date, histories: Mapping[uuid.UUID, Sequence[HistoryDraft]]
     ) -> int:
         """히스토리 추가 (유일 제약에 걸리면 건너뜀). 새로 만든 수."""
+        ...
+
+
+class HistoryStore(Protocol):
+    """히스토리 확인 (AT-12a, T56)."""
+
+    async def list_histories(
+        self, cohort_id: uuid.UUID, query: HistoryQuery
+    ) -> list[HistoryRecord]: ...
+
+    async def count_histories(
+        self, cohort_id: uuid.UUID, query: HistoryQuery
+    ) -> dict[CheckFilter, int]:
+        """확인 상태(커서·확인 조건 빼고)별 건수."""
+        ...
+
+    async def get_history(
+        self, cohort_id: uuid.UUID, history_id: uuid.UUID, *, lock: bool = False
+    ) -> HistoryRecord | None: ...
+
+    async def save_check(self, record: HistoryRecord) -> None:
+        """확인 칸(상태·결과·확인한 사람·시각·메모)만 고친다."""
+        ...
+
+    async def set_counted_as_break(self, break_id: uuid.UUID, value: bool) -> None: ...
+
+    async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]: ...
+
+    async def ready_at(self, student_id: uuid.UUID, day: date) -> datetime | None:
+        """그날 '수강 준비 완료' 시각."""
         ...
 
 

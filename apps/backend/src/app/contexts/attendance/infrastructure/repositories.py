@@ -7,13 +7,16 @@ from typing import Any
 
 from tortoise import connections
 from tortoise.exceptions import IntegrityError
+from tortoise.expressions import Q
 
 from app.contexts.attendance.domain.enums import (
     ONCE_PER_DAY,
     BreakKind,
+    CheckResult,
     CheckStatus,
     HistoryType,
 )
+from app.contexts.attendance.domain.history_check import CheckFilter, HistoryQuery, HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import (
@@ -407,3 +410,106 @@ class TortoiseZepRecordStore:
                 p.last_event_at,
             ],
         )
+
+
+def _history(row: AttendanceHistoryModel, interval: IntervalRow | None) -> HistoryRecord:
+    return HistoryRecord(
+        id=row.id,
+        cohort_id=row.cohort_id,  # type: ignore[attr-defined]  # FK의 _id 칸
+        student_id=row.student_id,  # type: ignore[attr-defined]
+        attend_date=row.attend_date,
+        type=HistoryType(row.type),
+        occurred_at=row.occurred_at,
+        message=_ref(row.message_ts, row.message_text),
+        interval=interval,
+        needs_check=row.needs_check,
+        check_status=CheckStatus(row.check_status) if row.check_status else None,
+        check_result=CheckResult(row.check_result) if row.check_result else None,
+        checked_by=row.checked_by_id,  # type: ignore[attr-defined]
+        checked_at=row.checked_at,
+        memo=row.memo,
+    )
+
+
+def _check_filter(check: CheckFilter) -> Q:
+    if check == "pending":
+        return Q(check_status=CheckStatus.PENDING)
+    if check == "done":
+        return Q(check_status=CheckStatus.DONE)
+    return Q(needs_check=False)
+
+
+class TortoiseHistoryStore:
+    def _base(self, cohort_id: uuid.UUID, query: HistoryQuery) -> Any:
+        rows = AttendanceHistoryModel.filter(cohort_id=cohort_id)
+        if query.start is not None:
+            rows = rows.filter(attend_date__gte=query.start)
+        if query.end is not None:
+            rows = rows.filter(attend_date__lte=query.end)
+        if query.student_id is not None:
+            rows = rows.filter(student_id=query.student_id)
+        if query.types:
+            rows = rows.filter(type__in=[t.value for t in query.types])
+        return rows
+
+    async def _with_intervals(self, rows: list[AttendanceHistoryModel]) -> list[HistoryRecord]:
+        ids = {r.attendance_break_id for r in rows if r.attendance_break_id}  # type: ignore[attr-defined]
+        breaks = {b.id: _interval(b) for b in await AttendanceBreakModel.filter(id__in=ids)}
+        return [_history(r, breaks.get(r.attendance_break_id)) for r in rows]  # type: ignore[attr-defined]
+
+    async def list_histories(
+        self, cohort_id: uuid.UUID, query: HistoryQuery
+    ) -> list[HistoryRecord]:
+        rows = self._base(cohort_id, query)
+        if query.check is not None:
+            rows = rows.filter(_check_filter(query.check))
+        if query.before is not None:
+            cursor = await AttendanceHistoryModel.get_or_none(id=query.before, cohort_id=cohort_id)
+            if cursor is not None:
+                rows = rows.filter(
+                    Q(occurred_at__lt=cursor.occurred_at)
+                    | Q(occurred_at=cursor.occurred_at, id__lt=cursor.id)
+                )
+        found = await rows.order_by("-occurred_at", "-id").limit(query.limit)
+        return await self._with_intervals(list(found))
+
+    async def count_histories(
+        self, cohort_id: uuid.UUID, query: HistoryQuery
+    ) -> dict[CheckFilter, int]:
+        base = self._base(cohort_id, query)
+        checks: tuple[CheckFilter, ...] = ("pending", "done", "reference")
+        return {c: await base.filter(_check_filter(c)).count() for c in checks}
+
+    async def get_history(
+        self, cohort_id: uuid.UUID, history_id: uuid.UUID, *, lock: bool = False
+    ) -> HistoryRecord | None:
+        rows = AttendanceHistoryModel.filter(id=history_id, cohort_id=cohort_id)
+        if lock:
+            rows = rows.select_for_update()
+        row = await rows.first()
+        if row is None:
+            return None
+        (record,) = await self._with_intervals([row])
+        return record
+
+    async def save_check(self, record: HistoryRecord) -> None:
+        await AttendanceHistoryModel.filter(id=record.id).update(
+            check_status=record.check_status,
+            check_result=record.check_result,
+            checked_by_id=record.checked_by,
+            checked_at=record.checked_at,
+            memo=record.memo,
+        )
+
+    async def set_counted_as_break(self, break_id: uuid.UUID, value: bool) -> None:
+        await AttendanceBreakModel.filter(id=break_id).update(counted_as_break=value)
+
+    async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
+        rows = await AttendanceBreakModel.filter(student_id=student_id, attend_date=day)
+        return [_interval(r) for r in rows]
+
+    async def ready_at(self, student_id: uuid.UUID, day: date) -> datetime | None:
+        row = await AttendanceHistoryModel.get_or_none(
+            student_id=student_id, attend_date=day, type=HistoryType.READY
+        )
+        return row.occurred_at if row is not None else None
