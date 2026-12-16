@@ -1,6 +1,6 @@
 # 191. 출결 1분 작업·하루 마감·수강 준비 완료 (AT-11)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #333
 - 관련 결정: `docs/decisions.md` **T55** (T53 ⑥·T54 세부)
 - 계획: `docs/implement_plans/attendance_backend.md` AT-11
