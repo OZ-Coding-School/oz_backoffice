@@ -42,6 +42,7 @@ from app.contexts.attendance.domain.enums import LogCategory
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseAttendanceSettingsRepository,
+    TortoiseCorrectionStore,
     TortoiseDayHistoryStore,
 )
 from app.contexts.attendance.presentation.connection_router import get_connection_service
@@ -104,6 +105,7 @@ def get_hrd_sync_service(
         settings=TortoiseAttendanceSettingsRepository(),
         store=TortoiseAttendanceRecordStore(),
         histories=TortoiseDayHistoryStore(),
+        corrections=TortoiseCorrectionStore(),
         source=build_hrd_client(settings, http),
         audit=cast("AuditRecorder", request.app.state.audit_recorder),
         clock=clock,
@@ -321,6 +323,7 @@ class HrdSyncResultResponse(BaseModel):
     created: int = Field(description="새로 만든 일자 행")
     updated: int = Field(description="HRD 값이 바뀐 일자 행")
     unlinked: int = Field(description="수강생과 연결되지 않아 저장하지 않은 HRD 행")
+    reflected: int = Field(description="'반영됨'이 된 출결 정정 (지난 날만, AT-12b)")
 
 
 @router.post("/cohorts/{cohort_id}/attendance/hrd/sync", response_model=HrdSyncResultResponse)
@@ -338,4 +341,5 @@ async def resync_hrd_attendance(
         created=result.created,
         updated=result.updated,
         unlinked=result.unlinked,
+        reflected=result.reflected,
     )
