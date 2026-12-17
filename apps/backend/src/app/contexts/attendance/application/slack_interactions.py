@@ -1,9 +1,10 @@
-"""Slack 즉시 알림의 [정정 불필요]·[휴식으로 처리] 버튼 (decisions T58 ③, 계획 AT-13b-1).
+"""Slack 즉시 알림의 확인 버튼 (decisions T58 ③·T61 ⑧, 계획 AT-13b-1·AT-13c-1).
 
 - 버튼을 누르면 누른 사람을 직원 Slack 멤버 ID로 찾고, 그 기수 `attendance.monitor.manage`
   권한이 있을 때만 사유 창을 연다. 아니면 누른 사람에게만 보이는 안내를 남긴다.
 - 사유 창을 내면 권한을 다시 보고 화면의 히스토리 확인과 같은 서비스로 처리한다
-  (사유 필수, [휴식으로 처리]는 휴식 처리 켜기). 처리하면 보낸 알림이 처리 줄로 바뀐다.
+  (사유 필수, 버튼에 따라 ZEP 퇴실 구간 처리·경고 유지/취소). 처리하면 보낸 알림이 처리 줄로
+  바뀐다.
 - 이미 처리됐거나 정정 기록에 묶인 히스토리는 창을 열지 않고 안내만 한다.
 """
 
@@ -14,10 +15,9 @@ from typing import Protocol
 from app.contexts.attendance.application.history_check import HistoryCheckService
 from app.contexts.attendance.application.roster import RosterStudent
 from app.contexts.attendance.domain.alerts import (
-    ACTION_COUNT_AS_BREAK,
     CHECK_ACTIONS,
     CheckRequest,
-    can_count_as_break,
+    check_actions,
     check_modal,
     evidence,
     parse_action_value,
@@ -35,7 +35,7 @@ DENIED = "이 기수의 출결을 처리할 권한이 없습니다. 직원 정�
 NOT_FOUND = "확인할 수 없는 히스토리입니다."
 ALREADY_DONE = "이미 처리한 히스토리입니다. 바꾸려면 백오피스 화면에서 고치세요."
 IN_CORRECTION = "출결 정정 기록에 묶인 히스토리입니다. 백오피스 정정 화면에서 고치세요."
-NOT_BREAK = "휴식 처리는 수업 중 퇴실 구간이 있었던 재입실에만 할 수 있습니다."
+NOT_ALLOWED = "이 히스토리에는 고를 수 없는 처리입니다. 백오피스 화면에서 확인하세요."
 BAD_REQUEST = "요청을 읽을 수 없습니다. 메시지의 버튼을 다시 눌러 주세요."
 
 
@@ -86,8 +86,8 @@ class SlackCheckService:
             problem = IN_CORRECTION
         elif history.check_status is CheckStatus.DONE:
             problem = ALREADY_DONE
-        elif action == ACTION_COUNT_AS_BREAK and not can_count_as_break(history):
-            problem = NOT_BREAK
+        elif action not in check_actions(history):
+            problem = NOT_ALLOWED
         if problem is not None or history is None:
             await self._notify(channel_id, slack_user_id, problem or NOT_FOUND)
             return
@@ -117,7 +117,8 @@ class SlackCheckService:
                 request.cohort_id,
                 request.history_id,
                 memo=memo,
-                counted_as_break=True if request.action == ACTION_COUNT_AS_BREAK else None,
+                treatment=CHECK_ACTIONS[request.action].treatment,
+                warning=CHECK_ACTIONS[request.action].warning,
                 actor_id=actor_id,
             )
         except AppError as e:

@@ -3,7 +3,8 @@
 GET  /admin/cohorts/{cohort_id}/attendance/histories                    목록 (monitor.read)
 GET  /admin/cohorts/{cohort_id}/attendance/histories/{history_id}       단건 (monitor.read)
 POST /admin/cohorts/{cohort_id}/attendance/histories/{history_id}/check
-     '정정 불필요'로 확인 + 메모·휴식 처리, 다시 고르기 허용 (monitor.manage)
+     '정정 불필요'로 확인 + 메모·ZEP 퇴실 구간 처리·경고 유지/취소, 다시 고르기 허용
+     (monitor.manage, T60·T61)
 """
 
 import uuid
@@ -22,9 +23,11 @@ from app.contexts.attendance.application.history_check import (
 )
 from app.contexts.attendance.domain.enums import (
     BreakKind,
+    BreakTreatment,
     CheckResult,
     CheckStatus,
     HistoryType,
+    WarningDecision,
 )
 from app.contexts.attendance.domain.history_check import (
     MEMO_MAX_LENGTH,
@@ -78,8 +81,13 @@ class HistoryIntervalResponse(BaseModel):
     started_at: datetime
     ended_at: datetime | None
     minutes: int = Field(description="수업 시간(점심 제외) 안의 분, 올림")
-    over_limit_seq: int | None = Field(description="1회 휴식 제한 초과 그달 순번")
-    counted_as_break: bool = Field(description="재입실 확인에서 휴식으로 처리함")
+    over_limit_seq: int | None = Field(
+        description="그달 경고 순번 (1회 휴식 초과·경고 붙인 ZEP 퇴실, 시작 시각 순)"
+    )
+    counted_as_break: bool = Field(
+        description="휴식으로 본 ZEP 퇴실 구간 (1회 제한 안 재입실은 자동, 넘으면 확인에서)"
+    )
+    warning_canceled: bool = Field(description="운영진이 경고를 취소함")
 
 
 class HistoryResponse(BaseModel):
@@ -119,9 +127,15 @@ class HistoryCheckRequest(BaseModel):
     memo: str = Field(
         min_length=1, max_length=MEMO_MAX_LENGTH, description="확인 사유 (필수, T58 ⑤)"
     )
-    counted_as_break: bool | None = Field(
+    break_treatment: BreakTreatment | None = Field(
         default=None,
-        description="재입실(수업 중 퇴실 구간이 있었던)만: 그 구간을 휴식으로 처리. 없으면 그대로",
+        description=(
+            "ZEP 퇴실 제한 초과(돌아온 뒤 필수)·예전 재입실: BREAK 휴식 처리 · "
+            "BREAK_WITH_WARNING 휴식 처리 + 경고 1회 · NOT_BREAK 휴식에 넣지 않음"
+        ),
+    )
+    warning: WarningDecision | None = Field(
+        default=None, description="1회 휴식 초과만(필수): KEEP 경고 유지 · CANCEL 경고 취소"
     )
 
 
@@ -144,6 +158,7 @@ def history_response(view: HistoryView) -> HistoryResponse:
             minutes=interval.minutes,
             over_limit_seq=interval.over_limit_seq,
             counted_as_break=interval.counted_as_break,
+            warning_canceled=interval.warning_canceled,
         )
         if interval is not None
         else None,
@@ -214,7 +229,8 @@ async def check_history(
         cohort_id,
         history_id,
         memo=body.memo,
-        counted_as_break=body.counted_as_break,
+        treatment=body.break_treatment,
+        warning=body.warning,
         actor_id=admin.id,
     )
     return history_response(view)

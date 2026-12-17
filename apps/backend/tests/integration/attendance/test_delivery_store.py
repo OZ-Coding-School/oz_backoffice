@@ -43,7 +43,7 @@ async def _owner(*, alerts: bool = True) -> tuple[uuid.UUID, uuid.UUID]:
 
 async def _history(
     owner: tuple[uuid.UUID, uuid.UUID],
-    type_: HistoryType = HistoryType.REENTRY,
+    type_: HistoryType = HistoryType.EXIT_OVER_LIMIT,
     *,
     day: date = DAY,
     needs_check: bool = True,

@@ -202,12 +202,21 @@ async def test_break_round_trip_and_uniques() -> None:
         {"over_limit_seq": 0},
         {"kind": BreakKind.ZEP_EXIT, "over_limit_seq": 1},  # ZEP 퇴실 구간은 1회 제한 밖
         {"counted_as_break": True},  # 휴식 처리는 ZEP 퇴실 구간만
+        {"warning_canceled": True, "over_limit_seq": 1},  # 경고 취소면 순번 없음 (T61 ⑤)
     ],
 )
 async def test_break_checks(overrides: dict[str, Any]) -> None:
     owner = await _student()
     with pytest.raises(IntegrityError):
         await _break(owner, **overrides)
+
+
+async def test_break_warning_on_counted_exit_only() -> None:
+    owner = await _student()
+    rest = await _break(owner, kind=BreakKind.ZEP_EXIT, counted_as_break=True, over_limit_seq=1)
+    assert rest.warning_canceled is False
+    with pytest.raises(IntegrityError):  # 휴식에서 빼려면 경고부터 빼야 한다
+        await AttendanceBreakModel.filter(id=rest.id).update(counted_as_break=False)
 
 
 async def test_history_check_flow() -> None:
@@ -275,6 +284,32 @@ async def test_history_per_message_and_per_break() -> None:
     await _history(owner, attendance_break_id=second.id, **_pending(**over))
     with pytest.raises(IntegrityError):
         await _history(owner, attendance_break_id=first.id, **over)
+    # ZEP 퇴실 제한 초과도 구간마다 하나, 1회 휴식 초과와는 따로 (T61 ②)
+    exit_over = {"type": HistoryType.EXIT_OVER_LIMIT}
+    await _history(owner, attendance_break_id=first.id, **_pending(**exit_over))
+    with pytest.raises(IntegrityError):
+        await _history(owner, attendance_break_id=first.id, **_pending(**exit_over))
+    await _history(owner, type=HistoryType.MID_EXIT, message_ts="2.1")
+    with pytest.raises(IntegrityError):
+        await _history(owner, type=HistoryType.MID_EXIT, message_ts="2.1")
+
+
+async def test_history_low_participation_once_and_followed_result() -> None:
+    owner = await _student()
+    low = {"type": HistoryType.LOW_PARTICIPATION}
+    await _history(owner, **_pending(**low))
+    with pytest.raises(IntegrityError):
+        await _history(owner, **_pending(**low))
+    followed = await _history(
+        owner,
+        type=HistoryType.EXIT_OVER_LIMIT,
+        **_pending(
+            check_status=CheckStatus.DONE,
+            check_result=CheckResult.EARLY_EXIT_FOLLOWED,
+            checked_at=NOW,
+        ),
+    )
+    assert followed.checked_by_id is None  # type: ignore[attr-defined]  # 자동 확인
 
 
 async def test_history_points_to_same_day_break_only() -> None:

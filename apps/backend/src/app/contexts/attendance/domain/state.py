@@ -1,4 +1,4 @@
-"""수강생 ZEP 현재 상태와 그날 히스토리·구간 (decisions T35·T39·T51·T53·T54, 계획 AT-10c).
+"""수강생 ZEP 현재 상태와 그날 히스토리·구간 (decisions T35·T39·T51·T53·T54·T60·T61, 계획 AT-10c).
 
 현재 상태(`attendance_presences`, 수강생당 한 행)는 ZEP 접속·카메라와 각각 바뀐 시각·근거 메시지,
 그날 준비 시각, 마지막 이벤트 시각만 둔다. 날짜가 바뀌어도 이어진다. 그날 값(휴식 누계·하루
@@ -6,22 +6,29 @@
 출결 값은 HRD를 따르고(T53) 여기서는 참고 히스토리와 휴식·ZEP 퇴실 구간만 만든다.
 
 - **준비 시각**: 그날 ZEP 접속 + 카메라 ON을 처음 맞춘 시각. 이때부터 휴식을 센다.
-  '수강 준비 완료' 히스토리를 남기고(T55), 시작 + 미입실 유예보다 늦으면(종료 전) 'ZEP 입실
-  지연'. 하루 휴식 총량 기준(T51 ③). 전날부터 카메라를 켠 채면 그날 0시를 준비 시각으로 본다
-  (근거 메시지 없음). 그래서 카메라를 켠 채면 다음 확인 시각에 다음 날 0시를 넣는다.
+  '수강 준비 완료' 히스토리를 남기고(T55), 시작 + 미입실 유예 분이 다 지난 뒤면(종료 전,
+  분 단위 T60 ②) 'ZEP 입실 지연'. 하루 휴식 총량 기준(T51 ③). 전날부터 카메라를 켠 채면
+  그날 0시를 준비 시각으로 본다(근거 메시지 없음). 그래서 카메라를 켠 채면 다음 확인 시각에
+  다음 날 0시를 넣는다.
 - **진행 중 휴식(CAMERA_OFF)**: 그날 준비된 뒤 접속한 채 카메라가 꺼진 동안(시작 = 카메라가
   바뀐 시각). **진행 중 ZEP 퇴실(ZEP_EXIT)**: 그날 준비된 뒤 퇴장한 동안(시작 = 접속이 바뀐
   시각). 구간 행은 수업 시간(시작 ~ 종료, 점심 제외)에 걸친 시간이 생기면 만들고,
   (수강생, 종류, 시작 시각)으로 하나다. 분은 수업 시간 안만 올림으로 센다.
-- **1회 휴식 제한 초과**: 진행 중 휴식이 1회 제한보다 길어지면 그달 순번을 매긴다. 2번째부터
-  확인 필요. **하루 휴식 제한 초과**: 닫힌 휴식(카메라 OFF + 휴식으로 본 ZEP 퇴실) + 진행 중
+- **1회 휴식 제한 초과**: 진행 중 휴식이 1회 제한보다 길어지면 그달 경고 순번을 매긴다(첫
+  번째도 확인 필요, T61 ①). 운영진이 경고를 취소한 구간은 다시 매기지 않는다.
+  **하루 휴식 제한 초과**: 닫힌 휴식(카메라 OFF + 휴식으로 본 ZEP 퇴실) + 진행 중
   휴식이 하루 총량보다 많아지면(하루 한 번, 확인 필요).
+- **ZEP 퇴실 구간**(T60 ⑦·T61): 1회 제한 안에 재입실하면 자동으로 휴식(하루 휴식에 넣음),
+  제한을 넘는 순간 'ZEP 퇴실 제한 초과'(확인 필요, 구간마다 하나).
+- **훈련 참여 시간 절반 미만**(T60 ④·T61 ⑦): 미참여 시간(시작 ~ 준비 전 + 모든 구간의 분)이
+  소정훈련시간의 절반보다 커지는 순간(하루 한 번, 확인 필요). 그날 준비된 수강생만 본다.
 - **입장·퇴장**: 그날 첫 입장은 '최초 입실'. 감시 구간(감시 시작 ~ 퇴실 마감) 안의 그 뒤 입장은
-  '재입실'(수업 중 퇴실 구간이 있었으면 확인 필요), 퇴장은 '퇴실'. 입장 메시지 없이 카메라
-  이벤트가 오면 그때 들어온 것으로 본다.
-- **수업 종료**: 진행 중 구간을 종료 시각으로 닫고, 그날 준비된 수강생이 그때 퇴장해 있거나
-  카메라가 꺼져 있으면 '조기 퇴실'(확인 필요). 종료 뒤 이벤트를 이미 반영했으면(종료 때 상태를
-  모름) 보지 않는다.
+  '재입실'(참고), 퇴장은 수업 시간(점심 제외) 중이면 '중도 퇴실', 아니면 '퇴실'. 입장 메시지
+  없이 카메라 이벤트가 오면 그때 들어온 것으로 본다.
+- **수업 종료**: 진행 중 구간을 종료 시각으로 닫고, 그날 준비된 수강생이 수업 중 ZEP에서 나가
+  그때까지 돌아오지 않았으면 '조기 퇴실'(확인 필요, T60 ⑥). 카메라만 꺼져 있으면 휴식으로만
+  본다. 같은 구간의 'ZEP 퇴실 제한 초과'는 호출하는 쪽이 자동 확인한다(T61 ⑥). 종료 뒤 이벤트를
+  이미 반영했으면(종료 때 상태를 모름) 보지 않는다.
 - **감시 제외**: 하차·일시 감시 제외가 되면 1분 작업이 진행 중 구간을 발견한 시각에 닫는다
   (`close_now`, T53 ⑥). 현재 상태 행은 호출하는 쪽이 지운다.
 - **순서**: 마지막으로 반영한 이벤트 시각보다 이르거나 같은 이벤트는 버린다. 이벤트를 반영하기
@@ -88,8 +95,9 @@ class IntervalRow:
     ended_at: datetime | None = None
     end: SlackRef | None = None
     minutes: int = 0
-    over_limit_seq: int | None = None  # 1회 제한 초과 그달 순번 (CAMERA_OFF만)
-    counted_as_break: bool = False  # 재입실 확인에서 휴식으로 본 ZEP 퇴실 구간 (AT-12)
+    over_limit_seq: int | None = None  # 그달 경고 순번 (1회 휴식 초과·경고 붙인 ZEP 퇴실, T61 ⑤)
+    counted_as_break: bool = False  # 휴식으로 본 ZEP 퇴실 구간 (자동·확인, T60 ⑦)
+    warning_canceled: bool = False  # 운영진이 경고를 취소함 (다시 매기지 않음, T61 ⑤)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,8 +107,10 @@ class DayRecord:
     break_row: IntervalRow | None = None  # 지금 카메라 OFF 구간(시작 시각이 같은)의 행
     exit_row: IntervalRow | None = None  # 지금 ZEP 퇴실 구간의 행
     closed_break_minutes: int = 0  # 닫힌 카메라 OFF 휴식 + 휴식으로 본 ZEP 퇴실 구간의 분
-    month_over_count: int = 0  # 그달(그날 포함) 1회 제한 초과 구간 수
+    closed_absent_minutes: int = 0  # 닫힌 모든 구간(휴식·ZEP 퇴실)의 분 (미참여 시간, T61 ⑦)
+    month_over_count: int = 0  # 그달(그날 포함) 경고 순번이 있는 구간 수
     recorded: frozenset[HistoryType] = frozenset()  # 그날 이미 있는 '한 번만' 히스토리
+    flagged_exits: frozenset[uuid.UUID] = frozenset()  # 'ZEP 퇴실 제한 초과'가 있는 구간
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +131,8 @@ class Outcome:
     histories: tuple[HistoryDraft, ...] = ()
     due: datetime | None = None
     ignored: bool = False  # 순서가 지난 이벤트라 버림
+    # 조기 퇴실로 이어진 ZEP 퇴실 구간과 수업 종료 시각 (T61 ⑥)
+    followed_exit: tuple[uuid.UUID, datetime] | None = None
 
 
 @dataclass(kw_only=True)
@@ -132,8 +144,11 @@ class _Run:
     break_row: IntervalRow | None
     exit_row: IntervalRow | None
     closed: int
+    absent: int
     month_over: int
     recorded: set[HistoryType]
+    flagged: set[uuid.UUID]
+    followed: tuple[uuid.UUID, datetime] | None = None
     rows: dict[uuid.UUID, IntervalRow] = field(default_factory=dict)
     histories: list[HistoryDraft] = field(default_factory=list)
 
@@ -145,8 +160,10 @@ class _Run:
             break_row=record.break_row,
             exit_row=record.exit_row,
             closed=record.closed_break_minutes,
+            absent=record.closed_absent_minutes,
             month_over=record.month_over_count,
             recorded=set(record.recorded),
+            flagged=set(record.flagged_exits),
         )
 
     def set(self, **values: object) -> None:
@@ -177,6 +194,7 @@ class _Run:
             histories=tuple(self.histories),
             due=None if ignored else _next_due(self, now),
             ignored=ignored,
+            followed_exit=self.followed,
         )
 
 
@@ -277,15 +295,16 @@ def _progress(run: _Run, kind: BreakKind, now: datetime) -> None:
         if counted <= ZERO:
             return
         row = IntervalRow(new_id(), kind, since, _start(run, kind))
+    over = counted > schedule.break_limit
     if kind is BreakKind.CAMERA_OFF:
-        if row.over_limit_seq is None and counted > schedule.break_limit:
+        if row.over_limit_seq is None and not row.warning_canceled and over:
             run.month_over += 1
             row = dataclasses.replace(row, over_limit_seq=run.month_over)
             run.add(
                 HistoryDraft(
                     HistoryType.BREAK_OVER_LIMIT,
                     _crossed(schedule, since, ZERO, schedule.break_limit, now),
-                    needs_check=run.month_over >= 2,
+                    needs_check=True,
                     break_id=row.id,
                 )
             )
@@ -303,9 +322,53 @@ def _progress(run: _Run, kind: BreakKind, now: datetime) -> None:
                         break_id=row.id,
                     )
                 )
+    elif over and row.id not in run.flagged:
+        run.flagged.add(row.id)
+        run.add(
+            HistoryDraft(
+                HistoryType.EXIT_OVER_LIMIT,
+                _crossed(schedule, since, ZERO, schedule.break_limit, now),
+                needs_check=True,
+                break_id=row.id,
+            )
+        )
+    _low_participation(run, since, now, row.id)
     if changed or minutes(counted) != row.minutes:
         row = run.write(dataclasses.replace(row, minutes=minutes(counted)))
     _set_row(run, kind, row)
+
+
+def _absent_before(run: _Run) -> timedelta | None:
+    """미참여 시간 중 진행 중 구간 앞부분: 시작 ~ 준비 전 + 닫힌 구간 분. 준비 전이면 None."""
+    ready = run.ready
+    if ready is None:
+        return None
+    return run.schedule.counted(run.schedule.start, ready) + timedelta(minutes=run.absent)
+
+
+def _low_participation(
+    run: _Run, since: datetime | None, now: datetime, break_id: uuid.UUID | None
+) -> None:
+    """미참여 시간이 소정훈련시간의 절반보다 커지면 '훈련 참여 시간 절반 미만' (T61 ⑦).
+
+    `since`는 진행 중 구간의 시작(없으면 지금까지 닫힌 값만 본다).
+    """
+    if HistoryType.LOW_PARTICIPATION in run.recorded:
+        return
+    already = _absent_before(run)
+    if already is None:
+        return
+    schedule = run.schedule
+    half = schedule.training_time / 2
+    if since is None:
+        if already > half:
+            run.add(HistoryDraft(HistoryType.LOW_PARTICIPATION, now, needs_check=True))
+        return
+    if already + schedule.counted(since, now) > half:
+        at = _crossed(schedule, since, already, half, now)
+        run.add(
+            HistoryDraft(HistoryType.LOW_PARTICIPATION, at, needs_check=True, break_id=break_id)
+        )
 
 
 def _crossed(
@@ -317,9 +380,17 @@ def _crossed(
 
 
 def _close(
-    run: _Run, kind: BreakKind, at: datetime, message: SlackRef | None
+    run: _Run,
+    kind: BreakKind,
+    at: datetime,
+    message: SlackRef | None,
+    *,
+    returned: bool = False,
 ) -> IntervalRow | None:
-    """진행 중 구간을 `at`(종료 뒤면 종료 시각)에 닫고, 행이 있으면(수업 시간에 걸쳤으면) 그 행."""
+    """진행 중 구간을 `at`(종료 뒤면 종료 시각)에 닫고, 행이 있으면(수업 시간에 걸쳤으면) 그 행.
+
+    `returned`: 재입실로 닫는 ZEP 퇴실 구간. 1회 제한 안이면 자동으로 휴식이다(T60 ⑦).
+    """
     since = _since(run, kind)
     if since is None:
         return None
@@ -329,11 +400,39 @@ def _close(
     if row is None or row.ended_at is not None:
         return None
     counted = run.schedule.counted(since, until)
-    row = run.write(dataclasses.replace(row, ended_at=until, end=message, minutes=minutes(counted)))
+    auto_break = kind is BreakKind.ZEP_EXIT and returned and counted <= run.schedule.break_limit
+    row = run.write(
+        dataclasses.replace(
+            row,
+            ended_at=until,
+            end=message,
+            minutes=minutes(counted),
+            counted_as_break=row.counted_as_break or auto_break,
+        )
+    )
     _set_row(run, kind, row)
+    run.absent += row.minutes
     if kind is BreakKind.CAMERA_OFF:
         run.closed += row.minutes
+    elif auto_break:
+        before = run.closed
+        run.closed += row.minutes
+        _daily_after(run, row, before)
     return row
+
+
+def _daily_after(run: _Run, row: IntervalRow, before: int) -> None:
+    """닫으며 휴식에 넣은 구간이 하루 총량을 넘겼으면 '하루 휴식 초과'."""
+    ready = run.ready
+    if ready is None or HistoryType.DAILY_BREAK_EXCEEDED in run.recorded or row.ended_at is None:
+        return
+    schedule = run.schedule
+    limit = schedule.daily_break_allowance(ready)
+    if timedelta(minutes=run.closed) <= limit:
+        return
+    at = schedule.reach(row.started_at, timedelta(minutes=before), limit)
+    at = at if at is not None and at <= row.ended_at else row.ended_at
+    run.add(HistoryDraft(HistoryType.DAILY_BREAK_EXCEEDED, at, needs_check=True, break_id=row.id))
 
 
 # ---------------------------------------------------------------- 시간
@@ -360,19 +459,13 @@ def _end_of_class(run: _Run) -> None:
     ready = run.ready
     if ready is None or ready >= end or (p.last_event_at is not None and p.last_event_at > end):
         return
-    early = not p.online or not p.camera_on
-    closed_break = _close(run, BreakKind.CAMERA_OFF, end, None)
+    _close(run, BreakKind.CAMERA_OFF, end, None)
     closed_exit = _close(run, BreakKind.ZEP_EXIT, end, None)
-    if early:
-        source = closed_break or closed_exit
+    if not p.online and closed_exit is not None:
         run.add(
-            HistoryDraft(
-                HistoryType.EARLY_EXIT,
-                end,
-                needs_check=True,
-                break_id=source.id if source is not None else None,
-            )
+            HistoryDraft(HistoryType.EARLY_EXIT, end, needs_check=True, break_id=closed_exit.id)
         )
+        run.followed = (closed_exit.id, end)
 
 
 def _next_due(run: _Run, now: datetime) -> datetime | None:
@@ -399,8 +492,18 @@ def _next_due(run: _Run, now: datetime) -> datetime | None:
             already = timedelta(minutes=run.closed)
             candidates.append(schedule.reach(since, already, limit) or schedule.end)
     since = _since(run, BreakKind.ZEP_EXIT)
-    if since is not None and run.exit_row is None:
-        candidates.append(schedule.reach(since, ZERO, ZERO) or schedule.end)
+    row = run.exit_row
+    if since is not None and (row is None or row.ended_at is None):
+        if row is None:
+            candidates.append(schedule.reach(since, ZERO, ZERO) or schedule.end)
+        if row is None or row.id not in run.flagged:
+            candidates.append(schedule.reach(since, ZERO, schedule.break_limit) or schedule.end)
+    absent = _absent_before(run)
+    if absent is not None and HistoryType.LOW_PARTICIPATION not in run.recorded:
+        ongoing = _since(run, BreakKind.CAMERA_OFF) or _since(run, BreakKind.ZEP_EXIT)
+        if ongoing is not None:
+            half = schedule.training_time / 2
+            candidates.append(schedule.reach(ongoing, absent, half) or schedule.end)
     later = [c for c in candidates if c > now]
     return min(later, default=None)
 
@@ -412,7 +515,9 @@ def _in_watch(run: _Run, at: datetime) -> bool:
 
 def _enter(run: _Run, event: ZepEvent) -> None:
     at, was = event.at, run.p
-    came_back = None if was.online else _close(run, BreakKind.ZEP_EXIT, at, event.message)
+    came_back = (
+        None if was.online else _close(run, BreakKind.ZEP_EXIT, at, event.message, returned=True)
+    )
     if HistoryType.FIRST_ENTRY not in run.recorded:
         run.add(HistoryDraft(HistoryType.FIRST_ENTRY, at, needs_check=False, message=event.message))
     elif _in_watch(run, at):
@@ -420,7 +525,7 @@ def _enter(run: _Run, event: ZepEvent) -> None:
             HistoryDraft(
                 HistoryType.REENTRY,
                 at,
-                needs_check=came_back is not None,
+                needs_check=False,
                 break_id=came_back.id if came_back is not None else None,
                 message=event.message,
             )
@@ -438,7 +543,8 @@ def _exit(run: _Run, event: ZepEvent) -> None:
     at = event.at
     _close(run, BreakKind.CAMERA_OFF, at, event.message)
     if _in_watch(run, at):
-        run.add(HistoryDraft(HistoryType.EXIT, at, needs_check=False, message=event.message))
+        kind = HistoryType.MID_EXIT if run.schedule.in_window(at) else HistoryType.EXIT
+        run.add(HistoryDraft(kind, at, needs_check=False, message=event.message))
     if not run.p.online:
         return  # 이미 나가 있음: 퇴실 구간은 처음 나간 때부터
     run.set(
@@ -466,8 +572,10 @@ def _camera_on(run: _Run, event: ZepEvent) -> None:
         run.set(ready_at=at)
         run.add(HistoryDraft(HistoryType.READY, at, needs_check=False, message=event.message))
         schedule = run.schedule
-        if schedule.zep_grace_deadline < at < schedule.end:
+        if schedule.zep_late_from <= at < schedule.end:
             run.add(HistoryDraft(HistoryType.ZEP_LATE_ENTRY, at, needs_check=True))
+        if at < schedule.end:
+            _low_participation(run, None, at, None)
 
 
 def _camera_off(run: _Run, event: ZepEvent) -> None:

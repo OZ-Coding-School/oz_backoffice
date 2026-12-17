@@ -182,6 +182,13 @@ class TortoiseAttendanceRecordStore:
             await rows.update(**stamps)
 
 
+WARNING_SEQ_PLACEHOLDER = 32767  # 다시 매기기 전 새 경고의 순번 (smallint 최대)
+
+
+def _next_month(first: date) -> date:
+    return date(first.year + first.month // 12, first.month % 12 + 1, 1)
+
+
 def _db() -> Any:
     """현재 트랜잭션(UoW) 안이면 그 연결."""
     return connections.get("default")
@@ -202,6 +209,7 @@ def _interval(row: AttendanceBreakModel) -> IntervalRow:
         minutes=row.minutes,
         over_limit_seq=row.over_limit_seq,
         counted_as_break=row.counted_as_break,
+        warning_canceled=row.warning_canceled,
     )
 
 
@@ -237,8 +245,28 @@ ON CONFLICT ("id") DO UPDATE SET
     "minutes" = EXCLUDED."minutes",
     "end_message_ts" = EXCLUDED."end_message_ts",
     "end_message_text" = EXCLUDED."end_message_text",
-    "over_limit_seq" = EXCLUDED."over_limit_seq",
+    -- 한 번 매긴 경고 순번은 운영진만 바꾼다(취소·다시 매기기, T61 ⑤)
+    "over_limit_seq" = CASE WHEN "attendance_breaks"."warning_canceled" THEN NULL
+        ELSE COALESCE("attendance_breaks"."over_limit_seq", EXCLUDED."over_limit_seq") END,
+    "counted_as_break" = "attendance_breaks"."counted_as_break" OR EXCLUDED."counted_as_break",
     "updated_at" = now()
+"""
+
+# 조기 퇴실로 이어진 ZEP 퇴실 구간의 '제한 초과'(확인 대기)를 자동 확인하고 알림 고치기 예약 (T61 ⑥)
+_FOLLOW_EARLY_EXIT = """
+WITH done AS (
+    UPDATE "attendance_histories" SET
+        "check_status" = 'DONE',
+        "check_result" = 'EARLY_EXIT_FOLLOWED',
+        "checked_by_id" = NULL,
+        "checked_at" = $2,
+        "updated_at" = now()
+    WHERE "attendance_break_id" = $1 AND "type" = 'EXIT_OVER_LIMIT' AND "check_status" = 'PENDING'
+    RETURNING "id"
+)
+UPDATE "attendance_deliveries" SET
+    "update_due_at" = $2, "update_attempts" = 0, "update_error" = NULL
+WHERE "kind" = 'HISTORY_ALERT' AND "history_id" IN (SELECT "id" FROM done)
 """
 
 _INSERT_HISTORY = """
@@ -332,6 +360,7 @@ class TortoiseZepRecordStore:
             for r in rows
             if r.ended_at is not None and (r.kind == BreakKind.CAMERA_OFF or r.counted_as_break)
         )
+        absent = sum(r.minutes for r in rows if r.ended_at is not None)
 
         def current(kind: BreakKind, since: datetime | None) -> IntervalRow | None:
             if since is None:
@@ -345,18 +374,23 @@ class TortoiseZepRecordStore:
             attend_date__lte=day,
             over_limit_seq__isnull=False,
         ).count()
-        types: set[str] = {
-            str(t)
-            for t in await AttendanceHistoryModel.filter(
-                student_id=student_id, attend_date=day, type__in=list(ONCE_PER_DAY)
-            ).values_list("type", flat=True)
-        }
+        found = await AttendanceHistoryModel.filter(
+            student_id=student_id,
+            attend_date=day,
+            type__in=[*ONCE_PER_DAY, HistoryType.EXIT_OVER_LIMIT],
+        ).values_list("type", "attendance_break_id")
+        types = {str(t) for t, _ in found}
+        flagged = frozenset(
+            b for t, b in found if t == HistoryType.EXIT_OVER_LIMIT and b is not None
+        )
         return DayRecord(
             break_row=current(BreakKind.CAMERA_OFF, break_since),
             exit_row=current(BreakKind.ZEP_EXIT, exit_since),
             closed_break_minutes=closed,
+            closed_absent_minutes=absent,
             month_over_count=month_over,
             recorded=frozenset(t for t in ONCE_PER_DAY if t.value in types),
+            flagged_exits=flagged,
         )
 
     async def save_zep(
@@ -368,6 +402,7 @@ class TortoiseZepRecordStore:
         presence: Presence | None,
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
+        followed_exit: tuple[uuid.UUID, datetime] | None = None,
     ) -> None:
         db = _db()
         if presence is None:
@@ -396,6 +431,8 @@ class TortoiseZepRecordStore:
             )
         for h in histories:
             await _insert_history(db, cohort_id, student_id, day, h)
+        if followed_exit is not None:
+            await db.execute_query(_FOLLOW_EARLY_EXIT, [*followed_exit])
 
     @staticmethod
     async def _upsert_presence(
@@ -531,6 +568,47 @@ class TortoiseHistoryStore:
 
     async def set_counted_as_break(self, break_id: uuid.UUID, value: bool) -> None:
         await AttendanceBreakModel.filter(id=break_id).update(counted_as_break=value)
+
+    async def set_warning(self, break_id: uuid.UUID, warned: bool) -> None:
+        rows = AttendanceBreakModel.filter(id=break_id)
+        if warned:
+            # 순번은 곧바로 `set_seqs`가 다시 매긴다. 그 전까지 맨 뒤로 둔다
+            await rows.filter(over_limit_seq__isnull=True).update(
+                warning_canceled=False, over_limit_seq=WARNING_SEQ_PLACEHOLDER
+            )
+        else:
+            await rows.update(warning_canceled=True, over_limit_seq=None)
+
+    async def month_warnings(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
+        first = day.replace(day=1)
+        rows = await AttendanceBreakModel.filter(
+            student_id=student_id,
+            attend_date__gte=first,
+            attend_date__lt=_next_month(first),
+            over_limit_seq__isnull=False,
+        )
+        return [_interval(r) for r in rows]
+
+    async def set_seqs(self, seqs: Mapping[uuid.UUID, int]) -> None:
+        for break_id, seq in seqs.items():
+            await AttendanceBreakModel.filter(id=break_id).update(over_limit_seq=seq)
+
+    async def history_by_break(
+        self, break_id: uuid.UUID, type: HistoryType
+    ) -> HistoryRecord | None:
+        row = await AttendanceHistoryModel.get_or_none(attendance_break_id=break_id, type=type)
+        if row is None:
+            return None
+        (record,) = await _history_records([row])
+        return record
+
+    async def break_over_history_ids(self, break_ids: Sequence[uuid.UUID]) -> list[uuid.UUID]:
+        if not break_ids:
+            return []
+        rows = await AttendanceHistoryModel.filter(
+            attendance_break_id__in=list(break_ids), type=HistoryType.BREAK_OVER_LIMIT
+        ).values_list("id", flat=True)
+        return [uuid.UUID(str(r)) for r in rows]
 
     async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
         rows = await AttendanceBreakModel.filter(student_id=student_id, attend_date=day)

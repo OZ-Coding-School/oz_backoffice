@@ -2,24 +2,35 @@
 
 - 목록: 기간·수강생·유형·확인 상태로 거르고 일이 생긴 시각 최신순, 커서는 마지막 항목 id.
   확인 상태별 건수(확인 대기·확인 완료·참고)를 함께 준다.
-- 확인: '정정 불필요' + 사유(필수)·휴식 처리. 다시 고를 수 있고 감사 로그를 남긴다.
-  이미 보낸 Slack 알림을 고치도록 예약하고 커밋 뒤 발송 작업을 깨운다(T58 ④).
-  휴식 처리를 켜면 그날 하루 휴식 총량을 다시 보고 넘으면 '하루 휴식 초과'를 더한다.
+- 확인: '정정 불필요' + 사유(필수) + ZEP 퇴실 구간 처리(휴식·휴식 + 경고·휴식 아님) 또는
+  1회 휴식 초과 경고(유지·취소). 다시 고를 수 있고 감사 로그를 남긴다(T60·T61).
+  이미 보낸 Slack 알림(순번이 바뀐 알림 포함)을 고치도록 예약하고 커밋 뒤 발송 작업을 깨운다.
+  휴식에 넣으면 그날 하루 휴식 총량을 다시 보고 넘으면 '하루 휴식 초과'를 더한다.
 """
 
+import dataclasses
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Protocol
 
 from app.contexts.attendance.application.alert_sender import AlertKicker
 from app.contexts.attendance.application.roster import RosterStudent
-from app.contexts.attendance.domain.enums import HistoryType
+from app.contexts.attendance.domain.enums import (
+    BreakTreatment,
+    CheckResult,
+    CheckStatus,
+    HistoryType,
+    WarningDecision,
+)
 from app.contexts.attendance.domain.history_check import (
+    EXIT_TYPES,
     CheckFilter,
     HistoryQuery,
     HistoryRecord,
     check,
     daily_break_exceeded,
+    renumber,
 )
 from app.contexts.attendance.domain.repositories import (
     AttendanceSettingsRepository,
@@ -29,6 +40,7 @@ from app.contexts.attendance.domain.repositories import (
 )
 from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.settings import AttendanceSettings
+from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.core.clock import Clock
 from app.core.uow import UnitOfWork
@@ -118,7 +130,8 @@ class HistoryCheckService:
         history_id: uuid.UUID,
         *,
         memo: str,
-        counted_as_break: bool | None,
+        treatment: BreakTreatment | None = None,
+        warning: WarningDecision | None = None,
         actor_id: uuid.UUID,
     ) -> HistoryView:
         now = self._clock.now()
@@ -126,16 +139,36 @@ class HistoryCheckService:
             record = await self._histories.get_history(cohort_id, history_id, lock=True)
             if record is None:
                 raise _not_found()
-            updated, changed = check(
-                record, memo=memo, counted_as_break=counted_as_break, actor_id=actor_id, now=now
+            plan = check(
+                record,
+                memo=memo,
+                treatment=treatment,
+                warning=warning,
+                actor_id=actor_id,
+                now=now,
             )
+            updated = plan.record
             await self._histories.save_check(updated)
+            interval = record.interval
+            touched: list[uuid.UUID] = [record.id]
             added = False
-            if changed is not None and record.interval is not None:
-                await self._histories.set_counted_as_break(record.interval.id, changed)
-                if changed:
+            if interval is not None:
+                # 경고 취소 → 휴식 처리 바꾸기 → 경고 매기기 순서(ZEP 퇴실 구간은 휴식일 때만 순번)
+                if plan.warn is False:
+                    await self._histories.set_warning(interval.id, False)
+                if plan.counted_as_break is not None:
+                    await self._histories.set_counted_as_break(interval.id, plan.counted_as_break)
+                if plan.warn is True:
+                    await self._histories.set_warning(interval.id, True)
+                if plan.warn is not None:
+                    touched += await self._renumber(record)
+                if plan.counted_as_break:
                     added = await self._recheck_daily_total(updated)
-            await self._deliveries.request_updates([record.id], now)
+                if plan.warn is True and record.type in EXIT_TYPES:
+                    touched += await self._exit_warning(updated, interval, actor_id, now)
+                if plan.warn is False and record.type in EXIT_TYPES:
+                    touched += await self._exit_unwarned(updated, interval, actor_id, now)
+            await self._deliveries.request_updates(touched, now)
             self._uow.on_commit(self._alerts.kick)
             await self._audit.record(
                 actor_user_id=actor_id,
@@ -146,6 +179,72 @@ class HistoryCheckService:
                 after={**_snapshot(updated), "daily_break_exceeded_added": added},
             )
         return await self.get(cohort_id, history_id)
+
+    async def _renumber(self, record: HistoryRecord) -> list[uuid.UUID]:
+        """그달 경고 순번을 다시 매기고, 순번이 바뀐 '1회 휴식 초과' 히스토리 id (T61 ⑤)."""
+        rows = await self._histories.month_warnings(record.student_id, record.attend_date)
+        seqs = renumber(rows)
+        changed = {r.id: seqs[r.id] for r in rows if r.over_limit_seq != seqs[r.id]}
+        await self._histories.set_seqs(changed)
+        return await self._histories.break_over_history_ids(list(changed))
+
+    async def _exit_warning(
+        self, record: HistoryRecord, interval: IntervalRow, actor_id: uuid.UUID, now: datetime
+    ) -> list[uuid.UUID]:
+        """ZEP 퇴실 구간에 경고를 붙이면 '1회 휴식 초과'를 만든다 (T61 ④).
+
+        그달 첫 번째면 같은 사람·사유로 확인 완료, 두 번째부터 확인 대기(외출 정정 판단).
+        이미 있으면(다시 고름) 그대로 둔다.
+        """
+        if await self._histories.history_by_break(interval.id, HistoryType.BREAK_OVER_LIMIT):
+            return []
+        schedule = DaySchedule.of(await self._cohort_settings(record.cohort_id), record.attend_date)
+        ended = interval.ended_at or now
+        at = schedule.reach(interval.started_at, timedelta(), schedule.break_limit)
+        draft = HistoryDraft(
+            HistoryType.BREAK_OVER_LIMIT,
+            at if at is not None and at <= ended else ended,
+            needs_check=True,
+            break_id=interval.id,
+        )
+        await self._day_histories.add_histories(
+            record.cohort_id, record.attend_date, {record.student_id: [draft]}
+        )
+        made = await self._histories.history_by_break(interval.id, HistoryType.BREAK_OVER_LIMIT)
+        if made is None:
+            return []
+        seq = made.interval.over_limit_seq if made.interval else None
+        if seq == 1:
+            await self._histories.save_check(
+                dataclasses.replace(
+                    made,
+                    check_status=CheckStatus.DONE,
+                    check_result=CheckResult.NO_CORRECTION,
+                    checked_by=actor_id,
+                    checked_at=now,
+                    memo=record.memo,
+                )
+            )
+        return [made.id]
+
+    async def _exit_unwarned(
+        self, record: HistoryRecord, interval: IntervalRow, actor_id: uuid.UUID, now: datetime
+    ) -> list[uuid.UUID]:
+        """ZEP 퇴실 구간의 경고를 빼면 확인 대기인 '1회 휴식 초과'를 같은 사람·사유로 끝낸다."""
+        made = await self._histories.history_by_break(interval.id, HistoryType.BREAK_OVER_LIMIT)
+        if made is None or made.check_status is not CheckStatus.PENDING:
+            return []
+        await self._histories.save_check(
+            dataclasses.replace(
+                made,
+                check_status=CheckStatus.DONE,
+                check_result=CheckResult.NO_CORRECTION,
+                checked_by=actor_id,
+                checked_at=now,
+                memo=record.memo,
+            )
+        )
+        return [made.id]
 
     async def _recheck_daily_total(self, record: HistoryRecord) -> bool:
         """휴식 처리를 켠 뒤 하루 총량을 다시 본다. '하루 휴식 초과'를 새로 만들었으면 True."""
@@ -193,4 +292,5 @@ def _snapshot(record: HistoryRecord) -> dict[str, object]:
         "check_result": record.check_result.value if record.check_result else None,
         "memo": record.memo,
         "counted_as_break": record.interval.counted_as_break if record.interval else None,
+        "warning_canceled": record.interval.warning_canceled if record.interval else None,
     }

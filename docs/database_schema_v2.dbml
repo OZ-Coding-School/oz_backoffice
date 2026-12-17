@@ -1121,8 +1121,9 @@ Table attendance_breaks {
   start_message_text text [null]
   end_message_ts varchar(32) [null]
   end_message_text text [null]
-  over_limit_seq smallint [null, note: "1회 제한 초과면 그달 몇 번째 (2번째부터 확인 필요, T54). CAMERA_OFF만"]
-  counted_as_break bool [not null, default: false, note: "재입실 확인에서 휴식으로 본 ZEP 퇴실 구간 (하루 휴식에 넣음, AT-12). ZEP_EXIT만"]
+  over_limit_seq smallint [null, note: "그달 경고 순번 (1회 휴식 초과·경고 붙인 ZEP 퇴실, 시작 시각 순, T54·T61). ZEP_EXIT는 휴식으로 본 구간만"]
+  counted_as_break bool [not null, default: false, note: "휴식으로 본 ZEP 퇴실 구간 (1회 제한 안 재입실은 자동, 넘으면 확인에서, 하루 휴식에 넣음, T60·T61). ZEP_EXIT만"]
+  warning_canceled bool [not null, default: false, note: "운영진이 경고를 취소함 (순번 없음, 다시 저절로 매기지 않음, T61)"]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
@@ -1134,12 +1135,12 @@ Table attendance_breaks {
     (student_id, kind) [unique, name: "uid_attendance_breaks_open", note: "raw SQL 부분 유니크: WHERE ended_at IS NULL (진행 중은 종류별 하나)"]
   }
   checks {
-    `kind IN ('CAMERA_OFF','ZEP_EXIT') AND (ended_at IS NULL OR ended_at >= started_at) AND minutes >= 0 AND (over_limit_seq IS NULL OR (kind = 'CAMERA_OFF' AND over_limit_seq >= 1)) AND (counted_as_break = FALSE OR kind = 'ZEP_EXIT')` [name: "check_attendance_breaks"]
+    `kind IN ('CAMERA_OFF','ZEP_EXIT') AND (ended_at IS NULL OR ended_at >= started_at) AND minutes >= 0 AND (over_limit_seq IS NULL OR over_limit_seq >= 1) AND (over_limit_seq IS NULL OR kind = 'CAMERA_OFF' OR counted_as_break) AND (counted_as_break = FALSE OR kind = 'ZEP_EXIT') AND (warning_canceled = FALSE OR over_limit_seq IS NULL)` [name: "check_attendance_breaks"]
   }
 }
 
 Table attendance_histories {
-  note: "ZEP 참고 히스토리와 확인 (T53·T54). 확인 필요 유형은 PENDING → DONE(정정 불필요·정정 요청함). 복합 FK (student_id, attend_date, attendance_break_id) → attendance_breaks (student_id, attend_date, id) (raw SQL fk_attendance_histories_day_break, 같은 날의 구간만). 영구 보관"
+  note: "ZEP 참고 히스토리와 확인 (T53·T54). 확인 필요 유형은 PENDING → DONE(정정 불필요·정정 요청함·조기 퇴실로 이어짐(자동, T61)). 복합 FK (student_id, attend_date, attendance_break_id) → attendance_breaks (student_id, attend_date, id) (raw SQL fk_attendance_histories_day_break, 같은 날의 구간만). 영구 보관"
 
   id uuid [pk, note: "default=uuid7 사용"]
   cohort_id uuid [not null, ref: > cohorts.id]
@@ -1163,12 +1164,12 @@ Table attendance_histories {
     (student_id, attend_date)
     (cohort_id, attend_date)
     (cohort_id, check_status)
-    (student_id, attend_date, type) [unique, name: "uid_attendance_histories_once", note: "raw SQL 부분 유니크: 하루 한 번 유형(FIRST_ENTRY·READY·ZEP_LATE_ENTRY·DAILY_BREAK_EXCEEDED·EARLY_EXIT·LATE_CHECKOUT·NO_CHECKOUT·NO_PARTICIPATION)만"]
-    attendance_break_id [unique, name: "uid_attendance_histories_break_over", note: "raw SQL 부분 유니크: WHERE type = 'BREAK_OVER_LIMIT'"]
-    (student_id, type, message_ts) [unique, name: "uid_attendance_histories_message", note: "raw SQL 부분 유니크: WHERE type IN ('EXIT','REENTRY')"]
+    (student_id, attend_date, type) [unique, name: "uid_attendance_histories_once", note: "raw SQL 부분 유니크: 하루 한 번 유형(FIRST_ENTRY·READY·ZEP_LATE_ENTRY·DAILY_BREAK_EXCEEDED·LOW_PARTICIPATION·EARLY_EXIT·LATE_CHECKOUT·NO_CHECKOUT·NO_PARTICIPATION)만"]
+    (attendance_break_id, type) [unique, name: "uid_attendance_histories_break_over", note: "raw SQL 부분 유니크: WHERE type IN ('BREAK_OVER_LIMIT','EXIT_OVER_LIMIT')"]
+    (student_id, type, message_ts) [unique, name: "uid_attendance_histories_message", note: "raw SQL 부분 유니크: WHERE type IN ('EXIT','MID_EXIT','REENTRY')"]
   }
   checks {
-    `type IN ('FIRST_ENTRY','READY','EXIT','REENTRY','ZEP_LATE_ENTRY','BREAK_OVER_LIMIT','DAILY_BREAK_EXCEEDED','EARLY_EXIT','LATE_CHECKOUT','NO_CHECKOUT','NO_PARTICIPATION') AND (check_status IS NULL OR check_status IN ('PENDING','DONE')) AND (check_result IS NULL OR check_result IN ('NO_CORRECTION','CORRECTION_REQUESTED'))` [name: "check_attendance_histories_values"]
+    `type IN ('FIRST_ENTRY','READY','EXIT','MID_EXIT','REENTRY','EXIT_OVER_LIMIT','ZEP_LATE_ENTRY','BREAK_OVER_LIMIT','DAILY_BREAK_EXCEEDED','LOW_PARTICIPATION','EARLY_EXIT','LATE_CHECKOUT','NO_CHECKOUT','NO_PARTICIPATION') AND (check_status IS NULL OR check_status IN ('PENDING','DONE')) AND (check_result IS NULL OR check_result IN ('NO_CORRECTION','CORRECTION_REQUESTED','EARLY_EXIT_FOLLOWED'))` [name: "check_attendance_histories_values"]
     `needs_check = (check_status IS NOT NULL) AND COALESCE(check_status = 'DONE', FALSE) = (check_result IS NOT NULL AND checked_at IS NOT NULL) AND (checked_by IS NULL OR checked_at IS NOT NULL)` [name: "check_attendance_histories_check"]
   }
 }
@@ -1550,12 +1551,15 @@ Enum AttendanceBreakKind {
 Enum AttendanceHistoryType {
   FIRST_ENTRY [note: "최초 입실 (참고)"]
   READY [note: "수강 준비 완료: 그날 ZEP 입실 + 카메라 ON 처음 (참고, T55)"]
-  EXIT [note: "퇴실 (참고, 감시 구간 안)"]
-  REENTRY [note: "재입실 (감시 구간 안, 수업 중 퇴실 구간이 있었으면 확인 필요)"]
+  EXIT [note: "퇴실 (참고, 감시 구간 안, 수업 시간 밖)"]
+  MID_EXIT [note: "중도 퇴실 (참고, 수업 시간(점심 제외) 중 ZEP 퇴장, T61)"]
+  REENTRY [note: "재입실 (참고, 감시 구간 안)"]
+  EXIT_OVER_LIMIT [note: "ZEP 퇴실 제한 초과 (확인 필요, 퇴실 구간이 1회 제한을 넘음, T61)"]
   ZEP_LATE_ENTRY [note: "ZEP 입실 지연 (확인 필요)"]
-  BREAK_OVER_LIMIT [note: "1회 휴식 초과 (그달 2번째부터 확인 필요)"]
+  BREAK_OVER_LIMIT [note: "1회 휴식 초과 (확인 필요, 경고 유지·취소, T61)"]
   DAILY_BREAK_EXCEEDED [note: "하루 휴식 초과 (확인 필요)"]
-  EARLY_EXIT [note: "조기 퇴실 (확인 필요)"]
+  LOW_PARTICIPATION [note: "훈련 참여 시간 절반 미만 (확인 필요, T60)"]
+  EARLY_EXIT [note: "조기 퇴실 (확인 필요, 중도 퇴실 뒤 종료까지 미복귀)"]
   LATE_CHECKOUT [note: "늦은 퇴실 (확인 필요)"]
   NO_CHECKOUT [note: "미퇴실 (확인 필요)"]
   NO_PARTICIPATION [note: "종일 미참여 (확인 필요)"]
@@ -1569,6 +1573,7 @@ Enum AttendanceCheckStatus {
 Enum AttendanceCheckResult {
   NO_CORRECTION [note: "정정 불필요"]
   CORRECTION_REQUESTED [note: "정정 요청함"]
+  EARLY_EXIT_FOLLOWED [note: "조기 퇴실로 이어짐 (자동, T61)"]
 }
 
 Enum AttendanceCorrectionStatus {

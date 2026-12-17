@@ -83,6 +83,7 @@ class Store:
     presences: dict[uuid.UUID, tuple[uuid.UUID, Presence]] = field(default_factory=dict)
     rows: dict[uuid.UUID, tuple[date, IntervalRow]] = field(default_factory=dict)
     histories: list[tuple[date, HistoryDraft]] = field(default_factory=list)
+    followed: list[tuple[uuid.UUID, datetime]] = field(default_factory=list)
 
     async def presence(self, student_id: uuid.UUID) -> Presence | None:
         found = self.presences.get(student_id)
@@ -108,8 +109,11 @@ class Store:
             break_row=current(BreakKind.CAMERA_OFF, break_since),
             exit_row=current(BreakKind.ZEP_EXIT, exit_since),
             closed_break_minutes=sum(
-                r.minutes for r in rows if r.ended_at and r.kind is BreakKind.CAMERA_OFF
+                r.minutes
+                for r in rows
+                if r.ended_at and (r.kind is BreakKind.CAMERA_OFF or r.counted_as_break)
             ),
+            closed_absent_minutes=sum(r.minutes for r in rows if r.ended_at),
             month_over_count=sum(r.over_limit_seq is not None for _, r in self.rows.values()),
             recorded=frozenset(h.type for d, h in self.histories if d == day) & ONCE_PER_DAY,
         )
@@ -123,7 +127,10 @@ class Store:
         presence: Presence | None,
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
+        followed_exit: tuple[uuid.UUID, datetime] | None = None,
     ) -> None:
+        if followed_exit is not None:
+            self.followed.append(followed_exit)
         if presence is None:
             self.presences.pop(student_id, None)
         else:
@@ -211,7 +218,7 @@ async def test_full_day_with_ticks(env: Env) -> None:
     (row,) = env.store.intervals(BreakKind.CAMERA_OFF)
     assert (row.ended_at, row.minutes, row.over_limit_seq) == (None, 21, 1)
     over = env.store.of(THU, H.BREAK_OVER_LIMIT)
-    assert (over.at, over.needs_check) == (kst(THU, 10, 50), False)  # 그달 첫 번째
+    assert (over.at, over.needs_check) == (kst(THU, 10, 50), True)  # 그달 첫 번째도 (T61 ①)
 
     await env.event("on", kst(THU, 11, 0))
     (row,) = env.store.intervals(BreakKind.CAMERA_OFF)
@@ -228,14 +235,24 @@ async def test_full_day_with_ticks(env: Env) -> None:
     assert await env.due() == kst(FRI, 18, 50)
 
 
-async def test_end_of_class_with_camera_off_is_early_exit(env: Env) -> None:
+async def test_end_of_class_after_zep_exit_is_early_exit(env: Env) -> None:
     await env.event("on", kst(THU, 9, 56))
-    await env.event("off", kst(THU, 18, 45))
+    await env.event("exit", kst(THU, 18, 45))
     await env.tick(kst(THU, 18, 46))
     await env.tick(kst(THU, 18, 50, 10))
     early = env.store.of(THU, H.EARLY_EXIT)
     assert (early.at, early.needs_check) == (kst(THU, 18, 50), True)
+    (row,) = env.store.intervals(BreakKind.ZEP_EXIT)
+    assert env.store.followed == [(row.id, kst(THU, 18, 50))]
     assert await env.due() is None
+
+
+async def test_end_of_class_with_camera_off_is_only_break(env: Env) -> None:
+    await env.event("on", kst(THU, 9, 56))
+    await env.event("off", kst(THU, 18, 45))
+    await env.tick(kst(THU, 18, 50, 10))
+    assert H.EARLY_EXIT not in env.store.types(THU)
+    assert env.store.followed == []
 
 
 async def test_non_monitoring_day_is_deferred_to_next_midnight(env: Env) -> None:
@@ -302,10 +319,10 @@ async def test_ended_cohort_presence_is_removed(env: Env) -> None:
 
 async def test_left_student_with_yesterday_due_finishes_that_day_first(env: Env) -> None:
     await env.event("on", kst(THU, 9, 56))
-    await env.event("off", kst(THU, 18, 40))  # 종료 처리 전에 1분 작업이 멈췄다고 본다
+    await env.event("exit", kst(THU, 18, 40))  # 종료 처리 전에 1분 작업이 멈췄다고 본다
     env.directory.status = "DROPPED"
     await env.tick(kst(FRI, 9, 0))
-    (row,) = env.store.intervals(BreakKind.CAMERA_OFF)
+    (row,) = env.store.intervals(BreakKind.ZEP_EXIT)
     assert (row.ended_at, row.minutes) == (kst(THU, 18, 50), 10)
     assert H.EARLY_EXIT in env.store.types(THU)
     assert env.store.presences == {}

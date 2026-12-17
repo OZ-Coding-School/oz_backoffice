@@ -83,6 +83,14 @@ class DaySchedule:
         return max(self.start - WATCH_LEAD, at_minute(self.day, 0))
 
     @property
+    def zep_late_from(self) -> datetime:
+        """이 시각부터 ZEP 입실(+ 카메라 ON)이 늦음 (HRD처럼 분 단위, T60 ②).
+
+        유예 10분·09:00 시작이면 09:10:59까지 정시, 09:11:00부터 'ZEP 입실 지연'.
+        """
+        return self.zep_grace_deadline + timedelta(minutes=1)
+
+    @property
     def late_entry_from(self) -> datetime:
         """이 시각부터 입실이 지각 (시작 + 11분 = 시작 후 10분 59초까지 정상)."""
         return self.start + QR_GRACE + timedelta(minutes=1)
