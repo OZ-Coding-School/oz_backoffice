@@ -4,16 +4,25 @@ const KEY = "oz.admin.current-cohort";
 const RECENT_KEY = "oz.admin.recent-cohorts";
 const RECENT_MAX = 3;
 
-/** 기수 단위(멘토링) 화면 `/admin/mentoring/…?cohort={id}`의 기수 id (F59·F90·F108) */
+/** 현재 기수 선택기를 쓰는 기수 단위 모듈: 멘토링(F108)·출결(F167) */
+const COHORT_MODULES = ["mentoring", "attendance"] as const;
+
+function cohortModuleOf(pathname: string): string | null {
+  const module = pathname.split("/")[2]; // ["", "admin", 모듈, 메뉴, …]
+  return pathname.startsWith("/admin/") && COHORT_MODULES.some((m) => m === module) ? (module ?? null) : null;
+}
+
+/** 기수 단위 화면 `/admin/{mentoring|attendance}/…?cohort={id}`의 기수 id (F59·F90·F108) */
 export function cohortIdOf(pathname: string, search: Record<string, unknown>): string | null {
-  if (!pathname.startsWith("/admin/mentoring/")) return null;
+  if (!cohortModuleOf(pathname) || pathname.split("/").length < 4) return null;
   return typeof search.cohort === "string" && search.cohort ? search.cohort : null;
 }
 
 /** 기수를 바꿀 때 갈 화면: 그 메뉴의 목록 (상세의 팀·수강생은 다른 기수에 없다) */
 export function cohortSwitchPath(pathname: string): string {
-  const menu = pathname.split("/")[3]; // ["", "admin", "mentoring", 메뉴, …]
-  return menu ? `/admin/mentoring/${menu}` : pathname;
+  const module = cohortModuleOf(pathname);
+  const menu = pathname.split("/")[3];
+  return module && menu ? `/admin/${module}/${menu}` : pathname;
 }
 
 /** 선택기 목록: 보관한 기수는 뺀다 (F90). 서버가 진행 중 → 예정 → 종료 → 비활성 순으로 준다 (A81) */
