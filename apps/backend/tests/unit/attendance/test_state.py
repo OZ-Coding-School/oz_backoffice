@@ -329,26 +329,74 @@ def test_exit_and_reentry_over_limit_during_class() -> None:
     assert out.due is not None
     d.ev(ENTER, kst(14, 30))
     (row,) = d.rows_of(BreakKind.ZEP_EXIT)
-    assert (row.started_at, row.ended_at, row.minutes) == (kst(14, 0), kst(14, 30), 30)
-    assert not row.counted_as_break  # 제한을 넘으면 운영진이 처리 (T61 ④)
+    # 재입실만으로는 끝나지 않는다: 카메라를 켜야 복귀 (T62 ①)
+    assert (row.started_at, row.ended_at, row.minutes) == (kst(14, 0), None, 30)
     exit_, back = d.of(H.MID_EXIT), d.of(H.REENTRY)
     assert (exit_.at, exit_.needs_check) == (kst(14, 0), False)
     assert (back.at, back.needs_check, back.break_id) == (kst(14, 30), False, row.id)
     assert H.EXIT not in d.types()
     assert d.p.online
     assert not d.p.camera_on
+    assert d.rows_of(BreakKind.CAMERA_OFF) == []  # 재입실 뒤 카메라 OFF는 따로 휴식이 아님
+    d.ev(ON, kst(14, 35))
+    (row,) = d.rows_of(BreakKind.ZEP_EXIT)
+    assert (row.ended_at, row.minutes) == (kst(14, 35), 35)
+    assert not row.counted_as_break  # 제한을 넘으면 운영진이 처리 (T61 ④)
+    assert d.p.away_since is None
+    assert d.p.camera_on
     assert d.p.ready_at == READY  # 다시 준비하지 않아도 그날 준비 시각은 그대로
+    assert d.rows_of(BreakKind.CAMERA_OFF) == []
 
 
 def test_reentry_within_limit_is_break() -> None:
     d = Day().ready()
     d.ev(EXIT, kst(14, 0))
-    d.ev(ENTER, kst(14, 20))
+    d.ev(ENTER, kst(14, 15))
+    d.ev(ON, kst(14, 20))
     (row,) = d.rows_of(BreakKind.ZEP_EXIT)
     assert (row.minutes, row.counted_as_break, row.over_limit_seq) == (20, True, None)
+    assert row.ended_at == kst(14, 20)
     assert H.EXIT_OVER_LIMIT not in d.types()
     assert d.of(H.REENTRY).needs_check is False
     assert d.record().closed_break_minutes == 20  # 하루 총량에 들어간다 (T61 ③)
+
+
+def test_reentry_counts_until_camera_on() -> None:
+    """재입실은 제한 안이어도 카메라를 켠 시각이 제한을 넘으면 제한 초과 (T62 ①)."""
+    d = Day().ready()
+    d.ev(EXIT, kst(14, 0))
+    d.ev(ENTER, kst(14, 10))
+    d.to(kst(14, 21))
+    assert d.of(H.EXIT_OVER_LIMIT).at == kst(14, 20)
+    d.ev(ON, kst(14, 25))
+    (row,) = d.rows_of(BreakKind.ZEP_EXIT)
+    assert (row.minutes, row.counted_as_break) == (25, False)
+
+
+def test_exit_again_before_camera_on_is_same_interval() -> None:
+    d = Day().ready()
+    d.ev(EXIT, kst(14, 0))
+    d.ev(ENTER, kst(14, 5))
+    d.ev(EXIT, kst(14, 8))
+    d.ev(ENTER, kst(14, 9))
+    d.ev(ON, kst(14, 12))
+    (row,) = d.rows_of(BreakKind.ZEP_EXIT)
+    assert (row.started_at, row.ended_at, row.minutes) == (kst(14, 0), kst(14, 12), 12)
+    assert row.counted_as_break
+    assert d.types().count(H.MID_EXIT) == 2
+
+
+def test_reentry_without_camera_until_end_is_early_exit() -> None:
+    d = Day().ready()
+    d.ev(EXIT, kst(17, 0))
+    d.ev(ENTER, kst(17, 5))
+    out = d.to(kst(18, 51))
+    (row,) = d.rows_of(BreakKind.ZEP_EXIT)
+    early = d.of(H.EARLY_EXIT)
+    assert (early.needs_check, early.break_id) == (True, row.id)
+    assert row.ended_at == SCHEDULE.end
+    assert out.followed_exit == (row.id, SCHEDULE.end)
+    assert d.p.away_since is None
 
 
 def test_exit_closed_by_pause_is_not_break() -> None:
@@ -591,9 +639,24 @@ def test_open_since() -> None:
     )
     assert open_since(camera_off, BreakKind.CAMERA_OFF, SCHEDULE) == kst(10, 0)
     assert open_since(camera_off, BreakKind.ZEP_EXIT, SCHEDULE) is None
-    gone = Presence(online=False, online_at=kst(11, 0), camera_at=kst(11, 0), ready_at=READY)
+    gone = Presence(
+        online=False,
+        online_at=kst(11, 0),
+        camera_at=kst(11, 0),
+        ready_at=READY,
+        away_since=kst(11, 0),
+    )
     assert open_since(gone, BreakKind.ZEP_EXIT, SCHEDULE) == kst(11, 0)
     assert open_since(gone, BreakKind.CAMERA_OFF, SCHEDULE) is None
-    after_end = Presence(online=False, online_at=kst(19, 0), ready_at=READY)
+    back = Presence(
+        online=True,
+        online_at=kst(11, 5),
+        camera_at=kst(11, 5),
+        ready_at=READY,
+        away_since=kst(11, 0),
+    )
+    assert open_since(back, BreakKind.ZEP_EXIT, SCHEDULE) == kst(11, 0)
+    assert open_since(back, BreakKind.CAMERA_OFF, SCHEDULE) is None
+    after_end = Presence(online=False, online_at=kst(19, 0), ready_at=READY, away_since=kst(19, 0))
     assert open_since(after_end, BreakKind.ZEP_EXIT, SCHEDULE) is None
     assert open_since(Presence(), BreakKind.CAMERA_OFF, SCHEDULE) is None

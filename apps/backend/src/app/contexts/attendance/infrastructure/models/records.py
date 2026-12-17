@@ -141,6 +141,10 @@ class AttendancePresenceModel(models.Model):
     # 마지막으로 준비된 날의 ZEP 입실 + 카메라 ON 처음 시각
     ready_at = fields.DatetimeField(null=True)
     last_event_at = fields.DatetimeField(null=True)
+    # 진행 중 ZEP 퇴실 구간의 시작과 근거 메시지. 재입실 뒤 카메라를 켜면 지운다 (T62 ①)
+    away_since = fields.DatetimeField(null=True)
+    away_message_ts = fields.CharField(max_length=32, null=True)
+    away_message_text = fields.TextField(null=True)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 

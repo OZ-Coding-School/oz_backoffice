@@ -11,22 +11,24 @@
   그날 0시를 준비 시각으로 본다(근거 메시지 없음). 그래서 카메라를 켠 채면 다음 확인 시각에
   다음 날 0시를 넣는다.
 - **진행 중 휴식(CAMERA_OFF)**: 그날 준비된 뒤 접속한 채 카메라가 꺼진 동안(시작 = 카메라가
-  바뀐 시각). **진행 중 ZEP 퇴실(ZEP_EXIT)**: 그날 준비된 뒤 퇴장한 동안(시작 = 접속이 바뀐
-  시각). 구간 행은 수업 시간(시작 ~ 종료, 점심 제외)에 걸친 시간이 생기면 만들고,
-  (수강생, 종류, 시작 시각)으로 하나다. 분은 수업 시간 안만 올림으로 센다.
+  바뀐 시각). **진행 중 ZEP 퇴실(ZEP_EXIT)**: 그날 준비된 뒤 퇴장해 다시 들어와 카메라를 켜기
+  전까지(시작 = 퇴장 시각 `away_since`, T62 ①). 재입실 뒤 카메라를 켜기 전 시간은 카메라 OFF
+  휴식이 아니라 이 구간이다. 구간 행은 수업 시간(시작 ~ 종료, 점심 제외)에 걸친 시간이 생기면
+  만들고, (수강생, 종류, 시작 시각)으로 하나다. 분은 수업 시간 안만 올림으로 센다.
 - **1회 휴식 제한 초과**: 진행 중 휴식이 1회 제한보다 길어지면 그달 경고 순번을 매긴다(첫
   번째도 확인 필요, T61 ①). 운영진이 경고를 취소한 구간은 다시 매기지 않는다.
   **하루 휴식 제한 초과**: 닫힌 휴식(카메라 OFF + 휴식으로 본 ZEP 퇴실) + 진행 중
   휴식이 하루 총량보다 많아지면(하루 한 번, 확인 필요).
-- **ZEP 퇴실 구간**(T60 ⑦·T61): 1회 제한 안에 재입실하면 자동으로 휴식(하루 휴식에 넣음),
-  제한을 넘는 순간 'ZEP 퇴실 제한 초과'(확인 필요, 구간마다 하나).
+- **ZEP 퇴실 구간**(T60 ⑦·T61·T62): 1회 제한 안에 재입실 + 카메라 ON을 마치면 자동으로
+  휴식(하루 휴식에 넣음), 제한을 넘는 순간 'ZEP 퇴실 제한 초과'(확인 필요, 구간마다 하나).
 - **훈련 참여 시간 절반 미만**(T60 ④·T61 ⑦): 미참여 시간(시작 ~ 준비 전 + 모든 구간의 분)이
   소정훈련시간의 절반보다 커지는 순간(하루 한 번, 확인 필요). 그날 준비된 수강생만 본다.
 - **입장·퇴장**: 그날 첫 입장은 '최초 입실'. 감시 구간(감시 시작 ~ 퇴실 마감) 안의 그 뒤 입장은
   '재입실'(참고), 퇴장은 수업 시간(점심 제외) 중이면 '중도 퇴실', 아니면 '퇴실'. 입장 메시지
   없이 카메라 이벤트가 오면 그때 들어온 것으로 본다.
 - **수업 종료**: 진행 중 구간을 종료 시각으로 닫고, 그날 준비된 수강생이 수업 중 ZEP에서 나가
-  그때까지 돌아오지 않았으면 '조기 퇴실'(확인 필요, T60 ⑥). 카메라만 꺼져 있으면 휴식으로만
+  그때까지 돌아오지 않았으면(재입실했어도 카메라를 켜지 않았으면, T62 ②) '조기 퇴실'(확인 필요,
+  T60 ⑥). 카메라만 꺼져 있으면 휴식으로만
   본다. 같은 구간의 'ZEP 퇴실 제한 초과'는 호출하는 쪽이 자동 확인한다(T61 ⑥). 종료 뒤 이벤트를
   이미 반영했으면(종료 때 상태를 모름) 보지 않는다.
 - **감시 제외**: 하차·일시 감시 제외가 되면 1분 작업이 진행 중 구간을 발견한 시각에 닫는다
@@ -82,6 +84,9 @@ class Presence:
     camera_message: SlackRef | None = None
     ready_at: datetime | None = None  # 마지막으로 준비된 날의 준비 시각
     last_event_at: datetime | None = None
+    # 진행 중 ZEP 퇴실 구간의 시작(중도 퇴실 시각)과 근거 메시지. 재입실 뒤 카메라를 켜면 끝 (T62)
+    away_since: datetime | None = None
+    away_message: SlackRef | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,13 +261,13 @@ def _since(run: _Run, kind: BreakKind) -> datetime | None:
     if ready is None:
         return None
     if kind is BreakKind.CAMERA_OFF:
-        if not p.online or p.camera_on or p.camera_at is None:
+        if not p.online or p.camera_on or p.camera_at is None or p.away_since is not None:
             return None
         since = max(p.camera_at, ready)
     else:
-        if p.online or p.online_at is None or p.online_at < ready:
+        if p.away_since is None or p.away_since < ready:
             return None
-        since = p.online_at
+        since = p.away_since
     return since if since < run.schedule.end else None
 
 
@@ -278,7 +283,7 @@ def _set_row(run: _Run, kind: BreakKind, row: IntervalRow | None) -> None:
 
 
 def _start(run: _Run, kind: BreakKind) -> SlackRef | None:
-    return run.p.camera_message if kind is BreakKind.CAMERA_OFF else run.p.online_message
+    return run.p.camera_message if kind is BreakKind.CAMERA_OFF else run.p.away_message
 
 
 def _progress(run: _Run, kind: BreakKind, now: datetime) -> None:
@@ -389,13 +394,17 @@ def _close(
 ) -> IntervalRow | None:
     """진행 중 구간을 `at`(종료 뒤면 종료 시각)에 닫고, 행이 있으면(수업 시간에 걸쳤으면) 그 행.
 
-    `returned`: 재입실로 닫는 ZEP 퇴실 구간. 1회 제한 안이면 자동으로 휴식이다(T60 ⑦).
+    `returned`: 재입실 + 카메라 ON으로 닫는 ZEP 퇴실 구간. 1회 제한 안이면 자동으로 휴식이다
+    (T60 ⑦·T62 ①). ZEP 퇴실 구간을 닫으면 퇴실 상태(`away_since`)도 지운다.
     """
     since = _since(run, kind)
+    if since is not None:
+        until = min(at, run.schedule.end)
+        _progress(run, kind, until)
+    if kind is BreakKind.ZEP_EXIT:
+        run.set(away_since=None, away_message=None)
     if since is None:
         return None
-    until = min(at, run.schedule.end)
-    _progress(run, kind, until)
     row = _row(run, kind)
     if row is None or row.ended_at is not None:
         return None
@@ -440,6 +449,8 @@ def _start_day(run: _Run) -> None:
     """전날부터 접속해 카메라를 켠 채면 그날 0시를 준비 시각으로 본다."""
     p = run.p
     midnight = at_minute(run.schedule.day, 0)
+    if p.away_since is not None and p.away_since < midnight:
+        run.set(away_since=None, away_message=None)  # 지난날의 퇴실 구간은 그날 닫혔다
     if run.ready is None and p.online and p.camera_on and p.camera_at and p.camera_at < midnight:
         run.set(ready_at=midnight)
         run.add(HistoryDraft(HistoryType.READY, midnight, needs_check=False))
@@ -461,7 +472,7 @@ def _end_of_class(run: _Run) -> None:
         return
     _close(run, BreakKind.CAMERA_OFF, end, None)
     closed_exit = _close(run, BreakKind.ZEP_EXIT, end, None)
-    if not p.online and closed_exit is not None:
+    if closed_exit is not None:  # 나간 채이거나 재입실 뒤 카메라를 켜지 않음 (T62 ②)
         run.add(
             HistoryDraft(HistoryType.EARLY_EXIT, end, needs_check=True, break_id=closed_exit.id)
         )
@@ -515,9 +526,7 @@ def _in_watch(run: _Run, at: datetime) -> bool:
 
 def _enter(run: _Run, event: ZepEvent) -> None:
     at, was = event.at, run.p
-    came_back = (
-        None if was.online else _close(run, BreakKind.ZEP_EXIT, at, event.message, returned=True)
-    )
+    away = run.exit_row if was.away_since is not None else None
     if HistoryType.FIRST_ENTRY not in run.recorded:
         run.add(HistoryDraft(HistoryType.FIRST_ENTRY, at, needs_check=False, message=event.message))
     elif _in_watch(run, at):
@@ -526,13 +535,13 @@ def _enter(run: _Run, event: ZepEvent) -> None:
                 HistoryType.REENTRY,
                 at,
                 needs_check=False,
-                break_id=came_back.id if came_back is not None else None,
+                break_id=away.id if away is not None else None,
                 message=event.message,
             )
         )
     if not was.online:
+        # 퇴실 구간은 카메라를 켤 때 끝난다 (T62 ①)
         run.set(online=True, online_at=at, online_message=event.message)
-        run.exit_row = None
     elif not was.camera_on:
         return  # 접속한 채 다시 온 입장: 꺼진 카메라(진행 중 휴식)는 그대로
     run.set(camera_on=False, camera_at=at, camera_message=event.message)
@@ -547,6 +556,9 @@ def _exit(run: _Run, event: ZepEvent) -> None:
         run.add(HistoryDraft(kind, at, needs_check=False, message=event.message))
     if not run.p.online:
         return  # 이미 나가 있음: 퇴실 구간은 처음 나간 때부터
+    if run.p.away_since is None:
+        run.set(away_since=at, away_message=event.message)
+        run.exit_row = None  # 새 퇴실 구간 (행은 수업 시간이 생기면)
     run.set(
         online=False,
         online_at=at,
@@ -556,7 +568,6 @@ def _exit(run: _Run, event: ZepEvent) -> None:
         camera_message=event.message,
     )
     run.break_row = None
-    run.exit_row = None  # 새 퇴실 구간 (행은 수업 시간이 생기면)
 
 
 def _camera_on(run: _Run, event: ZepEvent) -> None:
@@ -566,6 +577,9 @@ def _camera_on(run: _Run, event: ZepEvent) -> None:
     if run.p.camera_on:
         return
     _close(run, BreakKind.CAMERA_OFF, at, event.message)
+    if run.p.away_since is not None:  # 재입실 + 카메라 ON: 퇴실 구간 끝 (T62 ①)
+        _close(run, BreakKind.ZEP_EXIT, at, event.message, returned=True)
+        run.exit_row = None
     run.set(camera_on=True, camera_at=at, camera_message=event.message)
     run.break_row = None
     if run.ready is None:
