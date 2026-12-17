@@ -3899,9 +3899,9 @@ export interface paths {
         put?: never;
         /**
          * Send Discord Test
-         * @description 저장된 설정의 그 구분 DM 문구로 **요청한 운영진 본인**에게 `[시험]` DM을 보낸다(T31).
-         *     직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`, DM이 막혔으면 422
-         *     `discord_dm_blocked`, DM 구분이 아니면 422 `invalid_dm_category`.
+         * @description 고른 고정 문구에 그 기수 설정 기준 예시 값을 넣어 **요청한 운영진 본인**에게 `[시험]` DM을
+         *     보낸다(T31·T62 ⑥). 직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`, DM이 막혔으면
+         *     422 `discord_dm_blocked`.
          */
         post: operations["send_discord_test_api_v1_admin_cohorts__cohort_id__attendance_discord_test_post"];
         delete?: never;
@@ -5869,8 +5869,8 @@ export interface components {
         };
         /** AttendanceDiscordTestRequest */
         AttendanceDiscordTestRequest: {
-            /** @description DM 문구 구분 (LATE_ENTRY·NO_ENTRY·EARLY_EXIT·BREAK_OVER_LIMIT·DAILY_BREAK_OVER_LIMIT) */
-            category: components["schemas"]["LogCategory"];
+            /** @description 고정 문구 (미입실·지각·휴식 복귀·1회 초과 첫 번째/두 번째부터·하루 초과·참여 시간 절반 미만·조퇴 예정·결석 예정·중도 퇴실, T62 ⑥) */
+            template: components["schemas"]["DmTemplate"];
             /**
              * Student Id
              * @description 문구의 `{이름}`에 넣을 수강생 (없으면 운영진 이름)
@@ -5894,7 +5894,7 @@ export interface components {
         AttendanceFieldChangeResponse: {
             /**
              * Field
-             * @description 바뀐 칸 (DM 문구는 `dm_messages.LATE_ENTRY` 형식)
+             * @description 바뀐 칸
              */
             field: string;
             /**
@@ -6072,10 +6072,10 @@ export interface components {
              */
             slack_alerts_enabled: boolean;
             /**
-             * Notify Discord
-             * @description 수강생 Discord DM
+             * Student Dm Enabled
+             * @description 수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)
              */
-            notify_discord: boolean;
+            student_dm_enabled: boolean;
             /**
              * Zep Log Channel Id
              * @description ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)
@@ -6120,13 +6120,6 @@ export interface components {
              * @description 1회 휴식 제한(분, 10~30)
              */
             break_limit_minutes: number;
-            /**
-             * Dm Messages
-             * @description 구분 5개 → 수강생 Discord DM 문구 (1,000자까지)
-             */
-            dm_messages: {
-                [key: string]: string;
-            };
             /**
              * Cohort Id
              * Format: uuid
@@ -6162,10 +6155,10 @@ export interface components {
              */
             slack_alerts_enabled: boolean;
             /**
-             * Notify Discord
-             * @description 수강생 Discord DM
+             * Student Dm Enabled
+             * @description 수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)
              */
-            notify_discord: boolean;
+            student_dm_enabled: boolean;
             /**
              * Zep Log Channel Id
              * @description ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)
@@ -6210,13 +6203,6 @@ export interface components {
              * @description 1회 휴식 제한(분, 10~30)
              */
             break_limit_minutes: number;
-            /**
-             * Dm Messages
-             * @description 구분 5개 → 수강생 Discord DM 문구 (1,000자까지)
-             */
-            dm_messages: {
-                [key: string]: string;
-            };
             /**
              * Revision
              * @description 조회한 설정의 revision (다르면 409)
@@ -9613,6 +9599,12 @@ export interface components {
          * @enum {string}
          */
         DisplayNamePreference: "NAME" | "NICKNAME";
+        /**
+         * DmTemplate
+         * @description 수강생 DM 고정 문구 (사용자 확정 `docs/attendance_student_dm_templates.md`, T58 ⑧).
+         * @enum {string}
+         */
+        DmTemplate: "NO_ENTRY" | "LATE_ENTRY" | "BREAK_RETURN" | "BREAK_OVER_FIRST" | "BREAK_OVER_REPEAT" | "DAILY_BREAK_OVER" | "LOW_PARTICIPATION" | "EARLY_LEAVE" | "EARLY_ABSENT" | "MID_EXIT";
         /** EmailCodeRequest */
         EmailCodeRequest: {
             /** Email */
@@ -10534,12 +10526,6 @@ export interface components {
              */
             status: "ok";
         };
-        /**
-         * LogCategory
-         * @description DM 문구 구분 (T19). 알림 PR(AT-13)에서 새 확인 항목에 맞춰 다시 정한다(T37).
-         * @enum {string}
-         */
-        LogCategory: "NORMAL_ENTRY" | "LATE_ENTRY" | "NO_ENTRY" | "NORMAL_EXIT" | "EARLY_EXIT" | "NORMAL_BREAK" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER_LIMIT";
         /** LoginRequest */
         LoginRequest: {
             /** Email */

@@ -14,7 +14,6 @@ from datetime import datetime
 from typing import Any, Literal, Protocol
 
 from app.contexts.attendance.application.settings_service import AttendanceDirectory, snapshot
-from app.contexts.attendance.domain.enums import DM_CATEGORIES
 from app.contexts.attendance.domain.repositories import AttendanceSettingsRepository
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.audit.domain.entities import AuditLog
@@ -42,13 +41,6 @@ STATUS_LABELS = {
     "ARCHIVED": "보관",
 }
 ADMIN_BASIS_LABELS = {"PER_BREAK": "회당 휴식시간 초과", "DAILY_TOTAL": "휴식시간 총량 초과"}
-DM_LABELS = {
-    "LATE_ENTRY": "지각 입실",
-    "NO_ENTRY": "미입실",
-    "EARLY_EXIT": "조기 퇴실",
-    "BREAK_OVER_LIMIT": "회당 휴식시간 초과",
-    "DAILY_BREAK_OVER_LIMIT": "휴식시간 총량 초과",
-}
 WEEKDAYS = "월화수목금토일"
 CLOSED_DAYS_SHOWN = 3
 
@@ -87,7 +79,7 @@ FIELDS: dict[str, tuple[str, Callable[[Any], str]]] = {
     "status": ("운영 상태", _label_of(STATUS_LABELS)),
     "monitoring_enabled": ("감시", _switch),
     "slack_alerts_enabled": ("Slack 운영진 알림", _switch),
-    "notify_discord": ("Discord DM", _switch),
+    "student_dm_enabled": ("수강생 DM", _switch),
     "zep_log_channel_id": ("ZEP 로그 채널", str),
     "class_days": ("수업 요일", _days),
     "entry_minute": ("일정 시작", _clock),
@@ -108,7 +100,7 @@ FIELDS: dict[str, tuple[str, Callable[[Any], str]]] = {
 
 @dataclass(frozen=True, slots=True)
 class FieldChange:
-    field: str  # 스냅샷 칸 (DM 문구는 `dm_messages.LATE_ENTRY`)
+    field: str  # 스냅샷 칸
     label: str
     before: str | None
     after: str | None
@@ -162,18 +154,6 @@ def summarize(
             a, b = sorted(a or []), sorted(b or [])
         if a != b:
             changes.append(FieldChange(field, label, _show(field, a), _show(field, b)))
-    old_dm, new_dm = old.get("dm_messages") or {}, new.get("dm_messages") or {}
-    for category in DM_CATEGORIES:
-        key = str(category)
-        if old_dm.get(key) != new_dm.get(key):
-            changes.append(
-                FieldChange(
-                    f"dm_messages.{key}",
-                    f"DM 문구 · {DM_LABELS[key]}",
-                    old_dm.get(key),
-                    new_dm.get(key),
-                )
-            )
     return tuple(changes)
 
 

@@ -94,8 +94,8 @@ async def _save(
     state: Presence | None = None,
     breaks: list[IntervalRow] | None = None,
     histories: list[HistoryDraft] | None = None,
-) -> None:
-    await TortoiseZepRecordStore().save_zep(
+) -> set[uuid.UUID]:
+    return await TortoiseZepRecordStore().save_zep(
         student.cohort_id,
         student.id,
         day,
@@ -182,18 +182,24 @@ async def test_break_upsert_and_history_once() -> None:
 
 async def test_reference_and_message_histories() -> None:
     student = await _student()
-    first = HistoryDraft(HistoryType.FIRST_ENTRY, T0, False, message=SlackRef("0.1", "입장"))
-    exit_ = HistoryDraft(HistoryType.EXIT, T0, False, message=SlackRef("3.3", "퇴장"))
-    for _ in range(2):
-        await _save(student, histories=[first, exit_])
+
+    def drafts() -> list[HistoryDraft]:  # 다시 받은 이벤트처럼 id가 새로 생긴다
+        return [
+            HistoryDraft(HistoryType.FIRST_ENTRY, T0, False, message=SlackRef("0.1", "입장")),
+            HistoryDraft(HistoryType.EXIT, T0, False, message=SlackRef("3.3", "퇴장")),
+        ]
+
+    first_batch = drafts()
+    assert await _save(student, histories=first_batch) == {h.id for h in first_batch}
+    assert await _save(student, histories=drafts()) == set()  # 유일 제약에 걸려 새로 만든 것 없음
     rows = await AttendanceHistoryModel.filter(student_id=student.id).order_by("type")
     assert [(r.type, r.message_ts) for r in rows] == [
         (HistoryType.EXIT, "3.3"),
         (HistoryType.FIRST_ENTRY, "0.1"),
     ]
     assert all(r.check_status is None for r in rows)  # 참고 히스토리
-    other_exit = dataclasses.replace(exit_, message=SlackRef("4.4", "퇴장"))
-    await _save(student, histories=[other_exit])
+    other_exit = HistoryDraft(HistoryType.EXIT, T0, False, message=SlackRef("4.4", "퇴장"))
+    assert await _save(student, histories=[other_exit]) == {other_exit.id}
     assert await AttendanceHistoryModel.filter(type=HistoryType.EXIT).count() == 2
 
 

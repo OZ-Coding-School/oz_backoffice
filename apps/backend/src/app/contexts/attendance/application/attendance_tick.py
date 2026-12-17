@@ -8,7 +8,7 @@
 2. **다음 확인 시각 처리**: Redis `due`가 지난 수강생마다 그 확인 시각의 날 일정으로 지금까지의
    시간 기준 처리(1회 제한·하루 총량 도달, 진행 중 구간 행, 수업 종료, 밤을 넘긴 준비)를 하고
    다음 확인 시각을 다시 쓴다. 감시일이 아닌 날은 처리하지 않고, 카메라를 켠 채면 다음 날 0시로
-   미룬다.
+   미룬다. 수강생 DM을 켠 기수면 새 히스토리의 DM을 발송 큐에 넣는다(T62).
 
 수강생마다 ZEP 수신과 같은 수강생 잠금 안에서 처리한다. 한 수강생이 실패해도 나머지는 계속한다.
 """
@@ -24,7 +24,7 @@ from typing import Protocol
 from app.contexts.attendance.application.roster import RosterStudent, build_entries
 from app.contexts.attendance.application.zep_ingest import ZepCoordinator
 from app.contexts.attendance.domain.enums import BreakKind
-from app.contexts.attendance.domain.repositories import ZepRecordStore
+from app.contexts.attendance.domain.repositories import DmQueue, ZepRecordStore
 from app.contexts.attendance.domain.schedule import DaySchedule, at_minute, is_monitoring_day
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import (
@@ -35,6 +35,7 @@ from app.contexts.attendance.domain.state import (
     close_now,
     open_since,
 )
+from app.contexts.attendance.domain.student_dm import history_triggers
 from app.core.clock import Clock
 from app.core.uow import UnitOfWork
 from app.shared.errors import AppError
@@ -90,6 +91,7 @@ class AttendanceTickService:
         settings: TickSettings,
         directory: TickDirectory,
         records: ZepRecordStore,
+        dms: DmQueue,
         coordinator: TickCoordinator,
         clock: Clock,
         uow: UnitOfWork,
@@ -97,6 +99,7 @@ class AttendanceTickService:
         self._settings = settings
         self._directory = directory
         self._records = records
+        self._dms = dms
         self._coordinator = coordinator
         self._clock = clock
         self._uow = uow
@@ -189,7 +192,17 @@ class AttendanceTickService:
                 else:
                     schedule = DaySchedule.of(settings, day)
                     out = await self._step(cohort_id, student_id, presence, now, schedule, advance)
-                    await self._save(cohort_id, student_id, schedule.day, out, out.presence)
+                    inserted = await self._save(
+                        cohort_id, student_id, schedule.day, out, out.presence
+                    )
+                    if settings.student_dm_enabled:
+                        await self._dms.enqueue_dms(
+                            cohort_id,
+                            student_id,
+                            history_triggers(out.histories, inserted, out.returned, now),
+                            revision=settings.delivery_revision,
+                            now=now,
+                        )
                     next_due = out.due
                     result.advanced += 1
                     result.needs_check += [h.type.value for h in out.histories if h.needs_check]
@@ -249,8 +262,8 @@ class AttendanceTickService:
         day: date,
         out: Outcome,
         presence: Presence | None,
-    ) -> None:
-        await self._records.save_zep(
+    ) -> set[uuid.UUID]:
+        return await self._records.save_zep(
             cohort_id,
             student_id,
             day,

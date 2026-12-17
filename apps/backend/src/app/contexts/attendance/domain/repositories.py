@@ -6,12 +6,19 @@ from datetime import date, datetime
 from typing import Protocol
 
 from app.contexts.attendance.domain.correction import Correction, CorrectionQuery, CorrectionStatus
-from app.contexts.attendance.domain.delivery import AlertJob, SendOutcome, SummaryJob, UpdateJob
+from app.contexts.attendance.domain.delivery import (
+    AlertJob,
+    DmJob,
+    SendOutcome,
+    SummaryJob,
+    UpdateJob,
+)
 from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.history_check import CheckFilter, HistoryQuery, HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import DayRecord, HistoryDraft, IntervalRow, Presence
+from app.contexts.attendance.domain.student_dm import DmTrigger
 
 
 class AttendanceSettingsRepository(Protocol):
@@ -150,7 +157,21 @@ class CorrectionStore(Protocol):
         ...
 
 
-class DeliveryStore(Protocol):
+class DmQueue(Protocol):
+    """수강생 DM을 발송 큐에 넣는다 (같은 근거는 한 번만, T62)."""
+
+    async def enqueue_dms(
+        self,
+        cohort_id: uuid.UUID,
+        student_id: uuid.UUID,
+        triggers: Sequence[DmTrigger],
+        *,
+        revision: int,
+        now: datetime,
+    ) -> int: ...
+
+
+class DeliveryStore(DmQueue, Protocol):
     """발송 큐 (AT-13a, T21·T58). 여러 워커가 함께 돌아도 한 건은 한 곳만 잡는다."""
 
     async def enqueue_alerts(self, day: date, now: datetime) -> int:
@@ -178,7 +199,7 @@ class DeliveryStore(Protocol):
 
     async def finish_alert(
         self,
-        job: AlertJob | SummaryJob,
+        job: AlertJob | SummaryJob | DmJob,
         outcome: SendOutcome,
         *,
         channel_id: str | None,
@@ -187,6 +208,8 @@ class DeliveryStore(Protocol):
     ) -> None:
         """결과 기록 (상태·오류·다음 시각·보낸 메시지·상태 이력)."""
         ...
+
+    async def claim_dm(self, now: datetime) -> DmJob | None: ...
 
     async def request_updates(self, history_ids: Sequence[uuid.UUID], now: datetime) -> None:
         """이 히스토리들의 보낸 알림을 다시 그리도록 예약한다 (처리 줄·버튼, T58 ④)."""
@@ -234,9 +257,10 @@ class ZepRecordStore(Protocol):
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
         followed_exit: tuple[uuid.UUID, datetime] | None = None,
-    ) -> None:
+    ) -> set[uuid.UUID]:
         """현재 상태 upsert(None이면 삭제, T53 ⑥), 구간 행 upsert(id),
-        히스토리 추가(유일 제약에 걸리면 건너뜀). `followed_exit`(구간 id, 수업 종료 시각)가
-        있으면 그 구간의 'ZEP 퇴실 제한 초과'(확인 대기)를 '조기 퇴실로 이어짐'으로 확인하고
+        히스토리 추가(유일 제약에 걸리면 건너뜀, 새로 만든 히스토리 id를 돌려준다).
+        `followed_exit`(구간 id, 수업 종료 시각)가 있으면 그 구간의
+        'ZEP 퇴실 제한 초과'(확인 대기)를 '조기 퇴실로 이어짐'으로 확인하고
         보낸 알림을 고치도록 예약한다(T61 ⑥)."""
         ...

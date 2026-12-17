@@ -8,6 +8,7 @@
    모르거나 여러 명이면 버린다(T18·T31).
 4. 수강생 잠금 안에서 DB 현재 상태와 그날 기록을 읽고 이벤트를 반영해 현재 상태·구간·히스토리를
    한 트랜잭션으로 저장한 뒤(T53 ⑥·T54), 커밋되면 Redis에 다음 확인 시각을 쓴다.
+5. 수강생 DM을 켠 기수면 새 히스토리·돌아온 휴식의 DM을 같은 트랜잭션에서 발송 큐에 넣는다(T62).
 """
 
 import logging
@@ -27,7 +28,7 @@ from app.contexts.attendance.domain.nickname import (
     NicknameCandidate,
     NicknameIndex,
 )
-from app.contexts.attendance.domain.repositories import ZepRecordStore
+from app.contexts.attendance.domain.repositories import DmQueue, ZepRecordStore
 from app.contexts.attendance.domain.schedule import DaySchedule, is_monitoring_day
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import (
@@ -37,6 +38,7 @@ from app.contexts.attendance.domain.state import (
     apply_event,
     open_since,
 )
+from app.contexts.attendance.domain.student_dm import history_triggers
 from app.contexts.attendance.domain.zep_log import parse_zep_message, slack_ts_to_datetime
 from app.core.uow import UnitOfWork
 from app.shared.time import business_date
@@ -84,7 +86,8 @@ class IngestResult:
     outcome: IngestOutcome
     cohort_id: uuid.UUID | None = None
     student_id: uuid.UUID | None = None
-    alert: bool = False  # Slack 운영진 알림을 켠 기수에 확인 필요 히스토리가 생김 (T58)
+    # 발송 작업을 깨울 일이 생김: Slack 운영진 알림을 켠 기수의 확인 필요 히스토리(T58)·수강생 DM
+    alert: bool = False
 
 
 def nickname_candidates(
@@ -108,12 +111,14 @@ class ZepIngestService:
         settings: ZepChannelSettings,
         directory: ZepIngestDirectory,
         records: ZepRecordStore,
+        dms: DmQueue,
         coordinator: ZepCoordinator,
         uow: UnitOfWork,
     ) -> None:
         self._settings = settings
         self._directory = directory
         self._records = records
+        self._dms = dms
         self._coordinator = coordinator
         self._uow = uow
 
@@ -138,14 +143,15 @@ class ZepIngestService:
             )
         settings = watched[found.cohort_id]
         event = ZepEvent(message.action, at, SlackRef(ts=ts, text=text))
-        checks = await self._apply(settings, found.student_id, day, event)
-        if checks is None:
+        applied = await self._apply(settings, found.student_id, day, event)
+        if applied is None:
             return IngestResult(IngestOutcome.OUT_OF_ORDER, found.cohort_id, found.student_id)
+        checks, dms = applied
         return IngestResult(
             IngestOutcome.APPLIED,
             found.cohort_id,
             found.student_id,
-            alert=bool(checks) and settings.slack_alerts_enabled,
+            alert=(bool(checks) and settings.slack_alerts_enabled) or dms > 0,
         )
 
     async def _watched(self, channel_id: str, day: date) -> dict[uuid.UUID, AttendanceSettings]:
@@ -165,8 +171,8 @@ class ZepIngestService:
         student_id: uuid.UUID,
         day: date,
         event: ZepEvent,
-    ) -> list[str] | None:
-        """반영했으면 새 확인 필요 히스토리 유형, 반영하지 않았으면 None."""
+    ) -> tuple[list[str], int] | None:
+        """반영했으면 (새 확인 필요 히스토리 유형, 큐에 넣은 DM 수), 반영하지 않았으면 None."""
         cohort_id = settings.cohort_id
         schedule = DaySchedule.of(settings, day)
         async with self._coordinator.lock(cohort_id, student_id):
@@ -181,7 +187,7 @@ class ZepIngestService:
                 outcome = apply_event(presence, record, event, schedule)
                 if outcome.ignored:
                     return None
-                await self._records.save_zep(
+                inserted = await self._records.save_zep(
                     cohort_id,
                     student_id,
                     day,
@@ -190,6 +196,18 @@ class ZepIngestService:
                     histories=outcome.histories,
                     followed_exit=outcome.followed_exit,
                 )
+                dms = 0
+                if settings.student_dm_enabled:
+                    triggers = history_triggers(
+                        outcome.histories, inserted, outcome.returned, event.at
+                    )
+                    dms = await self._dms.enqueue_dms(
+                        cohort_id,
+                        student_id,
+                        triggers,
+                        revision=settings.delivery_revision,
+                        now=event.at,
+                    )
             await self._coordinator.set_due(cohort_id, student_id, outcome.due)
         checks = [h.type.value for h in outcome.histories if h.needs_check]
         if checks:
@@ -199,4 +217,4 @@ class ZepIngestService:
                 student_id,
                 ",".join(checks),
             )
-        return checks
+        return checks, dms

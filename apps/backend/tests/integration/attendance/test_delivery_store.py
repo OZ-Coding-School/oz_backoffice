@@ -5,6 +5,8 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
+from tortoise import connections
+from tortoise.exceptions import IntegrityError
 
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.attendance.domain.alerts import alert_delivery_id
@@ -13,8 +15,10 @@ from app.contexts.attendance.domain.enums import (
     CheckStatus,
     DeliveryKind,
     DeliveryStatus,
+    DmKind,
     HistoryType,
 )
+from app.contexts.attendance.domain.student_dm import DmTrigger
 from app.contexts.attendance.domain.summary import summary_delivery_id
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.models import (
@@ -263,3 +267,67 @@ async def test_enqueue_and_claim_summary() -> None:
         "C1",
         "1.2",
     )
+
+
+# ---------------------------------------------------------------- 수강생 DM (AT-13c-2a)
+async def test_enqueue_and_claim_student_dms() -> None:
+    owner = await _owner()
+    history = await _history(owner, HistoryType.ZEP_LATE_ENTRY)
+    brk = uuid.uuid4()
+    later = NOW + timedelta(minutes=5)
+    triggers = [
+        DmTrigger(DmKind.LATE_ENTRY, NOW, history_id=history),
+        DmTrigger(DmKind.BREAK_RETURN, NOW, break_id=brk),
+        DmTrigger(DmKind.NO_ENTRY, NOW, student_id=owner[1], expires_at=later),
+    ]
+    assert await STORE.enqueue_dms(*owner, triggers, revision=3, now=NOW) == 3
+    assert await STORE.enqueue_dms(*owner, triggers, revision=3, now=NOW) == 0  # 같은 근거는 한 번
+
+    row = await AttendanceDeliveryModel.get(id=triggers[0].delivery_id)
+    assert (row.kind, row.channel, row.status, row.delivery_revision) == (
+        DeliveryKind.STUDENT_DM,
+        "DISCORD",
+        DeliveryStatus.PENDING,
+        3,
+    )
+    assert (row.history_id, row.student_id) == (history, owner[1])  # type: ignore[attr-defined]
+
+    jobs = [await STORE.claim_dm(NOW) for _ in range(3)]
+    assert await STORE.claim_dm(NOW) is None
+    assert await STORE.claim_alert(NOW) is None  # 즉시 알림과 섞이지 않음
+    by_kind = {j.kind: j for j in jobs if j is not None}
+    assert set(by_kind) == {DmKind.LATE_ENTRY, DmKind.BREAK_RETURN, DmKind.NO_ENTRY}
+    late = by_kind[DmKind.LATE_ENTRY]
+    assert (late.history_id, late.student_id, late.at, late.attempts) == (
+        history,
+        owner[1],
+        NOW,
+        1,
+    )
+    assert by_kind[DmKind.BREAK_RETURN].break_id == brk
+    assert by_kind[DmKind.NO_ENTRY].expires_at == later
+
+    await STORE.finish_alert(
+        late, SendOutcome(DeliveryStatus.SENT), channel_id=None, ts=None, now=NOW
+    )
+    done = await AttendanceDeliveryModel.get(id=late.id)
+    assert done.status is DeliveryStatus.SENT
+    assert [t["status"] for t in done.transitions] == ["PENDING", "SENDING", "SENT"]
+
+
+async def test_student_dm_requires_student_and_discord() -> None:
+    owner = await _owner()
+    db = connections.get("default")
+    base = """
+        INSERT INTO attendance_deliveries
+            (id, cohort_id, kind, channel, student_id, delivery_revision, message, status,
+             due_at, attempts, transitions, update_attempts, manual_retries, created_at)
+        VALUES ($1, $2, $3, $4, $5, 0, '{}'::jsonb, 'PENDING', now(), 0, '[]'::jsonb, 0, 0, now())
+    """
+    for kind, channel, student in [
+        ("STUDENT_DM", "DISCORD", None),  # 수강생 없음
+        ("STUDENT_DM", "SLACK", owner[1]),  # Slack으로는 안 됨
+        ("DAILY_SUMMARY", "SLACK", owner[1]),  # 다른 종류는 수강생을 두지 않음
+    ]:
+        with pytest.raises(IntegrityError):
+            await db.execute_query(base, [uuid.uuid4().hex, owner[0], kind, channel, student])

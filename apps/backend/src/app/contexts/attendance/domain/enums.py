@@ -6,19 +6,6 @@
 from enum import StrEnum
 
 
-class LogCategory(StrEnum):
-    """DM 문구 구분 (T19). 알림 PR(AT-13)에서 새 확인 항목에 맞춰 다시 정한다(T37)."""
-
-    NORMAL_ENTRY = "NORMAL_ENTRY"  # 정상 입실
-    LATE_ENTRY = "LATE_ENTRY"  # 지각 입실
-    NO_ENTRY = "NO_ENTRY"  # 미입실
-    NORMAL_EXIT = "NORMAL_EXIT"  # 정상 퇴실
-    EARLY_EXIT = "EARLY_EXIT"  # 조기 퇴실
-    NORMAL_BREAK = "NORMAL_BREAK"  # 정상 휴식
-    BREAK_OVER_LIMIT = "BREAK_OVER_LIMIT"  # 회당 휴식시간 초과
-    DAILY_BREAK_OVER_LIMIT = "DAILY_BREAK_OVER_LIMIT"  # 휴식시간 총량 초과
-
-
 class BreakKind(StrEnum):
     """휴식 기록 종류 (T39·T43)."""
 
@@ -92,6 +79,35 @@ class WarningDecision(StrEnum):
 class DeliveryKind(StrEnum):
     HISTORY_ALERT = "HISTORY_ALERT"  # 수업 중 확인 필요 히스토리 즉시 알림 (T58 ①)
     DAILY_SUMMARY = "DAILY_SUMMARY"  # 아침 요약 (AT-13b)
+    STUDENT_DM = "STUDENT_DM"  # 수강생 Discord DM (AT-13c-2, T58 ⑦·T62)
+
+
+class DmKind(StrEnum):
+    """수강생 즉시 DM을 만든 일 (발송 큐에 저장, T60·T62). 문구는 보낼 때 고른다."""
+
+    NO_ENTRY = "NO_ENTRY"  # 미입실 (지각 경계 분에 준비 전)
+    LATE_ENTRY = "LATE_ENTRY"  # 'ZEP 입실 지연'
+    BREAK_RETURN = "BREAK_RETURN"  # 휴식 복귀 (카메라 ON으로 끝난 휴식·자동 휴식 퇴실 구간)
+    BREAK_OVER = "BREAK_OVER"  # '1회 휴식 초과' (첫 번째 / 두 번째부터는 보낼 때 순번으로)
+    DAILY_BREAK_OVER = "DAILY_BREAK_OVER"  # '하루 휴식 초과'
+    LOW_PARTICIPATION = "LOW_PARTICIPATION"  # '훈련 참여 시간 절반 미만'
+    EARLY_EXIT = "EARLY_EXIT"  # '조기 퇴실' (조퇴 / 결석 예정은 보낼 때 참여 시간으로)
+    MID_EXIT = "MID_EXIT"  # '중도 퇴실'
+
+
+class DmTemplate(StrEnum):
+    """수강생 DM 고정 문구 (사용자 확정 `docs/attendance_student_dm_templates.md`, T58 ⑧)."""
+
+    NO_ENTRY = "NO_ENTRY"  # 1. 미입실
+    LATE_ENTRY = "LATE_ENTRY"  # 2. 지각
+    BREAK_RETURN = "BREAK_RETURN"  # 3. 휴식 복귀
+    BREAK_OVER_FIRST = "BREAK_OVER_FIRST"  # 4. 1회 휴식 초과 (그달 첫 번째, 경고)
+    BREAK_OVER_REPEAT = "BREAK_OVER_REPEAT"  # 5. 1회 휴식 초과 (두 번째부터, 외출 예정)
+    DAILY_BREAK_OVER = "DAILY_BREAK_OVER"  # 6. 하루 휴식 초과 (외출 예정)
+    LOW_PARTICIPATION = "LOW_PARTICIPATION"  # 7. 참여 시간 절반 미만 (결석 예정)
+    EARLY_LEAVE = "EARLY_LEAVE"  # 8. 조기 퇴실, 참여 시간 절반 이상 (조퇴 예정)
+    EARLY_ABSENT = "EARLY_ABSENT"  # 9. 조기 퇴실, 참여 시간 절반 미만 (결석 예정)
+    MID_EXIT = "MID_EXIT"  # A-1. 중도 퇴실
 
 
 class DeliveryChannel(StrEnum):
@@ -125,35 +141,6 @@ MIN_BREAK_LIMIT_MINUTES = 10
 MAX_BREAK_LIMIT_MINUTES = 30
 DEFAULT_CHECKOUT_DEADLINE_MINUTES = 60  # 퇴실 마감 = 일정 종료 + 이 분 (T36)
 
-# 수강생 Discord DM을 보내는 구분 (정상이 아닌 판정, T19·T21)
-DM_CATEGORIES = (
-    LogCategory.LATE_ENTRY,
-    LogCategory.NO_ENTRY,
-    LogCategory.EARLY_EXIT,
-    LogCategory.BREAK_OVER_LIMIT,
-    LogCategory.DAILY_BREAK_OVER_LIMIT,
-)
-DEFAULT_DM_MESSAGES: dict[str, str] = {
-    LogCategory.LATE_ENTRY: (
-        "{이름} 님, 오늘 입실이 입실 시간보다 늦게 확인되어 안내드립니다.\n"
-        "사정이 있었다면 담당 매니저에게 알려 주세요."
-    ),
-    LogCategory.NO_ENTRY: (
-        "{이름} 님, 입실 시간이 지났지만 ZEP 입실이 확인되지 않아 안내드립니다.\n"
-        "ZEP에 접속해 주세요."
-    ),
-    LogCategory.EARLY_EXIT: (
-        "{이름} 님, 수업 시간 중 ZEP에서 나간 뒤 돌아오지 않아 안내드립니다.\n"
-        "사정이 있었다면 담당 매니저에게 알려 주세요."
-    ),
-    LogCategory.BREAK_OVER_LIMIT: (
-        "{이름} 님, 한 번의 휴식 시간이 기준을 넘어 안내드립니다.\n카메라를 켜 주세요."
-    ),
-    LogCategory.DAILY_BREAK_OVER_LIMIT: (
-        "{이름} 님, 오늘 휴식 시간 합계가 기준을 넘어 안내드립니다.\n카메라를 켜 주세요."
-    ),
-}
-DM_MESSAGE_MAX_LENGTH = 1000
 MAX_CLOSED_DAYS = 366
 
 # 알림 매니저로 보는 직위 이름 (T4: 과정 담당자 중 이 직위만 매니저)

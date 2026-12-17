@@ -660,3 +660,34 @@ def test_open_since() -> None:
     after_end = Presence(online=False, online_at=kst(19, 0), ready_at=READY, away_since=kst(19, 0))
     assert open_since(after_end, BreakKind.ZEP_EXIT, SCHEDULE) is None
     assert open_since(Presence(), BreakKind.CAMERA_OFF, SCHEDULE) is None
+
+
+# ---------------------------------------------------------------- 휴식 복귀 DM (T62 ③)
+def test_returned_lists_break_closed_by_camera_on() -> None:
+    d = Day().ready()
+    d.ev(OFF, kst(14, 0))
+    out = d.ev(ON, kst(14, 10))
+    (row,) = d.rows_of(BreakKind.CAMERA_OFF)
+    assert out.returned == (row.id,)
+
+
+def test_returned_lists_auto_break_exit_but_not_over_limit_exit() -> None:
+    d = Day().ready()
+    d.ev(EXIT, kst(14, 0))
+    d.ev(ENTER, kst(14, 5))
+    out = d.ev(ON, kst(14, 12))  # 제한(20분) 안: 자동 휴식 → 복귀 DM
+    (row,) = d.rows_of(BreakKind.ZEP_EXIT)
+    assert out.returned == (row.id,)
+
+    d.ev(EXIT, kst(15, 0))
+    d.ev(ENTER, kst(15, 30))
+    out = d.ev(ON, kst(15, 31))  # 제한 초과: 휴식이 아님 → 복귀 DM 없음
+    assert out.returned == ()
+
+
+def test_returned_empty_for_camera_on_after_class() -> None:
+    d = Day().ready()
+    d.ev(OFF, kst(18, 40))
+    d.to(kst(18, 51))  # 수업 종료로 구간이 닫힘
+    out = d.ev(ON, kst(18, 55))
+    assert out.returned == ()

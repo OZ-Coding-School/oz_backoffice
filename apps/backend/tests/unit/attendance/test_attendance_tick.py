@@ -14,12 +14,13 @@ from fakeredis import FakeAsyncRedis
 from app.contexts.attendance.application.attendance_tick import AttendanceTickService, TickResult
 from app.contexts.attendance.application.roster import RosterLink, RosterStudent
 from app.contexts.attendance.application.zep_ingest import IngestOutcome, ZepIngestService
-from app.contexts.attendance.domain.enums import ONCE_PER_DAY, BreakKind, HistoryType
+from app.contexts.attendance.domain.enums import ONCE_PER_DAY, BreakKind, DmKind, HistoryType
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import DayRecord, HistoryDraft, IntervalRow, Presence
 from app.contexts.attendance.infrastructure.zep_state import RedisZepCoordinator
 from app.core.clock import FixedClock
 from app.shared.time import KST
+from tests.fakes.attendance import RecordingDmQueue
 
 pytestmark = pytest.mark.unit
 
@@ -128,7 +129,7 @@ class Store:
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
         followed_exit: tuple[uuid.UUID, datetime] | None = None,
-    ) -> None:
+    ) -> set[uuid.UUID]:
         if followed_exit is not None:
             self.followed.append(followed_exit)
         if presence is None:
@@ -137,10 +138,13 @@ class Store:
             self.presences[student_id] = (cohort_id, presence)
         for b in breaks:
             self.rows[b.id] = (day, b)
+        inserted: set[uuid.UUID] = set()
         for h in histories:
             if h.type in ONCE_PER_DAY and h.type in self.types(day):
                 continue
             self.histories.append((day, h))
+            inserted.add(h.id)
+        return inserted
 
     def types(self, day: date) -> list[HistoryType]:
         return [h.type for d, h in self.histories if d == day]
@@ -168,6 +172,7 @@ class Env:
         self.settings = FakeSettings()
         self.directory = FakeDirectory()
         self.coordinator = RedisZepCoordinator(redis)
+        self.dms = RecordingDmQueue()
         self.clock = FixedClock(kst(THU, 9))
 
     async def event(self, action: str, at: datetime) -> IngestOutcome:
@@ -176,6 +181,7 @@ class Env:
             directory=self.directory,
             records=self.store,
             coordinator=self.coordinator,
+            dms=self.dms,
             uow=FakeUow(),  # type: ignore[arg-type]  # 트랜잭션 없는 가짜
         )
         result = await service.receive(
@@ -190,6 +196,7 @@ class Env:
             directory=self.directory,
             records=self.store,
             coordinator=self.coordinator,
+            dms=self.dms,
             clock=self.clock,
             uow=FakeUow(),  # type: ignore[arg-type]
         )
@@ -343,3 +350,22 @@ async def test_due_until_lists_only_passed(fake_redis: FakeAsyncRedis) -> None:
     await coordinator.set_due(COHORT, other, kst(THU, 11))
     await fake_redis.zadd("oz:attendance:due", {"broken": 0})
     assert await coordinator.due_until(kst(THU, 10, 30)) == [(COHORT, KIM, kst(THU, 10))]
+
+
+async def test_tick_enqueues_student_dm_when_enabled(env: Env) -> None:
+    env.settings.items[COHORT] = AttendanceSettings(
+        cohort_id=COHORT, zep_log_channel_id=CHANNEL, student_dm_enabled=True
+    )
+    await env.event("on", kst(THU, 9, 56))
+    await env.event("exit", kst(THU, 18, 45))
+    assert [t.kind for t in env.dms.triggers] == [DmKind.MID_EXIT]  # 수신에서
+    await env.tick(kst(THU, 18, 50, 10))
+    early = env.store.of(THU, H.EARLY_EXIT)
+    assert [(t.kind, t.history_id) for t in env.dms.triggers[1:]] == [(DmKind.EARLY_EXIT, early.id)]
+
+
+async def test_tick_without_student_dm_enqueues_nothing(env: Env) -> None:
+    await env.event("on", kst(THU, 9, 56))
+    await env.event("exit", kst(THU, 18, 45))
+    await env.tick(kst(THU, 18, 50, 10))
+    assert env.dms.triggers == []

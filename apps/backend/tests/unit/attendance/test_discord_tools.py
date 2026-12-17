@@ -2,6 +2,7 @@
 
 import uuid
 from dataclasses import dataclass, field
+from datetime import date
 
 import pytest
 
@@ -11,7 +12,7 @@ from app.contexts.attendance.application.settings_service import (
     AlertStaffMember,
     AttendanceCohort,
 )
-from app.contexts.attendance.domain.enums import LogCategory
+from app.contexts.attendance.domain.enums import DmTemplate
 from app.contexts.attendance.domain.messaging import (
     DirectoryChannel,
     DirectoryMember,
@@ -25,6 +26,7 @@ pytestmark = pytest.mark.unit
 
 GUILD = "900000000000000001"
 STAFF_DISCORD = "100000000000000001"
+TODAY = date(2026, 12, 16)  # 수요일
 
 
 @dataclass
@@ -165,60 +167,82 @@ async def test_members_errors() -> None:
     assert await build(Directory(row), None).members(row.cohort_id) == []  # console
 
 
-async def test_send_test_uses_saved_text_and_student_name() -> None:
+async def test_send_test_renders_template_with_sample_values() -> None:
     row = cohort()
     target = RosterStudent(
         student_id=uuid.uuid4(), name="홍길동", status="ENROLLED", link=RosterLink()
     )
-    settings = AttendanceSettings(cohort_id=row.cohort_id)
-    settings.dm_messages[LogCategory.LATE_ENTRY] = "{이름} 님 지각입니다. {이름}"
     discord = FakeDiscord()
-    service = build(Directory(row, [target], staff()), discord, settings)
+    service = build(Directory(row, [target], staff()), discord)
 
     result = await service.send_test(
         row.cohort_id,
-        category=LogCategory.LATE_ENTRY,
+        template=DmTemplate.LATE_ENTRY,
         student_id=target.student_id,
         actor_id=uuid.uuid4(),
+        today=TODAY,
     )
     assert result.sent is True
-    assert discord.sent == [(STAFF_DISCORD, "[시험] 홍길동 님 지각입니다. 홍길동")]
+    ((to, content),) = discord.sent
+    assert to == STAFF_DISCORD
+    assert content.startswith("[시험] ## [오즈코딩스쿨 2026.12.16 (수) 출결 안내]")
+    assert "홍길동 님, 2026.12.16 (수) 지각 입실로" in content
+    assert "{" not in content  # 모든 변수가 채워짐
 
-    # 수강생을 고르지 않으면 운영진 이름, 설정이 없으면 기본 문구
+    # 수강생을 고르지 않으면 운영진 이름, 미입실 시각은 시작 + 지각 유예
     plain = build(Directory(row, [], staff()), FakeDiscord())
     result = await plain.send_test(
-        row.cohort_id, category=LogCategory.NO_ENTRY, student_id=None, actor_id=uuid.uuid4()
+        row.cohort_id,
+        template=DmTemplate.NO_ENTRY,
+        student_id=None,
+        actor_id=uuid.uuid4(),
+        today=TODAY,
     )
-    assert result.content.startswith("[시험] 김운영 님, 입실 시간이 지났지만")
+    assert "김운영 님, 정규 일정 시작 이후 10:10까지" in result.content
 
     # console이면 보내지 않고 문구만
     console = build(Directory(row, [], staff()), None)
     result = await console.send_test(
-        row.cohort_id, category=LogCategory.NO_ENTRY, student_id=None, actor_id=uuid.uuid4()
+        row.cohort_id,
+        template=DmTemplate.NO_ENTRY,
+        student_id=None,
+        actor_id=uuid.uuid4(),
+        today=TODAY,
     )
     assert result.sent is False
 
 
+@pytest.mark.parametrize("template", list(DmTemplate))
+async def test_send_test_fills_every_template(template: DmTemplate) -> None:
+    row = cohort()
+    result = await build(Directory(row, [], staff()), None).send_test(
+        row.cohort_id, template=template, student_id=None, actor_id=uuid.uuid4(), today=TODAY
+    )
+    assert result.content.startswith("[시험] ")
+    assert "{" not in result.content
+
+
 @pytest.mark.parametrize(
-    ("directory_staff", "category", "fail", "code"),
+    ("directory_staff", "fail", "code"),
     [
-        (None, LogCategory.LATE_ENTRY, None, "staff_discord_id_missing"),
-        ("no_discord", LogCategory.LATE_ENTRY, None, "staff_discord_id_missing"),
-        ("ok", LogCategory.NORMAL_ENTRY, None, "invalid_dm_category"),
-        ("ok", LogCategory.LATE_ENTRY, "dm_blocked", "discord_dm_blocked"),
-        ("ok", LogCategory.LATE_ENTRY, "unknown_user", "discord_unknown_user"),
-        ("ok", LogCategory.LATE_ENTRY, "http_500", "discord_unavailable"),
+        (None, None, "staff_discord_id_missing"),
+        ("no_discord", None, "staff_discord_id_missing"),
+        ("ok", "dm_blocked", "discord_dm_blocked"),
+        ("ok", "unknown_user", "discord_unknown_user"),
+        ("ok", "http_500", "discord_unavailable"),
     ],
 )
-async def test_send_test_errors(
-    directory_staff: str | None, category: LogCategory, fail: str | None, code: str
-) -> None:
+async def test_send_test_errors(directory_staff: str | None, fail: str | None, code: str) -> None:
     row = cohort()
     member = {None: None, "no_discord": staff(None), "ok": staff()}[directory_staff]
     service = build(Directory(row, [], member), FakeDiscord(fail=fail))
     with pytest.raises((BusinessRuleViolation, ServiceUnavailableError)) as e:
         await service.send_test(
-            row.cohort_id, category=category, student_id=None, actor_id=uuid.uuid4()
+            row.cohort_id,
+            template=DmTemplate.LATE_ENTRY,
+            student_id=None,
+            actor_id=uuid.uuid4(),
+            today=TODAY,
         )
     assert getattr(e.value, "code", None) == code
 
@@ -229,7 +253,8 @@ async def test_send_test_other_cohort_student_404() -> None:
     with pytest.raises(NotFoundError):
         await service.send_test(
             row.cohort_id,
-            category=LogCategory.LATE_ENTRY,
+            template=DmTemplate.LATE_ENTRY,
             student_id=uuid.uuid4(),
             actor_id=uuid.uuid4(),
+            today=TODAY,
         )

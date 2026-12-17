@@ -10,7 +10,6 @@ from tortoise.exceptions import IntegrityError
 from app.contexts.academy.infrastructure.models import BootcampModel, StudentModel
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.attendance.domain.enums import (
-    DEFAULT_DM_MESSAGES,
     BreakKind,
     CheckResult,
     CheckStatus,
@@ -51,7 +50,7 @@ async def test_settings_defaults() -> None:
     assert (row.break_limit_minutes, row.checkout_deadline_minutes) == (20, 60)
     assert row.zep_log_channel_id is None
     assert row.closed_days == []
-    assert row.dm_messages == {str(k): v for k, v in DEFAULT_DM_MESSAGES.items()}
+    assert row.student_dm_enabled is False
     assert (row.revision, row.delivery_revision) == (0, 0)
 
 
@@ -78,9 +77,6 @@ async def test_settings_one_per_cohort_and_shared_zep_channel() -> None:
         {"exit_minute": 1400, "checkout_deadline_minutes": 41},
         {"closed_days": [date(2026, 1, 1)] * 367},
         {"revision": -1},
-        {"dm_messages": {"LATE_ENTRY": "a"}},
-        {"dm_messages": {**{str(k): v for k, v in DEFAULT_DM_MESSAGES.items()}, "X": "a"}},
-        {"dm_messages": []},
     ],
 )
 async def test_settings_checks(overrides: dict[str, Any]) -> None:

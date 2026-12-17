@@ -56,7 +56,7 @@ class TortoiseAttendanceSettingsRepository(
     fields = (
         "cohort_id",
         "slack_alerts_enabled",
-        "notify_discord",
+        "student_dm_enabled",
         "zep_log_channel_id",
         "class_days",
         "entry_minute",
@@ -67,7 +67,6 @@ class TortoiseAttendanceSettingsRepository(
         "lunch_end_minute",
         "closed_days",
         "break_limit_minutes",
-        "dm_messages",
         "revision",
         "delivery_revision",
     )
@@ -82,7 +81,6 @@ class TortoiseAttendanceSettingsRepository(
         values = super().to_values(entity)
         values["class_days"] = list(entity.class_days)
         values["closed_days"] = list(entity.closed_days)
-        values["dm_messages"] = dict(entity.dm_messages)
         return values
 
     async def get_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None:
@@ -285,13 +283,19 @@ RETURNING "id"
 
 
 async def _insert_history(
-    db: Any, cohort_id: uuid.UUID, student_id: uuid.UUID, day: date, h: HistoryDraft
+    db: Any,
+    cohort_id: uuid.UUID,
+    student_id: uuid.UUID,
+    day: date,
+    h: HistoryDraft,
+    *,
+    history_id: uuid.UUID | None = None,
 ) -> int:
     # execute_query는 INSERT 결과 'INSERT 0 n'의 0(oid)을 건수로 읽어 RETURNING 행으로 센다
     rows = await db.execute_query_dict(
         _INSERT_HISTORY,
         [
-            new_id(),
+            history_id or h.id,
             cohort_id,
             student_id,
             day,
@@ -326,7 +330,10 @@ class TortoiseDayHistoryStore:
         added = 0
         for student_id, drafts in histories.items():
             for h in drafts:
-                added += await _insert_history(db, cohort_id, student_id, day, h)
+                # 하루 마감 초안은 수강생마다 같은 객체를 쓸 수 있어 id를 새로 만든다
+                added += await _insert_history(
+                    db, cohort_id, student_id, day, h, history_id=new_id()
+                )
         return added
 
 
@@ -409,7 +416,7 @@ class TortoiseZepRecordStore:
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
         followed_exit: tuple[uuid.UUID, datetime] | None = None,
-    ) -> None:
+    ) -> set[uuid.UUID]:
         db = _db()
         if presence is None:
             await AttendancePresenceModel.filter(student_id=student_id).delete()
@@ -435,10 +442,13 @@ class TortoiseZepRecordStore:
                     b.counted_as_break,
                 ],
             )
+        inserted: set[uuid.UUID] = set()
         for h in histories:
-            await _insert_history(db, cohort_id, student_id, day, h)
+            if await _insert_history(db, cohort_id, student_id, day, h):
+                inserted.add(h.id)
         if followed_exit is not None:
             await db.execute_query(_FOLLOW_EARLY_EXIT, [*followed_exit])
+        return inserted
 
     @staticmethod
     async def _upsert_presence(

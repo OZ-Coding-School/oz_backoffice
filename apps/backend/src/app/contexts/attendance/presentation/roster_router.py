@@ -38,7 +38,7 @@ from app.contexts.attendance.application.roster import (
     RosterEntry,
     RosterLink,
 )
-from app.contexts.attendance.domain.enums import LogCategory
+from app.contexts.attendance.domain.enums import DmTemplate
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseAttendanceSettingsRepository,
@@ -53,6 +53,7 @@ from app.core.config import Settings
 from app.core.dependencies import get_app_settings, get_clock, get_http_client
 from app.core.hrd import build_hrd_client
 from app.core.uow import UnitOfWork
+from app.shared.time import business_date
 
 router = APIRouter(prefix="/admin", tags=["admin-attendance"])
 
@@ -279,9 +280,9 @@ async def get_discord_members(
 
 
 class AttendanceDiscordTestRequest(BaseModel):
-    category: LogCategory = Field(
-        description="DM 문구 구분 (LATE_ENTRY·NO_ENTRY·EARLY_EXIT·BREAK_OVER_LIMIT·"
-        "DAILY_BREAK_OVER_LIMIT)"
+    template: DmTemplate = Field(
+        description="고정 문구 (미입실·지각·휴식 복귀·1회 초과 첫 번째/두 번째부터·하루 초과·"
+        "참여 시간 절반 미만·조퇴 예정·결석 예정·중도 퇴실, T62 ⑥)"
     )
     student_id: uuid.UUID | None = Field(
         default=None, description="문구의 `{이름}`에 넣을 수강생 (없으면 운영진 이름)"
@@ -302,12 +303,17 @@ async def send_discord_test(
     body: AttendanceDiscordTestRequest,
     admin: RosterManager,
     service: DiscordDep,
+    clock: Annotated[Clock, Depends(get_clock)],
 ) -> AttendanceDiscordTestResponse:
-    """저장된 설정의 그 구분 DM 문구로 **요청한 운영진 본인**에게 `[시험]` DM을 보낸다(T31).
-    직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`, DM이 막혔으면 422
-    `discord_dm_blocked`, DM 구분이 아니면 422 `invalid_dm_category`."""
+    """고른 고정 문구에 그 기수 설정 기준 예시 값을 넣어 **요청한 운영진 본인**에게 `[시험]` DM을
+    보낸다(T31·T62 ⑥). 직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`, DM이 막혔으면
+    422 `discord_dm_blocked`."""
     result = await service.send_test(
-        cohort_id, category=body.category, student_id=body.student_id, actor_id=admin.id
+        cohort_id,
+        template=body.template,
+        student_id=body.student_id,
+        actor_id=admin.id,
+        today=business_date(clock.now()),
     )
     return AttendanceDiscordTestResponse(sent=result.sent, content=result.content)
 

@@ -2,22 +2,24 @@
 
 - 기수 디스코드 서버 멤버: 수강생 패널에서 Discord ID를 고를 때 쓴다.
   이미 연결된 수강생을 함께 준다.
-- 시험 DM: **요청한 운영진 본인의 Discord ID로만** 보낸다. 문구는 저장된 설정에서 고른 구분의
-  DM 문구에 고른 수강생 이름(없으면 운영진 이름)을 넣고 앞에 `[시험]`을 붙인다.
+- 시험 DM: **요청한 운영진 본인의 Discord ID로만** 보낸다. 문구는 고른 고정 문구(T62 ⑥)에
+  그 기수 설정 기준 예시 값과 고른 수강생 이름(없으면 운영진 이름)을 넣고 앞에 `[시험]`을 붙인다.
 - Discord가 console이면 멤버는 빈 목록이고, 시험 DM은 보내지 않고 `sent=False`로 문구만 돌려준다.
 """
 
 import uuid
 from dataclasses import dataclass
+from datetime import date
 from typing import Protocol
 
 from app.contexts.attendance.application.roster import RosterDirectory
 from app.contexts.attendance.application.settings_service import AlertStaffMember
-from app.contexts.attendance.domain.enums import DM_CATEGORIES, LogCategory
-from app.contexts.attendance.domain.messages import render_dm
+from app.contexts.attendance.domain.enums import DmTemplate
 from app.contexts.attendance.domain.messaging import DiscordDirectory, MessagingError
 from app.contexts.attendance.domain.repositories import AttendanceSettingsRepository
+from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.settings import AttendanceSettings
+from app.contexts.attendance.domain.student_dm import render, sample_values
 from app.shared.errors import (
     BusinessRuleViolation,
     NotFoundError,
@@ -107,12 +109,11 @@ class AttendanceDiscordService:
         self,
         cohort_id: uuid.UUID,
         *,
-        category: LogCategory,
+        template: DmTemplate,
         student_id: uuid.UUID | None,
         actor_id: uuid.UUID,
+        today: date,
     ) -> TestMessage:
-        if category not in DM_CATEGORIES:
-            raise BusinessRuleViolation("DM을 보내는 구분이 아닙니다.", code="invalid_dm_category")
         if await self._directory.cohort(cohort_id) is None:
             raise NotFoundError("기수를 찾을 수 없습니다.", code="cohort_not_found")
         staff = await self._directory.staff_member(actor_id)
@@ -130,7 +131,8 @@ class AttendanceDiscordService:
         settings = await self._settings.get_by_cohort(cohort_id) or AttendanceSettings(
             cohort_id=cohort_id
         )
-        content = TEST_PREFIX + render_dm(settings.dm_messages, category, name)
+        values = sample_values(template, DaySchedule.of(settings, today))
+        content = TEST_PREFIX + render(template, {**values, "이름": name})
         discord = self._access.discord_for_use()
         if discord is None:
             return TestMessage(sent=False, content=content)
