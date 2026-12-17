@@ -21,9 +21,14 @@ from app.composition.attendance_cohorts import AttendanceCohortsComposer
 from app.contexts.attendance.application.alert_sender import AlertSender, SummaryPlanner
 from app.contexts.attendance.application.attendance_tick import AttendanceTickService
 from app.contexts.attendance.application.hrd_sync import HrdAttendanceSyncService, HrdSyncResult
-from app.contexts.attendance.domain.messaging import SlackPoster
+from app.contexts.attendance.application.student_dm_sender import NoEntryPlanner, StudentDmSender
+from app.contexts.attendance.domain.messaging import DiscordDirectory, SlackPoster
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
-from app.contexts.attendance.infrastructure.messaging import ConsoleSlackPoster, SlackPosterGateway
+from app.contexts.attendance.infrastructure.messaging import (
+    ConsoleSlackPoster,
+    DiscordGateway,
+    SlackPosterGateway,
+)
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseAttendanceSettingsRepository,
@@ -38,7 +43,7 @@ from app.contexts.audit.infrastructure.repositories import TortoiseAuditLogRepos
 from app.core.clock import SystemClock
 from app.core.config import get_settings
 from app.core.hrd import build_hrd_client
-from app.core.messaging import build_slack
+from app.core.messaging import build_discord, build_slack
 from app.core.redis import create_redis
 from app.core.uow import UnitOfWork
 from app.workers.broker import broker
@@ -122,6 +127,7 @@ async def attendance_tick() -> None:
                 AuditRecorder(TortoiseAuditLogRepository(), clock), clock
             ),
             records=TortoiseZepRecordStore(),
+            dms=TortoiseDeliveryStore(),
             coordinator=RedisZepCoordinator(redis),
             clock=clock,
             uow=UnitOfWork(),
@@ -129,6 +135,19 @@ async def attendance_tick() -> None:
         result = await service.run()
     finally:
         await redis.aclose()
+    if not result.skipped:
+        planner = NoEntryPlanner(
+            dms=TortoiseDeliveryStore(),
+            day_histories=TortoiseDayHistoryStore(),
+            settings=TortoiseAttendanceSettingsRepository(),
+            directory=AttendanceCohortsComposer(
+                AuditRecorder(TortoiseAuditLogRepository(), clock), clock
+            ),
+            clock=clock,
+        )
+        no_entry = await planner.enqueue()
+        if no_entry:
+            logger.info("출결 미입실 DM: 큐 %d", no_entry)
     if result.skipped:
         logger.info("출결 1분 작업: 이전 실행이 끝나지 않아 건너뜀")
     elif result.advanced or result.left or result.failed:
@@ -152,9 +171,41 @@ def _slack_poster(http: httpx.AsyncClient) -> SlackPoster | None:
     return SlackPosterGateway(setup.client)
 
 
+def _discord(http: httpx.AsyncClient) -> tuple[bool, DiscordDirectory | None]:
+    """(DM을 보낼 수 있는지, Discord). console이면 (True, None): 보내지 않고 로그만."""
+    setup = build_discord(get_settings(), http)
+    if setup.state == "console":
+        return True, None
+    if setup.client is None:
+        return False, None
+    return True, DiscordGateway(setup.client)
+
+
+async def _send_student_dms(http: httpx.AsyncClient) -> None:
+    ready, discord = _discord(http)
+    if not ready:
+        return
+    clock = SystemClock()
+    sender = StudentDmSender(
+        deliveries=TortoiseDeliveryStore(),
+        histories=TortoiseHistoryStore(),
+        day_histories=TortoiseDayHistoryStore(),
+        settings=TortoiseAttendanceSettingsRepository(),
+        directory=AttendanceCohortsComposer(
+            AuditRecorder(TortoiseAuditLogRepository(), clock), clock
+        ),
+        discord=discord,
+        clock=clock,
+    )
+    summary = await sender.run()
+    if summary.results or summary.expired:
+        logger.info("출결 수강생 DM: 결과 %s, 전달 불명 %d", summary.results, summary.expired)
+
+
 @broker.task(task_name="attendance.deliveries.send", schedule=[EVERY_MINUTE])
 async def send_attendance_deliveries() -> None:
     async with httpx.AsyncClient() as http:
+        await _send_student_dms(http)
         poster = _slack_poster(http)
         if poster is None:
             return

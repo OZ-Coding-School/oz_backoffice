@@ -127,6 +127,7 @@ class HistoryDraft:
     needs_check: bool
     break_id: uuid.UUID | None = None
     message: SlackRef | None = None
+    id: uuid.UUID = field(default_factory=new_id, compare=False)  # 저장할 id (DM 근거, T62)
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +139,8 @@ class Outcome:
     ignored: bool = False  # 순서가 지난 이벤트라 버림
     # 조기 퇴실로 이어진 ZEP 퇴실 구간과 수업 종료 시각 (T61 ⑥)
     followed_exit: tuple[uuid.UUID, datetime] | None = None
+    # 돌아와 끝난 휴식 구간 (카메라 ON으로 끝난 휴식·자동 휴식 퇴실 구간, 휴식 복귀 DM, T62 ③)
+    returned: tuple[uuid.UUID, ...] = ()
 
 
 @dataclass(kw_only=True)
@@ -154,6 +157,7 @@ class _Run:
     recorded: set[HistoryType]
     flagged: set[uuid.UUID]
     followed: tuple[uuid.UUID, datetime] | None = None
+    returned: list[uuid.UUID] = field(default_factory=list)
     rows: dict[uuid.UUID, IntervalRow] = field(default_factory=dict)
     histories: list[HistoryDraft] = field(default_factory=list)
 
@@ -200,6 +204,7 @@ class _Run:
             due=None if ignored else _next_due(self, now),
             ignored=ignored,
             followed_exit=self.followed,
+            returned=tuple(self.returned),
         )
 
 
@@ -576,9 +581,13 @@ def _camera_on(run: _Run, event: ZepEvent) -> None:
     at = event.at
     if run.p.camera_on:
         return
-    _close(run, BreakKind.CAMERA_OFF, at, event.message)
+    rest = _close(run, BreakKind.CAMERA_OFF, at, event.message)
+    if rest is not None and at <= run.schedule.end:
+        run.returned.append(rest.id)
     if run.p.away_since is not None:  # 재입실 + 카메라 ON: 퇴실 구간 끝 (T62 ①)
-        _close(run, BreakKind.ZEP_EXIT, at, event.message, returned=True)
+        back = _close(run, BreakKind.ZEP_EXIT, at, event.message, returned=True)
+        if back is not None and back.counted_as_break and at <= run.schedule.end:
+            run.returned.append(back.id)
         run.exit_row = None
     run.set(camera_on=True, camera_at=at, camera_message=event.message)
     run.break_row = None

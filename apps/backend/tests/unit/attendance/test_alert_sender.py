@@ -1,7 +1,6 @@
 """출결 Slack 즉시 알림 발송 서비스 (AT-13a, decisions T21·T58)."""
 
 import uuid
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -38,6 +37,7 @@ from app.contexts.attendance.domain.messaging import MessagingError, PostedMessa
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.core.clock import FixedClock
 from app.shared.time import KST
+from tests.fakes.attendance import FakeDeliveries
 
 pytestmark = pytest.mark.unit
 
@@ -46,59 +46,6 @@ STUDENT = uuid.uuid4()
 CHECKER = uuid.uuid4()
 DAY = date(2026, 12, 10)
 NOW = datetime(2026, 12, 10, 14, 0, tzinfo=KST)
-
-
-@dataclass
-class FakeDeliveries:
-    alerts: list[AlertJob] = field(default_factory=list)
-    summaries: list[SummaryJob] = field(default_factory=list)
-    summary_targets: list[tuple[uuid.UUID, date]] = field(default_factory=list)
-    updates: list[UpdateJob] = field(default_factory=list)
-    finished: list[tuple[str, SendOutcome, str | None, str | None]] = field(default_factory=list)
-    update_results: list[tuple[str, str | None, datetime | None]] = field(default_factory=list)
-    enqueued_for: list[date] = field(default_factory=list)
-    requested: list[uuid.UUID] = field(default_factory=list)
-
-    async def enqueue_alerts(self, day: date, now: datetime) -> int:
-        self.enqueued_for.append(day)
-        return len(self.alerts)
-
-    async def enqueue_summaries(
-        self, targets: Sequence[tuple[uuid.UUID, date]], now: datetime
-    ) -> int:
-        self.summary_targets.extend(targets)
-        return len(targets)
-
-    async def claim_summary(self, now: datetime) -> SummaryJob | None:
-        return self.summaries.pop(0) if self.summaries else None
-
-    async def expire_leases(self, now: datetime) -> int:
-        return 0
-
-    async def claim_alert(self, now: datetime) -> AlertJob | None:
-        return self.alerts.pop(0) if self.alerts else None
-
-    async def finish_alert(
-        self,
-        job: AlertJob | SummaryJob,
-        outcome: SendOutcome,
-        *,
-        channel_id: str | None,
-        ts: str | None,
-        now: datetime,
-    ) -> None:
-        self.finished.append((job.id, outcome, channel_id, ts))
-
-    async def request_updates(self, history_ids: Sequence[uuid.UUID], now: datetime) -> None:
-        self.requested.extend(history_ids)
-
-    async def claim_update(self, now: datetime) -> UpdateJob | None:
-        return self.updates.pop(0) if self.updates else None
-
-    async def finish_update(
-        self, job: UpdateJob, *, error: str | None, retry_at: datetime | None
-    ) -> None:
-        self.update_results.append((job.id, error, retry_at))
 
 
 @dataclass

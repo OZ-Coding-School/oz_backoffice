@@ -13,7 +13,9 @@ from app.contexts.attendance.domain.enums import DeliveryChannel, DeliveryKind, 
 
 
 class AttendanceDeliveryModel(models.Model):
-    # 즉시 알림 sha256(HISTORY_ALERT:{history_id}:SLACK), 요약은 AT-13b에서 정한다
+    # 즉시 알림 sha256(HISTORY_ALERT:{history_id}:SLACK),
+    # 요약 sha256(DAILY_SUMMARY:기수:날짜:SLACK),
+    # 수강생 DM sha256(STUDENT_DM:{히스토리·구간 id 또는 NO_ENTRY:수강생:날짜}:DISCORD)
     id = fields.CharField(max_length=64, primary_key=True)
     cohort: fields.ForeignKeyRelation[Any] = fields.ForeignKeyField(
         "models.CohortModel", related_name=False, on_delete=fields.RESTRICT
@@ -22,6 +24,10 @@ class AttendanceDeliveryModel(models.Model):
     # 즉시 알림의 히스토리 (HISTORY_ALERT면 필수, T58)
     history: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
         "models.AttendanceHistoryModel", related_name=False, null=True, on_delete=fields.CASCADE
+    )
+    # 수강생 DM 받는 수강생 (STUDENT_DM이면 필수, T62)
+    student: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
+        "models.StudentModel", related_name=False, null=True, on_delete=fields.CASCADE
     )
     channel = fields.CharEnumField(DeliveryChannel, max_length=10)
     delivery_revision = fields.IntField()
@@ -57,5 +63,6 @@ class AttendanceDeliveryModel(models.Model):
             ("cohort", "created_at"),
             ("cohort", "status", "created_at"),
             ("history",),
+            ("student", "created_at"),
             ("update_due_at",),
         )

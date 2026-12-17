@@ -152,7 +152,7 @@ class AttendanceSetupChecker:
 
     async def _discord(self, settings: AttendanceSettings, guild_id: str | None) -> SetupCheck:
         label = "수강생 Discord 서버"
-        if not settings.notify_discord:
+        if not settings.student_dm_enabled:
             return SetupCheck("discord_guild", label, "skipped", "Discord DM 발송을 쓰지 않습니다.")
         if guild_id is None:
             return SetupCheck(

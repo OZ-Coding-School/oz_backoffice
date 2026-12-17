@@ -14,7 +14,7 @@ from app.contexts.attendance.application.zep_ingest import (
     IngestOutcome,
     ZepIngestService,
 )
-from app.contexts.attendance.domain.enums import BreakKind, HistoryType
+from app.contexts.attendance.domain.enums import BreakKind, DmKind, HistoryType
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import (
     DayRecord,
@@ -25,6 +25,7 @@ from app.contexts.attendance.domain.state import (
 from app.contexts.attendance.infrastructure.zep_state import DUE_KEY, RedisZepCoordinator
 from app.shared.errors import ServiceUnavailableError
 from app.shared.time import KST
+from tests.fakes.attendance import RecordingDmQueue
 
 pytestmark = pytest.mark.unit
 
@@ -143,7 +144,7 @@ class FakeRecords:
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
         followed_exit: tuple[uuid.UUID, datetime] | None = None,
-    ) -> None:
+    ) -> set[uuid.UUID]:
         if presence is None:
             self.presences.pop(student_id, None)
         else:
@@ -151,6 +152,7 @@ class FakeRecords:
         self.saved.append(
             Saved(cohort_id, student_id, day, presence, tuple(breaks), tuple(histories))
         )
+        return {h.id for h in histories}
 
     def types(self) -> list[HistoryType]:
         return [h.type for s in self.saved for h in s.histories]
@@ -184,6 +186,7 @@ class Env:
     directory: FakeDirectory = field(default_factory=FakeDirectory)
     records: FakeRecords = field(default_factory=FakeRecords)
     coordinator: FakeCoordinator = field(default_factory=FakeCoordinator)
+    dms: RecordingDmQueue = field(default_factory=RecordingDmQueue)
 
     @property
     def service(self) -> ZepIngestService:
@@ -192,6 +195,7 @@ class Env:
             directory=self.directory,
             records=self.records,
             coordinator=self.coordinator,
+            dms=self.dms,
             uow=FakeUow(),  # type: ignore[arg-type]  # 트랜잭션 없는 가짜
         )
 
@@ -361,3 +365,27 @@ async def test_redis_lock_is_exclusive(
                 pass
     async with coordinator.lock(COHORT, KIM):  # 놓은 뒤에는 다시 잡힌다
         pass
+
+
+# ---------------------------------------------------------------- 수강생 DM (T62)
+async def test_enqueues_student_dm_when_enabled() -> None:
+    env = Env()
+    env.settings.items = [settings(student_dm_enabled=True)]
+    await env.send(enter(), kst(9, 50))
+    result = await env.service.receive(channel_id=CHANNEL, ts=ts(kst(10, 20)), text=on())
+    assert result.alert  # 발송 작업을 깨운다
+    (trigger,) = env.dms.triggers
+    late = next(h for h in env.records.saved[-1].histories if h.type is HistoryType.ZEP_LATE_ENTRY)
+    assert (trigger.kind, trigger.history_id, trigger.at) == (
+        DmKind.LATE_ENTRY,
+        late.id,
+        kst(10, 20),
+    )
+
+
+async def test_no_student_dm_when_disabled() -> None:
+    env = Env()
+    await env.send(enter(), kst(9, 50))
+    result = await env.service.receive(channel_id=CHANNEL, ts=ts(kst(10, 20)), text=on())
+    assert not result.alert
+    assert env.dms.triggers == []

@@ -131,7 +131,7 @@ async def _staff(
 def body(current: dict[str, Any], **changes: Any) -> dict[str, Any]:
     keys = (
         "slack_alerts_enabled",
-        "notify_discord",
+        "student_dm_enabled",
         "zep_log_channel_id",
         "class_days",
         "entry_time",
@@ -142,7 +142,6 @@ def body(current: dict[str, Any], **changes: Any) -> dict[str, Any]:
         "lunch_end_time",
         "closed_days",
         "break_limit_minutes",
-        "dm_messages",
         "revision",
     )
     return {k: current[k] for k in keys} | changes
@@ -160,13 +159,8 @@ async def test_default_then_save_and_conflict(client: AsyncClient, admin: dict[s
     assert (current["late_grace_minutes"], current["checkout_deadline_minutes"]) == (10, 60)
     assert current["break_limit_minutes"] == 20
     assert current["revision"] == 0
-    assert set(current["dm_messages"]) == {
-        "LATE_ENTRY",
-        "NO_ENTRY",
-        "EARLY_EXIT",
-        "BREAK_OVER_LIMIT",
-        "DAILY_BREAK_OVER_LIMIT",
-    }
+    assert current["student_dm_enabled"] is False
+    assert "dm_messages" not in current
     assert current["alert_staff"] == {"assistants": [], "managers": []}
     assert current["bootcamp_slack_channel_id"] is None
 
@@ -229,7 +223,6 @@ async def test_save_rule_violations(
         {"zep_log_channel_id": "zep-log"},
         {"entry_time": "9:00"},
         {"class_days": []},
-        {"dm_messages": {"LATE_ENTRY": "a", "OTHER": "b"}},
         {"break_limit_minutes": 9},
         {"break_limit_minutes": 31},
         {"checkout_deadline_minutes": -1},

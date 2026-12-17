@@ -14,7 +14,7 @@ POST /admin/cohorts/{cohort_id}/attendance/zep-log-channel      ZEP 로그 채�
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
@@ -126,9 +126,6 @@ def get_user_queries(request: Request) -> UserQueries:
 
 TIME_PATTERN = r"^\d{2}:\d{2}$"
 CHANNEL_PATTERN = r"^[CG][A-Z0-9]{8,31}$"
-DmCategory = Literal[
-    "LATE_ENTRY", "NO_ENTRY", "EARLY_EXIT", "BREAK_OVER_LIMIT", "DAILY_BREAK_OVER_LIMIT"
-]
 
 
 def _minute(text: str) -> int:
@@ -149,7 +146,9 @@ class AttendanceSettingsFields(BaseModel):
     slack_alerts_enabled: bool = Field(
         description="과정 Slack 알림 채널로 운영진 알림 (수업 중 확인 필요 즉시, T58)"
     )
-    notify_discord: bool = Field(description="수강생 Discord DM")
+    student_dm_enabled: bool = Field(
+        description="수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)"
+    )
     zep_log_channel_id: str | None = Field(
         pattern=CHANNEL_PATTERN, description="ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)"
     )
@@ -166,14 +165,11 @@ class AttendanceSettingsFields(BaseModel):
     lunch_end_time: str = Field(pattern=TIME_PATTERN)
     closed_days: list[date] = Field(max_length=366, description="출결 휴강일 (T7)")
     break_limit_minutes: int = Field(ge=10, le=30, description="1회 휴식 제한(분, 10~30)")
-    dm_messages: dict[DmCategory, str] = Field(
-        description="구분 5개 → 수강생 Discord DM 문구 (1,000자까지)"
-    )
 
     def to_values(self) -> dict[str, object]:
         return {
             "slack_alerts_enabled": self.slack_alerts_enabled,
-            "notify_discord": self.notify_discord,
+            "student_dm_enabled": self.student_dm_enabled,
             "zep_log_channel_id": self.zep_log_channel_id,
             "class_days": tuple(self.class_days),
             "entry_minute": _minute(self.entry_time),
@@ -184,7 +180,6 @@ class AttendanceSettingsFields(BaseModel):
             "lunch_end_minute": _minute(self.lunch_end_time),
             "closed_days": tuple(self.closed_days),
             "break_limit_minutes": self.break_limit_minutes,
-            "dm_messages": dict(self.dm_messages),
         }
 
 
@@ -236,7 +231,7 @@ class AttendanceSettingsResponse(AttendanceSettingsFields):
             cohort_id=s.cohort_id,
             configured=view.configured,
             slack_alerts_enabled=s.slack_alerts_enabled,
-            notify_discord=s.notify_discord,
+            student_dm_enabled=s.student_dm_enabled,
             zep_log_channel_id=s.zep_log_channel_id,
             class_days=list(s.class_days),
             entry_time=_label(s.entry_minute),
@@ -247,7 +242,6 @@ class AttendanceSettingsResponse(AttendanceSettingsFields):
             lunch_end_time=_label(s.lunch_end_minute),
             closed_days=list(s.closed_days),
             break_limit_minutes=s.break_limit_minutes,
-            dm_messages=cast("dict[DmCategory, str]", s.dm_messages),
             revision=s.revision,
             updated_at=s.updated_at,
             bootcamp_id=view.bootcamp_id,
@@ -271,7 +265,7 @@ class AttendanceSlackChannelResponse(BaseModel):
 
 
 class AttendanceFieldChangeResponse(BaseModel):
-    field: str = Field(description="바뀐 칸 (DM 문구는 `dm_messages.LATE_ENTRY` 형식)")
+    field: str = Field(description="바뀐 칸")
     label: str = Field(description="칸 이름 (예: 입실 시간)")
     before: str | None = Field(description="보기 좋게 바꾼 이전 값 (시각 HH:MM, 켜짐/꺼짐 등)")
     after: str | None

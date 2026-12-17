@@ -1048,7 +1048,7 @@ Table attendance_settings {
   id uuid [pk, note: "default=uuid7 사용"]
   cohort_id uuid [not null, unique, ref: - cohorts.id]
   slack_alerts_enabled bool [not null, default: false, note: "과정 Slack 알림 채널로 운영진 알림 (T58 ⑨)"]
-  notify_discord bool [not null, default: false, note: "수강생 Discord DM"]
+  student_dm_enabled bool [not null, default: false, note: "수강생 Discord DM (고정 문구, T58 ⑧⑨·T62 ⑥)"]
   zep_log_channel_id varchar(32) [null, note: "ZEP 로그 Slack 채널 (여러 기수가 같은 채널 가능, 수신 때 찾는 인덱스)"]
   class_days "smallint[]" [not null, default: '{1,2,3,4,5}', note: "수업 요일 (ISO 1~7)"]
   entry_minute smallint [not null, default: 600, note: "일정 시작 10:00 (T37·T45)"]
@@ -1059,7 +1059,6 @@ Table attendance_settings {
   lunch_end_minute smallint [not null, default: 770, note: "12:50"]
   closed_days "date[]" [not null, default: '{}', note: "출결 휴강일 (T7, 366개까지). 법정공휴일은 public_holidays"]
   break_limit_minutes smallint [not null, default: 20, note: "1회 휴식 제한 10~30분. 하루 총량은 규정 계산 (T39·T45)"]
-  dm_messages jsonb [not null, note: "구분 5개(LATE_ENTRY·NO_ENTRY·EARLY_EXIT·BREAK_OVER_LIMIT·DAILY_BREAK_OVER_LIMIT) → Discord DM 문구"]
   revision int [not null, default: 0, note: "저장마다 +1 (낙관적 잠금)"]
   delivery_revision int [not null, default: 0, note: "발송 조건이 바뀔 때만 +1 (발송 유효성)"]
   created_at timestamptz [not null, default: `now()`]
@@ -1075,7 +1074,6 @@ Table attendance_settings {
     `break_limit_minutes BETWEEN 10 AND 30` [name: "check_attendance_break_limit"]
     `checkout_deadline_minutes >= 0 AND exit_minute + checkout_deadline_minutes <= 1440` [name: "check_attendance_checkout_deadline"]
     `cardinality(closed_days) <= 366` [name: "check_attendance_closed_days"]
-    `jsonb_typeof(dm_messages) = 'object' AND dm_messages ?& ARRAY['LATE_ENTRY','NO_ENTRY','EARLY_EXIT','BREAK_OVER_LIMIT','DAILY_BREAK_OVER_LIMIT'] AND dm_messages - ARRAY['LATE_ENTRY','NO_ENTRY','EARLY_EXIT','BREAK_OVER_LIMIT','DAILY_BREAK_OVER_LIMIT'] = '{}'::jsonb` [name: "check_attendance_dm_messages"]
     `revision >= 0 AND delivery_revision >= 0` [name: "check_attendance_revisions"]
   }
 }
@@ -1254,10 +1252,11 @@ Table attendance_correction_histories {
 Table attendance_deliveries {
   note: "발송 큐 겸 이력 (원본 outbox, T58). 즉시 알림은 히스토리마다 하나. PENDING → SENDING → SENT·FAILED·UNCERTAIN·CANCELLED, UNCERTAIN은 자동 재발송하지 않는다. 기수 종료 + 90일 뒤 정리 (T6)"
 
-  id varchar(64) [pk, note: "결정적 해시 (중복 발송 방지). 즉시 알림은 sha256('HISTORY_ALERT:' || history_id || ':SLACK')"]
+  id varchar(64) [pk, note: "결정적 해시 (중복 발송 방지). 즉시 알림은 sha256('HISTORY_ALERT:' || history_id || ':SLACK'), 수강생 DM은 sha256('STUDENT_DM:' || 히스토리·구간 id 또는 'NO_ENTRY:' 수강생 ':' 날짜 || ':DISCORD')"]
   cohort_id uuid [not null, ref: > cohorts.id]
   kind DeliveryKind [not null]
-  history_id uuid [null, ref: > attendance_histories.id, note: "즉시 알림의 히스토리 (ON DELETE CASCADE)"]
+  history_id uuid [null, ref: > attendance_histories.id, note: "즉시 알림·수강생 DM의 히스토리 (ON DELETE CASCADE)"]
+  student_id uuid [null, ref: > students.id, note: "수강생 DM을 받는 수강생 (STUDENT_DM이면 필수, ON DELETE CASCADE, T62)"]
   channel DeliveryChannel [not null]
   delivery_revision int [not null, note: "만들 때의 발송 조건 버전"]
   message jsonb [not null]
@@ -1287,10 +1286,12 @@ Table attendance_deliveries {
     (cohort_id, created_at)
     (cohort_id, status, created_at)
     history_id
+    (student_id, created_at)
     update_due_at
   }
   checks {
-    `kind IN ('HISTORY_ALERT', 'DAILY_SUMMARY')` [name: "check_attendance_delivery_kind"]
+    `kind IN ('HISTORY_ALERT', 'DAILY_SUMMARY', 'STUDENT_DM')` [name: "check_attendance_delivery_kind"]
+    `(kind = 'STUDENT_DM') = (student_id IS NOT NULL) AND (kind <> 'STUDENT_DM' OR channel = 'DISCORD')` [name: "check_attendance_delivery_student"]
     `kind <> 'HISTORY_ALERT' OR history_id IS NOT NULL` [name: "check_attendance_delivery_history"]
     `update_attempts >= 0` [name: "check_attendance_delivery_update"]
     `review_decision IS NULL OR review_decision IN ('DELIVERED', 'NOT_DELIVERED')` [name: "check_attendance_delivery_review"]
@@ -1589,6 +1590,7 @@ Enum AttendanceCorrectionStatus {
 Enum DeliveryKind {
   HISTORY_ALERT [note: "수업 중 확인 필요 히스토리 즉시 알림 (T58 ①)"]
   DAILY_SUMMARY [note: "아침 요약 (AT-13b)"]
+  STUDENT_DM [note: "수강생 Discord DM (AT-13c-2, message에 DM 종류·시각)"]
 }
 
 Enum DeliveryChannel {

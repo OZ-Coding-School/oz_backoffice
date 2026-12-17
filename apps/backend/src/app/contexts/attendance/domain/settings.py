@@ -1,7 +1,7 @@
 """기수 출결 설정 (decisions T19·T37·T53).
 
 - 설정 한 문서를 통째로 저장한다. 저장마다 `revision` +1(낙관적 잠금).
-- 발송 조건(발송 켜기·채널·DM 문구·수업 일정·휴식 기준)이 바뀌면 `delivery_revision` +1.
+- 발송 조건(발송 켜기·채널·수업 일정·휴식 기준)이 바뀌면 `delivery_revision` +1.
 - 발송을 켤 때 Slack·Discord 중 하나 이상을 고른다(감시와의 관계는 AT-13에서 정한다).
 - 감시 켜기·끄기는 없다. ZEP 로그 채널이 있는 진행 중 기수의 감시일이면 ZEP 이벤트를
   받을 때마다 감시한다(T53, ZEP 수신이 확인한다).
@@ -9,7 +9,7 @@
 
 import dataclasses
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
@@ -17,14 +17,11 @@ from app.contexts.attendance.domain.enums import (
     DEFAULT_BREAK_LIMIT_MINUTES,
     DEFAULT_CHECKOUT_DEADLINE_MINUTES,
     DEFAULT_CLASS_DAYS,
-    DEFAULT_DM_MESSAGES,
     DEFAULT_ENTRY_MINUTE,
     DEFAULT_EXIT_MINUTE,
     DEFAULT_LATE_GRACE_MINUTES,
     DEFAULT_LUNCH_END_MINUTE,
     DEFAULT_LUNCH_START_MINUTE,
-    DM_CATEGORIES,
-    DM_MESSAGE_MAX_LENGTH,
     MAX_BREAK_LIMIT_MINUTES,
     MAX_CLOSED_DAYS,
     MIN_BREAK_LIMIT_MINUTES,
@@ -38,7 +35,7 @@ MINUTES_PER_DAY = 24 * 60
 EDITABLE_FIELDS = frozenset(
     {
         "slack_alerts_enabled",
-        "notify_discord",
+        "student_dm_enabled",
         "zep_log_channel_id",
         "class_days",
         "entry_minute",
@@ -49,7 +46,6 @@ EDITABLE_FIELDS = frozenset(
         "closed_days",
         "checkout_deadline_minutes",
         "break_limit_minutes",
-        "dm_messages",
     }
 )
 # 바뀌면 이미 만든 발송이 무효가 되는 항목 (§2.6)
@@ -61,15 +57,11 @@ def _rule(condition: bool, message: str, code: str = "invalid_attendance_setting
         raise BusinessRuleViolation(message, code=code)
 
 
-def _default_dm_messages() -> dict[str, str]:
-    return {str(k): v for k, v in DEFAULT_DM_MESSAGES.items()}
-
-
 @dataclass(kw_only=True, eq=False)
 class AttendanceSettings(AggregateRoot):
     cohort_id: uuid.UUID
     slack_alerts_enabled: bool = False  # 과정 Slack 알림 채널로 운영진 알림 (T58 ⑨)
-    notify_discord: bool = False
+    student_dm_enabled: bool = False  # 수강생 Discord DM (고정 문구, T58 ⑧⑨·T62 ⑥)
     zep_log_channel_id: str | None = None
     class_days: tuple[int, ...] = DEFAULT_CLASS_DAYS
     entry_minute: int = DEFAULT_ENTRY_MINUTE  # 정규 일정 시작 (T37)
@@ -80,7 +72,6 @@ class AttendanceSettings(AggregateRoot):
     lunch_end_minute: int = DEFAULT_LUNCH_END_MINUTE
     closed_days: tuple[date, ...] = ()
     break_limit_minutes: int = DEFAULT_BREAK_LIMIT_MINUTES  # 1회 휴식 제한
-    dm_messages: dict[str, str] = field(default_factory=_default_dm_messages)
     revision: int = 0
     delivery_revision: int = 0
     created_at: datetime | None = None
@@ -90,7 +81,6 @@ class AttendanceSettings(AggregateRoot):
         self.zep_log_channel_id = (self.zep_log_channel_id or "").strip() or None
         self.class_days = tuple(sorted(set(self.class_days)))
         self.closed_days = tuple(sorted(set(self.closed_days)))
-        self.dm_messages = {k: v.strip() for k, v in self.dm_messages.items()}
         self._validate()
 
     @property
@@ -123,14 +113,6 @@ class AttendanceSettings(AggregateRoot):
             f"1회 휴식 제한은 {MIN_BREAK_LIMIT_MINUTES}~{MAX_BREAK_LIMIT_MINUTES}분입니다.",
         )
         _rule(len(self.closed_days) <= MAX_CLOSED_DAYS, "휴강일이 너무 많습니다.")
-        _rule(
-            set(self.dm_messages) == {str(c) for c in DM_CATEGORIES},
-            "DM 문구는 구분 5개를 모두 채워야 합니다.",
-        )
-        _rule(
-            all(0 < len(v) <= DM_MESSAGE_MAX_LENGTH for v in self.dm_messages.values()),
-            f"DM 문구는 1~{DM_MESSAGE_MAX_LENGTH}자입니다.",
-        )
 
     # ------------------------------------------------------------------ 변경
     def check_revision(self, revision: int) -> None:

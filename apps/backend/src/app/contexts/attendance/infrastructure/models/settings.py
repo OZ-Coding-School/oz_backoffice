@@ -13,7 +13,6 @@ from tortoise.contrib.postgres.fields import ArrayField
 from app.contexts.attendance.domain.enums import (
     DEFAULT_BREAK_LIMIT_MINUTES,
     DEFAULT_CHECKOUT_DEADLINE_MINUTES,
-    DEFAULT_DM_MESSAGES,
     DEFAULT_ENTRY_MINUTE,
     DEFAULT_EXIT_MINUTE,
     DEFAULT_LATE_GRACE_MINUTES,
@@ -29,7 +28,7 @@ class AttendanceSettingsModel(models.Model):
         "models.CohortModel", related_name=False, on_delete=fields.RESTRICT
     )
     slack_alerts_enabled = fields.BooleanField(default=False)
-    notify_discord = fields.BooleanField(default=False)  # 수강생 Discord DM
+    student_dm_enabled = fields.BooleanField(default=False)  # 수강생 Discord DM (T62 ⑥)
     # ZEP 로그 Slack 채널 (여러 기수가 같은 채널을 써도 된다, T18·T19)
     zep_log_channel_id = fields.CharField(max_length=32, null=True, db_index=True)
     # 수업 일정 (ISO 요일 1~7, 분). entry·exit는 정규 일정 시작·종료, late_grace는 ZEP 미입실 유예
@@ -44,8 +43,6 @@ class AttendanceSettingsModel(models.Model):
     closed_days = ArrayField(element_type="date", default=list)  # 출결 휴강일 (T7)
     # 1회 휴식 제한 (10~30분). 하루 총량은 규정 계산이라 저장하지 않는다(T39)
     break_limit_minutes = fields.SmallIntField(default=DEFAULT_BREAK_LIMIT_MINUTES)
-    # 구분별 Discord DM 문구 (구분 5개 → 문구)
-    dm_messages = fields.JSONField[dict[str, str]](default=lambda: dict(DEFAULT_DM_MESSAGES))
     # 설정 저장마다 +1(낙관적 잠금), 발송 조건이 바뀔 때만 +1(발송 유효성)
     revision = fields.IntField(default=0)
     delivery_revision = fields.IntField(default=0)

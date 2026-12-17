@@ -6,10 +6,6 @@ from typing import Any
 
 import pytest
 
-from app.contexts.attendance.domain.enums import (
-    DEFAULT_DM_MESSAGES,
-    LogCategory,
-)
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.shared.errors import BusinessRuleViolation, ConflictError
 
@@ -25,7 +21,7 @@ def test_defaults() -> None:
     assert (s.entry_minute, s.exit_minute, s.late_grace_minutes) == (600, 1130, 10)
     assert (s.lunch_start_minute, s.lunch_end_minute) == (710, 770)
     assert (s.break_limit_minutes, s.checkout_deadline_minutes) == (20, 60)
-    assert set(s.dm_messages) == {str(c) for c in DEFAULT_DM_MESSAGES}
+    assert not s.student_dm_enabled
     assert s.class_days == (1, 2, 3, 4, 5)
     assert not s.is_persisted
 
@@ -57,9 +53,6 @@ def test_normalizes_lists_and_channel() -> None:
         {"checkout_deadline_minutes": -1},
         {"exit_minute": 1400, "checkout_deadline_minutes": 41},  # 24:00을 넘음
         {"closed_days": tuple(date.fromordinal(738000 + i) for i in range(367))},
-        {"dm_messages": {LogCategory.LATE_ENTRY.value: "a"}},
-        {"dm_messages": {**DEFAULT_DM_MESSAGES, LogCategory.NO_ENTRY.value: "   "}},
-        {"dm_messages": {**DEFAULT_DM_MESSAGES, LogCategory.NO_ENTRY.value: "가" * 1001}},
     ],
 )
 def test_rejects(values: dict[str, Any]) -> None:
@@ -73,7 +66,6 @@ def test_boundaries_allowed() -> None:
         exit_minute=1440, lunch_end_minute=1440, break_limit_minutes=10, checkout_deadline_minutes=0
     )
     make(exit_minute=1400, checkout_deadline_minutes=40, break_limit_minutes=30)
-    make(dm_messages={**DEFAULT_DM_MESSAGES, LogCategory.NO_ENTRY.value: "가" * 1000})
 
 
 def test_changed_bumps_revisions() -> None:

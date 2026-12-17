@@ -99,8 +99,7 @@ def test_summarize_first_save_compares_with_defaults() -> None:
             "closed_days": (date(2026, 12, 25), date(2026, 12, 24)),
             "checkout_deadline_minutes": 0,
             "late_grace_minutes": 5,
-            "dm_messages": snapshot(AttendanceSettings(cohort_id=COHORT))["dm_messages"]
-            | {"NO_ENTRY": "{이름}님 입실해 주세요."},
+            "student_dm_enabled": True,
         }
     )
     changes = {c.field: c for c in summarize(None, snapshot(saved), baseline=default)}
@@ -121,8 +120,8 @@ def test_summarize_first_save_compares_with_defaults() -> None:
         None,
         "C0ZEPLOG01",
     )
-    dm = changes["dm_messages.NO_ENTRY"]
-    assert (dm.label, dm.after) == ("DM 문구 · 미입실", "{이름}님 입실해 주세요.")
+    dm = changes["student_dm_enabled"]
+    assert (dm.label, dm.before, dm.after) == ("수강생 DM", "꺼짐", "켜짐")
     assert "revision" not in changes
     assert "lunch_start_minute" not in changes  # 같으면 빼고
 
@@ -265,7 +264,7 @@ async def test_setup_check_all_ok() -> None:
         staff=AlertStaff(assistants=(member("조교", "U1"),), managers=(member("매니저", "U2"),)),
     )
     settings = AttendanceSettings(cohort_id=COHORT).changed(
-        {"zep_log_channel_id": "C0ZEPLOG01", "notify_discord": True}
+        {"zep_log_channel_id": "C0ZEPLOG01", "student_dm_enabled": True}
     )
     checks = await checker(probe, directory, settings).check(COHORT)
     assert [(c.key, c.state, c.detail) for c in checks] == [
@@ -286,7 +285,7 @@ async def test_setup_check_errors() -> None:
     directory = FakeDirectory(
         staff=AlertStaff(assistants=(member("김조교", None),), managers=(member("박매니저", None),))
     )
-    settings = AttendanceSettings(cohort_id=COHORT).changed({"notify_discord": True})
+    settings = AttendanceSettings(cohort_id=COHORT).changed({"student_dm_enabled": True})
     checks = {c.key: c for c in await checker(probe, directory, settings).check(COHORT)}
     assert checks["zep_log_channel"].state == "error"
     assert checks["zep_log_channel"].detail == "채널을 지정하지 않았습니다."
@@ -349,7 +348,7 @@ async def test_setup_check_slack_not_ready_skips_channels(
 async def test_setup_check_discord_states(
     discord: DriverState, guilds: dict[str, str], state: str, detail: str
 ) -> None:
-    settings = AttendanceSettings(cohort_id=COHORT).changed({"notify_discord": True})
+    settings = AttendanceSettings(cohort_id=COHORT).changed({"student_dm_enabled": True})
     probe = FakeProbe(discord=discord, guilds=guilds)
     checks = await checker(probe, FakeDirectory(guild="111"), settings).check(COHORT)
     assert (checks[4].state, checks[4].detail) == (state, detail)
