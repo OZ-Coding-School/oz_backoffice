@@ -16,8 +16,10 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from app.contexts.attendance.domain.alerts import TYPE_LABELS
+from app.contexts.attendance.domain.correction import Correction, CorrectionStatus
 from app.contexts.attendance.domain.enums import (
     CHECK_DM_KINDS,
+    CORRECTION_DM_KINDS,
     BreakKind,
     CheckResult,
     CheckStatus,
@@ -73,6 +75,10 @@ _WARNING_MONTH_NOTES = (
     "-# - 월별 경고 2회 이상 누적되는 경우 출석 관리 규정에 따라 외출 처리될 수 있습니다."
 )
 _ASK = "해당사항과 관련되어 안내가 필요하시다면 운영진에게 문의해주세요."
+_REFLECT_NOTE = (
+    "-# - 출결 정정은 영업일 기준 3일 이내에 반영될 예정이며, 출결 정정 반영 확인이 안 되는 경우 "
+    "운영진에게 문의해 주세요."
+)
 
 TEMPLATES: dict[DmTemplate, str] = {
     DmTemplate.NO_ENTRY: (
@@ -227,6 +233,27 @@ TEMPLATES: dict[DmTemplate, str] = {
         "앞서 안내드린 {예정 출결} 처리 예정은 적용되지 않습니다.\n\n"
         "- 검토 사유: {사유}\n\n" + _ASK_MORE
     ),
+    # ------------------------------------------------ 출결 정정 (T63 ⑤~⑦)
+    DmTemplate.CORRECTION_CREATED: (
+        "## [오즈코딩스쿨 {날짜} {요일} 출결 정정 처리 알림]\n\n{이름} 님,\n"
+        "{이력 이름} 이력에 대해서 운영진이 출결 관리 규정을 바탕으로 검토 후 출결 정정 처리"
+        "({요청 출결})하였음을 알려드립니다.\n\n"
+        "- 사유 발생일: {사유 발생일}\n"
+        "{유형별 줄}\n"
+        "- 정정 사유: {사유}\n\n" + _ASK_MORE + "\n\n{유형별 규정 각주}" + _REFLECT_NOTE
+    ),
+    DmTemplate.CORRECTION_CHANGED: (
+        "## [오즈코딩스쿨 {날짜} {요일} 출결 정정 변경 알림]\n\n{이름} 님,\n"
+        "{사유 발생일} 출결 정정 내용이 변경되었음을 알려드립니다.\n\n"
+        "- 변경 전: {이전 요청 출결}\n"
+        "- 변경 후: {요청 출결}\n"
+        "- 정정 사유: {사유}\n\n" + _ASK_MORE + "\n\n" + _REFLECT_NOTE
+    ),
+    DmTemplate.CORRECTION_CANCELED: (
+        "## [오즈코딩스쿨 {날짜} {요일} 출결 정정 취소 알림]\n\n{이름} 님,\n"
+        "{사유 발생일} 출결 정정({요청 출결})이 취소되었음을 알려드립니다. 해당일 출결은 HRD-Net "
+        "기록을 따릅니다.\n\n" + _ASK_MORE
+    ),
 }
 
 # 수강생에게 출결 처리 '예정'을 알린 문구 → 예정 출결 (정정 불필요 DM 대상, T60 ⑪·T63)
@@ -241,6 +268,8 @@ PREDICTED: dict[DmTemplate, str] = {
 OUTING = "외출"
 PREDICTED_KEY = "예정 출결"  # 정정 불필요 DM에 채울 값 (확인할 때 정함)
 RELEASED_KEY = "외출 예정 취소 안내"  # 경고 취소 DM에 채울 값 (확인할 때 정함)
+REQUEST_KEY = "요청 출결"  # 정정 DM에 채울 값 (만들거나 고칠 때 정함)
+PREVIOUS_KEY = "이전 요청 출결"  # 정정 수정 DM
 
 # 판정 히스토리 → DM (T58 ⑦·T60)
 HISTORY_DMS: dict[HistoryType, DmKind] = {
@@ -272,10 +301,15 @@ class DmTrigger:
     break_id: uuid.UUID | None = None
     student_id: uuid.UUID | None = None  # 미입실 (근거 히스토리가 없다)
     expires_at: datetime | None = None  # 이 시각이 지나면 보내지 않는다 (미입실)
-    values: tuple[tuple[str, str], ...] = ()  # 만들 때 정한 문구 값 (처리 결과)
+    values: tuple[tuple[str, str], ...] = ()  # 만들 때 정한 문구 값 (처리 결과·정정)
+    correction_id: uuid.UUID | None = None  # 출결 정정 DM
 
     @property
     def key(self) -> str:
+        if self.kind is DmKind.CORRECTION_CREATED:
+            return f"{self.kind.value}:{self.correction_id}"
+        if self.kind in CORRECTION_DM_KINDS:
+            return f"{self.kind.value}:{self.correction_id}:{self.at.isoformat()}"
         if self.kind is DmKind.NO_CORRECTION:
             return f"{self.kind.value}:{self.history_id}"  # 처음 확인할 때 한 번
         if self.kind in CHECK_DM_KINDS:
@@ -332,6 +366,8 @@ class DmContext:
     low_participation_sent: bool = False  # 그날 '참여 시간 절반 미만' DM을 이미 만듦
     month_warnings: int = 0  # 그 날짜가 든 달의 지금 경고 수 (경고 취소)
     preset: Mapping[str, str] = field(default_factory=dict)  # 만들 때 정한 값
+    correction: Correction | None = None  # 출결 정정 DM의 정정 기록
+    evidence: Sequence[HistoryRecord] = ()  # 그 정정의 근거 히스토리
 
 
 @dataclass(frozen=True, slots=True)
@@ -349,6 +385,8 @@ def build(ctx: DmContext) -> BuiltDm | str:
     kind, h = ctx.kind, ctx.history
     if kind in CHECK_DM_KINDS:
         return _build_check(ctx, values)
+    if kind in CORRECTION_DM_KINDS:
+        return _build_correction(ctx, values)
     if kind is DmKind.NO_ENTRY:
         values["시각"] = clock(s.zep_grace_deadline)
         return BuiltDm(DmTemplate.NO_ENTRY, values)
@@ -458,6 +496,117 @@ def _build_check(ctx: DmContext, values: dict[str, str]) -> BuiltDm | str:
         else ""
     )
     return BuiltDm(DmTemplate.BREAK_WARNED, values, OUTING if outing else None)
+
+
+def _build_correction(ctx: DmContext, values: dict[str, str]) -> BuiltDm | str:
+    """출결 정정 (T63 ⑤~⑦). 머리는 처리한 날, 요청 출결은 만들거나 고칠 때 정한 값.
+
+    정정이 취소됐으면 만들 때·수정 DM은 보내지 않는다."""
+    c = ctx.correction
+    if c is None:
+        return "correction_missing"
+    values.update(_day_values(business_date(ctx.at)))
+    values["사유 발생일"] = day_label(c.attend_date)
+    values["사유"] = c.request.reason
+    values.update(ctx.preset)
+    canceled = c.status is CorrectionStatus.CANCELED
+    if ctx.kind is DmKind.CORRECTION_CANCELED:
+        return BuiltDm(DmTemplate.CORRECTION_CANCELED, values) if canceled else "not_canceled"
+    if canceled:
+        return "correction_canceled"
+    if ctx.kind is DmKind.CORRECTION_CHANGED:
+        return BuiltDm(DmTemplate.CORRECTION_CHANGED, values)
+    found = sorted(ctx.evidence, key=lambda h: (h.occurred_at, h.id))
+    if not found:
+        return "history_missing"
+    names: list[str] = []
+    lines: list[str] = []
+    notes: list[str] = []
+    for h in found:
+        label = TYPE_LABELS[h.type]
+        if label not in names:
+            names.append(label)
+        type_lines, note = _correction_lines(ctx, h)
+        lines += type_lines
+        notes += [n for n in note.splitlines() if n not in notes]  # 같은 각주는 한 번
+    values["이력 이름"] = ", ".join(names)
+    values["유형별 줄"] = "\n".join(lines)
+    values["유형별 규정 각주"] = "".join(n + "\n" for n in notes)
+    return BuiltDm(DmTemplate.CORRECTION_CREATED, values)
+
+
+_PARTICIPATION_NOTE = (
+    "-# - 훈련 참여 시간이 소정 훈련 시간의 절반 미만이면 결석으로 처리될 수 있습니다."
+)
+
+
+def _correction_lines(ctx: DmContext, h: HistoryRecord) -> tuple[list[str], str]:
+    """근거 히스토리 유형별 줄과 규정 각주 (A-6~A-14)."""
+    s = ctx.schedule
+    upto = min(ctx.at, s.end)  # 그날 수업이 끝났으면 종료까지
+    row = h.interval
+    limit = _minutes_of(s.break_limit)
+    if h.type is HistoryType.ZEP_LATE_ENTRY:
+        return (
+            [f"- ZEP 입실 후 카메라를 켠 시각: {clock(h.occurred_at)}"],
+            "-# - 입실 완료는 HRD-Net 입실 QR 스캔 및 ZEP 접속 후 카메라를 켠 상태가 확인되어야 "
+            "합니다.",
+        )
+    if h.type is HistoryType.BREAK_OVER_LIMIT and row is not None:
+        end = clock(row.ended_at) if row.ended_at else "현재"
+        return (
+            [
+                f"- 휴식 소요 시간: {clock(row.started_at)} ~ {end}, {_until(row, upto, s)}분",
+                f"- 이번 달 경고 누적: {ctx.month_warnings}회",
+            ],
+            f"-# - 1회 휴식 제한({limit}분) 초과 시 경고 1회, 월 2회 누적 시 외출 처리될 수 "
+            "있습니다.",
+        )
+    if h.type is HistoryType.DAILY_BREAK_EXCEEDED:
+        allowance = _allowance(ctx)
+        return (
+            [f"- 오늘 휴식 합계: {_break_total(ctx, upto)}분 (1일 휴식 제한 {allowance}분)"],
+            "-# - 하루 휴식 합계가 1일 휴식 제한을 넘으면 외출 처리될 수 있습니다.",
+        )
+    if h.type is HistoryType.LOW_PARTICIPATION:
+        return (
+            [f"- 미참여 시간: {_absent(ctx, upto)}분 (소정 훈련 시간 {_training(ctx)}분)"],
+            _PARTICIPATION_NOTE,
+        )
+    if h.type is HistoryType.EXIT_OVER_LIMIT and row is not None:
+        back = clock(row.ended_at) if row.end is not None and row.ended_at else "미복귀"
+        return (
+            [f"- ZEP 퇴실 ~ 재입실: {clock(row.started_at)} ~ {back}, {_until(row, upto, s)}분"],
+            "-# - 정규 시간 내 ZEP 입실 또는 카메라를 켠 상태가 확인되지 않으면 미입실로 간주해 "
+            "외출·조퇴·결석 처리가 가능합니다.",
+        )
+    if h.type is HistoryType.EARLY_EXIT:
+        out = row.started_at if row is not None else h.occurred_at
+        return ([f"- ZEP 조기 퇴실 시각: {clock(out)}"], _EARLY_CORRECTION_NOTES)
+    if h.type is HistoryType.LATE_CHECKOUT:
+        return (
+            [
+                f"- HRD-Net 퇴실 QR 시각: {clock(h.occurred_at)} "
+                f"(퇴실 마감 {clock(s.checkout_deadline)})"
+            ],
+            "-# - 퇴실 QR은 정규 일정 종료 후 퇴실 마감 시각까지 스캔해야 합니다.",
+        )
+    if h.type is HistoryType.NO_CHECKOUT:
+        return (
+            [f"- HRD-Net 퇴실 QR: 퇴실 마감({clock(s.checkout_deadline)})까지 기록 없음"],
+            "-# - 퇴실 QR 스캔이 없으면 출석으로 인정되지 않을 수 있습니다.",
+        )
+    if h.type is HistoryType.NO_PARTICIPATION:
+        return (["- 정규 일정 중 ZEP 입실 + 카메라 ON 기록 없음"], _PARTICIPATION_NOTE)
+    return ([f"- {TYPE_LABELS[h.type]} 시각: {clock(h.occurred_at)}"], "")
+
+
+_EARLY_CORRECTION_NOTES = (
+    "-# - 출석 관리 규정에 의하면 HRD-Net 입퇴실 QR 스캔을 정상적으로 진행하더라도, 점심시간 및 "
+    "휴식시간을 제외한 정규 시간 내 ZEP 입실 또는 카메라를 켠 상태가 확인되지 않으면 "
+    "정상훈련 참여로 보기 어려워 미입실로 간주하고 미입실 시간에 따라 결석, 외출, 조퇴 처리가 "
+    "가능합니다.\n" + _PARTICIPATION_NOTE
+)
 
 
 def released_notice(rows: Sequence[IntervalRow]) -> str:
@@ -644,7 +793,40 @@ def sample_values(template: DmTemplate, schedule: DaySchedule) -> dict[str, str]
         values["미참여 시간"] = "90"
     if template in _CHECK_TEMPLATES:
         values.update(_check_samples(template, s, limit))
+    if template in _CORRECTION_TEMPLATES:
+        values.update(_correction_samples(s, limit))
     return values
+
+
+_CORRECTION_TEMPLATES = frozenset(
+    {
+        DmTemplate.CORRECTION_CREATED,
+        DmTemplate.CORRECTION_CHANGED,
+        DmTemplate.CORRECTION_CANCELED,
+    }
+)
+
+
+def _correction_samples(s: DaySchedule, limit: int) -> dict[str, str]:
+    """정정 예시: 1회 휴식 초과를 외출로 정정, 다음 날 처리한 것처럼."""
+    over = s.start + timedelta(hours=2)
+    spent = limit + 8
+    return {
+        **_day_values(s.day + timedelta(days=1)),
+        "사유 발생일": day_label(s.day),
+        "이력 이름": TYPE_LABELS[HistoryType.BREAK_OVER_LIMIT],
+        REQUEST_KEY: "외출",
+        PREVIOUS_KEY: "지각 (입실 " + clock(s.start + timedelta(minutes=35)) + ")",
+        "유형별 줄": (
+            f"- 휴식 소요 시간: {clock(over)} ~ {clock(over + timedelta(minutes=spent))}, "
+            f"{spent}분\n- 이번 달 경고 누적: 2회"
+        ),
+        "유형별 규정 각주": (
+            f"-# - 1회 휴식 제한({limit}분) 초과 시 경고 1회, 월 2회 누적 시 외출 처리될 수 "
+            "있습니다.\n"
+        ),
+        "사유": "1회 휴식 제한 초과로 인한 경고 2회 누적",
+    }
 
 
 _CHECK_TEMPLATES = frozenset(

@@ -7,6 +7,7 @@
    보내지 않는 경우: DM을 껐음·날이 지남·미입실 DM이 경계 분에서 5분 넘게 늦음·근거 히스토리를
    운영진이 이미 처리함(T62 ⑤)·미입실인데 그사이 준비함·경고가 취소됨 → 취소.
    운영진 처리 결과 DM(T63)은 처리한 그날 안에 보내고, 그사이 다시 골랐으면 취소한다.
+   출결 정정 DM(T63)도 처리한 그날 안에 보내고, 그사이 정정이 취소됐으면 만들 때·수정 DM은 취소한다.
    수강생 Discord ID가 없음 → 실패(기록만, T58 ⑩).
 3. Discord가 console이면 보내지 않고 로그만 남기고 보낸 것으로 기록한다.
    보낸 DM은 문구와 알린 예정 출결을 남긴다(정정 불필요 DM 대상, T63).
@@ -22,6 +23,7 @@ from datetime import date
 from typing import Protocol
 
 from app.contexts.attendance.application.roster import RosterStudent, build_entries
+from app.contexts.attendance.domain.correction import Correction
 from app.contexts.attendance.domain.delivery import (
     BATCH_SIZE,
     DmJob,
@@ -30,6 +32,7 @@ from app.contexts.attendance.domain.delivery import (
 )
 from app.contexts.attendance.domain.enums import (
     CHECK_DM_KINDS,
+    CORRECTION_DM_KINDS,
     BreakKind,
     CheckStatus,
     DeliveryStatus,
@@ -40,6 +43,7 @@ from app.contexts.attendance.domain.history_check import HistoryRecord
 from app.contexts.attendance.domain.messaging import DiscordDirectory, MessagingError
 from app.contexts.attendance.domain.repositories import (
     AttendanceSettingsRepository,
+    CorrectionStore,
     DayHistoryStore,
     DeliveryStore,
     DmQueue,
@@ -87,6 +91,7 @@ class StudentDmSender:
         deliveries: DeliveryStore,
         histories: HistoryStore,
         day_histories: DayHistoryStore,
+        corrections: CorrectionStore,
         settings: AttendanceSettingsRepository,
         directory: DmDirectory,
         discord: DiscordDirectory | None,
@@ -94,6 +99,7 @@ class StudentDmSender:
     ) -> None:
         """`discord`가 None이면 console(보내지 않고 로그만)."""
         self._deliveries = deliveries
+        self._corrections = corrections
         self._histories = histories
         self._day_histories = day_histories
         self._settings = settings
@@ -170,6 +176,15 @@ class StudentDmSender:
             if job.kind not in CHECK_DM_KINDS and history.needs_check and not pending:
                 return _cancel("already_checked")
             day = history.attend_date  # 값은 사유 발생일 기록으로
+        correction = None
+        if job.kind in CORRECTION_DM_KINDS:
+            if job.correction_id is not None:
+                correction = await self._corrections.get_correction(
+                    job.cohort_id, job.correction_id
+                )
+            if correction is None:
+                return _cancel("correction_missing")
+            day = correction.attend_date
         types = (await self._day_histories.history_types(job.cohort_id, day)).get(
             job.student_id, set()
         )
@@ -182,7 +197,7 @@ class StudentDmSender:
         if not user_id:
             return SendOutcome(DeliveryStatus.FAILED, "no_discord_id")
         schedule = DaySchedule.of(settings, day)
-        built = build(await self._context(job, schedule, history, types))
+        built = build(await self._context(job, schedule, history, types, correction))
         if isinstance(built, str):
             return _cancel(built)
         return user_id, built, student.name
@@ -193,6 +208,7 @@ class StudentDmSender:
         schedule: DaySchedule,
         history: HistoryRecord | None,
         types: set[HistoryType],
+        correction: Correction | None,
     ) -> DmContext:
         day = schedule.day
         ready_at = await self._histories.ready_at(job.student_id, day)
@@ -205,8 +221,16 @@ class StudentDmSender:
                 check = await self._histories.history_by_break(row.id, HistoryType.EXIT_OVER_LIMIT)
                 if check is not None:
                     checks[row.id] = check
+        evidence: list[HistoryRecord] = []
+        if job.kind is DmKind.CORRECTION_CREATED and correction is not None:
+            for history_id in correction.history_ids:
+                found = await self._histories.get_history(job.cohort_id, history_id)
+                if found is not None:
+                    evidence.append(found)
         month_warnings = 0
-        if job.kind is DmKind.WARNING_CANCELED:
+        if job.kind is DmKind.WARNING_CANCELED or any(
+            h.type is HistoryType.BREAK_OVER_LIMIT for h in evidence
+        ):
             month_warnings = len(await self._histories.month_warnings(job.student_id, day))
         return DmContext(
             kind=job.kind,
@@ -220,6 +244,8 @@ class StudentDmSender:
             low_participation_sent=HistoryType.LOW_PARTICIPATION in types,
             month_warnings=month_warnings,
             preset=dict(job.values),
+            correction=correction,
+            evidence=evidence,
         )
 
 

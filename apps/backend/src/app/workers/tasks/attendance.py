@@ -190,6 +190,7 @@ async def _send_student_dms(http: httpx.AsyncClient) -> None:
         deliveries=TortoiseDeliveryStore(),
         histories=TortoiseHistoryStore(),
         day_histories=TortoiseDayHistoryStore(),
+        corrections=TortoiseCorrectionStore(),
         settings=TortoiseAttendanceSettingsRepository(),
         directory=AttendanceCohortsComposer(
             AuditRecorder(TortoiseAuditLogRepository(), clock), clock

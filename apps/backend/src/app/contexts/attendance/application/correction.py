@@ -7,6 +7,8 @@
 - 반영 비교·30일 미반영은 HRD 동기화(`hrd_sync`)가 한다.
 - 잠금 순서는 정정 → 히스토리(id 순)다. 변경은 감사 로그에 남긴다.
 - 묶거나 푼 근거 히스토리의 보낸 Slack 알림은 다시 그리도록 예약한다(T58 ④, 취소면 버튼이 돌아옴).
+- 수강생 DM을 켠 기수면 만들 때·요청 출결 코드가 바뀐 수정·취소 때 수강생 DM을 넣는다
+  (T63 ⑤~⑦, 처리한 그날 안에 보냄).
 - HRD 훈련생 ID가 없는 수강생도 만들 수 있다. 응답의 `hrd_linked`로 화면이 Airtable 고유 ID 입력을
   안내한다(T57).
 """
@@ -31,15 +33,20 @@ from app.contexts.attendance.domain.correction import (
     CorrectionQuery,
     CorrectionRequest,
     CorrectionStatus,
+    request_label,
 )
+from app.contexts.attendance.domain.enums import DmKind
 from app.contexts.attendance.domain.history_check import HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.repositories import (
     AttendanceRecordStore,
+    AttendanceSettingsRepository,
     CorrectionStore,
     DeliveryStore,
     HistoryStore,
 )
+from app.contexts.attendance.domain.settings import AttendanceSettings
+from app.contexts.attendance.domain.student_dm import PREVIOUS_KEY, REQUEST_KEY, DmTrigger
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.core.clock import Clock
 from app.core.uow import UnitOfWork
@@ -89,12 +96,14 @@ class CorrectionService:
         histories: HistoryStore,
         records: AttendanceRecordStore,
         directory: HistoryDirectory,
+        settings: AttendanceSettingsRepository,
         deliveries: DeliveryStore,
         alerts: AlertKicker,
         audit: AuditRecorder,
         clock: Clock,
         uow: UnitOfWork,
     ) -> None:
+        self._settings = settings
         self._deliveries = deliveries
         self._alerts = alerts
         self._corrections = corrections
@@ -168,6 +177,9 @@ class CorrectionService:
             for history in histories:
                 await self._histories.save_check(rules.bind(history, actor_id=actor_id, now=now))
             await self._redraw_alerts(correction.history_ids, now)
+            await self._enqueue_dm(
+                correction, DmKind.CORRECTION_CREATED, now, {REQUEST_KEY: _label(correction)}
+            )
             await self._audit.record(
                 actor_user_id=actor_id,
                 action="attendance.correction.create",
@@ -224,6 +236,13 @@ class CorrectionService:
                     rules.bind(locked[history_id], actor_id=actor_id, now=now)
                 )
             await self._redraw_alerts(current ^ set(updated.history_ids), now)
+            if updated.request.code != correction.request.code:
+                await self._enqueue_dm(
+                    updated,
+                    DmKind.CORRECTION_CHANGED,
+                    now,
+                    {PREVIOUS_KEY: _label(correction), REQUEST_KEY: _label(updated)},
+                )
             await self._audit.record(
                 actor_user_id=actor_id,
                 action="attendance.correction.update",
@@ -248,6 +267,9 @@ class CorrectionService:
             for history in histories:
                 await self._histories.save_check(rules.unbind(history))
             await self._redraw_alerts(correction.history_ids, now)
+            await self._enqueue_dm(
+                canceled, DmKind.CORRECTION_CANCELED, now, {REQUEST_KEY: _label(canceled)}
+            )
             await self._audit.record(
                 actor_user_id=actor_id,
                 action="attendance.correction.cancel",
@@ -257,6 +279,25 @@ class CorrectionService:
                 after=_snapshot(canceled),
             )
         return await self.get(cohort_id, correction_id)
+
+    async def _enqueue_dm(
+        self, correction: Correction, kind: DmKind, now: datetime, values: dict[str, str]
+    ) -> None:
+        """출결 정정 수강생 DM (T63). DM을 끈 기수는 넣지 않고, 커밋 뒤 발송을 깨운다."""
+        settings = await self._settings.get_by_cohort(correction.cohort_id) or AttendanceSettings(
+            cohort_id=correction.cohort_id
+        )
+        if not settings.student_dm_enabled:
+            return
+        trigger = DmTrigger(kind, now, correction_id=correction.id, values=tuple(values.items()))
+        await self._deliveries.enqueue_dms(
+            correction.cohort_id,
+            correction.student_id,
+            [trigger],
+            revision=settings.delivery_revision,
+            now=now,
+        )
+        self._uow.on_commit(self._alerts.kick)
 
     async def _redraw_alerts(self, history_ids: Iterable[uuid.UUID], now: datetime) -> None:
         """묶거나 푼 근거의 보낸 Slack 알림을 고치도록 예약하고 커밋 뒤 발송을 깨운다 (T58 ④)."""
@@ -321,6 +362,10 @@ class CorrectionService:
             )
             for r in records
         ]
+
+
+def _label(correction: Correction) -> str:
+    return request_label(correction.request)
 
 
 def _snapshot(correction: Correction) -> dict[str, object]:
