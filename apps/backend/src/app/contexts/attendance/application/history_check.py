@@ -6,6 +6,9 @@
   1회 휴식 초과 경고(유지·취소). 다시 고를 수 있고 감사 로그를 남긴다(T60·T61).
   이미 보낸 Slack 알림(순번이 바뀐 알림 포함)을 고치도록 예약하고 커밋 뒤 발송 작업을 깨운다.
   휴식에 넣으면 그날 하루 휴식 총량을 다시 보고 넘으면 '하루 휴식 초과'를 더한다.
+- 수강생 DM을 켠 기수면 처리 결과 DM을 발송 큐에 넣는다(T63): ZEP 퇴실 구간 휴식 처리·휴식 +
+  경고, 경고가 빠짐(경고 취소, '외출 예정'이 풀린 휴식 초과 건 안내), '예정' DM을 받은
+  히스토리를 처음 정정 불필요로 확인. 다시 고를 때마다 넣는다.
 """
 
 import dataclasses
@@ -20,12 +23,14 @@ from app.contexts.attendance.domain.enums import (
     BreakTreatment,
     CheckResult,
     CheckStatus,
+    DmKind,
     HistoryType,
     WarningDecision,
 )
 from app.contexts.attendance.domain.history_check import (
     EXIT_TYPES,
     CheckFilter,
+    CheckPlan,
     HistoryQuery,
     HistoryRecord,
     check,
@@ -41,6 +46,12 @@ from app.contexts.attendance.domain.repositories import (
 from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow
+from app.contexts.attendance.domain.student_dm import (
+    PREDICTED_KEY,
+    RELEASED_KEY,
+    DmTrigger,
+    released_notice,
+)
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.core.clock import Clock
 from app.core.uow import UnitOfWork
@@ -152,9 +163,14 @@ class HistoryCheckService:
             interval = record.interval
             touched: list[uuid.UUID] = [record.id]
             added = False
+            released: list[IntervalRow] = []
             if interval is not None:
                 # 경고 취소 → 휴식 처리 바꾸기 → 경고 매기기 순서(ZEP 퇴실 구간은 휴식일 때만 순번)
+                before: list[IntervalRow] = []
                 if plan.warn is False:
+                    before = await self._histories.month_warnings(
+                        record.student_id, record.attend_date
+                    )
                     await self._histories.set_warning(interval.id, False)
                 if plan.counted_as_break is not None:
                     await self._histories.set_counted_as_break(interval.id, plan.counted_as_break)
@@ -162,6 +178,8 @@ class HistoryCheckService:
                     await self._histories.set_warning(interval.id, True)
                 if plan.warn is not None:
                     touched += await self._renumber(record)
+                if plan.warn is False:
+                    released = await self._released(record, before)
                 if plan.counted_as_break:
                     added = await self._recheck_daily_total(updated)
                 if plan.warn is True and record.type in EXIT_TYPES:
@@ -169,6 +187,7 @@ class HistoryCheckService:
                 if plan.warn is False and record.type in EXIT_TYPES:
                     touched += await self._exit_unwarned(updated, interval, actor_id, now)
             await self._deliveries.request_updates(touched, now)
+            await self._enqueue_dms(record, plan, released, now)
             self._uow.on_commit(self._alerts.kick)
             await self._audit.record(
                 actor_user_id=actor_id,
@@ -179,6 +198,83 @@ class HistoryCheckService:
                 after={**_snapshot(updated), "daily_break_exceeded_added": added},
             )
         return await self.get(cohort_id, history_id)
+
+    async def _enqueue_dms(
+        self,
+        record: HistoryRecord,
+        plan: CheckPlan,
+        released: list[IntervalRow],
+        now: datetime,
+    ) -> None:
+        """처리 결과 수강생 DM (T63). DM을 끈 기수는 넣지 않는다."""
+        settings = await self._cohort_settings(record.cohort_id)
+        if not settings.student_dm_enabled:
+            return
+        triggers: list[DmTrigger] = []
+
+        def add(kind: DmKind, **values: str) -> None:
+            triggers.append(
+                DmTrigger(kind, now, history_id=record.id, values=tuple(values.items()))
+            )
+
+        if plan.warn is False:
+            add(DmKind.WARNING_CANCELED, **{RELEASED_KEY: released_notice(released)})
+        elif plan.warn is True and record.type in EXIT_TYPES:
+            add(DmKind.BREAK_WARNED)
+        elif plan.counted_as_break is True:
+            add(DmKind.BREAK_TREATED)
+        if plan.warn is not False and record.check_status is CheckStatus.PENDING:
+            predicted = await self._predicted(record)
+            if predicted is not None:
+                add(DmKind.NO_CORRECTION, **{PREDICTED_KEY: predicted})
+        await self._deliveries.enqueue_dms(
+            record.cohort_id,
+            record.student_id,
+            triggers,
+            revision=settings.delivery_revision,
+            now=now,
+        )
+
+    async def _related_ids(self, record: HistoryRecord) -> list[uuid.UUID]:
+        """같은 구간의 '1회 휴식 초과'·'ZEP 퇴실 제한 초과' 히스토리 (휴식 + 경고 DM이 외출 예정을
+        알렸으면 그 구간의 '1회 휴식 초과'도 예정 DM을 받은 것으로 본다)."""
+        ids = [record.id]
+        if record.interval is None:
+            return ids
+        for t in (HistoryType.BREAK_OVER_LIMIT, HistoryType.EXIT_OVER_LIMIT):
+            if t is record.type:
+                continue
+            other = await self._histories.history_by_break(record.interval.id, t)
+            if other is not None:
+                ids.append(other.id)
+        return ids
+
+    async def _predicted(self, record: HistoryRecord) -> str | None:
+        """그 히스토리(같은 구간 포함)로 보낸 수강생 DM이 알린 예정 출결."""
+        found = await self._deliveries.predicted_dms(await self._related_ids(record))
+        return found.get(record.id) or next(iter(found.values()), None)
+
+    async def _released(
+        self, record: HistoryRecord, before: list[IntervalRow]
+    ) -> list[IntervalRow]:
+        """경고 취소로 순번이 2 아래로 내려가 '외출 예정'이 풀린 휴식 초과 구간 (T63 ⑩).
+
+        외출 예정을 알린 DM을 실제로 받았고 정정을 요청하지 않은 건만.
+        """
+        after = {
+            r.id: r.over_limit_seq
+            for r in await self._histories.month_warnings(record.student_id, record.attend_date)
+        }
+        found: list[IntervalRow] = []
+        for row in before:
+            if (row.over_limit_seq or 0) < 2 or (after.get(row.id) or 0) >= 2:
+                continue
+            over = await self._histories.history_by_break(row.id, HistoryType.BREAK_OVER_LIMIT)
+            if over is None or over.check_result is CheckResult.CORRECTION_REQUESTED:
+                continue
+            if await self._predicted(over) is not None:
+                found.append(row)
+        return found
 
     async def _renumber(self, record: HistoryRecord) -> list[uuid.UUID]:
         """그달 경고 순번을 다시 매기고, 순번이 바뀐 '1회 휴식 초과' 히스토리 id (T61 ⑤)."""

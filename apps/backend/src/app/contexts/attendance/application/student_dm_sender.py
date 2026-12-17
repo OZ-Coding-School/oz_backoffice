@@ -6,8 +6,10 @@
 2. 보낼 때가 된 DM을 한 건씩 잡아, 그날 기록으로 고정 문구의 값을 채워 보낸다.
    보내지 않는 경우: DM을 껐음·날이 지남·미입실 DM이 경계 분에서 5분 넘게 늦음·근거 히스토리를
    운영진이 이미 처리함(T62 ⑤)·미입실인데 그사이 준비함·경고가 취소됨 → 취소.
+   운영진 처리 결과 DM(T63)은 처리한 그날 안에 보내고, 그사이 다시 골랐으면 취소한다.
    수강생 Discord ID가 없음 → 실패(기록만, T58 ⑩).
 3. Discord가 console이면 보내지 않고 로그만 남기고 보낸 것으로 기록한다.
+   보낸 DM은 문구와 알린 예정 출결을 남긴다(정정 불필요 DM 대상, T63).
 
 `NoEntryPlanner`는 1분 작업 뒤에 돌며, 수강생 DM을 켠 진행 중 기수의 감시일에 지각 경계 분부터
 5분 안이면 그날 '수강 준비 완료'가 없는 감시 대상 수강생의 미입실 DM을 큐에 넣는다(T62 ④).
@@ -27,6 +29,7 @@ from app.contexts.attendance.domain.delivery import (
     failure_outcome,
 )
 from app.contexts.attendance.domain.enums import (
+    CHECK_DM_KINDS,
     BreakKind,
     CheckStatus,
     DeliveryStatus,
@@ -118,9 +121,11 @@ class StudentDmSender:
         target = await self._target(job, rosters[job.cohort_id])
         if isinstance(target, SendOutcome):
             return await self._finish(job, target)
-        user_id, content = target
+        user_id, built, name = target
+        content = _content(built, name)
         if self._discord is None:
             logger.info("출결 수강생 DM (console, 발송 %s, 종류 %s)", job.id, job.kind)
+            await self._deliveries.record_dm(job.id, built.template.value, built.predicted)
             return await self._finish(
                 job, SendOutcome(DeliveryStatus.SENT), message_id=CONSOLE_MESSAGE_ID
             )
@@ -132,6 +137,7 @@ class StudentDmSender:
                 "출결 수강생 DM 실패 (발송 %s, 이유 %s → %s)", job.id, e.reason, outcome.status
             )
             return await self._finish(job, outcome)
+        await self._deliveries.record_dm(job.id, built.template.value, built.predicted)
         return await self._finish(job, SendOutcome(DeliveryStatus.SENT))
 
     async def _finish(
@@ -144,10 +150,10 @@ class StudentDmSender:
 
     async def _target(
         self, job: DmJob, students: dict[uuid.UUID, RosterStudent]
-    ) -> tuple[str, str] | SendOutcome:
-        """보낼 (Discord ID, 내용), 보내지 않으면 그 결과."""
+    ) -> tuple[str, BuiltDm, str] | SendOutcome:
+        """보낼 (Discord ID, 문구, 수강생 이름), 보내지 않으면 그 결과."""
         now = self._clock.now()
-        day = business_date(job.at)
+        day = business_date(job.at)  # 일이 생긴(처리한) 날: 이날이 지나면 보내지 않는다
         settings = await self._settings.get_by_cohort(job.cohort_id)
         if settings is None or not settings.student_dm_enabled:
             return _cancel("dm_off")
@@ -160,8 +166,10 @@ class StudentDmSender:
             history = await self._histories.get_history(job.cohort_id, job.history_id)
             if history is None:
                 return _cancel("history_missing")
-            if history.needs_check and history.check_status is not CheckStatus.PENDING:
+            pending = history.check_status is CheckStatus.PENDING
+            if job.kind not in CHECK_DM_KINDS and history.needs_check and not pending:
                 return _cancel("already_checked")
+            day = history.attend_date  # 값은 사유 발생일 기록으로
         types = (await self._day_histories.history_types(job.cohort_id, day)).get(
             job.student_id, set()
         )
@@ -177,7 +185,7 @@ class StudentDmSender:
         built = build(await self._context(job, schedule, history, types))
         if isinstance(built, str):
             return _cancel(built)
-        return user_id, _content(built, student.name)
+        return user_id, built, student.name
 
     async def _context(
         self,
@@ -197,6 +205,9 @@ class StudentDmSender:
                 check = await self._histories.history_by_break(row.id, HistoryType.EXIT_OVER_LIMIT)
                 if check is not None:
                     checks[row.id] = check
+        month_warnings = 0
+        if job.kind is DmKind.WARNING_CANCELED:
+            month_warnings = len(await self._histories.month_warnings(job.student_id, day))
         return DmContext(
             kind=job.kind,
             at=job.at,
@@ -207,6 +218,8 @@ class StudentDmSender:
             break_id=job.break_id,
             exit_checks=checks,
             low_participation_sent=HistoryType.LOW_PARTICIPATION in types,
+            month_warnings=month_warnings,
+            preset=dict(job.values),
         )
 
 

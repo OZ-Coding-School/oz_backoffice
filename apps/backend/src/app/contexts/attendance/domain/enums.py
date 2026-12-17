@@ -93,6 +93,17 @@ class DmKind(StrEnum):
     LOW_PARTICIPATION = "LOW_PARTICIPATION"  # '훈련 참여 시간 절반 미만'
     EARLY_EXIT = "EARLY_EXIT"  # '조기 퇴실' (조퇴 / 결석 예정은 보낼 때 참여 시간으로)
     MID_EXIT = "MID_EXIT"  # '중도 퇴실'
+    # 운영진 처리 결과 (AT-13c-2b-1, T63): 확인할 때마다, 처리한 그날 안
+    BREAK_TREATED = "BREAK_TREATED"  # ZEP 퇴실 제한 초과 → 휴식 처리
+    BREAK_WARNED = "BREAK_WARNED"  # ZEP 퇴실 제한 초과 → 휴식 처리 + 경고 1회
+    WARNING_CANCELED = "WARNING_CANCELED"  # 경고가 빠짐 (1회 휴식 초과 경고 취소 등)
+    NO_CORRECTION = "NO_CORRECTION"  # '예정' DM을 받은 히스토리를 처음 정정 불필요로 확인
+
+
+# 운영진 처리 결과 DM (근거 히스토리가 확인됐어도 보낸다)
+CHECK_DM_KINDS = frozenset(
+    {DmKind.BREAK_TREATED, DmKind.BREAK_WARNED, DmKind.WARNING_CANCELED, DmKind.NO_CORRECTION}
+)
 
 
 class DmTemplate(StrEnum):
@@ -108,6 +119,10 @@ class DmTemplate(StrEnum):
     EARLY_LEAVE = "EARLY_LEAVE"  # 8. 조기 퇴실, 참여 시간 절반 이상 (조퇴 예정)
     EARLY_ABSENT = "EARLY_ABSENT"  # 9. 조기 퇴실, 참여 시간 절반 미만 (결석 예정)
     MID_EXIT = "MID_EXIT"  # A-1. 중도 퇴실
+    BREAK_TREATED = "BREAK_TREATED"  # 10. ZEP 퇴실 ~ 재입실을 휴식 처리
+    BREAK_WARNED = "BREAK_WARNED"  # A-4. 휴식 처리 + 경고 1회
+    WARNING_CANCELED = "WARNING_CANCELED"  # A-3. 경고 취소
+    NO_CORRECTION = "NO_CORRECTION"  # A-5. 정정 불필요 ('예정' DM을 받은 건)
 
 
 class DeliveryChannel(StrEnum):

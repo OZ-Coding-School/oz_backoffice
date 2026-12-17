@@ -331,3 +331,33 @@ async def test_student_dm_requires_student_and_discord() -> None:
     ]:
         with pytest.raises(IntegrityError):
             await db.execute_query(base, [uuid.uuid4().hex, owner[0], kind, channel, student])
+
+
+async def test_record_and_find_predicted_dms() -> None:
+    owner = await _owner()
+    late = await _history(owner, HistoryType.ZEP_LATE_ENTRY)
+    mid = await _history(owner, HistoryType.MID_EXIT, needs_check=False)
+    triggers = [
+        DmTrigger(DmKind.LATE_ENTRY, NOW, history_id=late),
+        DmTrigger(DmKind.MID_EXIT, NOW, history_id=mid),
+        DmTrigger(
+            DmKind.WARNING_CANCELED, NOW, history_id=late, values=(("외출 예정 취소 안내", ""),)
+        ),
+    ]
+    await STORE.enqueue_dms(*owner, triggers, revision=0, now=NOW)
+    jobs = {j.kind: j for j in [await STORE.claim_dm(NOW) for _ in range(3)] if j is not None}
+    assert jobs[DmKind.WARNING_CANCELED].values == (("외출 예정 취소 안내", ""),)
+    for job, template, predicted in [
+        (jobs[DmKind.LATE_ENTRY], "LATE_ENTRY", "지각"),
+        (jobs[DmKind.MID_EXIT], "MID_EXIT", None),
+    ]:
+        await STORE.record_dm(job.id, template, predicted)
+        await STORE.finish_alert(
+            job, SendOutcome(DeliveryStatus.SENT), channel_id=None, ts=None, now=NOW
+        )
+    await STORE.record_dm(jobs[DmKind.WARNING_CANCELED].id, "WARNING_CANCELED", None)
+
+    assert await STORE.predicted_dms([late, mid]) == {late: "지각"}
+    row = await AttendanceDeliveryModel.get(id=jobs[DmKind.LATE_ENTRY].id)
+    assert (row.message["template"], row.message["kind"]) == ("LATE_ENTRY", "LATE_ENTRY")
+    assert await STORE.predicted_dms([]) == {}
