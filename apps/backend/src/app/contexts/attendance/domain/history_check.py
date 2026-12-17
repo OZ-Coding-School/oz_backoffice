@@ -146,7 +146,7 @@ def check(
             )
         if exit_interval.ended_at is None:
             raise BusinessRuleViolation(
-                "ZEP에 다시 들어온 뒤 휴식 처리를 고를 수 있습니다.",
+                "ZEP에 다시 들어와 카메라를 켠 뒤 휴식 처리를 고를 수 있습니다.",
                 code="attendance_break_treatment_open",
             )
         want_break = treatment is not BreakTreatment.NOT_BREAK

@@ -217,8 +217,9 @@ _UPSERT_PRESENCE = """
 INSERT INTO "attendance_presences" (
     "id", "cohort_id", "student_id", "online", "online_changed_at", "online_message_ts",
     "online_message_text", "camera_on", "camera_changed_at", "camera_message_ts",
-    "camera_message_text", "ready_at", "last_event_at", "created_at", "updated_at")
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now(), now())
+    "camera_message_text", "ready_at", "last_event_at", "away_since", "away_message_ts",
+    "away_message_text", "created_at", "updated_at")
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now(), now())
 ON CONFLICT ("student_id") DO UPDATE SET
     "cohort_id" = EXCLUDED."cohort_id",
     "online" = EXCLUDED."online",
@@ -231,6 +232,9 @@ ON CONFLICT ("student_id") DO UPDATE SET
     "camera_message_text" = EXCLUDED."camera_message_text",
     "ready_at" = EXCLUDED."ready_at",
     "last_event_at" = EXCLUDED."last_event_at",
+    "away_since" = EXCLUDED."away_since",
+    "away_message_ts" = EXCLUDED."away_message_ts",
+    "away_message_text" = EXCLUDED."away_message_text",
     "updated_at" = now()
 """
 
@@ -340,6 +344,8 @@ class TortoiseZepRecordStore:
             camera_message=_ref(row.camera_message_ts, row.camera_message_text),
             ready_at=row.ready_at,
             last_event_at=row.last_event_at,
+            away_since=row.away_since,
+            away_message=_ref(row.away_message_ts, row.away_message_text),
         )
 
     async def presence_owners(self) -> list[tuple[uuid.UUID, uuid.UUID]]:
@@ -454,6 +460,9 @@ class TortoiseZepRecordStore:
                 p.camera_message.text if p.camera_message else None,
                 p.ready_at,
                 p.last_event_at,
+                p.away_since,
+                p.away_message.ts if p.away_message else None,
+                p.away_message.text if p.away_message else None,
             ],
         )
 

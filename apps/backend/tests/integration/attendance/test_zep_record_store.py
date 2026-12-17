@@ -114,6 +114,9 @@ async def test_presence_round_trip_and_upsert() -> None:
     changed = presence(camera_on=True, camera_at=T0 + timedelta(minutes=5), last_event_at=None)
     await _save(student, state=changed)
     assert await store.presence(student.id) == changed
+    away = presence(away_since=T0 - timedelta(minutes=7), away_message=SlackRef("0.9", "퇴장"))
+    await _save(student, state=away)
+    assert await store.presence(student.id) == away
     assert await AttendancePresenceModel.filter(student_id=student.id).count() == 1
 
 

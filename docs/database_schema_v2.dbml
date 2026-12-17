@@ -1190,6 +1190,9 @@ Table attendance_presences {
   camera_message_text text [null]
   ready_at timestamptz [null, note: "마지막으로 준비된 날의 ZEP 입실 + 카메라 ON 처음 시각 (휴식·하루 총량 기준)"]
   last_event_at timestamptz [null, note: "마지막으로 반영한 이벤트 (이르거나 같은 이벤트는 버림)"]
+  away_since timestamptz [null, note: "진행 중 ZEP 퇴실 구간의 시작(중도 퇴실 시각). 재입실 뒤 카메라를 켜면(또는 수업 종료·감시 제외로 구간을 닫으면) 지움 (T62 ①)"]
+  away_message_ts varchar(32) [null, note: "퇴실 구간 근거 메시지 ts"]
+  away_message_text text [null]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
