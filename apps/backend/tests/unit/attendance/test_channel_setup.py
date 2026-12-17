@@ -5,16 +5,13 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from app.contexts.attendance.application.channel_setup import (
-    AttendanceChannelService,
-    alert_channel_name,
-    zep_log_channel_name,
-)
+from app.contexts.attendance.application.channel_setup import AttendanceChannelService
 from app.contexts.attendance.application.settings_service import (
     AlertStaffMember,
     AttendanceBootcamp,
     AttendanceCohort,
 )
+from app.contexts.attendance.domain.channel_names import alert_channel_name, zep_log_channel_name
 from app.contexts.attendance.domain.messaging import DirectoryChannel, SlackDirectory
 from app.shared.errors import NotFoundError
 from tests.unit.attendance.test_history_and_setup_check import FakeSettingsRepo

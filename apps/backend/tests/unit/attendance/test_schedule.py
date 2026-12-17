@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app.contexts.attendance.domain.schedule import (
+    DayGuide,
     DaySchedule,
     at_minute,
     is_monitoring_day,
@@ -170,3 +171,39 @@ def test_daily_break_allowance_rounds_training_hours() -> None:
     assert DaySchedule.of(s, DAY).daily_break_allowance(None) == m(70)
     s = settings(exit_minute=18 * 60 + 30)  # 7시간 30분 → 8 (반올림)
     assert DaySchedule.of(s, DAY).daily_break_allowance(None) == m(80)
+
+
+# ---------------------------------------------------------------- 설정 화면 '하루 흐름'
+def test_day_guide_defaults() -> None:
+    """기본 10:00~18:50, 점심 11:50~12:50, ZEP 유예 10분, 퇴실 마감 종료 + 60분."""
+    g = DayGuide.of(settings())
+    assert g.watch_start_minute == 9 * 60
+    assert g.zep_late_from_minute == 10 * 60 + 11
+    assert g.late_entry_from_minute == 10 * 60 + 11
+    assert g.late_cutoff_minute == 14 * 60 + 55
+    assert g.normal_checkout_from_minute == 18 * 60 + 40
+    assert g.checkout_deadline_minute == 19 * 60 + 50
+    assert g.training_minutes == 470
+    assert g.daily_break_limit_minutes == 80  # 7시간 50분 → 8시간 반올림
+
+
+def test_day_guide_lunch_pulls_cutoff_and_edges() -> None:
+    g = DayGuide.of(
+        settings(
+            entry_minute=9 * 60,
+            exit_minute=18 * 60,
+            lunch_start_minute=13 * 60 + 40,
+            lunch_end_minute=14 * 60 + 40,
+            late_grace_minutes=0,
+            checkout_deadline_minutes=0,
+        )
+    )
+    assert g.late_cutoff_minute == 13 * 60  # 딱 맞으면 점심 시작 앞으로 당김
+    assert g.zep_late_from_minute == 9 * 60 + 1
+    assert g.checkout_deadline_minute == 18 * 60
+    assert g.training_minutes == 480
+    assert g.daily_break_limit_minutes == 80
+
+    late = DayGuide.of(settings(entry_minute=30, exit_minute=24 * 60, checkout_deadline_minutes=0))
+    assert late.watch_start_minute == 0  # 그날 0시보다 이르지 않음
+    assert late.checkout_deadline_minute == 24 * 60

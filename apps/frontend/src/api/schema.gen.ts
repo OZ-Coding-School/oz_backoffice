@@ -3727,6 +3727,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/settings/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Settings
+         * @description 저장하지 않고 고친 값으로 하루 기준 시각을 계산한다. 저장과 같은 검증(422
+         *     `invalid_attendance_settings`)이며 아무것도 바꾸지 않는다.
+         */
+        post: operations["preview_settings_api_v1_admin_cohorts__cohort_id__attendance_settings_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/cohorts/{cohort_id}/attendance/changes": {
         parameters: {
             query?: never;
@@ -5795,6 +5816,19 @@ export interface components {
              */
             is_member: boolean;
         };
+        /** AttendanceChannelSuggestionsResponse */
+        AttendanceChannelSuggestionsResponse: {
+            /**
+             * Zep Log
+             * @description 이 기수 ZEP 로그 채널 추천 이름 (과정 코드 없으면 null)
+             */
+            zep_log: string | null;
+            /**
+             * Bootcamp Alert
+             * @description 과정 알림 채널 추천 이름
+             */
+            bootcamp_alert: string | null;
+        };
         /** AttendanceConnectionResponse */
         AttendanceConnectionResponse: {
             slack: components["schemas"]["AttendanceSlackStatusResponse"];
@@ -5819,6 +5853,52 @@ export interface components {
              * @description ZEP 로그 채널이면 저장 후 기수 설정 revision
              */
             revision?: number | null;
+        };
+        /**
+         * AttendanceDayGuideResponse
+         * @description 설정으로 계산한 하루 기준 시각 ("HH:MM", 24:00까지). 규칙은 decisions T36·T39·T45.
+         */
+        AttendanceDayGuideResponse: {
+            /**
+             * Watch Start Time
+             * @description 감시 시작 (일정 시작 1시간 전)
+             */
+            watch_start_time: string;
+            /**
+             * Zep Late From Time
+             * @description 이 시각부터 ZEP 입실 지연
+             */
+            zep_late_from_time: string;
+            /**
+             * Late Entry From Time
+             * @description 이 시각부터 지각 (시작 + 11분)
+             */
+            late_entry_from_time: string;
+            /**
+             * Late Cutoff Time
+             * @description 지각 처리 마감 (이후 입실은 결석)
+             */
+            late_cutoff_time: string;
+            /**
+             * Normal Checkout From Time
+             * @description 이 시각부터 정상 퇴실 (종료 10분 전)
+             */
+            normal_checkout_from_time: string;
+            /**
+             * Checkout Deadline Time
+             * @description 퇴실 마감 (이후는 늦은 퇴실)
+             */
+            checkout_deadline_time: string;
+            /**
+             * Training Minutes
+             * @description 소정훈련시간(분, 점심 제외)
+             */
+            training_minutes: number;
+            /**
+             * Daily Break Limit Minutes
+             * @description 1일 휴식 제한(분, 정상 입실 기준)
+             */
+            daily_break_limit_minutes: number;
         };
         /** AttendanceDiscordMemberResponse */
         AttendanceDiscordMemberResponse: {
@@ -6064,6 +6144,66 @@ export interface components {
             items: components["schemas"]["AttendanceRosterEntryResponse"][];
             counts: components["schemas"]["AttendanceRosterCounts"];
         };
+        /**
+         * AttendanceSettingsFields
+         * @description 설정 한 문서 (PUT). 값 제한은 도메인·DB가 다시 검사한다.
+         */
+        AttendanceSettingsFields: {
+            /**
+             * Slack Alerts Enabled
+             * @description 과정 Slack 알림 채널로 운영진 알림 (수업 중 확인 필요 즉시, T58)
+             */
+            slack_alerts_enabled: boolean;
+            /**
+             * Student Dm Enabled
+             * @description 수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)
+             */
+            student_dm_enabled: boolean;
+            /**
+             * Zep Log Channel Id
+             * @description ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)
+             */
+            zep_log_channel_id: string | null;
+            /**
+             * Class Days
+             * @description 수업 요일 ISO 1~7
+             */
+            class_days: number[];
+            /**
+             * Entry Time
+             * @description 정규 일정 시작
+             */
+            entry_time: string;
+            /**
+             * Exit Time
+             * @description 정규 일정 종료
+             */
+            exit_time: string;
+            /**
+             * Late Grace Minutes
+             * @description ZEP 미입실 유예(분): 시작 + 유예까지 ZEP 입실 + 카메라 ON
+             */
+            late_grace_minutes: number;
+            /**
+             * Checkout Deadline Minutes
+             * @description 퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)
+             */
+            checkout_deadline_minutes: number;
+            /** Lunch Start Time */
+            lunch_start_time: string;
+            /** Lunch End Time */
+            lunch_end_time: string;
+            /**
+             * Closed Days
+             * @description 출결 휴강일 (T7)
+             */
+            closed_days: string[];
+            /**
+             * Break Limit Minutes
+             * @description 1회 휴식 제한(분, 10~30)
+             */
+            break_limit_minutes: number;
+        };
         /** AttendanceSettingsResponse */
         AttendanceSettingsResponse: {
             /**
@@ -6146,6 +6286,10 @@ export interface components {
             bootcamp_slack_channel_id: string | null;
             /** @description 알림 담당 (담당 배정에서 계산, T4) */
             alert_staff: components["schemas"]["AttendanceAlertStaffResponse"];
+            /** @description 저장된 설정의 하루 기준 시각 */
+            day_guide: components["schemas"]["AttendanceDayGuideResponse"];
+            /** @description 채널 이름 규칙(T27)대로의 추천 이름 — 채널 고르기에서 맨 위에 보여 준다 */
+            channel_suggestions: components["schemas"]["AttendanceChannelSuggestionsResponse"];
         };
         /** AttendanceSettingsUpdateRequest */
         AttendanceSettingsUpdateRequest: {
@@ -21380,6 +21524,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_settings_api_v1_admin_cohorts__cohort_id__attendance_settings_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceSettingsFields"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceDayGuideResponse"];
                 };
             };
             /** @description Validation Error */

@@ -13680,6 +13680,65 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/settings/preview": {
+      "post": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Preview Settings",
+        "description": "저장하지 않고 고친 값으로 하루 기준 시각을 계산한다. 저장과 같은 검증(422\n`invalid_attendance_settings`)이며 아무것도 바꾸지 않는다.",
+        "operationId": "preview_settings_api_v1_admin_cohorts__cohort_id__attendance_settings_preview_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceSettingsFields"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceDayGuideResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/cohorts/{cohort_id}/attendance/changes": {
       "get": {
         "tags": [
@@ -21019,6 +21078,40 @@
         ],
         "title": "AttendanceChannelResponse"
       },
+      "AttendanceChannelSuggestionsResponse": {
+        "properties": {
+          "zep_log": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zep Log",
+            "description": "이 기수 ZEP 로그 채널 추천 이름 (과정 코드 없으면 null)"
+          },
+          "bootcamp_alert": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bootcamp Alert",
+            "description": "과정 알림 채널 추천 이름"
+          }
+        },
+        "type": "object",
+        "required": [
+          "zep_log",
+          "bootcamp_alert"
+        ],
+        "title": "AttendanceChannelSuggestionsResponse"
+      },
       "AttendanceConnectionResponse": {
         "properties": {
           "slack": {
@@ -21074,6 +21167,63 @@
           "invitees"
         ],
         "title": "AttendanceCreatedChannelResponse"
+      },
+      "AttendanceDayGuideResponse": {
+        "properties": {
+          "watch_start_time": {
+            "type": "string",
+            "title": "Watch Start Time",
+            "description": "감시 시작 (일정 시작 1시간 전)"
+          },
+          "zep_late_from_time": {
+            "type": "string",
+            "title": "Zep Late From Time",
+            "description": "이 시각부터 ZEP 입실 지연"
+          },
+          "late_entry_from_time": {
+            "type": "string",
+            "title": "Late Entry From Time",
+            "description": "이 시각부터 지각 (시작 + 11분)"
+          },
+          "late_cutoff_time": {
+            "type": "string",
+            "title": "Late Cutoff Time",
+            "description": "지각 처리 마감 (이후 입실은 결석)"
+          },
+          "normal_checkout_from_time": {
+            "type": "string",
+            "title": "Normal Checkout From Time",
+            "description": "이 시각부터 정상 퇴실 (종료 10분 전)"
+          },
+          "checkout_deadline_time": {
+            "type": "string",
+            "title": "Checkout Deadline Time",
+            "description": "퇴실 마감 (이후는 늦은 퇴실)"
+          },
+          "training_minutes": {
+            "type": "integer",
+            "title": "Training Minutes",
+            "description": "소정훈련시간(분, 점심 제외)"
+          },
+          "daily_break_limit_minutes": {
+            "type": "integer",
+            "title": "Daily Break Limit Minutes",
+            "description": "1일 휴식 제한(분, 정상 입실 기준)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "watch_start_time",
+          "zep_late_from_time",
+          "late_entry_from_time",
+          "late_cutoff_time",
+          "normal_checkout_from_time",
+          "checkout_deadline_time",
+          "training_minutes",
+          "daily_break_limit_minutes"
+        ],
+        "title": "AttendanceDayGuideResponse",
+        "description": "설정으로 계산한 하루 기준 시각 (\"HH:MM\", 24:00까지). 규칙은 decisions T36·T39·T45."
       },
       "AttendanceDiscordMemberResponse": {
         "properties": {
@@ -21676,6 +21826,113 @@
         ],
         "title": "AttendanceRosterResponse"
       },
+      "AttendanceSettingsFields": {
+        "properties": {
+          "slack_alerts_enabled": {
+            "type": "boolean",
+            "title": "Slack Alerts Enabled",
+            "description": "과정 Slack 알림 채널로 운영진 알림 (수업 중 확인 필요 즉시, T58)"
+          },
+          "student_dm_enabled": {
+            "type": "boolean",
+            "title": "Student Dm Enabled",
+            "description": "수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)"
+          },
+          "zep_log_channel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[CG][A-Z0-9]{8,31}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zep Log Channel Id",
+            "description": "ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)"
+          },
+          "class_days": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Class Days",
+            "description": "수업 요일 ISO 1~7"
+          },
+          "entry_time": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Entry Time",
+            "description": "정규 일정 시작"
+          },
+          "exit_time": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Exit Time",
+            "description": "정규 일정 종료"
+          },
+          "late_grace_minutes": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Late Grace Minutes",
+            "description": "ZEP 미입실 유예(분): 시작 + 유예까지 ZEP 입실 + 카메라 ON"
+          },
+          "checkout_deadline_minutes": {
+            "type": "integer",
+            "maximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Checkout Deadline Minutes",
+            "description": "퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)"
+          },
+          "lunch_start_time": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Lunch Start Time"
+          },
+          "lunch_end_time": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "title": "Lunch End Time"
+          },
+          "closed_days": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "maxItems": 366,
+            "title": "Closed Days",
+            "description": "출결 휴강일 (T7)"
+          },
+          "break_limit_minutes": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 10.0,
+            "title": "Break Limit Minutes",
+            "description": "1회 휴식 제한(분, 10~30)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slack_alerts_enabled",
+          "student_dm_enabled",
+          "zep_log_channel_id",
+          "class_days",
+          "entry_time",
+          "exit_time",
+          "late_grace_minutes",
+          "checkout_deadline_minutes",
+          "lunch_start_time",
+          "lunch_end_time",
+          "closed_days",
+          "break_limit_minutes"
+        ],
+        "title": "AttendanceSettingsFields",
+        "description": "설정 한 문서 (PUT). 값 제한은 도메인·DB가 다시 검사한다."
+      },
       "AttendanceSettingsResponse": {
         "properties": {
           "slack_alerts_enabled": {
@@ -21810,6 +22067,14 @@
           "alert_staff": {
             "$ref": "#/components/schemas/AttendanceAlertStaffResponse",
             "description": "알림 담당 (담당 배정에서 계산, T4)"
+          },
+          "day_guide": {
+            "$ref": "#/components/schemas/AttendanceDayGuideResponse",
+            "description": "저장된 설정의 하루 기준 시각"
+          },
+          "channel_suggestions": {
+            "$ref": "#/components/schemas/AttendanceChannelSuggestionsResponse",
+            "description": "채널 이름 규칙(T27)대로의 추천 이름 — 채널 고르기에서 맨 위에 보여 준다"
           }
         },
         "type": "object",
@@ -21832,7 +22097,9 @@
           "updated_at",
           "bootcamp_id",
           "bootcamp_slack_channel_id",
-          "alert_staff"
+          "alert_staff",
+          "day_guide",
+          "channel_suggestions"
         ],
         "title": "AttendanceSettingsResponse"
       },
