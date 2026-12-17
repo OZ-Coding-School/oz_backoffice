@@ -31351,7 +31351,11 @@
           "LOW_PARTICIPATION",
           "EARLY_LEAVE",
           "EARLY_ABSENT",
-          "MID_EXIT"
+          "MID_EXIT",
+          "BREAK_TREATED",
+          "BREAK_WARNED",
+          "WARNING_CANCELED",
+          "NO_CORRECTION"
         ],
         "title": "DmTemplate",
         "description": "수강생 DM 고정 문구 (사용자 확정 `docs/attendance_student_dm_templates.md`, T58 ⑧)."
