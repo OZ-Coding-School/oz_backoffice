@@ -14194,7 +14194,7 @@
           "admin-attendance"
         ],
         "summary": "Send Discord Test",
-        "description": "저장된 설정의 그 구분 DM 문구로 **요청한 운영진 본인**에게 `[시험]` DM을 보낸다(T31).\n직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`, DM이 막혔으면 422\n`discord_dm_blocked`, DM 구분이 아니면 422 `invalid_dm_category`.",
+        "description": "고른 고정 문구에 그 기수 설정 기준 예시 값을 넣어 **요청한 운영진 본인**에게 `[시험]` DM을\n보낸다(T31·T62 ⑥). 직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`, DM이 막혔으면\n422 `discord_dm_blocked`.",
         "operationId": "send_discord_test_api_v1_admin_cohorts__cohort_id__attendance_discord_test_post",
         "security": [
           {
@@ -21198,9 +21198,9 @@
       },
       "AttendanceDiscordTestRequest": {
         "properties": {
-          "category": {
-            "$ref": "#/components/schemas/LogCategory",
-            "description": "DM 문구 구분 (LATE_ENTRY·NO_ENTRY·EARLY_EXIT·BREAK_OVER_LIMIT·DAILY_BREAK_OVER_LIMIT)"
+          "template": {
+            "$ref": "#/components/schemas/DmTemplate",
+            "description": "고정 문구 (미입실·지각·휴식 복귀·1회 초과 첫 번째/두 번째부터·하루 초과·참여 시간 절반 미만·조퇴 예정·결석 예정·중도 퇴실, T62 ⑥)"
           },
           "student_id": {
             "anyOf": [
@@ -21218,7 +21218,7 @@
         },
         "type": "object",
         "required": [
-          "category"
+          "template"
         ],
         "title": "AttendanceDiscordTestRequest"
       },
@@ -21247,7 +21247,7 @@
           "field": {
             "type": "string",
             "title": "Field",
-            "description": "바뀐 칸 (DM 문구는 `dm_messages.LATE_ENTRY` 형식)"
+            "description": "바뀐 칸"
           },
           "label": {
             "type": "string",
@@ -21683,10 +21683,10 @@
             "title": "Slack Alerts Enabled",
             "description": "과정 Slack 알림 채널로 운영진 알림 (수업 중 확인 필요 즉시, T58)"
           },
-          "notify_discord": {
+          "student_dm_enabled": {
             "type": "boolean",
-            "title": "Notify Discord",
-            "description": "수강생 Discord DM"
+            "title": "Student Dm Enabled",
+            "description": "수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)"
           },
           "zep_log_channel_id": {
             "anyOf": [
@@ -21763,23 +21763,6 @@
             "minimum": 10.0,
             "title": "Break Limit Minutes",
             "description": "1회 휴식 제한(분, 10~30)"
-          },
-          "dm_messages": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "propertyNames": {
-              "enum": [
-                "LATE_ENTRY",
-                "NO_ENTRY",
-                "EARLY_EXIT",
-                "BREAK_OVER_LIMIT",
-                "DAILY_BREAK_OVER_LIMIT"
-              ]
-            },
-            "type": "object",
-            "title": "Dm Messages",
-            "description": "구분 5개 → 수강생 Discord DM 문구 (1,000자까지)"
           },
           "cohort_id": {
             "type": "string",
@@ -21832,7 +21815,7 @@
         "type": "object",
         "required": [
           "slack_alerts_enabled",
-          "notify_discord",
+          "student_dm_enabled",
           "zep_log_channel_id",
           "class_days",
           "entry_time",
@@ -21843,7 +21826,6 @@
           "lunch_end_time",
           "closed_days",
           "break_limit_minutes",
-          "dm_messages",
           "cohort_id",
           "configured",
           "revision",
@@ -21861,10 +21843,10 @@
             "title": "Slack Alerts Enabled",
             "description": "과정 Slack 알림 채널로 운영진 알림 (수업 중 확인 필요 즉시, T58)"
           },
-          "notify_discord": {
+          "student_dm_enabled": {
             "type": "boolean",
-            "title": "Notify Discord",
-            "description": "수강생 Discord DM"
+            "title": "Student Dm Enabled",
+            "description": "수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)"
           },
           "zep_log_channel_id": {
             "anyOf": [
@@ -21942,23 +21924,6 @@
             "title": "Break Limit Minutes",
             "description": "1회 휴식 제한(분, 10~30)"
           },
-          "dm_messages": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "propertyNames": {
-              "enum": [
-                "LATE_ENTRY",
-                "NO_ENTRY",
-                "EARLY_EXIT",
-                "BREAK_OVER_LIMIT",
-                "DAILY_BREAK_OVER_LIMIT"
-              ]
-            },
-            "type": "object",
-            "title": "Dm Messages",
-            "description": "구분 5개 → 수강생 Discord DM 문구 (1,000자까지)"
-          },
           "revision": {
             "type": "integer",
             "minimum": 0.0,
@@ -21969,7 +21934,7 @@
         "type": "object",
         "required": [
           "slack_alerts_enabled",
-          "notify_discord",
+          "student_dm_enabled",
           "zep_log_channel_id",
           "class_days",
           "entry_time",
@@ -21980,7 +21945,6 @@
           "lunch_end_time",
           "closed_days",
           "break_limit_minutes",
-          "dm_messages",
           "revision"
         ],
         "title": "AttendanceSettingsUpdateRequest"
@@ -31375,6 +31339,23 @@
         "title": "DisplayNamePreference",
         "description": "수강생에게 보일 이름 (A22). NICKNAME은 닉네임이 있을 때만 고를 수 있다."
       },
+      "DmTemplate": {
+        "type": "string",
+        "enum": [
+          "NO_ENTRY",
+          "LATE_ENTRY",
+          "BREAK_RETURN",
+          "BREAK_OVER_FIRST",
+          "BREAK_OVER_REPEAT",
+          "DAILY_BREAK_OVER",
+          "LOW_PARTICIPATION",
+          "EARLY_LEAVE",
+          "EARLY_ABSENT",
+          "MID_EXIT"
+        ],
+        "title": "DmTemplate",
+        "description": "수강생 DM 고정 문구 (사용자 확정 `docs/attendance_student_dm_templates.md`, T58 ⑧)."
+      },
       "EmailCodeRequest": {
         "properties": {
           "email": {
@@ -33696,21 +33677,6 @@
         },
         "type": "object",
         "title": "LivenessResponse"
-      },
-      "LogCategory": {
-        "type": "string",
-        "enum": [
-          "NORMAL_ENTRY",
-          "LATE_ENTRY",
-          "NO_ENTRY",
-          "NORMAL_EXIT",
-          "EARLY_EXIT",
-          "NORMAL_BREAK",
-          "BREAK_OVER_LIMIT",
-          "DAILY_BREAK_OVER_LIMIT"
-        ],
-        "title": "LogCategory",
-        "description": "DM 문구 구분 (T19). 알림 PR(AT-13)에서 새 확인 항목에 맞춰 다시 정한다(T37)."
       },
       "LoginRequest": {
         "properties": {
