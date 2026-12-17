@@ -1,7 +1,7 @@
 # 114. 출결 모듈 + 출결 설정 (FA-1)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #347
 - 관련 결정: `docs/decisions.md` F167·F168·F169, T19·T27·T29·T45·T58·T65
 - 계획: `docs/implement_plans/attendance_frontend.md` FA-1, §1(학사 › 과정 패널의 출결 Slack 알림 채널 줄)
 - 백엔드: [backend/202](../backend/202_attendance_settings_guide.md)(하루 기준 시각·미리 계산·추천 채널 이름, #346)
