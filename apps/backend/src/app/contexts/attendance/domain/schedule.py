@@ -179,3 +179,43 @@ class DaySchedule:
         else:
             hours = self.remaining_after(entered_at) // HOUR
         return BREAK_PER_HOUR * hours
+
+
+# ---------------------------------------------------------------- 설정 화면 '하루 흐름'
+GUIDE_DAY = date(2026, 1, 5)  # 계산에만 쓰는 아무 날 (한국은 일광 절약 시간이 없어 날짜와 무관)
+
+
+@dataclass(frozen=True, slots=True)
+class DayGuide:
+    """설정으로 계산한 하루 기준 시각 (자정부터 지난 분, 24:00 = 1440).
+
+    출결 설정 화면이 저장 전 값으로도 미리 보여 준다(규칙은 `DaySchedule` 하나).
+    """
+
+    watch_start_minute: int  # 감시 시작
+    zep_late_from_minute: int  # 이 시각부터 ZEP 입실 지연
+    late_entry_from_minute: int  # 이 시각부터 지각
+    late_cutoff_minute: int  # 지각 처리 마감 (이후 입실은 결석)
+    normal_checkout_from_minute: int  # 이 시각부터 정상 퇴실
+    checkout_deadline_minute: int  # 퇴실 마감 (이후는 늦은 퇴실)
+    training_minutes: int  # 소정훈련시간 (점심 제외)
+    daily_break_limit_minutes: int  # 1일 휴식 제한 (정상 입실 기준)
+
+    @classmethod
+    def of(cls, settings: AttendanceSettings) -> "DayGuide":
+        s = DaySchedule.of(settings, GUIDE_DAY)
+        midnight = at_minute(GUIDE_DAY, 0)
+
+        def minute(at: datetime) -> int:
+            return int((at - midnight) // timedelta(minutes=1))
+
+        return cls(
+            watch_start_minute=minute(s.watch_start),
+            zep_late_from_minute=minute(s.zep_late_from),
+            late_entry_from_minute=minute(s.late_entry_from),
+            late_cutoff_minute=minute(s.late_cutoff),
+            normal_checkout_from_minute=minute(s.normal_checkout_from),
+            checkout_deadline_minute=minute(s.checkout_deadline),
+            training_minutes=int(s.training_time // timedelta(minutes=1)),
+            daily_break_limit_minutes=int(s.daily_break_allowance(None) // timedelta(minutes=1)),
+        )

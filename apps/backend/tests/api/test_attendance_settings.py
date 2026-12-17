@@ -285,6 +285,79 @@ async def test_alert_staff_from_assignments(client: AsyncClient, admin: dict[str
     assert all(m["name"] for m in staff["assistants"] + staff["managers"])
 
 
+def preview_body(current: dict[str, Any], **changes: Any) -> dict[str, Any]:
+    return {k: v for k, v in body(current, **changes).items() if k != "revision"}
+
+
+@pytest.mark.usefixtures("http_client")
+async def test_day_guide_and_channel_suggestions(
+    client: AsyncClient, admin: dict[str, str]
+) -> None:
+    cohort = await create_cohort(code="PH", cohort_number=8)
+    current = (await client.get(url(cohort), headers=admin)).json()
+    assert current["channel_suggestions"] == {
+        "zep_log": "ph-8기-zep-monitoring",
+        "bootcamp_alert": "ph-출결알림",
+    }
+    assert current["day_guide"] == {
+        "watch_start_time": "09:00",
+        "zep_late_from_time": "10:11",
+        "late_entry_from_time": "10:11",
+        "late_cutoff_time": "14:55",
+        "normal_checkout_from_time": "18:40",
+        "checkout_deadline_time": "19:50",
+        "training_minutes": 470,
+        "daily_break_limit_minutes": 80,
+    }
+
+    preview = await client.post(
+        url(cohort, "settings/preview"),
+        json=preview_body(
+            current,
+            entry_time="09:00",
+            exit_time="18:00",
+            lunch_start_time="13:40",
+            lunch_end_time="14:40",
+            checkout_deadline_minutes=30,
+        ),
+        headers=admin,
+    )
+    assert preview.status_code == 200, preview.text
+    guide = preview.json()
+    assert guide["late_cutoff_time"] == "13:00"
+    assert guide["checkout_deadline_time"] == "18:30"
+    assert guide["training_minutes"] == 480
+    # 저장하지 않는다
+    again = (await client.get(url(cohort), headers=admin)).json()
+    assert again["configured"] is False
+    assert again["day_guide"]["late_cutoff_time"] == "14:55"
+
+    invalid = await client.post(
+        url(cohort, "settings/preview"),
+        json=preview_body(current, exit_time="10:05"),
+        headers=admin,
+    )
+    assert invalid.status_code == 422
+    assert invalid.json()["error"]["code"] == "invalid_attendance_settings"
+
+
+@pytest.mark.usefixtures("http_client")
+async def test_preview_permissions(client: AsyncClient, settings: Settings) -> None:
+    cohort, other = await create_cohort(), await create_cohort()
+    reader = await _staff(settings, {"attendance.settings.read"}, cohort_ids=(cohort.id,))
+    current = (await client.get(url(cohort), headers=reader)).json()
+    target = url(cohort, "settings/preview")
+    assert (await client.post(target, json=preview_body(current))).status_code == 401
+    assert (
+        await client.post(target, json=preview_body(current), headers=reader)
+    ).status_code == 200
+    assert (
+        await client.post(
+            url(other, "settings/preview"), json=preview_body(current), headers=reader
+        )
+    ).status_code == 403
+
+
 @pytest.mark.usefixtures("http_client")
 async def test_permissions(client: AsyncClient, app: FastAPI, settings: Settings) -> None:
     cohort, other = await create_cohort(), await create_cohort()

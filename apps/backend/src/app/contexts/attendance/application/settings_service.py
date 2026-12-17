@@ -16,7 +16,9 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Any, Protocol
 
+from app.contexts.attendance.domain.channel_names import alert_channel_name, zep_log_channel_name
 from app.contexts.attendance.domain.repositories import AttendanceSettingsRepository
+from app.contexts.attendance.domain.schedule import DayGuide
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.core.uow import UnitOfWork
@@ -90,6 +92,12 @@ class SettingsView:
     bootcamp_id: uuid.UUID
     bootcamp_channel_id: str | None
     alert_staff: AlertStaff
+    zep_log_channel_suggestion: str | None = None  # 이름 규칙대로의 채널 이름 (T27)
+    bootcamp_channel_suggestion: str | None = None
+
+    @property
+    def guide(self) -> DayGuide:
+        return DayGuide.of(self.settings)
 
 
 def _jsonable(value: Any) -> Any:
@@ -133,13 +141,25 @@ class AttendanceSettingsService:
     async def get(self, cohort_id: uuid.UUID) -> SettingsView:
         cohort = await self._cohort(cohort_id)
         current = await self._settings.get_by_cohort(cohort_id)
+        code = cohort.bootcamp_code
         return SettingsView(
             settings=current or AttendanceSettings(cohort_id=cohort_id),
             configured=current is not None,
             bootcamp_id=cohort.bootcamp_id,
             bootcamp_channel_id=cohort.slack_channel_id,
             alert_staff=await self._directory.alert_staff(cohort_id),
+            zep_log_channel_suggestion=(
+                zep_log_channel_name(code, cohort.cohort_number) if code else None
+            ),
+            bootcamp_channel_suggestion=alert_channel_name(code) if code else None,
         )
+
+    async def preview(self, cohort_id: uuid.UUID, values: dict[str, Any]) -> DayGuide:
+        """저장하지 않고 고친 값으로 하루 기준 시각을 계산한다(저장과 같은 검증, 422)."""
+        await self._cohort(cohort_id)
+        current = await self._settings.get_by_cohort(cohort_id)
+        base = current or AttendanceSettings(cohort_id=cohort_id)
+        return DayGuide.of(base.changed(values))
 
     async def save(
         self, cohort_id: uuid.UUID, values: dict[str, Any], *, revision: int, actor_id: uuid.UUID

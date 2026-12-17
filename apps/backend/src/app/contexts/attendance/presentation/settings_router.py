@@ -2,6 +2,7 @@
 
 GET  /admin/cohorts/{cohort_id}/attendance/settings     감시 설정 + 알림 담당 (settings.read)
 PUT  /admin/cohorts/{cohort_id}/attendance/settings     설정 저장, revision (settings.manage)
+POST /admin/cohorts/{cohort_id}/attendance/settings/preview  고친 값의 하루 기준 시각 (read)
 GET  /admin/cohorts/{cohort_id}/attendance/changes      설정 변경 이력 (settings.read, T29)
 POST /admin/cohorts/{cohort_id}/attendance/setup-check  저장된 설정 점검 (settings.read, T29)
 GET  /admin/bootcamps/{bootcamp_id}/attendance/slack-channel   과정 알림 채널 (settings.read)
@@ -47,6 +48,7 @@ from app.contexts.attendance.application.setup_check import (
     CheckKey,
     CheckState,
 )
+from app.contexts.attendance.domain.schedule import DayGuide
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
 )
@@ -204,6 +206,39 @@ class AttendanceAlertStaffResponse(BaseModel):
     )
 
 
+class AttendanceDayGuideResponse(BaseModel):
+    """설정으로 계산한 하루 기준 시각 ("HH:MM", 24:00까지). 규칙은 decisions T36·T39·T45."""
+
+    watch_start_time: str = Field(description="감시 시작 (일정 시작 1시간 전)")
+    zep_late_from_time: str = Field(description="이 시각부터 ZEP 입실 지연")
+    late_entry_from_time: str = Field(description="이 시각부터 지각 (시작 + 11분)")
+    late_cutoff_time: str = Field(description="지각 처리 마감 (이후 입실은 결석)")
+    normal_checkout_from_time: str = Field(description="이 시각부터 정상 퇴실 (종료 10분 전)")
+    checkout_deadline_time: str = Field(description="퇴실 마감 (이후는 늦은 퇴실)")
+    training_minutes: int = Field(description="소정훈련시간(분, 점심 제외)")
+    daily_break_limit_minutes: int = Field(description="1일 휴식 제한(분, 정상 입실 기준)")
+
+    @classmethod
+    def of(cls, guide: DayGuide) -> "AttendanceDayGuideResponse":
+        return cls(
+            watch_start_time=_label(guide.watch_start_minute),
+            zep_late_from_time=_label(guide.zep_late_from_minute),
+            late_entry_from_time=_label(guide.late_entry_from_minute),
+            late_cutoff_time=_label(guide.late_cutoff_minute),
+            normal_checkout_from_time=_label(guide.normal_checkout_from_minute),
+            checkout_deadline_time=_label(guide.checkout_deadline_minute),
+            training_minutes=guide.training_minutes,
+            daily_break_limit_minutes=guide.daily_break_limit_minutes,
+        )
+
+
+class AttendanceChannelSuggestionsResponse(BaseModel):
+    zep_log: str | None = Field(
+        description="이 기수 ZEP 로그 채널 추천 이름 (과정 코드 없으면 null)"
+    )
+    bootcamp_alert: str | None = Field(description="과정 알림 채널 추천 이름")
+
+
 class AttendanceSettingsResponse(AttendanceSettingsFields):
     cohort_id: uuid.UUID
     configured: bool = Field(description="저장된 설정이 있는지 (없으면 기본값)")
@@ -213,6 +248,10 @@ class AttendanceSettingsResponse(AttendanceSettingsFields):
     bootcamp_slack_channel_id: str | None = Field(description="과정 Slack 알림 채널 (과정별)")
     alert_staff: AttendanceAlertStaffResponse = Field(
         description="알림 담당 (담당 배정에서 계산, T4)"
+    )
+    day_guide: AttendanceDayGuideResponse = Field(description="저장된 설정의 하루 기준 시각")
+    channel_suggestions: AttendanceChannelSuggestionsResponse = Field(
+        description="채널 이름 규칙(T27)대로의 추천 이름 — 채널 고르기에서 맨 위에 보여 준다"
     )
 
     @classmethod
@@ -249,6 +288,11 @@ class AttendanceSettingsResponse(AttendanceSettingsFields):
             alert_staff=AttendanceAlertStaffResponse(
                 assistants=members(view.alert_staff.assistants),
                 managers=members(view.alert_staff.managers),
+            ),
+            day_guide=AttendanceDayGuideResponse.of(view.guide),
+            channel_suggestions=AttendanceChannelSuggestionsResponse(
+                zep_log=view.zep_log_channel_suggestion,
+                bootcamp_alert=view.bootcamp_channel_suggestion,
             ),
         )
 
@@ -375,6 +419,20 @@ async def save_settings(
         cohort_id, body.to_values(), revision=body.revision, actor_id=admin.id
     )
     return AttendanceSettingsResponse.of(view)
+
+
+@router.post(
+    "/cohorts/{cohort_id}/attendance/settings/preview", response_model=AttendanceDayGuideResponse
+)
+async def preview_settings(
+    cohort_id: uuid.UUID,
+    body: AttendanceSettingsFields,
+    _: CohortReader,
+    service: ServiceDep,
+) -> AttendanceDayGuideResponse:
+    """저장하지 않고 고친 값으로 하루 기준 시각을 계산한다. 저장과 같은 검증(422
+    `invalid_attendance_settings`)이며 아무것도 바꾸지 않는다."""
+    return AttendanceDayGuideResponse.of(await service.preview(cohort_id, body.to_values()))
 
 
 @router.get("/cohorts/{cohort_id}/attendance/changes", response_model=AttendanceChangePageResponse)

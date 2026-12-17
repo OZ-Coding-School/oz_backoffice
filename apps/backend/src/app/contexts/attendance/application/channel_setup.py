@@ -19,6 +19,10 @@ from app.contexts.attendance.application.settings_service import (
     AttendanceCohort,
     AttendanceSettingsService,
 )
+from app.contexts.attendance.domain.channel_names import (
+    alert_channel_name,
+    zep_log_channel_name,
+)
 from app.contexts.attendance.domain.messaging import (
     DirectoryChannel,
     MessagingError,
@@ -35,14 +39,6 @@ from app.shared.errors import (
 
 NO_SLACK_ID = "no_slack_id"
 FORBIDDEN_ERRORS = frozenset({"restricted_action", "missing_scope", "not_allowed_token_type"})
-
-
-def alert_channel_name(bootcamp_code: str) -> str:
-    return f"{bootcamp_code.lower()}-출결알림"
-
-
-def zep_log_channel_name(bootcamp_code: str, cohort_number: int) -> str:
-    return f"{bootcamp_code.lower()}-{cohort_number}기-zep-monitoring"
 
 
 @dataclass(frozen=True, slots=True)
