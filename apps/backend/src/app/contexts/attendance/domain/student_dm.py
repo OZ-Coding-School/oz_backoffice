@@ -15,7 +15,9 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
+from app.contexts.attendance.domain.alerts import TYPE_LABELS
 from app.contexts.attendance.domain.enums import (
+    CHECK_DM_KINDS,
     BreakKind,
     CheckResult,
     CheckStatus,
@@ -26,7 +28,7 @@ from app.contexts.attendance.domain.enums import (
 from app.contexts.attendance.domain.history_check import HistoryRecord
 from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow, minutes
-from app.shared.time import KST
+from app.shared.time import KST, business_date
 
 NAME = "이름"
 NO_ENTRY_WINDOW = timedelta(minutes=5)  # 미입실 DM은 지각 경계 분에서 5분 안에만 (T62 ④)
@@ -64,6 +66,12 @@ _EARLY_NOTES = (
     "상황이라면 운영진에게 즉시 상황을 공유해주세요."
 )
 _HEAD = "## [오즈코딩스쿨 {날짜} {요일} 출결 안내]\n\n"
+_CHECK_HEAD = "## [오즈코딩스쿨 {날짜} {요일} 출결 관련 처리 알림]\n\n"
+_ASK_MORE = "해당사항과 관련하여 추가 안내나 상담이 필요하신 경우 운영진에게 문의해 주세요."
+_WARNING_MONTH_NOTES = (
+    "-# - 경고는 월 단위로 누적, 초기화됩니다.\n"
+    "-# - 월별 경고 2회 이상 누적되는 경우 출석 관리 규정에 따라 외출 처리될 수 있습니다."
+)
 _ASK = "해당사항과 관련되어 안내가 필요하시다면 운영진에게 문의해주세요."
 
 TEMPLATES: dict[DmTemplate, str] = {
@@ -180,7 +188,59 @@ TEMPLATES: dict[DmTemplate, str] = {
         "-# - 네트워크 장애, 장비 결함 등의 이슈로 부득이하게 ZEP 접속이 어려운 상황이라면 "
         "운영진에게 즉시 상황을 공유해 주세요."
     ),
+    # ------------------------------------------------ 운영진 처리 결과 (T63)
+    DmTemplate.BREAK_TREATED: (
+        _CHECK_HEAD + "{이름} 님,\n"
+        "출석 관리 규정에 따라 {사유 발생일} {퇴실 시각} ~ {재입실 시각}에 ZEP 퇴실 부터 ZEP "
+        "재입실까지 소요된 시간({재입실 소요 시간}분)이 휴식 시간으로 처리되었음을 "
+        "알려드립니다.\n\n"
+        "- 휴식 처리된 시간: {재입실 소요 시간}분\n"
+        "- 남은 휴식 시간: {남은 휴식 시간}분\n\n" + _ASK + "\n\n"
+        "-# - 수업 시간 중 ZEP 퇴실 ~ 재입실 시간은 1회 휴식 제한 기준({1회 휴식 제한}분) 이내이면 "
+        "휴식으로 처리되고, 넘으면 운영진이 확인 후 처리합니다.\n" + _COUNT_NOTE
+    ),
+    DmTemplate.BREAK_WARNED: (
+        _CHECK_HEAD + "{이름} 님,\n"
+        "{사유 발생일} {퇴실 시각} ~ {재입실 시각} ZEP 퇴실 시간({퇴실 시간}분)이 1회 휴식 제한 "
+        "기준({1회 휴식 제한}분)을 넘어, 운영진 검토 결과 휴식 시간으로 처리하고 경고 1회를 "
+        "부여하였음을 알려드립니다.\n\n"
+        "- 휴식 처리된 시간: {퇴실 시간}분\n"
+        "- 남은 휴식 시간: {남은 휴식 시간}분\n"
+        "- 이번 달 경고 누적: {이번달 경고 횟수 합계}회\n\n"
+        "{외출 예정 안내}"
+        + "해당사항과 관련되어 안내가 필요하시다면 운영진에게 문의해 주세요.\n\n"
+        + _WARNING_MONTH_NOTES
+    ),
+    DmTemplate.WARNING_CANCELED: (
+        _CHECK_HEAD + "{이름} 님,\n"
+        "{사유 발생일} {휴식 시작 시각} ~ {휴식 종료 시각} 1회 휴식 제한 초과 건을 운영진이 "
+        "검토한 결과 경고를 취소하였음을 알려드립니다.\n\n"
+        "- 경고 취소 사유: {사유}\n"
+        "- 이번 달 경고 누적: {이번달 경고 횟수 합계}회\n\n"
+        "{외출 예정 취소 안내}" + "해당사항과 관련되어 안내가 필요하시다면 운영진에게 문의해 "
+        "주세요.\n\n" + _WARNING_MONTH_NOTES
+    ),
+    DmTemplate.NO_CORRECTION: (
+        _CHECK_HEAD + "{이름} 님,\n"
+        "{사유 발생일} {이력 이름}({발생 시각}) 건을 운영진이 출결 관리 규정을 바탕으로 검토한 "
+        "결과, 출결 정정 없이 처리하였음을 알려드립니다.\n"
+        "앞서 안내드린 {예정 출결} 처리 예정은 적용되지 않습니다.\n\n"
+        "- 검토 사유: {사유}\n\n" + _ASK_MORE
+    ),
 }
+
+# 수강생에게 출결 처리 '예정'을 알린 문구 → 예정 출결 (정정 불필요 DM 대상, T60 ⑪·T63)
+PREDICTED: dict[DmTemplate, str] = {
+    DmTemplate.LATE_ENTRY: "지각",
+    DmTemplate.BREAK_OVER_REPEAT: "외출",
+    DmTemplate.DAILY_BREAK_OVER: "외출",
+    DmTemplate.LOW_PARTICIPATION: "결석",
+    DmTemplate.EARLY_LEAVE: "조퇴",
+    DmTemplate.EARLY_ABSENT: "결석",
+}
+OUTING = "외출"
+PREDICTED_KEY = "예정 출결"  # 정정 불필요 DM에 채울 값 (확인할 때 정함)
+RELEASED_KEY = "외출 예정 취소 안내"  # 경고 취소 DM에 채울 값 (확인할 때 정함)
 
 # 판정 히스토리 → DM (T58 ⑦·T60)
 HISTORY_DMS: dict[HistoryType, DmKind] = {
@@ -212,9 +272,14 @@ class DmTrigger:
     break_id: uuid.UUID | None = None
     student_id: uuid.UUID | None = None  # 미입실 (근거 히스토리가 없다)
     expires_at: datetime | None = None  # 이 시각이 지나면 보내지 않는다 (미입실)
+    values: tuple[tuple[str, str], ...] = ()  # 만들 때 정한 문구 값 (처리 결과)
 
     @property
     def key(self) -> str:
+        if self.kind is DmKind.NO_CORRECTION:
+            return f"{self.kind.value}:{self.history_id}"  # 처음 확인할 때 한 번
+        if self.kind in CHECK_DM_KINDS:
+            return f"{self.kind.value}:{self.history_id}:{self.at.isoformat()}"  # 고를 때마다
         if self.history_id is not None:
             return str(self.history_id)
         if self.break_id is not None:
@@ -265,12 +330,15 @@ class DmContext:
     break_id: uuid.UUID | None = None
     exit_checks: Mapping[uuid.UUID, HistoryRecord] = field(default_factory=dict)
     low_participation_sent: bool = False  # 그날 '참여 시간 절반 미만' DM을 이미 만듦
+    month_warnings: int = 0  # 그 날짜가 든 달의 지금 경고 수 (경고 취소)
+    preset: Mapping[str, str] = field(default_factory=dict)  # 만들 때 정한 값
 
 
 @dataclass(frozen=True, slots=True)
 class BuiltDm:
     template: DmTemplate
     values: dict[str, str]
+    predicted: str | None = None  # 이 DM이 알린 예정 출결 (보낸 뒤 기록, 정정 불필요 DM 대상)
 
 
 def build(ctx: DmContext) -> BuiltDm | str:
@@ -279,6 +347,8 @@ def build(ctx: DmContext) -> BuiltDm | str:
     values = _base(s.day, s)
     values["1일 휴식 제한"] = str(_allowance(ctx))
     kind, h = ctx.kind, ctx.history
+    if kind in CHECK_DM_KINDS:
+        return _build_check(ctx, values)
     if kind is DmKind.NO_ENTRY:
         values["시각"] = clock(s.zep_grace_deadline)
         return BuiltDm(DmTemplate.NO_ENTRY, values)
@@ -295,7 +365,7 @@ def build(ctx: DmContext) -> BuiltDm | str:
     if kind is DmKind.LATE_ENTRY:
         values["ZEP 입실 시각"] = clock(h.occurred_at)
         values["남은 휴식 시간"] = str(_minutes_of(s.daily_break_allowance(h.occurred_at)))
-        return BuiltDm(DmTemplate.LATE_ENTRY, values)
+        return _built(DmTemplate.LATE_ENTRY, values)
     if kind is DmKind.BREAK_OVER:
         row = h.interval
         if row is None or row.over_limit_seq is None:
@@ -305,16 +375,16 @@ def build(ctx: DmContext) -> BuiltDm | str:
         values["이번달 기존 경고 횟수"] = str(row.over_limit_seq - 1)
         values["이번달 경고 횟수 합계"] = str(row.over_limit_seq)
         first = row.over_limit_seq == 1
-        return BuiltDm(
+        return _built(
             DmTemplate.BREAK_OVER_FIRST if first else DmTemplate.BREAK_OVER_REPEAT, values
         )
     if kind is DmKind.DAILY_BREAK_OVER:
         values["휴식 시간 합계"] = str(_break_total(ctx, ctx.at))
-        return BuiltDm(DmTemplate.DAILY_BREAK_OVER, values)
+        return _built(DmTemplate.DAILY_BREAK_OVER, values)
     if kind is DmKind.LOW_PARTICIPATION:
         values.update(_participation(ctx, ctx.at))
         values["근거목록"] = evidence(ctx, ctx.at)
-        return BuiltDm(DmTemplate.LOW_PARTICIPATION, values)
+        return _built(DmTemplate.LOW_PARTICIPATION, values)
     if kind is DmKind.EARLY_EXIT:
         at = min(ctx.at, s.end)
         values.update(_participation(ctx, at))
@@ -323,22 +393,108 @@ def build(ctx: DmContext) -> BuiltDm | str:
         if _low(ctx, at):
             if ctx.low_participation_sent:
                 return "low_participation_sent"
-            return BuiltDm(DmTemplate.EARLY_ABSENT, values)
-        return BuiltDm(DmTemplate.EARLY_LEAVE, values)
+            return _built(DmTemplate.EARLY_ABSENT, values)
+        return _built(DmTemplate.EARLY_LEAVE, values)
     values["퇴실 시각"] = clock(h.occurred_at)
     return BuiltDm(DmTemplate.MID_EXIT, values)
+
+
+def _built(template: DmTemplate, values: dict[str, str]) -> BuiltDm:
+    return BuiltDm(template, values, PREDICTED.get(template))
+
+
+def _build_check(ctx: DmContext, values: dict[str, str]) -> BuiltDm | str:
+    """운영진 처리 결과 (T63). 머리는 처리한 날, 본문은 사유 발생일.
+
+    보낼 때 처리가 그대로인지 본다(다시 골랐으면 보내지 않음)."""
+    h, kind = ctx.history, ctx.kind
+    if h is None:
+        return "history_missing"
+    values.update(_day_values(business_date(ctx.at)))
+    values["사유 발생일"] = day_label(h.attend_date)
+    values.update(ctx.preset)
+    if kind is DmKind.NO_CORRECTION:
+        if (
+            h.check_status is not CheckStatus.DONE
+            or h.check_result is not CheckResult.NO_CORRECTION
+        ):
+            return "result_changed"
+        values["이력 이름"] = TYPE_LABELS[h.type]
+        values["발생 시각"] = clock(h.occurred_at)
+        values["사유"] = h.memo or ""
+        return BuiltDm(DmTemplate.NO_CORRECTION, values)
+    row = h.interval
+    if row is None:
+        return "break_missing"
+    if kind is DmKind.WARNING_CANCELED:
+        if row.over_limit_seq is not None:
+            return "warning_restored"
+        values["휴식 시작 시각"] = clock(row.started_at)
+        values["휴식 종료 시각"] = clock(row.ended_at) if row.ended_at else "현재"
+        values["사유"] = h.memo or ""
+        values["이번달 경고 횟수 합계"] = str(ctx.month_warnings)
+        values.setdefault(RELEASED_KEY, "")
+        return BuiltDm(DmTemplate.WARNING_CANCELED, values)
+    if row.ended_at is None:
+        return "break_missing"
+    warned = row.over_limit_seq is not None
+    if not row.counted_as_break or warned != (kind is DmKind.BREAK_WARNED):
+        return "treatment_changed"
+    rest = str(max(0, _allowance(ctx) - _break_total(ctx, ctx.at)))
+    values["퇴실 시각"] = clock(row.started_at)
+    values["재입실 시각"] = clock(row.ended_at)
+    values["남은 휴식 시간"] = rest
+    if kind is DmKind.BREAK_TREATED:
+        values["재입실 소요 시간"] = str(row.minutes)
+        return BuiltDm(DmTemplate.BREAK_TREATED, values)
+    seq = row.over_limit_seq or 0
+    values["퇴실 시간"] = str(row.minutes)
+    values["이번달 경고 횟수 합계"] = str(seq)
+    outing = seq >= 2
+    values["외출 예정 안내"] = (
+        f"이번 달 경고 누적 {seq}회로 출석 관리 규정에 따라 {values['사유 발생일']} 출석이 "
+        "외출로 처리될 예정입니다.\n"
+        if outing
+        else ""
+    )
+    return BuiltDm(DmTemplate.BREAK_WARNED, values, OUTING if outing else None)
+
+
+def released_notice(rows: Sequence[IntervalRow]) -> str:
+    """경고 취소로 '외출 예정'이 풀린 휴식 초과 건 안내 (T63 ⑩). 없으면 빈 문자열."""
+    if not rows:
+        return ""
+    lines = "\n".join(
+        f"- {_short_day(r.started_at)} {clock(r.started_at)} ~ "
+        f"{clock(r.ended_at) if r.ended_at else '현재'} ({r.minutes}분)"
+        for r in sorted(rows, key=lambda r: r.started_at)
+    )
+    return (
+        "이번 경고 취소로 앞서 외출 처리 예정으로 안내드린 아래 휴식 초과 건은 외출 처리 예정이 "
+        "취소됩니다.\n" + lines + "\n\n"
+    )
 
 
 def clock(at: datetime) -> str:
     return at.astimezone(KST).strftime("%H:%M")
 
 
+def day_label(day: date) -> str:
+    """'2026.12.16 (수)'."""
+    return f"{day:%Y.%m.%d} ({WEEKDAYS[day.weekday()]})"
+
+
+def _short_day(at: datetime) -> str:
+    day = at.astimezone(KST).date()
+    return f"{day:%m.%d} ({WEEKDAYS[day.weekday()]})"
+
+
+def _day_values(day: date) -> dict[str, str]:
+    return {"날짜": day.strftime("%Y.%m.%d"), "요일": f"({WEEKDAYS[day.weekday()]})"}
+
+
 def _base(day: date, schedule: DaySchedule) -> dict[str, str]:
-    return {
-        "날짜": day.strftime("%Y.%m.%d"),
-        "요일": f"({WEEKDAYS[day.weekday()]})",
-        "1회 휴식 제한": str(_minutes_of(schedule.break_limit)),
-    }
+    return {**_day_values(day), "1회 휴식 제한": str(_minutes_of(schedule.break_limit))}
 
 
 def _minutes_of(value: timedelta) -> int:
@@ -486,6 +642,55 @@ def sample_values(template: DmTemplate, schedule: DaySchedule) -> dict[str, str]
     if template is DmTemplate.EARLY_LEAVE:
         values["참여 시간"] = str(training - 90)
         values["미참여 시간"] = "90"
+    if template in _CHECK_TEMPLATES:
+        values.update(_check_samples(template, s, limit))
+    return values
+
+
+_CHECK_TEMPLATES = frozenset(
+    {
+        DmTemplate.BREAK_TREATED,
+        DmTemplate.BREAK_WARNED,
+        DmTemplate.WARNING_CANCELED,
+        DmTemplate.NO_CORRECTION,
+    }
+)
+
+
+def _check_samples(template: DmTemplate, s: DaySchedule, limit: int) -> dict[str, str]:
+    """처리 결과 예시: 사유 발생일은 그날, 머리는 다음 날 처리한 것처럼."""
+    out = s.start + timedelta(hours=4)
+    back = out + timedelta(minutes=limit + 15)
+    over = s.start + timedelta(hours=2)
+    values = {
+        **_day_values(s.day + timedelta(days=1)),
+        "사유 발생일": day_label(s.day),
+        "퇴실 시각": clock(out),
+        "재입실 시각": clock(back),
+        "재입실 소요 시간": str(limit + 15),
+        "퇴실 시간": str(limit + 15),
+        "남은 휴식 시간": "20",
+        "이번달 경고 횟수 합계": "2",
+        "휴식 시작 시각": clock(over),
+        "휴식 종료 시각": clock(over + timedelta(minutes=limit + 8)),
+        "사유": "네트워크 장애로 확인되어 운영진이 처리했습니다.",
+        "이력 이름": TYPE_LABELS[HistoryType.ZEP_LATE_ENTRY],
+        "발생 시각": clock(s.start + timedelta(minutes=35)),
+        PREDICTED_KEY: "지각",
+        RELEASED_KEY: "",
+    }
+    if template is DmTemplate.BREAK_WARNED:
+        values["외출 예정 안내"] = (
+            f"이번 달 경고 누적 2회로 출석 관리 규정에 따라 {values['사유 발생일']} 출석이 "
+            "외출로 처리될 예정입니다.\n"
+        )
+    if template is DmTemplate.WARNING_CANCELED:
+        values["이번달 경고 횟수 합계"] = "1"
+        values[RELEASED_KEY] = (
+            "이번 경고 취소로 앞서 외출 처리 예정으로 안내드린 아래 휴식 초과 건은 외출 처리 "
+            f"예정이 취소됩니다.\n- {_short_day(over)} {clock(over)} ~ "
+            f"{clock(over + timedelta(minutes=limit + 8))} ({limit + 8}분)\n\n"
+        )
     return values
 
 

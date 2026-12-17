@@ -58,6 +58,8 @@ class FakeDeliveries:
     requested: list[uuid.UUID] = field(default_factory=list)
     dms: list[DmJob] = field(default_factory=list)
     dm_triggers: list[DmTrigger] = field(default_factory=list)
+    recorded: dict[str, tuple[str, str | None]] = field(default_factory=dict)  # 보낸 DM 문구
+    predicted: dict[uuid.UUID, str] = field(default_factory=dict)  # 히스토리별 알린 예정 출결
 
     async def enqueue_alerts(self, day: date, now: datetime) -> int:
         self.enqueued_for.append(day)
@@ -103,6 +105,12 @@ class FakeDeliveries:
 
     async def claim_dm(self, now: datetime) -> DmJob | None:
         return self.dms.pop(0) if self.dms else None
+
+    async def record_dm(self, delivery_id: str, template: str, predicted: str | None) -> None:
+        self.recorded[delivery_id] = (template, predicted)
+
+    async def predicted_dms(self, history_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
+        return {h: self.predicted[h] for h in history_ids if h in self.predicted}
 
     async def request_updates(self, history_ids: Sequence[uuid.UUID], now: datetime) -> None:
         self.requested.extend(history_ids)

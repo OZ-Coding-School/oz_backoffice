@@ -211,6 +211,14 @@ class DeliveryStore(DmQueue, Protocol):
 
     async def claim_dm(self, now: datetime) -> DmJob | None: ...
 
+    async def record_dm(self, delivery_id: str, template: str, predicted: str | None) -> None:
+        """보낸 수강생 DM의 문구와 알린 예정 출결을 남긴다 (정정 불필요 DM 대상, T63)."""
+        ...
+
+    async def predicted_dms(self, history_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
+        """히스토리별로 보낸 수강생 DM이 알린 예정 출결(가장 최근)."""
+        ...
+
     async def request_updates(self, history_ids: Sequence[uuid.UUID], now: datetime) -> None:
         """이 히스토리들의 보낸 알림을 다시 그리도록 예약한다 (처리 줄·버튼, T58 ④)."""
         ...

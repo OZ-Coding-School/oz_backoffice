@@ -66,6 +66,10 @@ class FakeHistories:
     rows: dict[uuid.UUID, HistoryRecord] = field(default_factory=dict)
     intervals: list[IntervalRow] = field(default_factory=list)
     ready: datetime | None = None
+    warnings: list[IntervalRow] = field(default_factory=list)
+
+    async def month_warnings(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
+        return list(self.warnings)
 
     async def get_history(
         self, cohort_id: uuid.UUID, history_id: uuid.UUID, *, lock: bool = False
@@ -160,6 +164,7 @@ class Env:
         break_id: uuid.UUID | None = None,
         expires_at: datetime | None = None,
         attempts: int = 1,
+        values: tuple[tuple[str, str], ...] = (),
     ) -> DmJob:
         if history is not None:
             self.histories.rows[history.id] = history
@@ -174,6 +179,7 @@ class Env:
             expires_at=expires_at,
             attempts=attempts,
             claimed_at=self.clock.now(),
+            values=values,
         )
         self.deliveries.dms.append(job)
         return job
@@ -426,3 +432,76 @@ async def test_planner_skips(now: datetime, setup: str | None) -> None:
         env.directory.holidays = {DAY}
     assert await env.enqueue() == 0
     assert env.deliveries.dm_triggers == []
+
+
+# ---------------------------------------------------------------- 처리 결과 (T63)
+def checked_exit(*, seq: int | None = None) -> HistoryRecord:
+    interval = IntervalRow(
+        id=uuid.uuid4(),
+        kind=BreakKind.ZEP_EXIT,
+        started_at=kst(14),
+        start=SlackRef("1", "퇴장"),
+        ended_at=kst(14, 30),
+        end=SlackRef("2", "카메라 ON"),
+        minutes=30,
+        counted_as_break=True,
+        over_limit_seq=seq,
+    )
+    return HistoryRecord(
+        id=uuid.uuid4(),
+        cohort_id=COHORT,
+        student_id=KIM,
+        attend_date=DAY,
+        type=HistoryType.EXIT_OVER_LIMIT,
+        occurred_at=kst(14, 20),
+        interval=interval,
+        needs_check=True,
+        check_status=CheckStatus.DONE,
+        check_result=CheckResult.NO_CORRECTION,
+        memo="장애",
+    )
+
+
+async def test_result_dm_next_day_uses_reason_day_and_records_prediction() -> None:
+    env = Env(kst(10, 5, day=17))  # 다음 날 처리, 처리한 그날 안
+    history = checked_exit(seq=2)
+    env.histories.intervals = [history.interval]  # type: ignore[list-item]  # 구간 있음
+    job = env.queue(DmKind.BREAK_WARNED, kst(10, 0, day=17), history=history)
+    assert await env.run() == {"SENT": 1}  # 확인 완료 히스토리여도 처리 결과는 보냄
+    ((_, content),) = env.discord.sent
+    assert content.startswith("## [오즈코딩스쿨 2026.12.17 (목) 출결 관련 처리 알림]")
+    assert "2026.12.16 (수) 14:00 ~ 14:30 ZEP 퇴실 시간(30분)" in content
+    assert env.deliveries.recorded == {job.id: ("BREAK_WARNED", "외출")}
+
+
+async def test_result_dm_after_processing_day_is_canceled() -> None:
+    env = Env(kst(0, 1, day=18))
+    env.queue(DmKind.BREAK_TREATED, kst(23, 50, day=17), history=checked_exit())
+    assert await env.run() == {"CANCELLED": 1}
+    assert env.outcome().error == "day_passed"
+
+
+async def test_instant_dm_records_template_without_prediction() -> None:
+    env = Env(console=True)
+    job = env.queue(DmKind.MID_EXIT, kst(15), history=late_history())
+    await env.run()
+    assert env.deliveries.recorded == {job.id: ("MID_EXIT", None)}
+    late = env.queue(DmKind.LATE_ENTRY, kst(10, 30), history=late_history())
+    await env.run()
+    assert env.deliveries.recorded[late.id] == ("LATE_ENTRY", "지각")
+
+
+async def test_warning_canceled_counts_month_warnings() -> None:
+    env = Env(kst(16))
+    history = checked_exit()
+    env.histories.warnings = [checked_exit(seq=1).interval]  # type: ignore[list-item]
+    env.queue(
+        DmKind.WARNING_CANCELED,
+        kst(15, 59),
+        history=history,
+        values=(("외출 예정 취소 안내", ""),),
+    )
+    assert await env.run() == {"SENT": 1}
+    ((_, content),) = env.discord.sent
+    assert "- 이번 달 경고 누적: 1회" in content
+    assert "- 경고 취소 사유: 장애" in content

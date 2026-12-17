@@ -25,6 +25,7 @@ from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
     AttendanceDeliveryModel,
     AttendanceHistoryModel,
+    AttendanceSettingsModel,
 )
 from app.contexts.attendance.infrastructure.repositories import TortoiseZepRecordStore
 from app.contexts.audit.infrastructure.models import AuditLogModel
@@ -380,3 +381,98 @@ async def test_check_requests_slack_alert_update(
     await sent.refresh_from_db()
     assert sent.update_due_at is not None
     assert app.state.attendance_alerts.kicks == 1
+
+
+# ---------------------------------------------------------------- 처리 결과 수강생 DM (T63)
+async def _dms(student: Student) -> list[tuple[str, uuid.UUID, dict[str, Any]]]:
+    rows = await AttendanceDeliveryModel.filter(
+        kind=DeliveryKind.STUDENT_DM, student_id=student.id
+    ).order_by("created_at", "id")
+    return [
+        (r.message["kind"], r.history_id, r.message.get("values", {}))  # type: ignore[attr-defined]
+        for r in rows
+    ]
+
+
+async def test_check_enqueues_result_dms(client: AsyncClient, admin: dict[str, str]) -> None:
+    cohort = await create_cohort("AH", cohort_number=7)
+    await AttendanceSettingsModel.create(cohort_id=cohort.id, student_dm_enabled=True)
+    kim = await _student(cohort)
+    _, exit_ = await _day(kim)
+    away = await _history(kim, HistoryType.EXIT_OVER_LIMIT)
+
+    async def post(history_id: uuid.UUID, **body: str) -> None:
+        res = await client.post(
+            url(cohort, history_id, "/check"), json={"memo": "확인", **body}, headers=admin
+        )
+        assert res.status_code == 200, res.json()
+
+    await post(away.id, break_treatment="BREAK")
+    await post(away.id, break_treatment="BREAK")  # 같은 것을 다시 고르면 바뀐 게 없어 DM 없음
+    await post(away.id, break_treatment="NOT_BREAK")  # 휴식 아님은 DM 없음
+    await post(away.id, break_treatment="BREAK_WITH_WARNING")
+    await post(away.id, break_treatment="BREAK")  # 경고가 빠짐 → 경고 취소 한 통
+    assert [(kind, history) for kind, history, _ in await _dms(kim)] == [
+        ("BREAK_TREATED", away.id),
+        ("BREAK_WARNED", away.id),
+        ("WARNING_CANCELED", away.id),
+    ]
+    assert (await AttendanceBreakModel.get(id=exit_.id)).counted_as_break
+
+
+async def test_warning_cancel_lists_released_outing_and_no_correction(
+    client: AsyncClient, admin: dict[str, str]
+) -> None:
+    cohort = await create_cohort("AH", cohort_number=7)
+    await AttendanceSettingsModel.create(cohort_id=cohort.id, student_dm_enabled=True)
+    kim = await _student(cohort)
+    camera, exit_ = await _day(kim)
+    await AttendanceBreakModel.filter(id=camera.id).update(over_limit_seq=1)
+    camera_over = await _history(kim, HistoryType.BREAK_OVER_LIMIT)
+    await AttendanceHistoryModel.filter(id=camera_over.id).update(
+        needs_check=True, check_status="PENDING"
+    )
+    away = await _history(kim, HistoryType.EXIT_OVER_LIMIT)
+
+    async def post(history_id: uuid.UUID, **body: str) -> None:
+        res = await client.post(
+            url(cohort, history_id, "/check"), json={"memo": "장애", **body}, headers=admin
+        )
+        assert res.status_code == 200, res.json()
+
+    await post(away.id, break_treatment="BREAK_WITH_WARNING")  # 그달 두 번째 → 외출 예정
+    (warned,) = await AttendanceDeliveryModel.filter(kind=DeliveryKind.STUDENT_DM)
+    await AttendanceDeliveryModel.filter(id=warned.id).update(
+        status=DeliveryStatus.SENT, message={**warned.message, "predicted": "외출"}
+    )
+    exit_over = await AttendanceHistoryModel.get(
+        type=HistoryType.BREAK_OVER_LIMIT, attendance_break_id=exit_.id
+    )
+
+    await post(camera_over.id, warning="CANCEL")  # 앞 경고 취소 → 퇴실 구간이 첫 번째로
+    kind, history, values = (await _dms(kim))[-1]
+    assert (kind, history) == ("WARNING_CANCELED", camera_over.id)
+    assert values["외출 예정 취소 안내"] == (
+        "이번 경고 취소로 앞서 외출 처리 예정으로 안내드린 아래 휴식 초과 건은 외출 처리 예정이 "
+        "취소됩니다.\n- 12.10 (목) 14:00 ~ 14:30 (30분)\n\n"
+    )
+
+    await post(exit_over.id, warning="KEEP")  # 외출 예정을 받은 건을 처음 확인 → 정정 불필요 DM
+    kind, history, values = (await _dms(kim))[-1]
+    assert (kind, history, values) == ("NO_CORRECTION", exit_over.id, {"예정 출결": "외출"})
+    await post(exit_over.id, warning="KEEP")  # 두 번째 확인은 다시 보내지 않음
+    assert len(await _dms(kim)) == 3
+
+
+async def test_no_result_dm_when_dm_off(client: AsyncClient, admin: dict[str, str]) -> None:
+    cohort = await create_cohort("AH", cohort_number=7)
+    kim = await _student(cohort)
+    await _day(kim)
+    away = await _history(kim, HistoryType.EXIT_OVER_LIMIT)
+    res = await client.post(
+        url(cohort, away.id, "/check"),
+        json={"memo": "확인", "break_treatment": "BREAK"},
+        headers=admin,
+    )
+    assert res.status_code == 200
+    assert await _dms(kim) == []

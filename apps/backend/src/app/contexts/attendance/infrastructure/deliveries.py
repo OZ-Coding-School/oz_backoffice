@@ -92,6 +92,22 @@ WHERE d.id = (
 RETURNING d.id, d.cohort_id, d.student_id, d.history_id, d.message, d.attempts, d.sending_at
 """
 
+_RECORD_DM = """
+UPDATE attendance_deliveries
+SET message = message || jsonb_build_object('template', $2::text, 'predicted', $3::text)
+WHERE id = $1 AND kind = 'STUDENT_DM'
+RETURNING id
+"""
+
+# 보낸 수강생 DM 중 '예정 출결'을 알린 것 (히스토리마다 가장 최근 하나)
+_PREDICTED_DMS = """
+SELECT DISTINCT ON (history_id) history_id, message->>'predicted' AS predicted
+FROM attendance_deliveries
+WHERE kind = 'STUDENT_DM' AND status = 'SENT' AND history_id = ANY($1::uuid[])
+  AND message->>'predicted' IS NOT NULL
+ORDER BY history_id, created_at DESC
+"""
+
 _EXPIRE = """
 UPDATE attendance_deliveries
 SET status = 'UNCERTAIN', error = 'lease_expired', lease_until = NULL,
@@ -164,12 +180,14 @@ WHERE id = $1 AND update_due_at = $2
 """
 
 
-def _dm_message(t: DmTrigger) -> dict[str, str]:
-    message = {"kind": t.kind.value, "at": t.at.isoformat()}
+def _dm_message(t: DmTrigger) -> dict[str, Any]:
+    message: dict[str, Any] = {"kind": t.kind.value, "at": t.at.isoformat()}
     if t.break_id is not None:
         message["break_id"] = str(t.break_id)
     if t.expires_at is not None:
         message["expires_at"] = t.expires_at.isoformat()
+    if t.values:
+        message["values"] = dict(t.values)
     return message
 
 
@@ -230,7 +248,17 @@ class TortoiseDeliveryStore:
             ),
             attempts=row["attempts"],
             claimed_at=row["sending_at"],
+            values=tuple(message.get("values", {}).items()),
         )
+
+    async def record_dm(self, delivery_id: str, template: str, predicted: str | None) -> None:
+        await _query(_RECORD_DM, [delivery_id, template, predicted])
+
+    async def predicted_dms(self, history_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
+        if not history_ids:
+            return {}
+        rows = await _query(_PREDICTED_DMS, [list(history_ids)])
+        return {row["history_id"]: row["predicted"] for row in rows}
 
     async def expire_leases(self, now: datetime) -> int:
         return len(await _query(_EXPIRE, [now, now.isoformat()]))
