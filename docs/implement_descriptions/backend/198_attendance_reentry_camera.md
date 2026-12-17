@@ -1,6 +1,6 @@
 # 198. 출결 재입실 기준: 카메라 ON까지 (AT-13c-1b)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #340
 - 관련 결정: `docs/decisions.md` **T62** ①②⑧ (T60 ⑥⑦·T61 ③ 변경)
 - 계획: `docs/implement_plans/attendance_backend.md` AT-13c-1b
