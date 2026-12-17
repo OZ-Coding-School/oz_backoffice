@@ -1,6 +1,6 @@
 # 197. 출결 판정 보완 (AT-13c-1)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #339
 - 관련 결정: `docs/decisions.md` **T60** ①②④~⑦⑬, **T61** ①~⑨
 - 계획: `docs/implement_plans/attendance_backend.md` AT-13c-1
