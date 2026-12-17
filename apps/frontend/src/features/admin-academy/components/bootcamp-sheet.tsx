@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { teamsQuery, type Team } from "@/features/admin-org/api";
+import { BootcampChannelRow } from "@/features/admin-attendance/components/bootcamp-channel-row";
 import { DiscardDialog } from "@/features/admin-org/components/shared";
 import { errorText } from "@/features/admin-org/text";
 import { hasPermission, type StaffAccess } from "@/features/staff/api";
@@ -27,7 +28,7 @@ const CRM_HELP =
   "디스코드 베이스캠프 역할부여가 최종 선발자를 읽고 '디코' 체크를 남기는 CRM 모집 Airtable Base예요. 주소의 app으로 시작하는 17자예요.";
 const CRM_PATTERN = /^app[A-Za-z0-9]{14}$/;
 
-/** 과정 패널 (F68·F74): 기본 정보(조회만)·운영(사용 여부·Airtable 별칭·담당 팀)·디스코드(CRM Base ID, FD-0) */
+/** 과정 패널 (F68·F74): 기본 정보(조회만)·운영(사용 여부·Airtable 별칭·담당 팀)·디스코드(CRM Base ID, FD-0)·출결 Slack 알림 채널(보기만) */
 export function BootcampSheet({
   bootcamp: b,
   access,
@@ -88,6 +89,7 @@ export function BootcampSheet({
               <PanelRow label="CRM 모집 Base ID" help={CRM_HELP}>
                 <span className="break-all">{b.crm_base_id ?? "—"}</span>
               </PanelRow>
+              {hasPermission(access, "attendance.settings.read") ? <BootcampChannelRow bootcampId={b.id} /> : null}
             </PanelSection>
           </div>
         )}
