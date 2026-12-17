@@ -306,7 +306,7 @@
 
 ### AT-14. 현황·히스토리 조회·운영 경고·전환 절차
 > T64: 미리 한꺼번에 만들지 않고 그 API를 쓰는 화면 PR(`attendance_frontend.md` FA-2~FA-6) 바로 앞에 백엔드 PR로 하나씩 끼운다. 아래는 T53 이전에 쓴 목록이라 세부는 그 화면 PR을 시작할 때 다시 정한다.
-#### AT-14a. 출결 설정 화면 보완 (T65, FA-1 앞) — PR 진행 중
+#### AT-14a. 출결 설정 화면 보완 (T65, FA-1 앞) — PR 진행 중 (#346)
 - 설정 조회 응답 `day_guide`(하루 기준 시각)·`channel_suggestions`(추천 채널 이름), `POST …/attendance/settings/preview` 고친 값의 하루 기준 시각(저장 안 함)
 
 - `GET …/attendance/status`: 수강생별 종합 상태·HRD QR 상태와 시각·ZEP 상태·카메라·진행 중 휴식 경과·오늘 휴식 누계/총량·이달 경고·미처리 확인 항목 수, 요약
