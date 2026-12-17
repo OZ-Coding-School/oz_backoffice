@@ -203,3 +203,4 @@
 | 199 | [출결 수강생 즉시 DM (AT-13c-2a)](199_attendance_student_dm_instant.md) | 완료 (#341) |
 | 200 | [출결 처리 결과 수강생 DM (AT-13c-2b-1)](200_attendance_dm_check_result.md) | 완료 (#342) |
 | 201 | [출결 정정 수강생 DM (AT-13c-2b-2)](201_attendance_dm_correction.md) | 완료 (#343) |
+| 202 | [출결 설정 화면 보완: 하루 기준 시각·추천 채널 이름 (AT-14a)](202_attendance_settings_guide.md) | PR 진행 중 |
