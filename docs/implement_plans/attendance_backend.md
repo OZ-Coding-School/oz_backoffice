@@ -305,6 +305,7 @@
 - **AT-13c-2b-2 정정 DM** — ✅ (#343): 만들 때(A-6~A-14 공통 형식, 근거 여럿이면 한 통)·요청 출결이 바뀐 수정(A-15)·취소(A-16), 처리한 그날 안, 시험 DM에 정정 문구
 
 ### AT-14. 현황·히스토리 조회·운영 경고·전환 절차
+> T64: 미리 한꺼번에 만들지 않고 그 API를 쓰는 화면 PR(`attendance_frontend.md` FA-2~FA-6) 바로 앞에 백엔드 PR로 하나씩 끼운다. 아래는 T53 이전에 쓴 목록이라 세부는 그 화면 PR을 시작할 때 다시 정한다.
 - `GET …/attendance/status`: 수강생별 종합 상태·HRD QR 상태와 시각·ZEP 상태·카메라·진행 중 휴식 경과·오늘 휴식 누계/총량·이달 경고·미처리 확인 항목 수, 요약
 - `GET …/attendance/days?from=&to=&student_id=`: 출결 히스토리(최종 출결·HRD·사유), `GET …/attendance/breaks?date=&student_id=`: 휴식 히스토리
 - `GET …/attendance/operations`: 운영 경고(ZEP 수신 없음, HRD 조회 실패·키 없음, HRD 미연결 수강생, 담당·채널 없음, 발송 문제, 작업 지연)
