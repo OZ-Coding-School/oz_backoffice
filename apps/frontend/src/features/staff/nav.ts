@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 
 import { DiscordIcon } from "@/components/icons/discord";
+import { ZepIcon } from "@/components/icons/zep";
 
 import { hasPermission, type StaffAccess } from "./api";
 
@@ -57,7 +58,6 @@ export interface StaffModule {
 
 /**
  * 운영진 모듈 (F3·F58): 만든 화면만 넣고 PR마다 모듈·메뉴를 더한다.
- * 범위 밖 모듈(출결 감시)은 넣지 않는다 (F15).
  */
 const MODULES: StaffModule[] = [
   {
@@ -94,7 +94,21 @@ const MODULES: StaffModule[] = [
       },
     ],
   },
-
+  {
+    key: "attendance",
+    label: "출결",
+    description: "기수 단위",
+    icon: ZepIcon,
+    // F167: 실시간 현황 · 출결 정정 · 발송 이력 · 출결 설정 (화면 PR마다 더한다)
+    items: [
+      {
+        to: "/admin/attendance/settings",
+        label: "출결 설정",
+        icon: SlidersHorizontal,
+        permissions: ["attendance.settings.read"],
+      },
+    ],
+  },
   {
     key: "mentoring",
     label: "멘토링",

@@ -298,6 +298,29 @@ describe("학사 > 과정·기수 (FE-17a)", () => {
     expect(within(sheet).queryByText("담당 팀")).not.toBeInTheDocument();
   });
 
+  it("출결 설정 조회 권한이 있으면 과정의 출결 Slack 알림 채널을 이름으로 보여 준다 (FA-1)", async () => {
+    mockApi({ codes: ["academy.bootcamp.read", "academy.cohort.read", "attendance.settings.read"] });
+    server.use(
+      http.get(apiUrl("/api/v1/admin/bootcamps/{bootcamp_id}/attendance/slack-channel"), () =>
+        HttpResponse.json({ bootcamp_id: "b1", slack_channel_id: "CALERT" }),
+      ),
+      http.get(apiUrl("/api/v1/admin/attendance/slack/channels"), () =>
+        HttpResponse.json({ items: [{ id: "CALERT", name: "be-출결알림", is_private: true, is_member: true }] }),
+      ),
+    );
+    await renderRoute("/admin/academy/bootcamps?bootcamp=b1&panel=bootcamp");
+    const sheet = await screen.findByRole("dialog", { name: "백엔드 부트캠프" });
+    expect(await within(sheet).findByText("# be-출결알림")).toBeInTheDocument();
+  });
+
+  it("출결 설정 조회 권한이 없으면 출결 Slack 알림 채널 줄이 없다", async () => {
+    mockApi({ codes: ["academy.bootcamp.read", "academy.cohort.read"] });
+    await renderRoute("/admin/academy/bootcamps?bootcamp=b1&panel=bootcamp");
+    const sheet = await screen.findByRole("dialog", { name: "백엔드 부트캠프" });
+    await within(sheet).findByText("기수 별칭");
+    expect(within(sheet).queryByText("출결 Slack 알림 채널")).not.toBeInTheDocument();
+  });
+
   it("과정 CRM 모집 Base ID: 형식이 틀리면 오류, 맞으면 보낸다 (FD-0)", async () => {
     const { patches } = mockApi();
     await renderRoute("/admin/academy/bootcamps?bootcamp=b1&panel=bootcamp");
