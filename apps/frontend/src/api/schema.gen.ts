@@ -5869,7 +5869,7 @@ export interface components {
         };
         /** AttendanceDiscordTestRequest */
         AttendanceDiscordTestRequest: {
-            /** @description 고정 문구 (미입실·지각·휴식 복귀·1회 초과 첫 번째/두 번째부터·하루 초과·참여 시간 절반 미만·조퇴 예정·결석 예정·중도 퇴실, T62 ⑥) */
+            /** @description 고정 문구 (즉시 DM 10종: 미입실·지각·휴식 복귀·1회 초과 첫 번째/두 번째부터·하루 초과·참여 시간 절반 미만·조퇴 예정·결석 예정·중도 퇴실, 처리 결과 4종: 휴식 처리·휴식 + 경고·경고 취소·정정 불필요, 정정 3종: 정정 처리·변경·취소, T62 ⑥·T63 ⑧) */
             template: components["schemas"]["DmTemplate"];
             /**
              * Student Id
@@ -9604,7 +9604,7 @@ export interface components {
          * @description 수강생 DM 고정 문구 (사용자 확정 `docs/attendance_student_dm_templates.md`, T58 ⑧).
          * @enum {string}
          */
-        DmTemplate: "NO_ENTRY" | "LATE_ENTRY" | "BREAK_RETURN" | "BREAK_OVER_FIRST" | "BREAK_OVER_REPEAT" | "DAILY_BREAK_OVER" | "LOW_PARTICIPATION" | "EARLY_LEAVE" | "EARLY_ABSENT" | "MID_EXIT" | "BREAK_TREATED" | "BREAK_WARNED" | "WARNING_CANCELED" | "NO_CORRECTION";
+        DmTemplate: "NO_ENTRY" | "LATE_ENTRY" | "BREAK_RETURN" | "BREAK_OVER_FIRST" | "BREAK_OVER_REPEAT" | "DAILY_BREAK_OVER" | "LOW_PARTICIPATION" | "EARLY_LEAVE" | "EARLY_ABSENT" | "MID_EXIT" | "BREAK_TREATED" | "BREAK_WARNED" | "WARNING_CANCELED" | "NO_CORRECTION" | "CORRECTION_CREATED" | "CORRECTION_CHANGED" | "CORRECTION_CANCELED";
         /** EmailCodeRequest */
         EmailCodeRequest: {
             /** Email */
