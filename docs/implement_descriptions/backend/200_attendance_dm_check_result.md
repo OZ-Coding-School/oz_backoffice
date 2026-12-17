@@ -1,6 +1,6 @@
 # 200. 출결 처리 결과 수강생 DM (AT-13c-2b-1)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #342
 - 관련 결정: `docs/decisions.md` **T63** (T60 ⑧⑪ 구체화)
 - 계획: `docs/implement_plans/attendance_backend.md` AT-13c-2b-1
