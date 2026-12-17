@@ -1,6 +1,6 @@
 # 199. 출결 수강생 즉시 DM (AT-13c-2a)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #341
 - 관련 결정: `docs/decisions.md` **T58** ⑦⑧⑩, **T60**, **T62** ③~⑦
 - 계획: `docs/implement_plans/attendance_backend.md` AT-13c-2a
