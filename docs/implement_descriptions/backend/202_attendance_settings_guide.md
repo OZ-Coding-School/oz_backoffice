@@ -1,6 +1,6 @@
 # 202. 출결 설정 화면 보완: 하루 기준 시각·추천 채널 이름 (AT-14a)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #346
 - 관련 결정: `docs/decisions.md` **T65** (T64 ①, T27·T36·T39·T45)
 - 계획: `docs/implement_plans/attendance_backend.md` AT-14a, `attendance_frontend.md` FA-1
