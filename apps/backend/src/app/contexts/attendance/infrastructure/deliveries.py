@@ -188,6 +188,8 @@ def _dm_message(t: DmTrigger) -> dict[str, Any]:
         message["expires_at"] = t.expires_at.isoformat()
     if t.values:
         message["values"] = dict(t.values)
+    if t.correction_id is not None:
+        message["correction_id"] = str(t.correction_id)
     return message
 
 
@@ -249,6 +251,9 @@ class TortoiseDeliveryStore:
             attempts=row["attempts"],
             claimed_at=row["sending_at"],
             values=tuple(message.get("values", {}).items()),
+            correction_id=(
+                uuid.UUID(message["correction_id"]) if message.get("correction_id") else None
+            ),
         )
 
     async def record_dm(self, delivery_id: str, template: str, predicted: str | None) -> None:

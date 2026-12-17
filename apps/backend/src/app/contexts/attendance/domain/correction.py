@@ -28,6 +28,7 @@ REFLECT_DEADLINE = timedelta(days=30)
 # 정정으로 요청할 수 있는 HRD 출결 코드 (T56 ⑤)
 RequestedCode = Literal["01", "02", "03", "04", "05"]
 REQUESTED_CODES: tuple[RequestedCode, ...] = ("01", "02", "03", "04", "05")
+CODE_NAMES: dict[str, str] = {"01": "출석", "02": "결석", "03": "지각", "04": "외출", "05": "조퇴"}
 
 
 class CorrectionStatus(StrEnum):
@@ -77,6 +78,17 @@ class CorrectionQuery:
     statuses: tuple[CorrectionStatus, ...] = ()
     before: uuid.UUID | None = None
     limit: int = 50
+
+
+def request_label(request: CorrectionRequest) -> str:
+    """수강생 DM에 보일 요청 출결: '지각 (입실 10:15)'. 요청 시각이 없으면 이름만 (T63 ⑦)."""
+    times = [
+        f"{label} {minute // 60:02d}:{minute % 60:02d}"
+        for label, minute in (("입실", request.entry_minute), ("퇴실", request.exit_minute))
+        if minute is not None
+    ]
+    name = CODE_NAMES.get(request.code, request.code)
+    return f"{name} ({' · '.join(times)})" if times else name
 
 
 def _rule(message: str, code: str) -> BusinessRuleViolation:

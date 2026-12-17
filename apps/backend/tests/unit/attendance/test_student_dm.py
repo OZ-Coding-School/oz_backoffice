@@ -6,6 +6,12 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
+from app.contexts.attendance.domain.correction import (
+    Correction,
+    CorrectionRequest,
+    CorrectionStatus,
+    request_label,
+)
 from app.contexts.attendance.domain.enums import (
     BreakKind,
     CheckResult,
@@ -462,3 +468,139 @@ def test_check_trigger_keys() -> None:
     once = DmTrigger(DmKind.NO_CORRECTION, kst(15), history_id=history)
     assert once.key == DmTrigger(DmKind.NO_CORRECTION, kst(16), history_id=history).key
     assert once.key != str(history)  # 즉시 DM과 겹치지 않음
+
+
+# ---------------------------------------------------------------- 출결 정정 (AT-13c-2b-2)
+NEXT = datetime(2026, 12, 17, 10, 0, tzinfo=KST)
+
+
+def correction(
+    *histories: HistoryRecord, status: CorrectionStatus = CorrectionStatus.PENDING
+) -> Correction:
+    return Correction(
+        id=uuid.uuid4(),
+        cohort_id=COHORT,
+        student_id=STUDENT,
+        attend_date=DAY,
+        request=CorrectionRequest(code="04", entry_minute=None, exit_minute=None, reason="장애"),
+        memo=None,
+        status=status,
+        requested_by=uuid.uuid4(),
+        requested_at=NEXT,
+        history_ids=tuple(h.id for h in histories),
+    )
+
+
+@pytest.mark.parametrize(
+    ("entry", "exit_", "label"),
+    [
+        (None, None, "지각"),
+        (615, None, "지각 (입실 10:15)"),
+        (615, 1130, "지각 (입실 10:15 · 퇴실 18:50)"),
+        (None, 1130, "지각 (퇴실 18:50)"),
+    ],
+)
+def test_request_label(entry: int | None, exit_: int | None, label: str) -> None:
+    assert request_label(CorrectionRequest("03", entry, exit_, "사유")) == label
+
+
+def _deadline() -> str:
+    return SCHEDULE.checkout_deadline.astimezone(KST).strftime("%H:%M")
+
+
+CAMERA = row(BreakKind.CAMERA_OFF, kst(14), kst(14, 40), minutes=40)
+BACK = row(BreakKind.ZEP_EXIT, kst(14), kst(14, 40), minutes=40)
+GONE = row(BreakKind.ZEP_EXIT, kst(16), kst(18, 50), minutes=170, returned=False)
+
+
+@pytest.mark.parametrize(
+    ("history", "line"),
+    [
+        (record(HistoryType.ZEP_LATE_ENTRY, kst(10, 30)), "- ZEP 입실 후 카메라를 켠 시각: 10:30"),
+        (
+            record(HistoryType.BREAK_OVER_LIMIT, kst(14, 21), CAMERA),
+            "- 휴식 소요 시간: 14:00 ~ 14:40, 40분\n- 이번 달 경고 누적: 0회",
+        ),
+        (record(HistoryType.DAILY_BREAK_EXCEEDED, kst(14, 30), CAMERA), "- 오늘 휴식 합계: 40분 ("),
+        (record(HistoryType.LOW_PARTICIPATION, kst(15)), "- 미참여 시간: 40분 (소정 훈련 시간 "),
+        (
+            record(HistoryType.EXIT_OVER_LIMIT, kst(14, 21), BACK),
+            "- ZEP 퇴실 ~ 재입실: 14:00 ~ 14:40, 40분",
+        ),
+        (
+            record(HistoryType.EXIT_OVER_LIMIT, kst(16, 21), GONE),
+            "- ZEP 퇴실 ~ 재입실: 16:00 ~ 미복귀, 170분",
+        ),
+        (record(HistoryType.EARLY_EXIT, kst(18, 50), GONE), "- ZEP 조기 퇴실 시각: 16:00"),
+        (
+            record(HistoryType.LATE_CHECKOUT, kst(20, 10)),
+            "- HRD-Net 퇴실 QR 시각: 20:10 (퇴실 마감 {deadline})",
+        ),
+        (
+            record(HistoryType.NO_CHECKOUT, kst(19, 50)),
+            "- HRD-Net 퇴실 QR: 퇴실 마감({deadline})까지 기록 없음",
+        ),
+        (
+            record(HistoryType.NO_PARTICIPATION, kst(18, 50)),
+            "- 정규 일정 중 ZEP 입실 + 카메라 ON 기록 없음",
+        ),
+    ],
+)
+def test_correction_lines_by_type(history: HistoryRecord, line: str) -> None:
+    dm = built(
+        build(
+            ctx(
+                DmKind.CORRECTION_CREATED,
+                NEXT,
+                intervals=[CAMERA],
+                correction=correction(history),
+                evidence=[history],
+                preset={"요청 출결": "외출"},
+            )
+        )
+    )
+    assert dm.template is DmTemplate.CORRECTION_CREATED
+    assert dm.predicted is None
+    assert line.replace("{deadline}", _deadline()) in dm.values["유형별 줄"]
+    assert dm.values["유형별 규정 각주"].startswith("-# - ")
+    text = render(dm.template, {**dm.values, "이름": "김오즈"})
+    assert "{" not in text
+    assert text.startswith("## [오즈코딩스쿨 2026.12.17 (목) 출결 정정 처리 알림]")
+
+
+def test_correction_same_note_once_and_names_in_time_order() -> None:
+    early = record(HistoryType.EARLY_EXIT, kst(18, 50), GONE)
+    no_part = record(HistoryType.LOW_PARTICIPATION, kst(15))
+    dm = built(
+        build(
+            ctx(
+                DmKind.CORRECTION_CREATED,
+                NEXT,
+                correction=correction(early, no_part),
+                evidence=[early, no_part],
+            )
+        )
+    )
+    assert dm.values["이력 이름"] == "훈련 참여 시간 절반 미만, 조기 퇴실"
+    notes = dm.values["유형별 규정 각주"].splitlines()
+    assert len(notes) == len(set(notes)) == 2  # 참여 시간 각주는 한 번
+
+
+def test_correction_without_evidence_or_record() -> None:
+    assert build(ctx(DmKind.CORRECTION_CREATED, NEXT)) == "correction_missing"
+    assert build(ctx(DmKind.CORRECTION_CREATED, NEXT, correction=correction())) == (
+        "history_missing"
+    )
+
+
+def test_correction_trigger_keys() -> None:
+    cid = uuid.uuid4()
+    created = DmTrigger(DmKind.CORRECTION_CREATED, NEXT, correction_id=cid)
+    assert (
+        created.key
+        == DmTrigger(DmKind.CORRECTION_CREATED, NEXT + timedelta(hours=1), correction_id=cid).key
+    )  # 만들 때 한 번
+    changed = DmTrigger(DmKind.CORRECTION_CHANGED, NEXT, correction_id=cid)
+    again = DmTrigger(DmKind.CORRECTION_CHANGED, NEXT + timedelta(hours=1), correction_id=cid)
+    assert changed.delivery_id != again.delivery_id  # 바꿀 때마다
+    assert created.delivery_id != changed.delivery_id

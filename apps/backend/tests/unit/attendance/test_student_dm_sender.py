@@ -1,5 +1,6 @@
 """수강생 DM 발송·미입실 DM 넣기 (decisions T58 ⑦⑧⑩·T62, 계획 AT-13c-2a)."""
 
+import dataclasses
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -11,6 +12,11 @@ from app.contexts.attendance.application.student_dm_sender import (
     CONSOLE_MESSAGE_ID,
     NoEntryPlanner,
     StudentDmSender,
+)
+from app.contexts.attendance.domain.correction import (
+    Correction,
+    CorrectionRequest,
+    CorrectionStatus,
 )
 from app.contexts.attendance.domain.delivery import DmJob, SendOutcome
 from app.contexts.attendance.domain.enums import (
@@ -96,6 +102,16 @@ class FakeHistories:
 
 
 @dataclass
+class FakeCorrections:
+    rows: dict[uuid.UUID, Correction] = field(default_factory=dict)
+
+    async def get_correction(
+        self, cohort_id: uuid.UUID, correction_id: uuid.UUID, *, lock: bool = False
+    ) -> Correction | None:
+        return self.rows.get(correction_id)
+
+
+@dataclass
 class FakeDayHistories:
     types: dict[uuid.UUID, set[HistoryType]] = field(default_factory=dict)
 
@@ -137,6 +153,7 @@ class Env:
         self.deliveries = FakeDeliveries()
         self.histories = FakeHistories()
         self.day_histories = FakeDayHistories()
+        self.corrections = FakeCorrections()
         self.settings = FakeSettings()
         self.directory = FakeDirectory()
         self.discord = FakeDiscord()
@@ -148,6 +165,7 @@ class Env:
             deliveries=self.deliveries,
             histories=self.histories,  # type: ignore[arg-type]  # 쓰는 메서드만 구현
             day_histories=self.day_histories,  # type: ignore[arg-type]
+            corrections=self.corrections,  # type: ignore[arg-type]
             settings=self.settings,  # type: ignore[arg-type]
             directory=self.directory,
             discord=None if self.console else self.discord,  # type: ignore[arg-type]
@@ -165,9 +183,12 @@ class Env:
         expires_at: datetime | None = None,
         attempts: int = 1,
         values: tuple[tuple[str, str], ...] = (),
+        correction: Correction | None = None,
     ) -> DmJob:
         if history is not None:
             self.histories.rows[history.id] = history
+        if correction is not None:
+            self.corrections.rows[correction.id] = correction
         job = DmJob(
             id=uuid.uuid4().hex,
             cohort_id=COHORT,
@@ -180,6 +201,7 @@ class Env:
             attempts=attempts,
             claimed_at=self.clock.now(),
             values=values,
+            correction_id=correction.id if correction else None,
         )
         self.deliveries.dms.append(job)
         return job
@@ -505,3 +527,121 @@ async def test_warning_canceled_counts_month_warnings() -> None:
     ((_, content),) = env.discord.sent
     assert "- 이번 달 경고 누적: 1회" in content
     assert "- 경고 취소 사유: 장애" in content
+
+
+# ---------------------------------------------------------------- 출결 정정 DM (AT-13c-2b-2)
+def correction(
+    *histories: HistoryRecord, status: CorrectionStatus = CorrectionStatus.PENDING
+) -> Correction:
+    return Correction(
+        id=uuid.uuid4(),
+        cohort_id=COHORT,
+        student_id=KIM,
+        attend_date=DAY,
+        request=CorrectionRequest(code="04", entry_minute=None, exit_minute=None, reason="장애"),
+        memo=None,
+        status=status,
+        requested_by=uuid.uuid4(),
+        requested_at=kst(10, 0, day=17),
+        history_ids=tuple(h.id for h in histories),
+    )
+
+
+async def test_correction_created_lists_evidence_in_time_order() -> None:
+    env = Env(kst(10, 5, day=17))
+    late, exit_ = late_history(), checked_exit()
+    for h in (exit_, late):
+        env.histories.rows[h.id] = h
+    env.histories.intervals = [exit_.interval]  # type: ignore[list-item]
+    c = correction(exit_, late)
+    job = env.queue(
+        DmKind.CORRECTION_CREATED, kst(10, 0, day=17), correction=c, values=(("요청 출결", "외출"),)
+    )
+    assert await env.run() == {"SENT": 1}
+    ((_, content),) = env.discord.sent
+    assert content.startswith("## [오즈코딩스쿨 2026.12.17 (목) 출결 정정 처리 알림]")
+    assert "ZEP 입실 지연, ZEP 퇴실 제한 초과 이력에 대해서" in content
+    assert "출결 정정 처리(외출)하였음" in content
+    assert (
+        "- 사유 발생일: 2026.12.16 (수)\n"
+        "- ZEP 입실 후 카메라를 켠 시각: 10:30\n"
+        "- ZEP 퇴실 ~ 재입실: 14:00 ~ 14:30, 30분\n"
+        "- 정정 사유: 장애"
+    ) in content
+    assert content.count("-# - ") == 3  # 유형별 각주 둘 + 반영 안내
+    assert content.endswith("운영진에게 문의해 주세요.")
+    assert env.deliveries.recorded == {job.id: ("CORRECTION_CREATED", None)}
+
+
+async def test_correction_break_over_shows_month_warnings() -> None:
+    env = Env(kst(10, 5, day=17))
+    over = dataclasses.replace(checked_exit(seq=2), type=HistoryType.BREAK_OVER_LIMIT)
+    env.histories.rows[over.id] = over
+    env.histories.warnings = [over.interval, over.interval]  # type: ignore[list-item]
+    env.queue(
+        DmKind.CORRECTION_CREATED,
+        kst(10, 0, day=17),
+        correction=correction(over),
+        values=(("요청 출결", "외출"),),
+    )
+    assert await env.run() == {"SENT": 1}
+    ((_, content),) = env.discord.sent
+    assert "- 휴식 소요 시간: 14:00 ~ 14:30, 30분\n- 이번 달 경고 누적: 2회" in content
+
+
+@pytest.mark.parametrize(
+    ("kind", "status", "result"),
+    [
+        (DmKind.CORRECTION_CREATED, CorrectionStatus.CANCELED, "correction_canceled"),
+        (DmKind.CORRECTION_CHANGED, CorrectionStatus.CANCELED, "correction_canceled"),
+        (DmKind.CORRECTION_CANCELED, CorrectionStatus.PENDING, "not_canceled"),
+    ],
+)
+async def test_correction_dm_canceled_when_state_changed(
+    kind: DmKind, status: CorrectionStatus, result: str
+) -> None:
+    env = Env(kst(11, day=17))
+    late = late_history()
+    env.histories.rows[late.id] = late
+    env.queue(kind, kst(10, 0, day=17), correction=correction(late, status=status))
+    assert await env.run() == {"CANCELLED": 1}
+    assert env.outcome().error == result
+
+
+async def test_correction_missing_is_canceled() -> None:
+    env = Env(kst(11, day=17))
+    env.queue(DmKind.CORRECTION_CANCELED, kst(10, 0, day=17))
+    assert await env.run() == {"CANCELLED": 1}
+    assert env.outcome().error == "correction_missing"
+
+
+async def test_correction_changed_and_canceled_use_preset_labels() -> None:
+    env = Env(kst(11, day=17))
+    late = late_history()
+    env.histories.rows[late.id] = late
+    env.queue(
+        DmKind.CORRECTION_CHANGED,
+        kst(10, 0, day=17),
+        correction=correction(late),
+        values=(("이전 요청 출결", "지각 (입실 10:15)"), ("요청 출결", "외출")),
+    )
+    env.queue(
+        DmKind.CORRECTION_CANCELED,
+        kst(10, 30, day=17),
+        correction=correction(late, status=CorrectionStatus.CANCELED),
+        values=(("요청 출결", "외출"),),
+    )
+    assert await env.run() == {"SENT": 2}
+    changed, canceled = (content for _, content in env.discord.sent)
+    assert "출결 정정 변경 알림" in changed
+    assert "- 변경 전: 지각 (입실 10:15)\n- 변경 후: 외출\n- 정정 사유: 장애" in changed
+    assert "2026.12.16 (수) 출결 정정(외출)이 취소되었음" in canceled
+
+
+async def test_correction_dm_after_processing_day_is_canceled() -> None:
+    env = Env(kst(0, 1, day=18))
+    late = late_history()
+    env.histories.rows[late.id] = late
+    env.queue(DmKind.CORRECTION_CREATED, kst(23, 0, day=17), correction=correction(late))
+    assert await env.run() == {"CANCELLED": 1}
+    assert env.outcome().error == "day_passed"

@@ -34,6 +34,7 @@ from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
+    TortoiseAttendanceSettingsRepository,
     TortoiseCorrectionStore,
     TortoiseHistoryStore,
 )
@@ -62,6 +63,7 @@ def get_correction_service(
         histories=TortoiseHistoryStore(),
         records=TortoiseAttendanceRecordStore(),
         directory=cast("HistoryDirectory", request.app.state.attendance_cohorts),
+        settings=TortoiseAttendanceSettingsRepository(),
         deliveries=TortoiseDeliveryStore(),
         alerts=cast("AlertKicker", request.app.state.attendance_alerts),
         audit=cast("AuditRecorder", request.app.state.audit_recorder),

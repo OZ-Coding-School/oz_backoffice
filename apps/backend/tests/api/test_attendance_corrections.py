@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import UTC, date, datetime
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -22,6 +23,7 @@ from app.contexts.attendance.domain.state import HistoryDraft
 from app.contexts.attendance.infrastructure.models import (
     AttendanceDeliveryModel,
     AttendanceHistoryModel,
+    AttendanceSettingsModel,
 )
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
@@ -367,3 +369,56 @@ async def test_permissions(client: AsyncClient, settings: Settings) -> None:
     assert res.status_code == 201
     other = await create_cohort("AK", cohort_number=7)
     assert (await client.get(url(other), headers=manager)).status_code == 403
+
+
+async def _dms(student: Student) -> list[tuple[str, dict[str, Any]]]:
+    rows = await AttendanceDeliveryModel.filter(
+        kind=DeliveryKind.STUDENT_DM, student_id=student.id
+    ).order_by("created_at", "id")
+    found = []
+    for r in rows:
+        message: dict[str, Any] = r.message
+        assert r.history_id is None  # type: ignore[attr-defined]  # FK id 칸, 정정 DM은 정정 기록이 근거
+        found.append((message["kind"], message.get("values", {})))
+    return found
+
+
+async def test_correction_enqueues_student_dms(client: AsyncClient, admin: dict[str, str]) -> None:
+    cohort = await create_cohort("AD", cohort_number=7)
+    await AttendanceSettingsModel.create(cohort_id=cohort.id, student_dm_enabled=True)
+    kim = await _student(cohort)
+    ids = await _histories(kim)
+    created = (
+        await client.post(
+            url(cohort),
+            headers=admin,
+            json=_body(ids[HistoryType.EARLY_EXIT], requested_exit_minute=960),
+        )
+    ).json()
+    # 사유만 바꾸면 보내지 않고, 요청 출결 코드가 바뀌면 보낸다 (T63 ⑥)
+    await client.patch(url(cohort, created["id"]), headers=admin, json={"reason": "다른 사유"})
+    await client.patch(
+        url(cohort, created["id"]),
+        headers=admin,
+        json={"requested_code": "02", "requested_exit_minute": None},
+    )
+    await client.post(url(cohort, created["id"], "/cancel"), headers=admin)
+
+    first = await AttendanceDeliveryModel.filter(kind=DeliveryKind.STUDENT_DM).first()
+    assert first is not None
+    assert first.message["correction_id"] == created["id"]
+    assert await _dms(kim) == [
+        ("CORRECTION_CREATED", {"요청 출결": "조퇴 (퇴실 16:00)"}),
+        ("CORRECTION_CHANGED", {"이전 요청 출결": "조퇴 (퇴실 16:00)", "요청 출결": "결석"}),
+        ("CORRECTION_CANCELED", {"요청 출결": "결석"}),
+    ]
+
+
+async def test_no_correction_dm_when_dm_off(client: AsyncClient, admin: dict[str, str]) -> None:
+    cohort = await create_cohort("AE", cohort_number=7)
+    await AttendanceSettingsModel.create(cohort_id=cohort.id, student_dm_enabled=False)
+    kim = await _student(cohort)
+    ids = await _histories(kim)
+    res = await client.post(url(cohort), headers=admin, json=_body(ids[HistoryType.EARLY_EXIT]))
+    assert res.status_code == 201
+    assert await _dms(kim) == []

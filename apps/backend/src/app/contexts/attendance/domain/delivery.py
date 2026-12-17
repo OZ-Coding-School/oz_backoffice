@@ -61,7 +61,8 @@ class DmJob:
     expires_at: datetime | None
     attempts: int
     claimed_at: datetime
-    values: tuple[tuple[str, str], ...] = ()  # 만들 때 정한 문구 값 (처리 결과)
+    values: tuple[tuple[str, str], ...] = ()  # 만들 때 정한 문구 값 (처리 결과·정정)
+    correction_id: uuid.UUID | None = None  # 출결 정정 DM
 
 
 @dataclass(frozen=True, slots=True)

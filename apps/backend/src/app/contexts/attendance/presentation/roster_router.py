@@ -281,8 +281,9 @@ async def get_discord_members(
 
 class AttendanceDiscordTestRequest(BaseModel):
     template: DmTemplate = Field(
-        description="고정 문구 (미입실·지각·휴식 복귀·1회 초과 첫 번째/두 번째부터·하루 초과·"
-        "참여 시간 절반 미만·조퇴 예정·결석 예정·중도 퇴실, T62 ⑥)"
+        description="고정 문구 (즉시 DM 10종: 미입실·지각·휴식 복귀·1회 초과 첫 번째/두 번째부터·"
+        "하루 초과·참여 시간 절반 미만·조퇴 예정·결석 예정·중도 퇴실, 처리 결과 4종: 휴식 처리·"
+        "휴식 + 경고·경고 취소·정정 불필요, 정정 3종: 정정 처리·변경·취소, T62 ⑥·T63 ⑧)"
     )
     student_id: uuid.UUID | None = Field(
         default=None, description="문구의 `{이름}`에 넣을 수강생 (없으면 운영진 이름)"
