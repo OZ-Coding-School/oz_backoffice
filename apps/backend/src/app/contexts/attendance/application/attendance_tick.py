@@ -257,6 +257,7 @@ class AttendanceTickService:
             presence=presence,
             breaks=out.breaks,
             histories=out.histories,
+            followed_exit=out.followed_exit,
         )
 
 

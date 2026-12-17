@@ -9,7 +9,15 @@ import pytest
 
 from app.contexts.academy.domain.entities import Student
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
-from app.contexts.attendance.domain.enums import BreakKind, CheckStatus, HistoryType
+from app.contexts.attendance.domain.enums import (
+    BreakKind,
+    CheckResult,
+    CheckStatus,
+    DeliveryChannel,
+    DeliveryKind,
+    DeliveryStatus,
+    HistoryType,
+)
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import (
     DayRecord,
@@ -20,12 +28,14 @@ from app.contexts.attendance.domain.state import (
 )
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
+    AttendanceDeliveryModel,
     AttendanceHistoryModel,
     AttendancePresenceModel,
 )
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
     TortoiseDayHistoryStore,
+    TortoiseHistoryStore,
     TortoiseZepRecordStore,
 )
 from tests.factories.academy import create_cohort, make_student
@@ -244,3 +254,130 @@ async def test_list_by_channel() -> None:
         await repo.add(AttendanceSettings(cohort_id=cohort.id, zep_log_channel_id=channel))
     found = await repo.list_by_channel("CZEP")
     assert {s.cohort_id for s in found} == {first.id, second.id}
+
+
+def zep_exit(start: datetime, minutes: int, **changes: object) -> IntervalRow:
+    row = IntervalRow(
+        id=uuid.uuid4(),
+        kind=BreakKind.ZEP_EXIT,
+        started_at=start,
+        start=REF,
+        ended_at=start + timedelta(minutes=minutes),
+        end=SlackRef("2.2", "입장"),
+        minutes=minutes,
+    )
+    return dataclasses.replace(row, **changes)  # type: ignore[arg-type]  # 테스트용 키워드
+
+
+async def test_upsert_keeps_canceled_warning_and_counted_break() -> None:
+    """경고 취소한 구간은 다시 저장해도 순번이 없고, 휴식 처리는 끄지 않는다 (T61 ③⑤)."""
+    student = await _student()
+    row = camera_off(ended_at=T0 + timedelta(minutes=25), minutes=25, over_limit_seq=1)
+    await _save(student, breaks=[row])
+    await AttendanceBreakModel.filter(id=row.id).update(over_limit_seq=None, warning_canceled=True)
+    await _save(student, breaks=[row])
+    saved = await AttendanceBreakModel.get(id=row.id)
+    assert (saved.over_limit_seq, saved.warning_canceled) == (None, True)
+
+    rest = zep_exit(T0, 15, counted_as_break=True)
+    await _save(student, breaks=[rest])
+    await _save(student, breaks=[dataclasses.replace(rest, counted_as_break=False)])
+    assert (await AttendanceBreakModel.get(id=rest.id)).counted_as_break
+
+
+async def test_day_record_absent_and_flagged() -> None:
+    student = await _student()
+    store = TortoiseZepRecordStore()
+    away, rest = zep_exit(T0 - timedelta(hours=2), 30), zep_exit(T0 - timedelta(hours=1), 10)
+    done = camera_off(started_at=T0 - timedelta(minutes=40), ended_at=T0, minutes=40)
+    await _save(
+        student,
+        breaks=[away, rest, done],
+        histories=[HistoryDraft(HistoryType.EXIT_OVER_LIMIT, T0, True, away.id)],
+    )
+    record = await store.day_record(student.id, DAY, break_since=None, exit_since=None)
+    assert record.closed_absent_minutes == 80  # 모든 닫힌 구간 (T61 ⑦)
+    assert record.closed_break_minutes == 40
+    assert record.flagged_exits == {away.id}
+
+
+async def test_followed_exit_auto_checks_pending_exit_over_limit() -> None:
+    student = await _student()
+    away = zep_exit(T0, 60)
+    await _save(
+        student,
+        breaks=[away],
+        histories=[HistoryDraft(HistoryType.EXIT_OVER_LIMIT, T0, True, away.id)],
+    )
+    history = await AttendanceHistoryModel.get(type=HistoryType.EXIT_OVER_LIMIT)
+    sent = await AttendanceDeliveryModel.create(
+        id=uuid.uuid4(),
+        cohort_id=student.cohort_id,
+        kind=DeliveryKind.HISTORY_ALERT,
+        channel=DeliveryChannel.SLACK,
+        history=history,
+        delivery_revision=0,
+        message={},
+        status=DeliveryStatus.SENT,
+        due_at=T0,
+        provider_channel_id="C1",
+        provider_message_id="1765.1",
+    )
+    end = T0 + timedelta(hours=1)
+    await TortoiseZepRecordStore().save_zep(
+        student.cohort_id,
+        student.id,
+        DAY,
+        presence=None,
+        breaks=[],
+        histories=[HistoryDraft(HistoryType.EARLY_EXIT, end, True, away.id)],
+        followed_exit=(away.id, end),
+    )
+    await history.refresh_from_db()
+    assert (history.check_status, history.check_result, history.checked_at) == (
+        CheckStatus.DONE,
+        CheckResult.EARLY_EXIT_FOLLOWED,
+        end,
+    )
+    assert history.checked_by_id is None  # type: ignore[attr-defined]  # FK의 _id 칸
+    await sent.refresh_from_db()
+    assert sent.update_due_at == end  # 알림 고치기 예약
+
+
+async def test_history_store_warnings() -> None:
+    student = await _student()
+    store = TortoiseHistoryStore()
+    earlier = camera_off(
+        started_at=T0 - timedelta(days=3), ended_at=T0 - timedelta(days=3), over_limit_seq=1
+    )
+    last_month = camera_off(
+        started_at=T0 - timedelta(days=20), ended_at=T0 - timedelta(days=20), over_limit_seq=1
+    )
+    await _save(student, DAY - timedelta(days=3), breaks=[earlier])
+    await _save(student, date(2026, 11, 24), breaks=[last_month])
+    rest = zep_exit(T0, 30, counted_as_break=True)
+    await _save(
+        student,
+        breaks=[rest],
+        histories=[HistoryDraft(HistoryType.BREAK_OVER_LIMIT, T0, True, rest.id)],
+    )
+
+    await store.set_warning(rest.id, True)
+    warnings = await store.month_warnings(student.id, DAY)
+    assert sorted(r.id for r in warnings) == sorted([earlier.id, rest.id])  # 지난달 제외
+    await store.set_seqs({rest.id: 2})
+    assert (await AttendanceBreakModel.get(id=rest.id)).over_limit_seq == 2
+    await store.set_warning(rest.id, True)  # 이미 순번이 있으면 그대로
+    assert (await AttendanceBreakModel.get(id=rest.id)).over_limit_seq == 2
+
+    over = await store.history_by_break(rest.id, HistoryType.BREAK_OVER_LIMIT)
+    assert over is not None
+    assert over.interval is not None
+    assert over.interval.over_limit_seq == 2
+    assert await store.history_by_break(rest.id, HistoryType.EXIT_OVER_LIMIT) is None
+    assert await store.break_over_history_ids([rest.id, earlier.id]) == [over.id]
+    assert await store.break_over_history_ids([]) == []
+
+    await store.set_warning(rest.id, False)
+    saved = await AttendanceBreakModel.get(id=rest.id)
+    assert (saved.over_limit_seq, saved.warning_canceled) == (None, True)

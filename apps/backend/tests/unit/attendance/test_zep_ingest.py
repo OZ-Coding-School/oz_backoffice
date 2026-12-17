@@ -142,6 +142,7 @@ class FakeRecords:
         presence: Presence | None,
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
+        followed_exit: tuple[uuid.UUID, datetime] | None = None,
     ) -> None:
         if presence is None:
             self.presences.pop(student_id, None)

@@ -1,7 +1,8 @@
-"""출결 히스토리 조회·확인 API (AT-12a, decisions T53·T54 ④·T56)."""
+"""출결 히스토리 조회·확인 API (AT-12a·AT-13c-1, decisions T53·T54 ④·T56·T61)."""
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -82,7 +83,7 @@ def _interval(kind: BreakKind, start: datetime, minutes: int) -> IntervalRow:
 
 
 async def _day(student: Student) -> tuple[IntervalRow, IntervalRow]:
-    """그날: 09:55 준비, 10:30~11:30 카메라 OFF 60분, 14:00~14:30 ZEP 퇴실 후 재입실."""
+    """그날: 09:55 준비, 10:30~11:30 카메라 OFF 60분, 14:00~14:30 ZEP 퇴실(제한 초과) 후 재입실."""
     camera = _interval(BreakKind.CAMERA_OFF, kst(10, 30), 60)
     exit_ = _interval(BreakKind.ZEP_EXIT, kst(14), 30)
     await TortoiseZepRecordStore().save_zep(
@@ -97,8 +98,9 @@ async def _day(student: Student) -> tuple[IntervalRow, IntervalRow]:
             ),
             HistoryDraft(HistoryType.READY, kst(9, 55), False),
             HistoryDraft(HistoryType.BREAK_OVER_LIMIT, kst(10, 50), False, camera.id),
+            HistoryDraft(HistoryType.EXIT_OVER_LIMIT, kst(14, 20), True, exit_.id),
             HistoryDraft(
-                HistoryType.REENTRY, kst(14, 30), True, exit_.id, SlackRef("3.3", "재입장")
+                HistoryType.REENTRY, kst(14, 30), False, exit_.id, SlackRef("3.3", "재입장")
             ),
         ],
     )
@@ -126,24 +128,25 @@ async def test_list_counts_filters_and_cursor(client: AsyncClient, settings: Set
     body = res.json()
     assert [i["type"] for i in body["items"]] == [
         "REENTRY",
+        "EXIT_OVER_LIMIT",
         "BREAK_OVER_LIMIT",
         "READY",
         "FIRST_ENTRY",
     ]
-    assert body["counts"] == {"pending": 1, "done": 0, "reference": 3}
+    assert body["counts"] == {"pending": 1, "done": 0, "reference": 4}
     assert body["next_cursor"] is None
     reentry = body["items"][0]
-    assert (reentry["student_name"], reentry["check_status"], reentry["message_text"]) == (
+    assert (reentry["student_name"], reentry["needs_check"], reentry["message_text"]) == (
         "김수강",
-        "PENDING",
+        False,
         "재입장",
     )
     assert reentry["interval"]["kind"] == "ZEP_EXIT"
     assert reentry["interval"]["minutes"] == 30
 
     pending = await client.get(url(cohort), params={"check": "pending"}, headers=reader)
-    assert [i["type"] for i in pending.json()["items"]] == ["REENTRY"]
-    assert pending.json()["counts"]["reference"] == 3  # 건수는 확인 조건을 빼고
+    assert [i["type"] for i in pending.json()["items"]] == ["EXIT_OVER_LIMIT"]
+    assert pending.json()["counts"]["reference"] == 4  # 건수는 확인 조건을 빼고
 
     typed = await client.get(
         url(cohort), params=[("type", "READY"), ("type", "FIRST_ENTRY")], headers=reader
@@ -156,7 +159,7 @@ async def test_list_counts_filters_and_cursor(client: AsyncClient, settings: Set
     cursor = first.json()["next_cursor"]
     assert cursor == first.json()["items"][-1]["id"]
     rest = await client.get(url(cohort), params={"limit": 3, "cursor": cursor}, headers=reader)
-    assert [i["type"] for i in rest.json()["items"]] == ["FIRST_ENTRY"]
+    assert [i["type"] for i in rest.json()["items"]] == ["READY", "FIRST_ENTRY"]
     assert rest.json()["next_cursor"] is None
 
 
@@ -183,12 +186,12 @@ async def test_check_and_recheck_with_break_treatment(
     cohort = await create_cohort("AH", cohort_number=7)
     kim = await _student(cohort)
     _, exit_ = await _day(kim)
-    reentry = await _history(kim, HistoryType.REENTRY)
+    reentry = await _history(kim, HistoryType.EXIT_OVER_LIMIT)
     manager = await _staff(settings, {"attendance.monitor.manage"}, cohort)
 
     res = await client.post(
         url(cohort, reentry.id, "/check"),
-        json={"memo": "화장실", "counted_as_break": True},
+        json={"memo": "화장실", "break_treatment": "BREAK"},
         headers=manager,
     )
     assert res.status_code == 200
@@ -208,19 +211,81 @@ async def test_check_and_recheck_with_break_treatment(
 
     again = await client.post(
         url(cohort, reentry.id, "/check"),
-        json={"memo": "다시 확인", "counted_as_break": False},
+        json={"memo": "다시 확인", "break_treatment": "NOT_BREAK"},
         headers=manager,
     )
     assert again.status_code == 200
     assert again.json()["memo"] == "다시 확인"
     assert again.json()["interval"]["counted_as_break"] is False
+    assert again.json()["interval"]["over_limit_seq"] is None
     # 끈다고 하루 휴식 초과를 지우지 않는다
     assert await AttendanceHistoryModel.filter(type=HistoryType.DAILY_BREAK_EXCEEDED).count() == 1
+
+    warned = await client.post(
+        url(cohort, reentry.id, "/check"),
+        json={"memo": "단순 휴식", "break_treatment": "BREAK_WITH_WARNING"},
+        headers=manager,
+    )
+    assert warned.status_code == 200
+    interval = warned.json()["interval"]
+    assert (interval["counted_as_break"], interval["over_limit_seq"]) == (True, 1)
+    # 이번 달 첫 경고: 1회 휴식 초과를 같은 처리자·사유로 확인 완료로 만든다 (T61 ④)
+    over = await AttendanceHistoryModel.get(
+        type=HistoryType.BREAK_OVER_LIMIT, attendance_break_id=exit_.id
+    )
+    assert (over.check_status, over.memo, over.occurred_at) == ("DONE", "단순 휴식", kst(14, 20))
+
     logs = await AuditLogModel.filter(action="attendance.history.check").order_by("created_at")
-    assert len(logs) == 2
+    assert len(logs) == 3
     first, second = logs[0].after or {}, logs[1].before or {}
     assert first["daily_break_exceeded_added"] is True
     assert second["counted_as_break"] is True
+
+
+async def test_warning_renumber_and_exit_unwarn(client: AsyncClient, admin: dict[str, str]) -> None:
+    cohort = await create_cohort("AH", cohort_number=7)
+    kim = await _student(cohort)
+    camera, exit_ = await _day(kim)
+    await AttendanceBreakModel.filter(id=camera.id).update(over_limit_seq=1)
+    camera_over = await _history(kim, HistoryType.BREAK_OVER_LIMIT)
+    await AttendanceHistoryModel.filter(id=camera_over.id).update(
+        needs_check=True, check_status="PENDING"
+    )
+    away = await _history(kim, HistoryType.EXIT_OVER_LIMIT)
+
+    async def post(history_id: uuid.UUID, **body: str) -> dict[str, Any]:
+        res = await client.post(
+            url(cohort, history_id, "/check"), json={"memo": "확인", **body}, headers=admin
+        )
+        assert res.status_code == 200, res.json()
+        return dict(res.json())
+
+    async def seq(break_id: uuid.UUID) -> int | None:
+        value: int | None = (await AttendanceBreakModel.get(id=break_id)).over_limit_seq
+        return value
+
+    await post(away.id, break_treatment="BREAK_WITH_WARNING")
+    assert await seq(exit_.id) == 2
+    exit_over = await AttendanceHistoryModel.get(
+        type=HistoryType.BREAK_OVER_LIMIT, attendance_break_id=exit_.id
+    )
+    assert exit_over.check_status == "PENDING"  # 그달 두 번째: 외출 정정 판단 (T61 ④)
+
+    canceled = await post(camera_over.id, warning="CANCEL")
+    assert canceled["interval"]["warning_canceled"] is True
+    assert (await seq(camera.id), await seq(exit_.id)) == (None, 1)  # 순번 다시 매김 (T61 ⑤)
+
+    await post(away.id, break_treatment="NOT_BREAK")
+    row = await AttendanceBreakModel.get(id=exit_.id)
+    assert (row.counted_as_break, row.over_limit_seq, row.warning_canceled) == (False, None, True)
+    await exit_over.refresh_from_db()
+    assert (exit_over.check_status, exit_over.memo) == ("DONE", "확인")  # 경고를 빼면 함께 끝냄
+    keep = await client.post(
+        url(cohort, exit_over.id, "/check"),
+        json={"memo": "유지", "warning": "KEEP"},
+        headers=admin,
+    )
+    assert keep.json()["error"]["code"] == "attendance_warning_exit_not_break"
 
 
 async def test_check_errors(client: AsyncClient, admin: dict[str, str]) -> None:
@@ -233,7 +298,7 @@ async def test_check_errors(client: AsyncClient, admin: dict[str, str]) -> None:
         422,
         "attendance_history_not_checkable",
     )
-    reentry = await _history(kim, HistoryType.REENTRY)
+    reentry = await _history(kim, HistoryType.EXIT_OVER_LIMIT)
     too_long = await client.post(
         url(cohort, reentry.id, "/check"), json={"memo": "가" * 1001}, headers=admin
     )
@@ -243,12 +308,24 @@ async def test_check_errors(client: AsyncClient, admin: dict[str, str]) -> None:
         assert no_memo.status_code == 422  # 사유 필수 (T58 ⑤)
     blank = await client.post(url(cohort, reentry.id, "/check"), json={"memo": "  "}, headers=admin)
     assert blank.json()["error"]["code"] == "attendance_memo_required"
+    no_treatment = await client.post(
+        url(cohort, reentry.id, "/check"), json={"memo": "확인"}, headers=admin
+    )
+    assert no_treatment.json()["error"]["code"] == "attendance_break_treatment_required"
+    bad = await client.post(
+        url(cohort, reentry.id, "/check"),
+        json={"memo": "확인", "break_treatment": "BREAK", "warning": "KEEP"},
+        headers=admin,
+    )
+    assert bad.json()["error"]["code"] == "attendance_warning_not_allowed"
     reentry.check_status = "DONE"  # type: ignore[assignment]  # 정정 기록(AT-12b)에 묶였다고 본다
     reentry.check_result = CheckResult.CORRECTION_REQUESTED
     reentry.checked_at = datetime.now(UTC)
     await reentry.save()
     locked = await client.post(
-        url(cohort, reentry.id, "/check"), json={"memo": "확인"}, headers=admin
+        url(cohort, reentry.id, "/check"),
+        json={"memo": "확인", "break_treatment": "BREAK"},
+        headers=admin,
     )
     assert (locked.status_code, locked.json()["error"]["code"]) == (
         409,
@@ -263,7 +340,7 @@ async def test_permissions(client: AsyncClient, settings: Settings) -> None:
     )
     kim = await _student(cohort)
     await _day(kim)
-    reentry = await _history(kim, HistoryType.REENTRY)
+    reentry = await _history(kim, HistoryType.EXIT_OVER_LIMIT)
     assert (await client.get(url(cohort))).status_code == 401
     reader = await _staff(settings, {"attendance.monitor.read"}, cohort)
     check = await client.post(
@@ -280,7 +357,7 @@ async def test_check_requests_slack_alert_update(
     cohort = await create_cohort("AH", cohort_number=7)
     kim = await _student(cohort)
     await _day(kim)
-    reentry = await _history(kim, HistoryType.REENTRY)
+    reentry = await _history(kim, HistoryType.EXIT_OVER_LIMIT)
     sent = await AttendanceDeliveryModel.create(
         id=alert_delivery_id(reentry.id),
         cohort_id=cohort.id,
@@ -294,7 +371,11 @@ async def test_check_requests_slack_alert_update(
         provider_channel_id="C1",
         provider_message_id="1765.1",
     )
-    res = await client.post(url(cohort, reentry.id, "/check"), json={"memo": "확인"}, headers=admin)
+    res = await client.post(
+        url(cohort, reentry.id, "/check"),
+        json={"memo": "확인", "break_treatment": "NOT_BREAK"},
+        headers=admin,
+    )
     assert res.status_code == 200
     await sent.refresh_from_db()
     assert sent.update_due_at is not None

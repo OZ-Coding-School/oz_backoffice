@@ -27,16 +27,19 @@ class BreakKind(StrEnum):
 
 
 class HistoryType(StrEnum):
-    """ZEP 참고 히스토리 유형 (T53·T54·T55)."""
+    """ZEP 참고 히스토리 유형 (T53·T54·T55·T61)."""
 
     FIRST_ENTRY = "FIRST_ENTRY"  # 최초 입실 (그날 첫 ZEP 입장)
     READY = "READY"  # 수강 준비 완료 (그날 ZEP 입실 + 카메라 ON을 처음 맞춤, T55)
-    EXIT = "EXIT"  # 퇴실 (감시 구간 안 ZEP 퇴장)
+    EXIT = "EXIT"  # 퇴실 (감시 구간 안, 수업 시간 밖 ZEP 퇴장)
+    MID_EXIT = "MID_EXIT"  # 중도 퇴실 (수업 시간(점심 제외) 중 ZEP 퇴장, T61)
     REENTRY = "REENTRY"  # 재입실 (감시 구간 안 두 번째부터의 입장)
+    EXIT_OVER_LIMIT = "EXIT_OVER_LIMIT"  # ZEP 퇴실 제한 초과 (퇴실 구간이 1회 제한을 넘음, T61)
     ZEP_LATE_ENTRY = "ZEP_LATE_ENTRY"  # ZEP 입실 지연 (5-2)
     BREAK_OVER_LIMIT = "BREAK_OVER_LIMIT"  # 1회 휴식 제한 초과
     DAILY_BREAK_EXCEEDED = "DAILY_BREAK_EXCEEDED"  # 하루 휴식 제한 초과
-    EARLY_EXIT = "EARLY_EXIT"  # 조기 퇴실 (카메라 꺼진 채 종료 포함, 7-2)
+    LOW_PARTICIPATION = "LOW_PARTICIPATION"  # 훈련 참여 시간 절반 미만 (T60 ④)
+    EARLY_EXIT = "EARLY_EXIT"  # 조기 퇴실 (중도 퇴실 뒤 종료까지 돌아오지 않음, T60 ⑥)
     LATE_CHECKOUT = "LATE_CHECKOUT"  # 늦은 퇴실 (퇴실 마감 뒤 QR)
     NO_CHECKOUT = "NO_CHECKOUT"  # 미퇴실
     NO_PARTICIPATION = "NO_PARTICIPATION"  # 종일 미참여 (종일 ZEP 미접속·카메라 안 켬, 8-4)
@@ -49,6 +52,7 @@ ONCE_PER_DAY = frozenset(
         HistoryType.READY,
         HistoryType.ZEP_LATE_ENTRY,
         HistoryType.DAILY_BREAK_EXCEEDED,
+        HistoryType.LOW_PARTICIPATION,
         HistoryType.EARLY_EXIT,
         HistoryType.LATE_CHECKOUT,
         HistoryType.NO_CHECKOUT,
@@ -67,6 +71,22 @@ class CheckStatus(StrEnum):
 class CheckResult(StrEnum):
     NO_CORRECTION = "NO_CORRECTION"  # 정정 불필요
     CORRECTION_REQUESTED = "CORRECTION_REQUESTED"  # 정정 요청함 (HRD-Net 직권 정정)
+    EARLY_EXIT_FOLLOWED = "EARLY_EXIT_FOLLOWED"  # 조기 퇴실로 이어짐 (자동, T61 ⑥)
+
+
+class BreakTreatment(StrEnum):
+    """ZEP 퇴실 구간 처리 (확인할 때 고름, T60 ⑦·T61 ④)."""
+
+    BREAK = "BREAK"  # 휴식 처리 (경고 없음, 장애)
+    BREAK_WITH_WARNING = "BREAK_WITH_WARNING"  # 휴식 처리 + 경고 1회 (단순 휴식)
+    NOT_BREAK = "NOT_BREAK"  # 휴식에 넣지 않음
+
+
+class WarningDecision(StrEnum):
+    """1회 휴식 초과 경고 (확인할 때 고름, T60 ⑧·T61 ①)."""
+
+    KEEP = "KEEP"  # 경고 유지
+    CANCEL = "CANCEL"  # 경고 취소 (장애)
 
 
 class DeliveryKind(StrEnum):

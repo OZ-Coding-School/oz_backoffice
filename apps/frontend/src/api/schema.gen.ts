@@ -6557,6 +6557,12 @@ export interface components {
          * @enum {string}
          */
         BreakKind: "CAMERA_OFF" | "ZEP_EXIT";
+        /**
+         * BreakTreatment
+         * @description ZEP 퇴실 구간 처리 (확인할 때 고름, T60 ⑦·T61 ④).
+         * @enum {string}
+         */
+        BreakTreatment: "BREAK" | "BREAK_WITH_WARNING" | "NOT_BREAK";
         /** BulkReactivateRequest */
         BulkReactivateRequest: {
             /** Assignment Ids */
@@ -6677,7 +6683,7 @@ export interface components {
          * CheckResult
          * @enum {string}
          */
-        CheckResult: "NO_CORRECTION" | "CORRECTION_REQUESTED";
+        CheckResult: "NO_CORRECTION" | "CORRECTION_REQUESTED" | "EARLY_EXIT_FOLLOWED";
         /**
          * CheckStatus
          * @description 확인 필요 히스토리의 확인 상태 (T53).
@@ -9908,11 +9914,10 @@ export interface components {
              * @description 확인 사유 (필수, T58 ⑤)
              */
             memo: string;
-            /**
-             * Counted As Break
-             * @description 재입실(수업 중 퇴실 구간이 있었던)만: 그 구간을 휴식으로 처리. 없으면 그대로
-             */
-            counted_as_break?: boolean | null;
+            /** @description ZEP 퇴실 제한 초과(돌아온 뒤 필수)·예전 재입실: BREAK 휴식 처리 · BREAK_WITH_WARNING 휴식 처리 + 경고 1회 · NOT_BREAK 휴식에 넣지 않음 */
+            break_treatment?: components["schemas"]["BreakTreatment"] | null;
+            /** @description 1회 휴식 초과만(필수): KEEP 경고 유지 · CANCEL 경고 취소 */
+            warning?: components["schemas"]["WarningDecision"] | null;
         };
         /** HistoryCounts */
         HistoryCounts: {
@@ -9955,14 +9960,19 @@ export interface components {
             minutes: number;
             /**
              * Over Limit Seq
-             * @description 1회 휴식 제한 초과 그달 순번
+             * @description 그달 경고 순번 (1회 휴식 초과·경고 붙인 ZEP 퇴실, 시작 시각 순)
              */
             over_limit_seq: number | null;
             /**
              * Counted As Break
-             * @description 재입실 확인에서 휴식으로 처리함
+             * @description 휴식으로 본 ZEP 퇴실 구간 (1회 제한 안 재입실은 자동, 넘으면 확인에서)
              */
             counted_as_break: boolean;
+            /**
+             * Warning Canceled
+             * @description 운영진이 경고를 취소함
+             */
+            warning_canceled: boolean;
         };
         /** HistoryPageResponse */
         HistoryPageResponse: {
@@ -10026,10 +10036,10 @@ export interface components {
         };
         /**
          * HistoryType
-         * @description ZEP 참고 히스토리 유형 (T53·T54·T55).
+         * @description ZEP 참고 히스토리 유형 (T53·T54·T55·T61).
          * @enum {string}
          */
-        HistoryType: "FIRST_ENTRY" | "READY" | "EXIT" | "REENTRY" | "ZEP_LATE_ENTRY" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_EXCEEDED" | "EARLY_EXIT" | "LATE_CHECKOUT" | "NO_CHECKOUT" | "NO_PARTICIPATION";
+        HistoryType: "FIRST_ENTRY" | "READY" | "EXIT" | "MID_EXIT" | "REENTRY" | "EXIT_OVER_LIMIT" | "ZEP_LATE_ENTRY" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_EXCEEDED" | "LOW_PARTICIPATION" | "EARLY_EXIT" | "LATE_CHECKOUT" | "NO_CHECKOUT" | "NO_PARTICIPATION";
         /** HolidayCreate */
         HolidayCreate: {
             /**
@@ -13618,6 +13628,12 @@ export interface components {
          * @enum {string}
          */
         VatType: "INCLUDED" | "EXCLUDED" | "NOT_APPLICABLE";
+        /**
+         * WarningDecision
+         * @description 1회 휴식 초과 경고 (확인할 때 고름, T60 ⑧·T61 ①).
+         * @enum {string}
+         */
+        WarningDecision: "KEEP" | "CANCEL";
         /**
          * WeekendSeType
          * @enum {string}

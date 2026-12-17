@@ -19,7 +19,7 @@ from pydantic import SecretStr
 from app.contexts.academy.domain.entities import Cohort, Student
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.attendance.domain.alerts import (
-    ACTION_COUNT_AS_BREAK,
+    ACTION_BREAK,
     ACTION_NO_CORRECTION,
     CHECK_CALLBACK,
 )
@@ -154,10 +154,13 @@ async def _reentry(cohort: Cohort) -> tuple[Student, uuid.UUID]:
         breaks=[exit_],
         histories=[
             HistoryDraft(HistoryType.READY, kst(9, 55), False),
-            HistoryDraft(HistoryType.REENTRY, kst(14, 30), True, exit_.id, SlackRef("3.3", "재")),
+            HistoryDraft(HistoryType.REENTRY, kst(14, 30), False, exit_.id, SlackRef("3.3", "재")),
+            HistoryDraft(HistoryType.EXIT_OVER_LIMIT, kst(14, 20), True, exit_.id),
         ],
     )
-    history = await AttendanceHistoryModel.get(student_id=student.id, type=HistoryType.REENTRY)
+    history = await AttendanceHistoryModel.get(
+        student_id=student.id, type=HistoryType.EXIT_OVER_LIMIT
+    )
     return student, history.id
 
 
@@ -196,7 +199,7 @@ async def test_break_button_opens_modal_and_submit_checks(
     _, history_id = await _reentry(cohort)
     await _manager(cohort)
 
-    res = await client.post(URL, **signed(click(ACTION_COUNT_AS_BREAK, cohort, history_id)))
+    res = await client.post(URL, **signed(click(ACTION_BREAK, cohort, history_id)))
     assert res.status_code == 200
     sent = parse_qs(slack.routes[0].calls[0].request.content.decode())
     view = json.loads(sent["view"][0])
@@ -219,11 +222,23 @@ async def test_break_button_opens_modal_and_submit_checks(
     assert "이미 처리" in parse_qs(slack.routes[1].calls[0].request.content.decode())["text"][0]
 
 
+async def test_action_not_allowed_for_type(client: AsyncClient, slack: respx.MockRouter) -> None:
+    cohort = await create_cohort("SI", cohort_number=1)
+    _, history_id = await _reentry(cohort)
+    await _manager(cohort)
+
+    res = await client.post(URL, **signed(click(ACTION_NO_CORRECTION, cohort, history_id)))
+    assert res.status_code == 200
+    assert not slack.routes[0].called
+    text = parse_qs(slack.routes[1].calls[0].request.content.decode())["text"][0]
+    assert "고를 수 없는" in text
+
+
 async def test_submit_rechecks_permission(client: AsyncClient, slack: respx.MockRouter) -> None:
     cohort = await create_cohort("SI", cohort_number=1)
     _, history_id = await _reentry(cohort)
     await _manager(cohort)
-    await client.post(URL, **signed(click(ACTION_NO_CORRECTION, cohort, history_id)))
+    await client.post(URL, **signed(click(ACTION_BREAK, cohort, history_id)))
     view = json.loads(parse_qs(slack.routes[0].calls[0].request.content.decode())["view"][0])
 
     other = await client.post(URL, **signed(submit(view["private_metadata"], "확인", user="U0X")))

@@ -188,6 +188,7 @@ class ZepIngestService:
                     presence=outcome.presence,
                     breaks=outcome.breaks,
                     histories=outcome.histories,
+                    followed_exit=outcome.followed_exit,
                 )
             await self._coordinator.set_due(cohort_id, student_id, outcome.due)
         checks = [h.type.value for h in outcome.histories if h.needs_check]

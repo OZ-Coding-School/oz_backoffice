@@ -87,6 +87,24 @@ class HistoryStore(Protocol):
 
     async def set_counted_as_break(self, break_id: uuid.UUID, value: bool) -> None: ...
 
+    async def set_warning(self, break_id: uuid.UUID, warned: bool) -> None:
+        """경고 매기기(순번은 `set_seqs`로)·취소(순번 없음, 취소 표시) (T61 ⑤)."""
+        ...
+
+    async def month_warnings(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
+        """그 날짜가 든 달의 경고 순번이 있는 구간."""
+        ...
+
+    async def set_seqs(self, seqs: Mapping[uuid.UUID, int]) -> None: ...
+
+    async def history_by_break(
+        self, break_id: uuid.UUID, type: HistoryType
+    ) -> HistoryRecord | None: ...
+
+    async def break_over_history_ids(self, break_ids: Sequence[uuid.UUID]) -> list[uuid.UUID]:
+        """구간들의 '1회 휴식 초과' 히스토리 id."""
+        ...
+
     async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]: ...
 
     async def ready_at(self, student_id: uuid.UUID, day: date) -> datetime | None:
@@ -215,7 +233,10 @@ class ZepRecordStore(Protocol):
         presence: Presence | None,
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
+        followed_exit: tuple[uuid.UUID, datetime] | None = None,
     ) -> None:
         """현재 상태 upsert(None이면 삭제, T53 ⑥), 구간 행 upsert(id),
-        히스토리 추가(유일 제약에 걸리면 건너뜀)."""
+        히스토리 추가(유일 제약에 걸리면 건너뜀). `followed_exit`(구간 id, 수업 종료 시각)가
+        있으면 그 구간의 'ZEP 퇴실 제한 초과'(확인 대기)를 '조기 퇴실로 이어짐'으로 확인하고
+        보낸 알림을 고치도록 예약한다(T61 ⑥)."""
         ...

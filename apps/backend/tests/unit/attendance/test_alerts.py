@@ -1,4 +1,4 @@
-"""Slack 운영진 즉시 알림 문구 (AT-13a, decisions T58 ①②④)."""
+"""Slack 운영진 즉시 알림 문구 (AT-13a·AT-13c-1, decisions T58 ①②④·T61)."""
 
 import hashlib
 import uuid
@@ -7,15 +7,19 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app.contexts.attendance.domain.alerts import (
-    ACTION_COUNT_AS_BREAK,
+    ACTION_BREAK,
+    ACTION_BREAK_WARNING,
+    ACTION_CANCEL_WARNING,
+    ACTION_KEEP_WARNING,
     ACTION_NO_CORRECTION,
+    ACTION_NOT_BREAK,
     CHECK_CALLBACK,
     IN_CLASS_ALERT_TYPES,
     MEMO_BLOCK,
     AlertContext,
     CheckRequest,
     alert_delivery_id,
-    can_count_as_break,
+    check_actions,
     check_modal,
     evidence,
     parse_action_value,
@@ -47,6 +51,7 @@ def row(
     open_: bool = False,
     seq: int | None = None,
     counted: bool = False,
+    canceled: bool = False,
 ) -> IntervalRow:
     return IntervalRow(
         id=uuid.uuid4(),
@@ -57,6 +62,7 @@ def row(
         minutes=minutes,
         over_limit_seq=seq,
         counted_as_break=counted,
+        warning_canceled=canceled,
     )
 
 
@@ -94,7 +100,10 @@ def test_in_class_types_exclude_day_end_and_reference() -> None:
     assert HistoryType.LATE_CHECKOUT not in IN_CLASS_ALERT_TYPES
     assert HistoryType.NO_PARTICIPATION not in IN_CLASS_ALERT_TYPES
     assert HistoryType.READY not in IN_CLASS_ALERT_TYPES
-    assert len(IN_CLASS_ALERT_TYPES) == 5
+    assert HistoryType.REENTRY not in IN_CLASS_ALERT_TYPES  # 재입실은 참고 (T61 ②)
+    assert HistoryType.MID_EXIT not in IN_CLASS_ALERT_TYPES
+    assert {HistoryType.EXIT_OVER_LIMIT, HistoryType.LOW_PARTICIPATION} <= IN_CLASS_ALERT_TYPES
+    assert len(IN_CLASS_ALERT_TYPES) == 6
 
 
 def test_delivery_id_is_deterministic_sha256() -> None:
@@ -106,6 +115,8 @@ def test_delivery_id_is_deterministic_sha256() -> None:
 def test_title_counts_month_order_for_break_over_limit() -> None:
     record = history(HistoryType.BREAK_OVER_LIMIT, row(kst(14), 15, seq=2))
     assert title(record) == "1회 휴식 초과 (이번 달 2번째)"
+    canceled = history(HistoryType.BREAK_OVER_LIMIT, row(kst(14), 15, canceled=True))
+    assert title(canceled) == "1회 휴식 초과 (경고 취소)"
     assert title(history(HistoryType.EARLY_EXIT)) == "조기 퇴실"
 
 
@@ -126,6 +137,13 @@ def test_evidence_lines() -> None:
     assert evidence(history(HistoryType.DAILY_BREAK_EXCEEDED), 10) == (
         "12/10(목) 14:05 · 오늘 휴식 합계가 하루 총량을 넘음"
     )
+    away = history(HistoryType.EXIT_OVER_LIMIT, row(kst(13, 30), 0, BreakKind.ZEP_EXIT, open_=True))
+    assert evidence(away, 20) == "12/10(목) 14:05 · ZEP 퇴실 13:30부터 / 제한 20분"
+    warned_exit = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13, 30), 30, BreakKind.ZEP_EXIT))
+    assert evidence(warned_exit, 20) == "12/10(목) 14:05 · ZEP 퇴실 13:30~14:00 (30분) / 제한 20분"
+    assert evidence(history(HistoryType.LOW_PARTICIPATION), 10) == (
+        "12/10(목) 14:05 · 미참여 시간이 소정 훈련 시간의 절반을 넘음"
+    )
 
 
 def test_processed_lines() -> None:
@@ -136,9 +154,26 @@ def test_processed_lines() -> None:
     assert processed_line(no_fix, "김조교") == "✅ 정정 불필요 · 김조교 · 12/10(목) 15:30"
     asked = history(HistoryType.EARLY_EXIT, check_result=CheckResult.CORRECTION_REQUESTED, **done)
     assert processed_line(asked, None) == "📝 정정 요청함 · 운영진 · 12/10(목) 15:30"
-    counted = row(kst(13, 30), 20, BreakKind.ZEP_EXIT, counted=True)
-    rest = history(HistoryType.REENTRY, counted, check_result=CheckResult.NO_CORRECTION, **done)
-    assert processed_line(rest, "김조교") == "☕ 휴식으로 처리 · 김조교 · 12/10(목) 15:30"
+    fixed = {"check_result": CheckResult.NO_CORRECTION, **done}
+    counted = row(kst(13, 30), 30, BreakKind.ZEP_EXIT, counted=True)
+    rest = history(HistoryType.EXIT_OVER_LIMIT, counted, **fixed)
+    assert processed_line(rest, "김조교") == "☕ 휴식 처리 · 김조교 · 12/10(목) 15:30"
+    warned = row(kst(13, 30), 30, BreakKind.ZEP_EXIT, counted=True, seq=1)
+    warn = history(HistoryType.EXIT_OVER_LIMIT, warned, **fixed)
+    assert processed_line(warn, "김조교") == "☕ 휴식 처리 + 경고 · 김조교 · 12/10(목) 15:30"
+    away = history(HistoryType.EXIT_OVER_LIMIT, row(kst(13, 30), 30, BreakKind.ZEP_EXIT), **fixed)
+    assert processed_line(away, "김조교") == "🚫 휴식에 넣지 않음 · 김조교 · 12/10(목) 15:30"
+    keep = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13), 25, seq=1), **fixed)
+    assert processed_line(keep, "김조교") == "⚠️ 경고 유지 · 김조교 · 12/10(목) 15:30"
+    cancel = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13), 25, canceled=True), **fixed)
+    assert processed_line(cancel, "김조교") == "↩️ 경고 취소 · 김조교 · 12/10(목) 15:30"
+    followed = history(
+        HistoryType.EXIT_OVER_LIMIT,
+        row(kst(17), 110, BreakKind.ZEP_EXIT),
+        check_result=CheckResult.EARLY_EXIT_FOLLOWED,
+        **done,
+    )
+    assert processed_line(followed, None) == "➡️ 조기 퇴실로 이어짐 · 12/10(목) 15:30"
 
 
 def test_render_pending_has_link_button_and_tags() -> None:
@@ -158,14 +193,23 @@ def test_render_pending_has_link_button_and_tags() -> None:
     assert link["url"] == "https://bo.example/admin/attendance/corrections?history=1"
 
 
-def test_reentry_after_exit_gets_break_button() -> None:
-    exit_row = row(kst(13, 30), 20, BreakKind.ZEP_EXIT)
-    message = render(context(history(HistoryType.REENTRY, exit_row)))
+def test_buttons_by_type() -> None:
+    exit_row = row(kst(13, 30), 30, BreakKind.ZEP_EXIT)
+    message = render(context(history(HistoryType.EXIT_OVER_LIMIT, exit_row)))
     ids = [b["action_id"] for b in message.blocks[2]["elements"]]
-    assert ids == [ACTION_NO_CORRECTION, ACTION_COUNT_AS_BREAK, "attendance_correction_open"]
+    assert ids == [
+        ACTION_BREAK,
+        ACTION_BREAK_WARNING,
+        ACTION_NOT_BREAK,
+        "attendance_correction_open",
+    ]
+    over = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13), 25, seq=1))
+    assert check_actions(over) == (ACTION_KEEP_WARNING, ACTION_CANCEL_WARNING)
+    away = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13), 30, BreakKind.ZEP_EXIT))
+    assert check_actions(away) == (ACTION_CANCEL_WARNING,)  # 휴식에 넣지 않은 ZEP 퇴실
     camera = row(kst(13, 30), 20)  # 카메라 OFF 구간은 휴식 처리 대상이 아님
-    assert not can_count_as_break(history(HistoryType.REENTRY, camera))
-    assert not can_count_as_break(history(HistoryType.EARLY_EXIT, exit_row))
+    assert check_actions(history(HistoryType.REENTRY, camera)) == (ACTION_NO_CORRECTION,)
+    assert check_actions(history(HistoryType.EARLY_EXIT, exit_row)) == (ACTION_NO_CORRECTION,)
 
 
 def test_action_value_round_trip() -> None:
@@ -176,16 +220,16 @@ def test_action_value_round_trip() -> None:
 
 
 def test_check_modal_round_trip() -> None:
-    request = CheckRequest(ACTION_COUNT_AS_BREAK, uuid.uuid4(), uuid.uuid4(), "C1")
-    view = check_modal(request, "*재입실* · 홍길동 (AIG 7기)")
+    request = CheckRequest(ACTION_BREAK_WARNING, uuid.uuid4(), uuid.uuid4(), "C1")
+    view = check_modal(request, "*ZEP 퇴실 제한 초과* · 홍길동 (AIG 7기)")
     assert view["callback_id"] == CHECK_CALLBACK
-    assert view["title"]["text"] == "휴식으로 처리"
+    assert view["title"]["text"] == "휴식 + 경고"
     assert view["blocks"][1]["block_id"] == MEMO_BLOCK
     assert view["blocks"][1]["element"]["max_length"] == 1000
     assert parse_check_request(view["private_metadata"]) == request
     assert parse_check_request("{}") is None
     assert parse_check_request("not json") is None
-    other = view["private_metadata"].replace(ACTION_COUNT_AS_BREAK, "delete_all")
+    other = view["private_metadata"].replace(ACTION_BREAK_WARNING, "delete_all")
     assert parse_check_request(other) is None
 
 
