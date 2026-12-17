@@ -200,3 +200,4 @@
 | 196 | [출결 Slack 아침 요약 (AT-13b-2)](196_attendance_morning_summary.md) | 완료 (#338) |
 | 197 | [출결 판정 보완 (AT-13c-1)](197_attendance_judgement_refine.md) | 완료 (#339) |
 | 198 | [출결 재입실 기준: 카메라 ON까지 (AT-13c-1b)](198_attendance_reentry_camera.md) | 완료 (#340) |
+| 199 | [출결 수강생 즉시 DM (AT-13c-2a)](199_attendance_student_dm_instant.md) | PR 진행 중 (#341) |
