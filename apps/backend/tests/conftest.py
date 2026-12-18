@@ -73,6 +73,9 @@ def settings() -> Settings:
         # 공휴일 API를 실제로 부르지 않는다 (고정 자료)
         holiday_driver="fixed",
         holiday_api_key="",
+        # 실제 HRD-Net을 부르지 않는다 (로컬 .env가 http여도)
+        hrd_driver="console",
+        hrd_api_key="",
         # 출결 감시 Slack·Discord를 실제로 부르지 않는다 (T5)
         slack_driver="console",
         slack_bot_token="",

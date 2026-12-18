@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Slack | auth.test | 워크스페이스 이름·설정과 같은지, 봇 이름 |
 | Discord | 봇 정보 + 서버 목록 | 봇 이름, 서버 수 |
-| HRD-Net | 진행 중 기수 하나의 훈련생 목록 | 확인한 기수 |
+| HRD-Net | 진행 중 기수의 훈련생 목록 (최근 기수부터, 회차 없음이면 다음, T67) | 확인한 기수 |
 | Google | 위임 토큰 받기 (메일·Meet·Drive 범위별) | 범위별 허용 여부 |
 | Airtable | 수강생 테이블의 첫 레코드 | — |
 | 공공데이터포털 | 올해 공휴일 | 받은 해(올해·내년)와 건수 |
@@ -45,7 +45,7 @@ from app.integrations.discord.client import DiscordApiError
 from app.integrations.google.drive import DRIVE_SCOPE
 from app.integrations.google.meet import MEET_SPACE_SCOPE
 from app.integrations.google.status import google_failure, report_google
-from app.integrations.hrd.client import HrdClient
+from app.integrations.hrd.client import HrdClient, HrdCourseNotFoundError
 from app.integrations.notifications.mail import GMAIL_SEND_SCOPE, parse_service_account_json
 from app.integrations.slack.client import SlackApiError
 from app.shared.errors import ServiceUnavailableError
@@ -154,23 +154,30 @@ class HrdProbe:
         client = build_hrd_client(self._settings, self._http)
         if not isinstance(client, HrdClient):
             return ProbeResult(state="not_configured")
-        target = await _hrd_target()
-        if target is None:
+        targets = await _hrd_targets()
+        if not targets:
             # 확인할 진행 중 기수(HRD 연결)가 없다
             return ProbeResult(state="warning", error="no_target")
-        label, course_id, degree = target
-        try:
-            await client.trainees(course_id, degree)
-        except ServiceUnavailableError:
-            return ProbeResult(state="error", error="request_failed", checked_target=label)
-        return ProbeResult(state="connected", checked_target=label)
+        # 최근에 시작한 기수부터 시도하고, HRD에 그 회차가 없으면 다음 기수로 넘어간다
+        for label, course_id, degree in targets:
+            try:
+                await client.trainees(course_id, degree)
+            except HrdCourseNotFoundError:
+                continue
+            except ServiceUnavailableError:
+                return ProbeResult(state="error", error="request_failed", checked_target=label)
+            return ProbeResult(state="connected", checked_target=label)
+        # HRD는 응답했지만 진행 중 기수의 회차를 하나도 찾지 못했다
+        return ProbeResult(state="warning", error="course_not_found", checked_target=targets[0][0])
 
 
-async def _hrd_target() -> tuple[str, str, int] | None:
-    """HRD 과정이 연결된 진행 중 기수 하나 (최근에 시작한 기수부터)."""
+async def _hrd_targets() -> list[tuple[str, str, int]]:
+    """HRD 과정이 연결된 진행 중 기수들 (최근에 시작한 기수부터)."""
     cohorts = await TortoiseCohortRepository().list_by_statuses([CohortStatus.ONGOING])
     hrd_cohorts = TortoiseHrdNetBootcampCohortRepository()
     hrd_bootcamps = TortoiseHrdNetBootcampRepository()
+    bootcamps = TortoiseBootcampRepository()
+    targets: list[tuple[str, str, int]] = []
     for cohort in sorted(cohorts, key=lambda c: c.start_date, reverse=True):
         hrd_cohort = await hrd_cohorts.get(cohort.hrd_net_cohort_id)
         if hrd_cohort is None:
@@ -178,11 +185,11 @@ async def _hrd_target() -> tuple[str, str, int] | None:
         hrd = await hrd_bootcamps.get(hrd_cohort.hrd_net_bootcamp_id)
         if hrd is None or not hrd.hrd_net_id:
             continue
-        bootcamp = await TortoiseBootcampRepository().get(cohort.bootcamp_id)
+        bootcamp = await bootcamps.get(cohort.bootcamp_id)
         name = bootcamp.name if bootcamp else ""
         label = f"{name} {cohort.cohort_number}기".strip()
-        return label, hrd.hrd_net_id, hrd_cohort.cohort_number
-    return None
+        targets.append((label, hrd.hrd_net_id, hrd_cohort.cohort_number))
+    return targets
 
 
 GOOGLE_SCOPES: dict[str, str] = {

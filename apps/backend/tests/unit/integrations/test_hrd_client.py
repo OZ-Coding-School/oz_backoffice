@@ -16,6 +16,7 @@ from app.integrations.hrd.client import (
     ConsoleHrdClient,
     HrdAttendance,
     HrdClient,
+    HrdCourseNotFoundError,
     HrdTrainee,
     parse_attendance,
     parse_hhmm,
@@ -162,3 +163,12 @@ def _check_drivers(settings: Settings, http: httpx.AsyncClient) -> None:
     assert build_hrd_client(no_key, http) is None
     keyed = no_key.model_copy(update={"hrd_api_key": SecretStr("k")})
     assert isinstance(build_hrd_client(keyed, http), HrdClient)
+
+
+def test_parse_missing_course_is_not_found() -> None:
+    payload = {"returnJSON": json.dumps(["해당 회차는 존재하지 않습니다."])}
+    with pytest.raises(HrdCourseNotFoundError) as e:
+        parse_trainees(payload)
+    assert e.value.code == "hrd_course_not_found"
+    # 기존처럼 HRD 조회 실패(503)로도 잡힌다
+    assert isinstance(e.value, ServiceUnavailableError)

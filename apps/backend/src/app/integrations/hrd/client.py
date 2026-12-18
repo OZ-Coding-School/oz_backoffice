@@ -7,7 +7,9 @@
   입실·퇴실 `HHMM`이고 `"0000"`이면 없음).
 - 인증키는 쿼리 파라미터로 보낸다. 로그에 남지 않게 `app.core.logging`이 httpx 로그에서 가린다.
 - 요청 주소는 실제 API 주소로 302를 보내므로 따라간다. 응답의 `returnJSON`은 JSON 문자열이다.
-- 응답이 JSON이 아니거나 형식이 다르면 `HrdUnavailableError`(503).
+- 응답이 JSON이 아니거나 형식이 다르면 `HrdUnavailableError`(503). 과정·회차가 HRD에 없으면
+  `returnJSON`이 안내 문구 배열(`["해당 회차는 존재하지 않습니다."]`)로 오며, 이때는 하위 예외
+  `HrdCourseNotFoundError`로 구분한다(연결 점검이 다음 기수로 넘어간다).
 """
 
 import json
@@ -29,6 +31,12 @@ TIMEOUT = 15.0
 
 class HrdUnavailableError(ServiceUnavailableError):
     default_code = "hrd_unavailable"
+
+
+class HrdCourseNotFoundError(HrdUnavailableError):
+    """HRD가 응답했지만 그 과정·회차가 없다 (`returnJSON`이 안내 문구 배열)."""
+
+    default_code = "hrd_course_not_found"
 
 
 def _failed() -> HrdUnavailableError:
@@ -85,6 +93,10 @@ def _body(payload: Any) -> dict[str, Any]:
             body = json.loads(body)
         except ValueError:
             raise _failed() from None
+    if isinstance(body, list) and body and all(isinstance(item, str) for item in body):
+        raise HrdCourseNotFoundError(
+            "HRD-Net에서 과정·회차를 찾지 못했습니다. HRD 과정 ID와 회차를 확인해 주세요."
+        )
     if not isinstance(body, dict):
         raise _failed()
     return body
