@@ -1,7 +1,7 @@
 # 203. 설정 › 외부 연결: 연결 상태·최근 성공/실패 (AT-14b)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호 기록 예정)
+- 관련 PR: #348
 - 관련 결정: `docs/decisions.md` **T66** (T5·T64 ①)
 - 계획: `docs/implement_plans/attendance_backend.md` AT-14b, `attendance_frontend.md` FA-2
 - 이전 기록: [202](202_attendance_settings_guide.md)
