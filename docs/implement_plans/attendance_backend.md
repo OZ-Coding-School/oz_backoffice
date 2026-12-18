@@ -311,6 +311,9 @@
 #### AT-14b. 설정 › 외부 연결 (T66, FA-2 앞) ✅ (#348)
 - 새 테이블 `integration_statuses`(연결마다 마지막 성공·실패, 마이그레이션 68), 클라이언트 6종(Slack·Discord·HRD·Google·Airtable·공공데이터포털)이 연결 문제만 실패로 보고, 작업 진입점이 '무엇을 하다가'를 붙임, API·워커가 모아 백그라운드 저장(성공은 1분에 한 번)
 - 연결 점검 6종(가벼운 읽기 호출, 1분 재사용), `GET /admin/integrations`·`POST /admin/integrations/check` 최고 관리자만
+#### AT-14c. 실시간 현황 (T69, FA-3 앞) — PR 진행 중
+- `GET /admin/cohorts/{id}/attendance/live`(`attendance.monitor.read`): 오늘 일정(감시일·사유·지금 구간·기준 시각·마지막 ZEP 로그·HRD 조회 시각), 저장된 값만 본 연동 경고, 요약, 수강 중 수강생의 구간별 현재 상태·ZEP·카메라·HRD 입실/퇴실·ZEP 입실 완료·오늘 휴식·특이사항
+- 도메인 `live_status.py`(구간·현재 상태·휴식 분), 조회 `TortoiseLiveStatusStore`(기수 하나를 쿼리 몇 번으로)
 
 - `GET …/attendance/status`: 수강생별 종합 상태·HRD QR 상태와 시각·ZEP 상태·카메라·진행 중 휴식 경과·오늘 휴식 누계/총량·이달 경고·미처리 확인 항목 수, 요약
 - `GET …/attendance/days?from=&to=&student_id=`: 출결 히스토리(최종 출결·HRD·사유), `GET …/attendance/breaks?date=&student_id=`: 휴식 히스토리
@@ -358,4 +361,4 @@
 - [x] AT-11 1분 작업 (#333, 구현 기록 191)
 - [x] AT-12 히스토리 확인·출결 정정 기록 — [x] AT-12a 히스토리 확인 (#334, 구현 기록 192) · [x] AT-12b 출결 정정 기록 (#335, 구현 기록 193, T57)
 - [x] AT-13 알림 — [x] AT-13a 발송 큐·Slack 즉시 알림 (#336) · [x] AT-13b Slack 버튼·아침 요약 ([x] b-1 버튼 #337 · [x] b-2 요약 #338) · [x] AT-13c 판정 보완·수강생 DM ([x] c-1 판정 보완 #339 · [x] c-1b 재입실 기준 #340 · [x] c-2a 즉시 DM #341 · [x] c-2b 처리 결과·정정 DM ([x] b-1 처리 결과 #342 · [x] b-2 정정 #343))
-- [ ] AT-14 현황·히스토리 조회·운영 경고·전환 절차 — [x] AT-14a 설정 화면 보완 (#346, 구현 기록 202) · [x] AT-14b 외부 연결 (#348, 구현 기록 203)
+- [ ] AT-14 현황·히스토리 조회·운영 경고·전환 절차 — [x] AT-14a 설정 화면 보완 (#346, 구현 기록 202) · [x] AT-14b 외부 연결 (#348, 구현 기록 203) · [ ] AT-14c 실시간 현황 (구현 기록 206)

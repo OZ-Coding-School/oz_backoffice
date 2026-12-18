@@ -207,3 +207,4 @@
 | 203 | [설정 › 외부 연결: 연결 상태·최근 성공/실패 (AT-14b)](203_integration_status.md) | 완료 (#348) |
 | 204 | [HRD-Net 연결 점검: 회차가 없는 기수는 건너뛰기](204_hrd_probe_target.md) | 완료 (#350) |
 | 205 | [공공데이터포털 인코딩 키도 받기](205_holiday_key_encoding.md) | 완료 (#351) |
+| 206 | [출결 실시간 현황 API (AT-14c)](206_attendance_live_status.md) | PR 진행 중 |
