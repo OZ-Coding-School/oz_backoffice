@@ -3954,6 +3954,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 출결 실시간 현황
+         * @description 오늘 일정·지금 구간, 빠진 연동 설정, 요약, 수강 중 수강생의 현재 상태. 저장된 값만 읽는다.
+         */
+        get: operations["get_live_api_v1_admin_cohorts__cohort_id__attendance_live_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/cohorts/{cohort_id}/attendance/histories": {
         parameters: {
             query?: never;
@@ -6035,6 +6055,21 @@ export interface components {
              * @description null이면 초대함. `no_slack_id`(Slack 멤버 ID 없음) 또는 Slack 오류 코드
              */
             error: string | null;
+        };
+        /** AttendanceLiveResponse */
+        AttendanceLiveResponse: {
+            today: components["schemas"]["LiveTodayResponse"];
+            /**
+             * Warnings
+             * @description 빠진 연동 설정 (저장된 값 기준)
+             */
+            warnings: components["schemas"]["LiveWarningResponse"][];
+            summary: components["schemas"]["LiveSummaryResponse"];
+            /**
+             * Students
+             * @description 수강 중 수강생, 이름순
+             */
+            students: components["schemas"]["LiveStudentResponse"][];
         };
         /** AttendanceMemberListResponse */
         AttendanceMemberListResponse: {
@@ -10832,6 +10867,261 @@ export interface components {
              * @description 수강생에게 보이는 이름
              */
             display_name: string;
+        };
+        /** LiveNotesResponse */
+        LiveNotesResponse: {
+            /**
+             * Month Break Warnings
+             * @description 이번 달 휴식 경고 수 (취소 제외)
+             */
+            month_break_warnings: number;
+            /**
+             * Pending Checks
+             * @description 확인 필요 히스토리 수 (날짜 무관)
+             */
+            pending_checks: number;
+            /**
+             * Nickname Missing
+             * @description ZEP 닉네임이 없음
+             */
+            nickname_missing: boolean;
+            /**
+             * Duplicate Name
+             * @description 동명이인이라 닉네임 확인 필요
+             */
+            duplicate_name: boolean;
+            /**
+             * Discord Missing
+             * @description 수강생 DM을 쓰는데 Discord 사용자 ID가 없음
+             */
+            discord_missing: boolean;
+            /**
+             * Hrd Unlinked
+             * @description HRD-Net 훈련생 ID가 없음
+             */
+            hrd_unlinked: boolean;
+        };
+        /**
+         * LivePhase
+         * @enum {string}
+         */
+        LivePhase: "NO_CLASS" | "OFF_HOURS" | "BEFORE_CLASS" | "CLASS" | "LUNCH" | "CHECKOUT" | "AFTER";
+        /**
+         * LiveScheduleResponse
+         * @description 오늘 기준 시각 ("HH:MM", 24:00까지).
+         */
+        LiveScheduleResponse: {
+            /**
+             * Watch Start
+             * @description 감시 시작 (일정 시작 1시간 전)
+             */
+            watch_start: string;
+            /**
+             * Start
+             * @description 수업 시작
+             */
+            start: string;
+            /**
+             * Zep Late From
+             * @description ZEP 입실 마감: 이 시각부터 ZEP 입실 지연·미입실
+             */
+            zep_late_from: string;
+            /**
+             * Late Entry From
+             * @description HRD 지각: 이 시각부터 지각
+             */
+            late_entry_from: string;
+            /** Lunch Start */
+            lunch_start: string;
+            /** Lunch End */
+            lunch_end: string;
+            /**
+             * End
+             * @description 수업 종료
+             */
+            end: string;
+            /**
+             * Checkout Deadline
+             * @description 퇴실 마감
+             */
+            checkout_deadline: string;
+        };
+        /**
+         * LiveStatus
+         * @enum {string}
+         */
+        LiveStatus: "NO_CLASS" | "PAUSED" | "OFF_HOURS" | "BEFORE_ENTRY" | "READY" | "ATTENDING" | "ON_BREAK" | "ZEP_AWAY" | "ABSENT" | "LUNCH" | "CHECKED_OUT" | "NOT_CHECKED_OUT" | "NO_PARTICIPATION";
+        /** LiveStudentResponse */
+        LiveStudentResponse: {
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /** Name */
+            name: string;
+            /** Zep Nickname */
+            zep_nickname: string | null;
+            /** @description 현재 상태: NO_CLASS · PAUSED 일시 감시 제외 · OFF_HOURS · BEFORE_ENTRY 입실 전 · READY 수강 준비 완료 · ATTENDING 수강 중 · ON_BREAK 휴식 중 · ZEP_AWAY ZEP 중도 퇴실 · ABSENT 미입실 · LUNCH 점심 · CHECKED_OUT 퇴실 · NOT_CHECKED_OUT 퇴실 전 · NO_PARTICIPATION 종일 미참여 */
+            status: components["schemas"]["LiveStatus"];
+            /** Status Since */
+            status_since: string | null;
+            /**
+             * Zep Online
+             * @description ZEP 접속 (현재 상태가 없으면 null)
+             */
+            zep_online: boolean | null;
+            /** Zep Changed At */
+            zep_changed_at: string | null;
+            /**
+             * Camera On
+             * @description 카메라 ON (현재 상태가 없으면 null)
+             */
+            camera_on: boolean | null;
+            /** Camera Changed At */
+            camera_changed_at: string | null;
+            /**
+             * Hrd Entry Time
+             * @description HRD-Net 입실 HH:MM
+             */
+            hrd_entry_time: string | null;
+            /**
+             * Hrd Exit Time
+             * @description HRD-Net 퇴실 HH:MM
+             */
+            hrd_exit_time: string | null;
+            /**
+             * Zep Entered At
+             * @description 오늘 처음 ZEP 입실
+             */
+            zep_entered_at: string | null;
+            /**
+             * Ready At
+             * @description 오늘 처음 ZEP 입실 + 카메라 ON
+             */
+            ready_at: string | null;
+            /**
+             * Break Minutes
+             * @description 오늘 휴식 분
+             */
+            break_minutes: number;
+            /**
+             * Break Limit Minutes
+             * @description 오늘 하루 휴식 제한 분
+             */
+            break_limit_minutes: number;
+            /**
+             * Break Since
+             * @description 진행 중 카메라 OFF 시작
+             */
+            break_since: string | null;
+            notes: components["schemas"]["LiveNotesResponse"];
+            /** Paused From */
+            paused_from: string | null;
+            /** Paused Until */
+            paused_until: string | null;
+            /** Pause Reason */
+            pause_reason: string | null;
+        };
+        /** LiveSummaryResponse */
+        LiveSummaryResponse: {
+            /**
+             * Total
+             * @description 수강 중 수강생 (일시 감시 제외 포함)
+             */
+            total: number;
+            /**
+             * Monitored
+             * @description 감시 대상 (일시 감시 제외 빼고)
+             */
+            monitored: number;
+            /**
+             * Ready
+             * @description 오늘 수강 준비 완료
+             */
+            ready: number;
+            /**
+             * On Break Camera
+             * @description 휴식 중 (카메라 OFF)
+             */
+            on_break_camera: number;
+            /**
+             * On Break Zep
+             * @description ZEP 중도 퇴실
+             */
+            on_break_zep: number;
+            /**
+             * Absent
+             * @description 미입실 (ZEP 입실 마감 지남)
+             */
+            absent: number;
+            /**
+             * Hrd Entered
+             * @description HRD-Net 입실
+             */
+            hrd_entered: number;
+            /**
+             * Hrd Exited
+             * @description HRD-Net 퇴실
+             */
+            hrd_exited: number;
+            /**
+             * Pending Today
+             * @description 확인 필요 (오늘)
+             */
+            pending_today: number;
+            /**
+             * Pending Past
+             * @description 확인 필요 (지난 날)
+             */
+            pending_past: number;
+        };
+        /** LiveTodayResponse */
+        LiveTodayResponse: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Now
+             * Format: date-time
+             * @description 서버가 계산한 시각
+             */
+            now: string;
+            /**
+             * Monitoring Day
+             * @description 오늘이 감시일인지
+             */
+            monitoring_day: boolean;
+            /**
+             * No Class Reason
+             * @description 감시일이 아닌 까닭: not_class_day 수업 요일 아님 · public_holiday 공휴일 · closed_day 휴강일
+             */
+            no_class_reason: ("not_class_day" | "public_holiday" | "closed_day") | null;
+            /** @description 지금 구간: NO_CLASS · OFF_HOURS 감시 시작 전 · BEFORE_CLASS 수업 전 · CLASS 수업 · LUNCH 점심 · CHECKOUT 종료 ~ 퇴실 마감 · AFTER 퇴실 마감 뒤 */
+            phase: components["schemas"]["LivePhase"];
+            schedule: components["schemas"]["LiveScheduleResponse"];
+            /**
+             * Last Zep Event At
+             * @description 이 기수의 마지막 ZEP 로그 반영 시각
+             */
+            last_zep_event_at: string | null;
+            /**
+             * Hrd Fetched At
+             * @description 오늘 HRD-Net 마지막 조회 시각
+             */
+            hrd_fetched_at: string | null;
+        };
+        /** LiveWarningResponse */
+        LiveWarningResponse: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "slack_not_configured" | "zep_log_channel_missing" | "alert_channel_missing" | "assistant_missing" | "staff_slack_missing" | "discord_guild_missing";
+            /** Message */
+            message: string;
         };
         /** LivenessResponse */
         LivenessResponse: {
@@ -22097,6 +22387,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HrdSyncResultResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_live_api_v1_admin_cohorts__cohort_id__attendance_live_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceLiveResponse"];
                 };
             };
             /** @description Validation Error */

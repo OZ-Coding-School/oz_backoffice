@@ -211,6 +211,25 @@ def _interval(row: AttendanceBreakModel) -> IntervalRow:
     )
 
 
+def interval_of(row: AttendanceBreakModel) -> IntervalRow:
+    return _interval(row)
+
+
+def presence_of(row: AttendancePresenceModel) -> Presence:
+    return Presence(
+        online=row.online,
+        online_at=row.online_changed_at,
+        online_message=_ref(row.online_message_ts, row.online_message_text),
+        camera_on=row.camera_on,
+        camera_at=row.camera_changed_at,
+        camera_message=_ref(row.camera_message_ts, row.camera_message_text),
+        ready_at=row.ready_at,
+        last_event_at=row.last_event_at,
+        away_since=row.away_since,
+        away_message=_ref(row.away_message_ts, row.away_message_text),
+    )
+
+
 _UPSERT_PRESENCE = """
 INSERT INTO "attendance_presences" (
     "id", "cohort_id", "student_id", "online", "online_changed_at", "online_message_ts",
@@ -340,20 +359,7 @@ class TortoiseDayHistoryStore:
 class TortoiseZepRecordStore:
     async def presence(self, student_id: uuid.UUID) -> Presence | None:
         row = await AttendancePresenceModel.get_or_none(student_id=student_id)
-        if row is None:
-            return None
-        return Presence(
-            online=row.online,
-            online_at=row.online_changed_at,
-            online_message=_ref(row.online_message_ts, row.online_message_text),
-            camera_on=row.camera_on,
-            camera_at=row.camera_changed_at,
-            camera_message=_ref(row.camera_message_ts, row.camera_message_text),
-            ready_at=row.ready_at,
-            last_event_at=row.last_event_at,
-            away_since=row.away_since,
-            away_message=_ref(row.away_message_ts, row.away_message_text),
-        )
+        return None if row is None else presence_of(row)
 
     async def presence_owners(self) -> list[tuple[uuid.UUID, uuid.UUID]]:
         rows = await AttendancePresenceModel.all().values_list("cohort_id", "student_id")

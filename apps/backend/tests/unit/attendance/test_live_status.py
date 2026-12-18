@@ -1,0 +1,207 @@
+"""실시간 현황 구간·현재 상태·휴식 분 (AT-14c, decisions T69)."""
+
+import uuid
+from datetime import date, datetime, timedelta
+
+import pytest
+
+from app.contexts.attendance.application.live_status import no_class_reason, setup_warnings
+from app.contexts.attendance.application.settings_service import (
+    AlertStaff,
+    AlertStaffMember,
+    AttendanceCohort,
+)
+from app.contexts.attendance.domain.enums import BreakKind
+from app.contexts.attendance.domain.live_status import (
+    LivePhase,
+    LiveStatus,
+    StudentDay,
+    break_minutes,
+    live_phase,
+    month_warning_count,
+    ongoing_break_since,
+    student_status,
+)
+from app.contexts.attendance.domain.schedule import DaySchedule
+from app.contexts.attendance.domain.settings import AttendanceSettings
+from app.contexts.attendance.domain.state import IntervalRow, Presence
+from app.shared.time import KST
+
+pytestmark = pytest.mark.unit
+
+DAY = date(2026, 12, 14)  # 월요일, 기본 일정 10:00~18:50 · 점심 11:50~12:50 · 유예 10분
+SETTINGS = AttendanceSettings(cohort_id=uuid.uuid4())
+SCHEDULE = DaySchedule.of(SETTINGS, DAY)
+
+
+def kst(hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 12, 14, hour, minute, tzinfo=KST)
+
+
+def row(
+    kind: BreakKind,
+    start: datetime,
+    minutes: int,
+    *,
+    ended: bool = True,
+    counted: bool = False,
+    seq: int | None = None,
+    canceled: bool = False,
+) -> IntervalRow:
+    return IntervalRow(
+        id=uuid.uuid4(),
+        kind=kind,
+        started_at=start,
+        start=None,
+        ended_at=start + timedelta(minutes=minutes) if ended else None,
+        minutes=minutes,
+        over_limit_seq=seq,
+        counted_as_break=counted,
+        warning_canceled=canceled,
+    )
+
+
+@pytest.mark.parametrize(
+    ("at", "phase"),
+    [
+        (kst(8, 59), LivePhase.OFF_HOURS),
+        (kst(9), LivePhase.BEFORE_CLASS),
+        (kst(10), LivePhase.CLASS),
+        (kst(11, 50), LivePhase.LUNCH),
+        (kst(12, 50), LivePhase.CLASS),
+        (kst(18, 50), LivePhase.CHECKOUT),
+        (kst(19, 49), LivePhase.CHECKOUT),
+        (kst(19, 50), LivePhase.AFTER),
+    ],
+)
+def test_phase_boundaries(at: datetime, phase: LivePhase) -> None:
+    assert live_phase(SCHEDULE, at, monitoring_day=True) is phase
+
+
+def test_no_class_day() -> None:
+    assert live_phase(SCHEDULE, kst(11), monitoring_day=False) is LivePhase.NO_CLASS
+    status, _ = student_status(
+        LivePhase.NO_CLASS, SCHEDULE, kst(11), StudentDay(None, None, None, None), paused=False
+    )
+    assert status is LiveStatus.NO_CLASS
+    assert no_class_reason(SETTINGS, date(2026, 12, 13), set()) == "not_class_day"
+    assert no_class_reason(SETTINGS, DAY, {DAY}) == "public_holiday"
+    closed = AttendanceSettings(cohort_id=uuid.uuid4(), closed_days=(DAY,))
+    assert no_class_reason(closed, DAY, set()) == "closed_day"
+    assert no_class_reason(SETTINGS, DAY, set()) is None
+
+
+def status_at(
+    at: datetime,
+    presence: Presence | None = None,
+    ready_at: datetime | None = None,
+    entry: int | None = None,
+    exit_: int | None = None,
+    paused: bool = False,
+) -> tuple[LiveStatus, datetime | None]:
+    phase = live_phase(SCHEDULE, at, monitoring_day=True)
+    return student_status(
+        phase, SCHEDULE, at, StudentDay(presence, ready_at, entry, exit_), paused=paused
+    )
+
+
+def test_before_class_ready_or_not() -> None:
+    on = Presence(online=True, online_at=kst(9, 40), camera_on=True, camera_at=kst(9, 41))
+    assert status_at(kst(9, 50), on, ready_at=kst(9, 41)) == (LiveStatus.READY, kst(9, 41))
+    off = Presence(online=True, online_at=kst(9, 40))
+    assert status_at(kst(9, 50), off) == (LiveStatus.BEFORE_ENTRY, None)
+    assert status_at(kst(8), on) == (LiveStatus.OFF_HOURS, None)
+    assert status_at(kst(9, 50), on, paused=True) == (LiveStatus.PAUSED, None)
+
+
+def test_in_class_absent_after_zep_deadline() -> None:
+    assert status_at(kst(10, 10)) == (LiveStatus.BEFORE_ENTRY, None)
+    # ZEP 입실 마감 10:11부터 미입실
+    assert status_at(kst(10, 11)) == (LiveStatus.ABSENT, kst(10, 11))
+    assert status_at(kst(12)) == (LiveStatus.ABSENT, kst(10, 11))
+
+
+def test_in_class_states() -> None:
+    ready = kst(9, 50)
+    on = Presence(online=True, camera_on=True, camera_at=kst(13))
+    assert status_at(kst(14), on, ready) == (LiveStatus.ATTENDING, kst(13))
+    off = Presence(online=True, camera_on=False, camera_at=kst(13, 30))
+    assert status_at(kst(14), off, ready) == (LiveStatus.ON_BREAK, kst(13, 30))
+    gone = Presence(online=False, online_at=kst(13, 40), away_since=kst(13, 40))
+    assert status_at(kst(14), gone, ready) == (LiveStatus.ZEP_AWAY, kst(13, 40))
+    # 재입실했지만 아직 카메라를 켜지 않아 ZEP 퇴실 구간이 진행 중
+    back = Presence(online=True, online_at=kst(13, 50), away_since=kst(13, 40))
+    assert status_at(kst(14), back, ready) == (LiveStatus.ZEP_AWAY, kst(13, 40))
+    assert status_at(kst(14), None, ready) == (LiveStatus.ZEP_AWAY, None)
+    assert status_at(kst(12), on, ready) == (LiveStatus.LUNCH, kst(11, 50))
+
+
+def test_after_class() -> None:
+    assert status_at(kst(19), entry=600, exit_=1131) == (LiveStatus.CHECKED_OUT, kst(18, 51))
+    assert status_at(kst(19), ready_at=kst(9, 50)) == (LiveStatus.NOT_CHECKED_OUT, None)
+    assert status_at(kst(20), entry=600) == (LiveStatus.NOT_CHECKED_OUT, None)
+    assert status_at(kst(20)) == (LiveStatus.NO_PARTICIPATION, None)
+
+
+def test_break_minutes_and_warnings() -> None:
+    rows = [
+        row(BreakKind.CAMERA_OFF, kst(10, 30), 12, seq=1),
+        row(BreakKind.ZEP_EXIT, kst(11), 5, counted=True),
+        row(BreakKind.ZEP_EXIT, kst(11, 20), 7),
+        row(BreakKind.CAMERA_OFF, kst(14), 1, ended=False),
+    ]
+    # 진행 중 카메라 OFF는 지금까지 분(올림): 14:00 ~ 14:04:30 → 5분
+    assert break_minutes(SCHEDULE, rows, kst(14, 4) + timedelta(seconds=30)) == 12 + 5 + 5
+    assert ongoing_break_since(rows) == kst(14)
+    assert ongoing_break_since(rows[:3]) is None
+    month = [rows[0], row(BreakKind.CAMERA_OFF, kst(15), 11, seq=2, canceled=True)]
+    assert month_warning_count(month) == 1
+
+
+def _cohort(guild: str | None = None, channel: str | None = None) -> AttendanceCohort:
+    return AttendanceCohort(
+        cohort_id=uuid.uuid4(),
+        bootcamp_id=uuid.uuid4(),
+        slack_channel_id=channel,
+        discord_guild_id=guild,
+    )
+
+
+def _member(slack: str | None) -> AlertStaffMember:
+    return AlertStaffMember(employee_id=uuid.uuid4(), name="조교", slack_member_id=slack)
+
+
+def test_setup_warnings_only_for_used_features() -> None:
+    plain = AttendanceSettings(cohort_id=uuid.uuid4(), zep_log_channel_id="C1")
+    assert setup_warnings(plain, _cohort(), AlertStaff(), slack_configured=True) == ()
+    codes = [
+        w.code
+        for w in setup_warnings(
+            AttendanceSettings(
+                cohort_id=uuid.uuid4(), slack_alerts_enabled=True, student_dm_enabled=True
+            ),
+            _cohort(),
+            AlertStaff(managers=(_member(None), _member("U1"))),
+            slack_configured=False,
+        )
+    ]
+    assert codes == [
+        "slack_not_configured",
+        "zep_log_channel_missing",
+        "alert_channel_missing",
+        "assistant_missing",
+        "staff_slack_missing",
+        "discord_guild_missing",
+    ]
+    ok = setup_warnings(
+        AttendanceSettings(
+            cohort_id=uuid.uuid4(),
+            zep_log_channel_id="C1",
+            slack_alerts_enabled=True,
+            student_dm_enabled=True,
+        ),
+        _cohort(guild="G1", channel="C2"),
+        AlertStaff(assistants=(_member("U2"),)),
+        slack_configured=True,
+    )
+    assert ok == ()
