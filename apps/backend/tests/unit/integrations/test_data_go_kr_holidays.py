@@ -59,6 +59,17 @@ async def test_client_sends_year_and_key() -> None:
 
 
 @respx.mock
+@pytest.mark.parametrize("key", ["ab+c/d==", "ab%2Bc%2Fd%3D%3D"])
+async def test_client_accepts_encoded_or_decoded_key(key: str) -> None:
+    route = respx.get(URL).respond(200, json=payload(""))
+    async with httpx.AsyncClient() as http:
+        await DataGoKrHolidayClient(key, http).fetch_year(2027)
+    # 디코딩 키 그대로 한 번만 인코딩돼 나간다 (%25로 두 번 인코딩되지 않는다)
+    assert route.calls.last.request.url.params["serviceKey"] == "ab+c/d=="
+    assert "%25" not in str(route.calls.last.request.url)
+
+
+@respx.mock
 @pytest.mark.parametrize(
     "response",
     [
