@@ -308,6 +308,9 @@
 > T64: 미리 한꺼번에 만들지 않고 그 API를 쓰는 화면 PR(`attendance_frontend.md` FA-2~FA-6) 바로 앞에 백엔드 PR로 하나씩 끼운다. 아래는 T53 이전에 쓴 목록이라 세부는 그 화면 PR을 시작할 때 다시 정한다.
 #### AT-14a. 출결 설정 화면 보완 (T65, FA-1 앞) ✅ (#346)
 - 설정 조회 응답 `day_guide`(하루 기준 시각)·`channel_suggestions`(추천 채널 이름), `POST …/attendance/settings/preview` 고친 값의 하루 기준 시각(저장 안 함)
+#### AT-14b. 설정 › 외부 연결 (T66, FA-2 앞)
+- 새 테이블 `integration_statuses`(연결마다 마지막 성공·실패, 마이그레이션 68), 클라이언트 6종(Slack·Discord·HRD·Google·Airtable·공공데이터포털)이 연결 문제만 실패로 보고, 작업 진입점이 '무엇을 하다가'를 붙임, API·워커가 모아 백그라운드 저장(성공은 1분에 한 번)
+- 연결 점검 6종(가벼운 읽기 호출, 1분 재사용), `GET /admin/integrations`·`POST /admin/integrations/check` 최고 관리자만
 
 - `GET …/attendance/status`: 수강생별 종합 상태·HRD QR 상태와 시각·ZEP 상태·카메라·진행 중 휴식 경과·오늘 휴식 누계/총량·이달 경고·미처리 확인 항목 수, 요약
 - `GET …/attendance/days?from=&to=&student_id=`: 출결 히스토리(최종 출결·HRD·사유), `GET …/attendance/breaks?date=&student_id=`: 휴식 히스토리
