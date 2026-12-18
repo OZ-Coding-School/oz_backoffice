@@ -2,11 +2,16 @@
 
 `isHoliday=Y`인 날만 공휴일로 본다. 항목이 하나면 `item`이 객체, 없으면 `items`가 빈 문자열로
 온다. 서비스 키가 잘못되면 JSON 대신 XML 오류를 주므로 JSON이 아니면 실패로 본다.
+
+포털은 같은 키를 인코딩(`%2B`처럼 `%`가 든 값)·디코딩 두 형태로 준다. httpx가 쿼리를 다시
+인코딩하므로 인코딩 키를 그대로 보내면 `%25`가 되어 403(등록되지 않은 서비스키)이 난다.
+그래서 `%`가 든 키는 디코딩해서 쓴다(decisions T68).
 """
 
 import logging
 from datetime import date
 from typing import Any
+from urllib.parse import unquote
 
 import httpx
 
@@ -61,7 +66,8 @@ def _result_code(payload: Any) -> str:
 
 class DataGoKrHolidayClient:
     def __init__(self, service_key: str, http: httpx.AsyncClient) -> None:
-        self._key = service_key
+        # 인코딩 키도 받는다 (httpx가 다시 인코딩하므로 디코딩 키로 바꿔 둔다)
+        self._key = unquote(service_key) if "%" in service_key else service_key
         self._http = http
 
     async def fetch_year(self, year: int) -> list[tuple[date, str]]:
