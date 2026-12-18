@@ -14,12 +14,37 @@ from typing import Any
 
 import httpx
 
+from app.core.integration_status import report_failure, report_success
+
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://slack.com/api/"
 MAX_ATTEMPTS = 3
 MAX_RETRY_AFTER_SECONDS = 30
 PAGE_LIMIT = 200
+
+# 연결 문제로 보는 Slack 오류 (그 밖의 오류는 채널·대상 하나의 문제, decisions T66)
+CONNECTION_ERRORS = frozenset(
+    {
+        "network_error",
+        "timeout",
+        "ratelimited",
+        "invalid_auth",
+        "not_authed",
+        "account_inactive",
+        "token_revoked",
+        "token_expired",
+        "missing_scope",
+        "http_401",
+        "http_403",
+        "http_429",
+        "invalid_response",
+        "internal_error",
+        "fatal_error",
+        "service_unavailable",
+        "request_timeout",
+    }
+)
 
 Sleep = Callable[[float], Awaitable[None]]
 
@@ -74,12 +99,25 @@ class SlackWebClient:
         self._sleep = sleep
 
     async def call(self, method: str, **params: Any) -> dict[str, Any]:
+        try:
+            payload = await self._call(method, **params)
+        except SlackApiError as e:
+            if e.error in CONNECTION_ERRORS or e.error.startswith("http_5"):
+                report_failure("slack", f"Slack {method}", e.error)
+            raise
+        report_success("slack", f"Slack {method}")
+        return payload
+
+    async def _call(self, method: str, **params: Any) -> dict[str, Any]:
         headers = {"Authorization": f"Bearer {self._token}"}
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
                 response = await self._http.post(
                     BASE_URL + method, data=params, headers=headers, timeout=10
                 )
+            except httpx.TimeoutException as e:
+                logger.warning("Slack %s 호출 실패: %s", method, type(e).__name__)
+                raise SlackApiError(method, "timeout") from e
             except httpx.HTTPError as e:
                 logger.warning("Slack %s 호출 실패: %s", method, type(e).__name__)
                 raise SlackApiError(method, "network_error") from e

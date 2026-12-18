@@ -21,6 +21,8 @@ from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
+from app.core.integration_status import http_failure, report_failure
+from app.integrations.google.status import report_google
 from app.shared.errors import ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -151,16 +153,29 @@ class GoogleDriveArchive:
     @staticmethod
     async def _call(action: Callable[[], Any]) -> Any:
         try:
-            return await asyncio.to_thread(action)
+            result = await asyncio.to_thread(action)
         except HttpError as exc:
             logger.warning("Drive 호출 실패: %s", exc.resp.status)
+            report_google("Drive 녹화 정리", exc)
             raise DriveUnavailableError() from exc
+        except Exception as exc:
+            report_google("Drive 녹화 정리", exc)  # 위임 토큰·네트워크 오류
+            raise
+        report_google("Drive 녹화 정리", None)
+        return result
+
+    async def _refresh(self, detail: str) -> None:
+        try:
+            await asyncio.to_thread(self._credentials.refresh, AuthRequest())
+        except Exception as exc:
+            report_google(detail, exc)
+            raise
 
     # ------------------------------------------------------------------ 중계
     async def stream(
         self, file_id: str, *, export_pdf: bool, range_header: str | None
     ) -> DriveStream:
-        await asyncio.to_thread(self._credentials.refresh, AuthRequest())
+        await self._refresh("Drive 녹화 중계")
         # 받은 바이트를 그대로 넘기므로 압축하지 않은 응답을 받는다(압축되면 PDF·영상 구간이 깨진다)
         headers = {
             "Authorization": f"Bearer {self._credentials.token}",
@@ -184,7 +199,9 @@ class GoogleDriveArchive:
             if response.status_code == 416:
                 raise DriveUnavailableError("요청한 범위를 줄 수 없습니다.")
             logger.warning("Drive 중계 실패(%s): %s", file_id, response.status_code)
+            _report_status("Drive 녹화 중계", response.status_code)
             raise DriveUnavailableError()
+        report_google("Drive 녹화 중계", None)
 
         async def close() -> None:
             await response.aclose()
@@ -205,7 +222,7 @@ class GoogleDriveArchive:
 
     async def export_markdown(self, file_id: str) -> str:
         """Google 문서를 마크다운으로 내보낸다(Drive export, 2MB까지). 저장하지 않는다 (A68)."""
-        await asyncio.to_thread(self._credentials.refresh, AuthRequest())
+        await self._refresh("Drive 스마트 메모")
         headers = {"Authorization": f"Bearer {self._credentials.token}"}
         http = self._http or httpx.AsyncClient(timeout=httpx.Timeout(30))
         try:
@@ -219,8 +236,16 @@ class GoogleDriveArchive:
                 await http.aclose()
         if response.status_code != 200 or len(response.content) > MAX_MARKDOWN_BYTES:
             logger.warning("Drive 마크다운 내보내기 실패(%s): %s", file_id, response.status_code)
+            _report_status("Drive 스마트 메모", response.status_code)
             raise DriveUnavailableError()
+        report_google("Drive 스마트 메모", None)
         return response.content.decode("utf-8", errors="replace")
+
+
+def _report_status(detail: str, status: int) -> None:
+    failure = http_failure(status)
+    if failure:
+        report_failure("google", detail, failure)
 
 
 def build_drive_archive(

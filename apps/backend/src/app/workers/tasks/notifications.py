@@ -9,6 +9,7 @@ import asyncio
 import logging
 
 from app.core.config import get_settings
+from app.core.integration_status import with_activity
 from app.core.notifications import build_mail_sender
 from app.integrations.notifications.mail import MailMessage, mask_email
 from app.shared.errors import ServiceUnavailableError
@@ -42,6 +43,7 @@ async def deliver_with_retry(
 
 
 @broker.task(task_name="notifications.send_mail")
+@with_activity("메일 보내기 · 회원")
 async def send_mail(to: str, subject: str, text: str, html: str | None = None) -> None:
     await deliver_with_retry(MailMessage(to=to, subject=subject, text=text, html=html))
 

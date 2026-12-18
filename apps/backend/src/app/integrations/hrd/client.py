@@ -18,6 +18,7 @@ from typing import Any
 
 import httpx
 
+from app.core.integration_status import exception_failure, report_failure, report_success
 from app.shared.errors import ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -167,13 +168,25 @@ class HrdClient:
                 URL, params=params, timeout=TIMEOUT, follow_redirects=True
             )
             response.raise_for_status()
-            return response.json()
+            payload = response.json()
         except (httpx.HTTPError, ValueError) as e:
             # 예외 메시지에는 URL(인증키)이 들어 있을 수 있어 종류만 남긴다
             logger.warning(
                 "HRD-Net API 호출 실패 (%s %s회차): %s", course_id, degree, type(e).__name__
             )
+            report_failure("hrd", "HRD-Net 출결 조회", _failure_code(e))
             raise _failed() from None
+        report_success("hrd", "HRD-Net 출결 조회")
+        return payload
+
+
+def _failure_code(exc: Exception) -> str:
+    """HRD-Net은 실패가 모두 연결 문제다(인증키가 틀리면 JSON이 아닌 쪽으로 넘어간다)."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"http_{exc.response.status_code}"
+    if isinstance(exc, ValueError):
+        return "invalid_response"
+    return exception_failure(exc)
 
 
 # 개발·테스트용 고정 자료 (HRD_DRIVER=console). 실제 사람이 아니다

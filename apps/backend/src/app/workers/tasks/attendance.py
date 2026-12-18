@@ -43,6 +43,7 @@ from app.contexts.audit.infrastructure.repositories import TortoiseAuditLogRepos
 from app.core.clock import SystemClock
 from app.core.config import get_settings
 from app.core.hrd import build_hrd_client
+from app.core.integration_status import with_activity
 from app.core.messaging import build_discord, build_slack
 from app.core.redis import create_redis
 from app.core.uow import UnitOfWork
@@ -96,6 +97,7 @@ def _log_results(label: str, results: dict[uuid.UUID, list[HrdSyncResult] | str]
 
 
 @broker.task(task_name="attendance.hrd.poll", schedule=[EVERY_5_MINUTES])
+@with_activity("출결 조회 · 출결")
 async def poll_hrd_attendance() -> None:
     async with httpx.AsyncClient() as http:
         service = _sync_service(http)
@@ -106,6 +108,7 @@ async def poll_hrd_attendance() -> None:
 
 
 @broker.task(task_name="attendance.hrd.recheck", schedule=[DAILY_0600_KST])
+@with_activity("출결 재조회 · 출결")
 async def recheck_hrd_attendance() -> None:
     async with httpx.AsyncClient() as http:
         service = _sync_service(http)
@@ -204,6 +207,7 @@ async def _send_student_dms(http: httpx.AsyncClient) -> None:
 
 
 @broker.task(task_name="attendance.deliveries.send", schedule=[EVERY_MINUTE])
+@with_activity("알림·DM 보내기 · 출결")
 async def send_attendance_deliveries() -> None:
     async with httpx.AsyncClient() as http:
         await _send_student_dms(http)

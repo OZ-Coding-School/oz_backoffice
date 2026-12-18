@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from app.core.integration_status import exception_failure, report_failure, report_success
 from app.shared.errors import ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,22 @@ def parse_holidays(payload: Any) -> list[tuple[date, str]]:
         raise _failed() from e
 
 
+def _failure_code(exc: Exception) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"http_{exc.response.status_code}"
+    if isinstance(exc, ValueError):
+        return "invalid_response"  # 서비스 키 오류는 XML로 오기도 한다
+    return exception_failure(exc)
+
+
+def _result_code(payload: Any) -> str:
+    try:
+        code = payload["response"]["header"]["resultCode"]
+    except (KeyError, TypeError):
+        return "invalid_response"
+    return f"result_{code}"
+
+
 class DataGoKrHolidayClient:
     def __init__(self, service_key: str, http: httpx.AsyncClient) -> None:
         self._key = service_key
@@ -60,8 +77,16 @@ class DataGoKrHolidayClient:
             payload = response.json()
         except (httpx.HTTPError, ValueError) as e:
             logger.warning("특일 정보 API 호출 실패 (%s년): %s", year, type(e).__name__)
+            report_failure("data_go_kr", f"공휴일 조회 ({year}년)", _failure_code(e))
             raise _failed() from e
-        return parse_holidays(payload)
+        try:
+            rows = parse_holidays(payload)
+        except ServiceUnavailableError:
+            # 서비스 키 오류 등은 200 + resultCode로 온다
+            report_failure("data_go_kr", f"공휴일 조회 ({year}년)", _result_code(payload))
+            raise
+        report_success("data_go_kr", f"공휴일 조회 ({year}년)")
+        return rows
 
 
 # 개발·테스트용 고정 자료 (HOLIDAY_DRIVER=fixed). 2025~2027 공휴일

@@ -14,6 +14,13 @@ from urllib.parse import quote
 
 import httpx
 
+from app.core.integration_status import (
+    exception_failure,
+    http_failure,
+    report_failure,
+    report_success,
+)
+
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://discord.com/api/v10"
@@ -38,6 +45,20 @@ class DiscordApiError(Exception):
         self.status = status
         self.code = code
         self.message = message  # Discord가 준 오류 문장 (예: "Missing Permissions")
+
+
+class _NetworkFailure(Exception):
+    """네트워크 오류를 보고한 뒤 원래 `DiscordApiError`(상태 0)로 바꿔 올리기 위한 내부 예외."""
+
+    def __init__(self, original: DiscordApiError, error: str) -> None:
+        super().__init__(error)
+        self.original = original
+        self.error = error
+
+
+def _route(path: str) -> str:
+    """보고용 경로: 숫자 ID를 `{id}`로 바꾼다 (예: `/channels/{id}/messages`)."""
+    return "/".join("{id}" if part.isdigit() else part for part in path.split("?")[0].split("/"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,7 +207,28 @@ class DiscordClient:
     async def request(
         self, method: str, path: str, *, reason: str | None = None, **kwargs: Any
     ) -> Any:
-        """`reason`은 변경 요청의 Discord 감사 로그 사유(`X-Audit-Log-Reason`, 512자까지)."""
+        """`reason`은 변경 요청의 Discord 감사 로그 사유(`X-Audit-Log-Reason`, 512자까지).
+
+        연결 문제(네트워크·401·429·5xx)만 최근 실패로 보고한다. 403·404 등은 대상 하나의
+        문제(권한 없는 채널, DM 차단)라 보고하지 않는다 (decisions T66).
+        """
+        detail = f"Discord {method} {_route(path)}"
+        try:
+            result = await self._request(method, path, reason=reason, **kwargs)
+        except _NetworkFailure as e:
+            report_failure("discord", detail, e.error)
+            raise e.original from e.__cause__
+        except DiscordApiError as e:
+            failure = http_failure(e.status, forbidden_is_connection=False)
+            if failure:
+                report_failure("discord", detail, failure)
+            raise
+        report_success("discord", detail)
+        return result
+
+    async def _request(
+        self, method: str, path: str, *, reason: str | None = None, **kwargs: Any
+    ) -> Any:
         headers = {"Authorization": f"Bot {self._token}"}
         if reason:
             headers["X-Audit-Log-Reason"] = quote(reason[:512])
@@ -197,7 +239,7 @@ class DiscordClient:
                 )
             except httpx.HTTPError as e:
                 logger.warning("Discord %s 호출 실패: %s", path, type(e).__name__)
-                raise DiscordApiError(path, 0) from e
+                raise _NetworkFailure(DiscordApiError(path, 0), exception_failure(e)) from e
             if response.status_code == 429 and attempt < MAX_ATTEMPTS:
                 wait = _retry_after(response)
                 logger.info("Discord %s 429, %s초 뒤 다시 시도", path, wait)

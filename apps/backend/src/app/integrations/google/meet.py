@@ -11,13 +11,14 @@
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from google.api_core import exceptions as google_exceptions
 from google.apps.meet_v2 import SpacesServiceAsyncClient
 from google.apps.meet_v2 import types as meet
 from google.oauth2 import service_account
 
+from app.integrations.google.status import ReportingApi
 from app.shared.errors import ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -71,7 +72,7 @@ def build_spaces_api(service_account_info: dict[str, Any], organizer: str) -> Sp
     credentials = service_account.Credentials.from_service_account_info(  # type: ignore[no-untyped-call]  # google-auth 타입 없음
         service_account_info, scopes=[MEET_SPACE_SCOPE], subject=organizer
     )
-    return SpacesServiceAsyncClient(credentials=credentials)
+    return cast(SpacesApi, ReportingApi(SpacesServiceAsyncClient(credentials=credentials), "Meet"))
 
 
 class GoogleMeetClient:

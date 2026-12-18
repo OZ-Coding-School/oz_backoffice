@@ -17,7 +17,7 @@ import logging
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from google.api_core import exceptions as google_exceptions
 from google.apps import events_subscriptions_v1 as events
@@ -27,6 +27,7 @@ from google.cloud import pubsub_v1  # type: ignore[import-untyped]  # 고수준 
 from google.oauth2 import service_account
 
 from app.integrations.google.meet import MeetUnavailableError
+from app.integrations.google.status import ReportingApi
 
 logger = logging.getLogger(__name__)
 
@@ -303,8 +304,16 @@ async def build_meet_events(
         service_account_info, scopes=[MEET_READONLY_SCOPE], subject=organizer
     )
     return GoogleMeetEvents(
-        subscriptions=events.SubscriptionsServiceAsyncClient(credentials=delegated),
-        conferences=ConferenceRecordsServiceAsyncClient(credentials=delegated),
+        subscriptions=cast(
+            SubscriptionsApi,
+            ReportingApi(
+                events.SubscriptionsServiceAsyncClient(credentials=delegated), "Meet 이벤트 구독"
+            ),
+        ),
+        conferences=cast(
+            ConferencesApi,
+            ReportingApi(ConferenceRecordsServiceAsyncClient(credentials=delegated), "Meet 기록"),
+        ),
         topic=topic,
         organizer_user_id=organizer_user_id,
     )

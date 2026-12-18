@@ -30,6 +30,7 @@ from app.contexts.attendance.infrastructure.zep_state import RedisZepCoordinator
 from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.dependencies import get_app_settings, get_clock
+from app.core.integration_status import report_success
 from app.core.redis import get_redis
 from app.core.uow import UnitOfWork
 from app.integrations.slack.signature import verify_slack_signature
@@ -99,6 +100,7 @@ async def receive_slack_event(
     if payload.get("type") == "event_callback":
         message = _message(payload.get("event"))
         if message is not None:
+            report_success("slack", "ZEP 로그 받음 · 출결")  # 외부 연결 최근 성공 (T66)
             result = await service.receive(**message)
             if result.alert:
                 await cast("AlertKicker", request.app.state.attendance_alerts).kick()

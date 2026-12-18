@@ -13,6 +13,12 @@ from typing import Any
 import requests
 from pyairtable import Api
 
+from app.core.integration_status import (
+    exception_failure,
+    http_failure,
+    report_failure,
+    report_success,
+)
 from app.shared.errors import ServiceUnavailableError
 
 # (연결, 읽기) 타임아웃 초. 큰 테이블도 페이지당 100건이라 읽기 30초면 충분하다
@@ -62,28 +68,42 @@ class AirtableClient:
         if fields:
             options["fields"] = fields
         target = self._api.table(self._base_id, table)
-        rows = await self._call(lambda: target.all(**options))
+        rows = await self._call(lambda: target.all(**options), "Airtable 읽기")
         return [AirtableRecord(id=row["id"], fields=dict(row.get("fields", {}))) for row in rows]
 
     async def update_records(self, table: str, updates: list[tuple[str, dict[str, Any]]]) -> None:
         """레코드 여러 건의 필드를 바꾼다 (10건씩 나눠 보내는 것은 pyairtable이 한다)."""
         target = self._api.table(self._base_id, table)
         records: list[Any] = [{"id": record_id, "fields": fields} for record_id, fields in updates]
-        await self._call(lambda: target.batch_update(records))
+        await self._call(lambda: target.batch_update(records), "Airtable 쓰기")
 
     async def list_fields(self, table: str) -> list[AirtableField]:
         """테이블의 필드 정의 (메타데이터 API, schema.bases:read 범위 필요)."""
         base = self._api.base(self._base_id)
-        schema = await self._call(lambda: base.schema().table(table))
+        schema = await self._call(lambda: base.schema().table(table), "Airtable 필드 읽기")
         return [AirtableField(name=f.name, type=f.type) for f in schema.fields]
 
-    async def _call[T](self, func: Callable[[], T]) -> T:
+    async def first_record_id(self, table: str) -> str | None:
+        """연결 점검용: 테이블의 첫 레코드 하나만 읽는다(없으면 None)."""
+        target = self._api.table(self._base_id, table)
+        row = await self._call(lambda: target.first(), "연결 점검")
+        return None if row is None else str(row["id"])
+
+    async def _call[T](self, func: Callable[[], T], detail: str) -> T:
+        """연결 문제(401·403·429·5xx·네트워크)만 최근 실패로 보고한다 (decisions T66)."""
         try:
-            return await asyncio.to_thread(func)
+            result = await asyncio.to_thread(func)
         except requests.HTTPError as exc:
-            status = exc.response.status_code if exc.response is not None else "?"
+            status = exc.response.status_code if exc.response is not None else 0
+            failure = http_failure(status) if status else "network_error"
+            if failure:
+                report_failure("airtable", detail, failure)
             raise AirtableError(
-                f"Airtable 요청이 실패했습니다 (HTTP {status}).", code="airtable_request_failed"
+                f"Airtable 요청이 실패했습니다 (HTTP {status or '?'}).",
+                code="airtable_request_failed",
             ) from exc
         except requests.RequestException as exc:
+            report_failure("airtable", detail, exception_failure(exc))
             raise AirtableError("Airtable에 연결할 수 없습니다.") from exc
+        report_success("airtable", detail)
+        return result
