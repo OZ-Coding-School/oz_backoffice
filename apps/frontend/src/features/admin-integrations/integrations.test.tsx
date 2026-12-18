@@ -178,6 +178,7 @@ describe("외부 연결 메뉴·문구", () => {
     expect(errorText("http_403")).toBe("권한 없음 (403)");
     expect(errorText("http_503")).toBe("서버 오류 (503)");
     expect(errorText("http_418")).toBe("HTTP 418");
+    expect(errorText("course_not_found")).toBe("진행 중 기수의 회차가 HRD에 없음");
     expect(errorText("result_30")).toBe("API 오류 (resultCode 30)");
     expect(errorText("delegation_failed")).toBe("위임 권한 없음");
     expect(errorText("weird")).toBe("weird");

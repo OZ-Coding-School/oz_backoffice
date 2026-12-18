@@ -108,6 +108,7 @@ const ERROR_TEXT: Record<string, string> = {
   delegation_failed: "위임 권한 없음",
   workspace_mismatch: "설정한 워크스페이스와 다름",
   no_target: "확인할 진행 중 기수 없음",
+  course_not_found: "진행 중 기수의 회차가 HRD에 없음",
   request_failed: "조회 실패",
   check_failed: "점검 중 오류",
   service_unavailable: "서비스 이용 불가",
