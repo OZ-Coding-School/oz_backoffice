@@ -1,7 +1,7 @@
 # 206. 출결 실시간 현황 API (AT-14c)
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 상태: 완료
+- 관련 PR: #352
 - 관련 결정: `docs/decisions.md` **T69**, 화면 F170
 - 이전 기록: [203](203_integration_status.md)
 
