@@ -205,3 +205,4 @@
 | 201 | [출결 정정 수강생 DM (AT-13c-2b-2)](201_attendance_dm_correction.md) | 완료 (#343) |
 | 202 | [출결 설정 화면 보완: 하루 기준 시각·추천 채널 이름 (AT-14a)](202_attendance_settings_guide.md) | 완료 (#346) |
 | 203 | [설정 › 외부 연결: 연결 상태·최근 성공/실패 (AT-14b)](203_integration_status.md) | 완료 (#348) |
+| 204 | [HRD-Net 연결 점검: 회차가 없는 기수는 건너뛰기](204_hrd_probe_target.md) | 완료 (#350) |
