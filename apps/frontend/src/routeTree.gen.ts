@@ -62,6 +62,7 @@ import { Route as StaffAdminOrgEmployeesRouteImport } from './routes/_staff/admi
 import { Route as StaffAdminOrgPermissionsRouteImport } from './routes/_staff/admin/org/permissions'
 import { Route as StaffAdminOrgPositionsRouteImport } from './routes/_staff/admin/org/positions'
 import { Route as StaffAdminSettingsHolidaysRouteImport } from './routes/_staff/admin/settings/holidays'
+import { Route as StaffAdminSettingsIntegrationsRouteImport } from './routes/_staff/admin/settings/integrations'
 import { Route as MemberMentoringRequestsRequestIdChangeRouteImport } from './routes/_member/mentoring/requests/$requestId_.change'
 import { Route as MemberMentoringReservationsRequestIdChangeRouteImport } from './routes/_member/mentoring/reservations/$requestId_.change'
 import { Route as StaffAdminAcademyStudentsIndexRouteImport } from './routes/_staff/admin/academy/students/index'
@@ -364,6 +365,12 @@ const StaffAdminSettingsHolidaysRoute =
     path: '/admin/settings/holidays',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffAdminSettingsIntegrationsRoute =
+  StaffAdminSettingsIntegrationsRouteImport.update({
+    id: '/admin/settings/integrations',
+    path: '/admin/settings/integrations',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const MemberMentoringRequestsRequestIdChangeRoute =
   MemberMentoringRequestsRequestIdChangeRouteImport.update({
     id: '/mentoring/requests/$requestId_/change',
@@ -455,6 +462,7 @@ export interface FileRoutesByFullPath {
   '/admin/org/permissions': typeof StaffAdminOrgPermissionsRoute
   '/admin/org/positions': typeof StaffAdminOrgPositionsRoute
   '/admin/settings/holidays': typeof StaffAdminSettingsHolidaysRoute
+  '/admin/settings/integrations': typeof StaffAdminSettingsIntegrationsRoute
   '/mentor/requests/': typeof MemberMentorRequestsIndexRoute
   '/mentor/schedule/': typeof MemberMentorScheduleIndexRoute
   '/mentor/sessions/': typeof MemberMentorSessionsIndexRoute
@@ -514,6 +522,7 @@ export interface FileRoutesByTo {
   '/admin/org/permissions': typeof StaffAdminOrgPermissionsRoute
   '/admin/org/positions': typeof StaffAdminOrgPositionsRoute
   '/admin/settings/holidays': typeof StaffAdminSettingsHolidaysRoute
+  '/admin/settings/integrations': typeof StaffAdminSettingsIntegrationsRoute
   '/mentor/requests': typeof MemberMentorRequestsIndexRoute
   '/mentor/schedule': typeof MemberMentorScheduleIndexRoute
   '/mentor/sessions': typeof MemberMentorSessionsIndexRoute
@@ -578,6 +587,7 @@ export interface FileRoutesById {
   '/_staff/admin/org/permissions': typeof StaffAdminOrgPermissionsRoute
   '/_staff/admin/org/positions': typeof StaffAdminOrgPositionsRoute
   '/_staff/admin/settings/holidays': typeof StaffAdminSettingsHolidaysRoute
+  '/_staff/admin/settings/integrations': typeof StaffAdminSettingsIntegrationsRoute
   '/_member/mentor/requests/': typeof MemberMentorRequestsIndexRoute
   '/_member/mentor/schedule/': typeof MemberMentorScheduleIndexRoute
   '/_member/mentor/sessions/': typeof MemberMentorSessionsIndexRoute
@@ -639,6 +649,7 @@ export interface FileRouteTypes {
     | '/admin/org/permissions'
     | '/admin/org/positions'
     | '/admin/settings/holidays'
+    | '/admin/settings/integrations'
     | '/mentor/requests/'
     | '/mentor/schedule/'
     | '/mentor/sessions/'
@@ -698,6 +709,7 @@ export interface FileRouteTypes {
     | '/admin/org/permissions'
     | '/admin/org/positions'
     | '/admin/settings/holidays'
+    | '/admin/settings/integrations'
     | '/mentor/requests'
     | '/mentor/schedule'
     | '/mentor/sessions'
@@ -761,6 +773,7 @@ export interface FileRouteTypes {
     | '/_staff/admin/org/permissions'
     | '/_staff/admin/org/positions'
     | '/_staff/admin/settings/holidays'
+    | '/_staff/admin/settings/integrations'
     | '/_member/mentor/requests/'
     | '/_member/mentor/schedule/'
     | '/_member/mentor/sessions/'
@@ -1160,6 +1173,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffAdminSettingsHolidaysRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/admin/settings/integrations': {
+      id: '/_staff/admin/settings/integrations'
+      path: '/admin/settings/integrations'
+      fullPath: '/admin/settings/integrations'
+      preLoaderRoute: typeof StaffAdminSettingsIntegrationsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_member/mentoring/requests/$requestId_/change': {
       id: '/_member/mentoring/requests/$requestId_/change'
       path: '/mentoring/requests/$requestId/change'
@@ -1315,6 +1335,7 @@ interface StaffRouteChildren {
   StaffAdminOrgPermissionsRoute: typeof StaffAdminOrgPermissionsRoute
   StaffAdminOrgPositionsRoute: typeof StaffAdminOrgPositionsRoute
   StaffAdminSettingsHolidaysRoute: typeof StaffAdminSettingsHolidaysRoute
+  StaffAdminSettingsIntegrationsRoute: typeof StaffAdminSettingsIntegrationsRoute
   StaffAdminAcademyStudentsStudentIdRoute: typeof StaffAdminAcademyStudentsStudentIdRoute
   StaffAdminEducatorsMentorsMentorIdRoute: typeof StaffAdminEducatorsMentorsMentorIdRoute
   StaffAdminMentoringOneOnOneStudentIdRoute: typeof StaffAdminMentoringOneOnOneStudentIdRoute
@@ -1349,6 +1370,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffAdminOrgPermissionsRoute: StaffAdminOrgPermissionsRoute,
   StaffAdminOrgPositionsRoute: StaffAdminOrgPositionsRoute,
   StaffAdminSettingsHolidaysRoute: StaffAdminSettingsHolidaysRoute,
+  StaffAdminSettingsIntegrationsRoute: StaffAdminSettingsIntegrationsRoute,
   StaffAdminAcademyStudentsStudentIdRoute:
     StaffAdminAcademyStudentsStudentIdRoute,
   StaffAdminEducatorsMentorsMentorIdRoute:

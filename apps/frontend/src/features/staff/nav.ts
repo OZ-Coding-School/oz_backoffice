@@ -38,6 +38,8 @@ export interface StaffNavItem {
   icon: LucideIcon;
   /** 이 권한 중 하나라도 있어야 보인다 (없으면 모두) */
   permissions?: string[];
+  /** 최고 관리자만 보인다 (T66) */
+  superAdmin?: boolean;
   /** 메뉴 배지 (대기 건수) */
   badge?: "approvals";
   /** 기수 단위 화면처럼 `to`와 주소가 다를 때 이 메뉴로 볼 주소 (F90) */
@@ -280,7 +282,7 @@ const MODULES: StaffModule[] = [
   {
     key: "settings",
     label: "설정",
-    description: "공휴일",
+    description: "백오피스 전체",
     icon: Settings2,
     // F72: 추가는 mentoring.settings.manage
     items: [
@@ -290,15 +292,23 @@ const MODULES: StaffModule[] = [
         icon: CalendarDays,
         permissions: ["mentoring.settings.read"],
       },
+      // T66: 외부 연결 6개의 상태·최근 성공/실패
+      { to: "/admin/settings/integrations", label: "외부 연결", icon: SlidersHorizontal, superAdmin: true },
     ],
   },
 ];
 
 /** 권한으로 거른 모듈 (메뉴가 하나도 없는 모듈은 뺀다, F17) */
-export function staffModules(access: Pick<StaffAccess, "permissions">): StaffModule[] {
+export function staffModules(
+  access: Pick<StaffAccess, "permissions"> & Partial<Pick<StaffAccess, "is_super_admin">>,
+): StaffModule[] {
   return MODULES.map((m) => ({
     ...m,
-    items: m.items.filter((item) => !item.permissions || item.permissions.some((code) => hasPermission(access, code))),
+    items: m.items.filter((item) =>
+      item.superAdmin
+        ? !!access.is_super_admin
+        : !item.permissions || item.permissions.some((code) => hasPermission(access, code)),
+    ),
   })).filter((m) => m.items.length > 0);
 }
 
