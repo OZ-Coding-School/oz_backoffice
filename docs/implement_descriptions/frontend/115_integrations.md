@@ -1,6 +1,6 @@
 # 115. 설정 › 외부 연결 (FA-2)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #349
 - 관련 결정: `docs/decisions.md` **T66** (F168·F58)
 - 계획: `docs/implement_plans/attendance_frontend.md` FA-2
@@ -29,6 +29,9 @@ Figma `외부 연결 (FA-2 2차 초안)`을 확정하고(F168) 백엔드 AT-14b(
 - E2E `e2e/admin-integrations.spec.ts`: 메뉴로 들어가 오류 카드를 [다시 점검]으로 정상으로.
 - lint·format·typecheck·test(676)·build·e2e 통과.
 - 개발 서버에서 라이트·다크 1440 확인(실제 백엔드 응답).
+
+## 사용자 확인
+- 개발 서버 화면 확인 후 병합 승인(2026-12-18). 확인 중 찾은 HRD 점검 대상(#350, T67)·공공데이터포털 인코딩 키(#351, T68)는 백엔드에서 고쳤고, 사유 문구 `course_not_found`를 이 PR에 추가했다.
 
 ## 남은 작업
 - FA-3 실시간 현황.

@@ -116,4 +116,4 @@
 | 112 | [적용 위저드 템플릿 카드 유형 배지 (F163)](112_discord_guild_template_apply_kind_badge.md) | 완료 (#305) |
 | 113 | [직원 패널 Slack 멤버 ID (출결 T4)](113_employee_slack_member_id.md) | 완료 (#315) |
 | 114 | [출결 모듈 + 출결 설정 (FA-1)](114_attendance_settings.md) | 완료 (#347) |
-| 115 | [설정 › 외부 연결 (FA-2)](115_integrations.md) | PR 진행 중 |
+| 115 | [설정 › 외부 연결 (FA-2)](115_integrations.md) | 완료 (#349) |
