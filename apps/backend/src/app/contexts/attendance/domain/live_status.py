@@ -10,7 +10,8 @@
 - 수업 중: 입실 완료 전이면 ZEP 입실 마감(`zep_late_from`)부터 ABSENT, 그 전엔 BEFORE_ENTRY.
   입실 완료 뒤에는 ZEP 퇴실 구간이 진행 중이거나 미접속이면 ZEP_AWAY, 카메라 OFF면 ON_BREAK,
   아니면 ATTENDING. 점심에는 입실 완료면 LUNCH.
-- 종료 뒤: HRD 퇴실이 있으면 CHECKED_OUT, 입실 완료·HRD 입실이 모두 없으면 NO_PARTICIPATION,
+- HRD 퇴실이 있으면 수업 중(조퇴)이어도 CHECKED_OUT.
+- 종료 뒤: 입실 완료·HRD 입실이 모두 없으면 NO_PARTICIPATION,
   아니면 NOT_CHECKED_OUT.
 - 일시 감시 제외면 구간과 무관하게 PAUSED.
 - 오늘 휴식: 카메라 OFF 구간 분 + 휴식으로 본 ZEP 퇴실 구간 분. 진행 중 카메라 OFF는 지금까지
@@ -118,6 +119,8 @@ def student_status(
         if p is not None and p.online and p.camera_on:
             return LiveStatus.READY, day.ready_at or p.camera_at
         return LiveStatus.BEFORE_ENTRY, None
+    if day.hrd_exit_minute is not None:
+        return LiveStatus.CHECKED_OUT, at_minute(schedule.day, day.hrd_exit_minute)
     if phase in (LivePhase.CLASS, LivePhase.LUNCH):
         if day.ready_at is None:
             if now >= schedule.zep_late_from:
@@ -132,8 +135,6 @@ def student_status(
         if not p.camera_on:
             return LiveStatus.ON_BREAK, p.camera_at
         return LiveStatus.ATTENDING, p.camera_at
-    if day.hrd_exit_minute is not None:
-        return LiveStatus.CHECKED_OUT, at_minute(schedule.day, day.hrd_exit_minute)
     if day.ready_at is None and day.hrd_entry_minute is None:
         return LiveStatus.NO_PARTICIPATION, None
     return LiveStatus.NOT_CHECKED_OUT, None

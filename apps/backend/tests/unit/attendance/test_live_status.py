@@ -141,6 +141,11 @@ def test_after_class() -> None:
     assert status_at(kst(19), ready_at=kst(9, 50)) == (LiveStatus.NOT_CHECKED_OUT, None)
     assert status_at(kst(20), entry=600) == (LiveStatus.NOT_CHECKED_OUT, None)
     assert status_at(kst(20)) == (LiveStatus.NO_PARTICIPATION, None)
+    # 수업 중 HRD 퇴실(조퇴)
+    assert status_at(kst(14), ready_at=kst(9, 50), entry=590, exit_=818) == (
+        LiveStatus.CHECKED_OUT,
+        kst(13, 38),
+    )
 
 
 def test_break_minutes_and_warnings() -> None:
