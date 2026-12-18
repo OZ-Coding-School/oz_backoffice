@@ -4732,6 +4732,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Integrations */
+        get: operations["get_integrations_api_v1_admin_integrations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/integrations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Integrations */
+        post: operations["check_integrations_api_v1_admin_integrations_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -10634,6 +10668,144 @@ export interface components {
             name: string;
             /** Employee Count */
             employee_count: number;
+        };
+        /** IntegrationDetailsResponse */
+        IntegrationDetailsResponse: {
+            /**
+             * Workspace Name
+             * @description Slack 워크스페이스 이름
+             */
+            workspace_name?: string | null;
+            /**
+             * Workspace Matches
+             * @description SLACK_WORKSPACE_ID와 같은지 (설정이 없으면 null)
+             */
+            workspace_matches?: boolean | null;
+            /**
+             * Bot Name
+             * @description Slack·Discord 봇 이름
+             */
+            bot_name?: string | null;
+            /**
+             * Guild Count
+             * @description Discord 봇이 들어간 서버 수
+             */
+            guild_count?: number | null;
+            /**
+             * Checked Target
+             * @description HRD: 확인에 쓴 기수
+             */
+            checked_target?: string | null;
+            /**
+             * Scopes
+             * @description Google 위임 범위 (쓰는 것만)
+             */
+            scopes?: components["schemas"]["IntegrationScopeResponse"][];
+            /**
+             * Holiday Years
+             * @description 공공데이터포털: 받은 해(올해·내년)
+             */
+            holiday_years?: components["schemas"]["IntegrationHolidayYearResponse"][];
+        };
+        /** IntegrationEnvResponse */
+        IntegrationEnvResponse: {
+            /**
+             * Driver
+             * @description 드라이버 환경 변수 값 (드라이버가 없으면 null)
+             */
+            driver: string | null;
+            /**
+             * Missing
+             * @description 필요한데 비었거나 형식이 틀린 환경 변수 이름
+             */
+            missing: string[];
+        };
+        /** IntegrationFailureResponse */
+        IntegrationFailureResponse: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Detail */
+            detail: string;
+            /**
+             * Error
+             * @description 사유 코드 (예: http_401, timeout, invalid_auth)
+             */
+            error: string;
+        };
+        /** IntegrationHolidayYearResponse */
+        IntegrationHolidayYearResponse: {
+            /** Year */
+            year: number;
+            /** Holiday Count */
+            holiday_count: number;
+            /**
+             * Synced At
+             * Format: date-time
+             */
+            synced_at: string;
+        };
+        /** IntegrationItemResponse */
+        IntegrationItemResponse: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "slack" | "discord" | "hrd" | "google" | "airtable" | "data_go_kr";
+            /**
+             * State
+             * @description connected · warning(확인 필요) · error · not_configured · test_mode(개발용)
+             * @enum {string}
+             */
+            state: "connected" | "warning" | "error" | "not_configured" | "test_mode";
+            /**
+             * Error
+             * @description 점검 사유 코드 (예: invalid_auth, workspace_mismatch, no_target)
+             */
+            error?: string | null;
+            details: components["schemas"]["IntegrationDetailsResponse"];
+            env: components["schemas"]["IntegrationEnvResponse"];
+            last_success: components["schemas"]["IntegrationSuccessResponse"] | null;
+            last_failure: components["schemas"]["IntegrationFailureResponse"] | null;
+        };
+        /** IntegrationOverviewResponse */
+        IntegrationOverviewResponse: {
+            /**
+             * Checked At
+             * Format: date-time
+             * @description 점검한 시각
+             */
+            checked_at: string;
+            /** Items */
+            items: components["schemas"]["IntegrationItemResponse"][];
+        };
+        /** IntegrationScopeResponse */
+        IntegrationScopeResponse: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "mail" | "meet" | "drive";
+            /**
+             * Ok
+             * @description 위임 토큰을 받았는지
+             */
+            ok: boolean;
+        };
+        /** IntegrationSuccessResponse */
+        IntegrationSuccessResponse: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Detail
+             * @description 무엇을 하다가 (예: 명단 동기화 · 학사)
+             */
+            detail: string;
         };
         /** IntervalResponse */
         IntervalResponse: {
@@ -23920,6 +24092,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_integrations_api_v1_admin_integrations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationOverviewResponse"];
+                };
+            };
+        };
+    };
+    check_integrations_api_v1_admin_integrations_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationOverviewResponse"];
                 };
             };
         };

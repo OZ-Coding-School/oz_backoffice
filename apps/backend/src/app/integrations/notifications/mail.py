@@ -15,6 +15,7 @@ from email.headerregistry import Address
 from email.message import EmailMessage
 from typing import Any, Protocol
 
+from app.integrations.google.status import report_google
 from app.shared.errors import ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
@@ -122,7 +123,9 @@ class GmailSender:
             logger.warning(
                 "Gmail 발송 실패 (받는 사람=%s): %s", mask_email(message.to), type(exc).__name__
             )
+            report_google("메일 보내기", exc)
             raise MailDeliveryError("메일을 보내지 못했습니다. 잠시 후 다시 시도하세요.") from exc
+        report_google("메일 보내기", None)
 
     def _send_raw(self, raw: str) -> None:
         # httplib2 기반 서비스 객체는 스레드 간에 공유하지 않으므로 발송마다 만든다

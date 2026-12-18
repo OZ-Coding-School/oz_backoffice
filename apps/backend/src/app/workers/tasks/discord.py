@@ -53,6 +53,7 @@ from app.contexts.discord.infrastructure.tasks import (
 )
 from app.core.clock import SystemClock
 from app.core.config import get_settings
+from app.core.integration_status import with_activity
 from app.core.messaging import build_discord
 from app.core.redis import create_redis
 from app.workers.broker import broker
@@ -71,6 +72,7 @@ class _NotConfigured:
 
 
 @broker.task(task_name="discord.run_execution")
+@with_activity("봇 작업 실행 · 디스코드 관리")
 async def run_execution(execution_id: str) -> None:
     settings = get_settings()
     redis = create_redis(settings.redis_url)
@@ -129,6 +131,7 @@ class TaskiqExecutionDispatcher:
 
 
 @broker.task(task_name="discord.apply_guild_template")
+@with_activity("서버 템플릿 적용 · 디스코드 관리")
 async def apply_guild_template(application_id: str, reason: str) -> None:
     settings = get_settings()
     redis = create_redis(settings.redis_url)

@@ -126,6 +126,7 @@ from app.contexts.organization.presentation.admin_router import (
 from app.contexts.organization.presentation.org_router import router as organization_router
 from app.contexts.organization.presentation.router import router as staff_registration_router
 from app.contexts.organization.presentation.staff_router import router as staff_router
+from app.contexts.system.presentation.router import router as integration_router
 
 router = APIRouter()
 router.include_router(auth_router)
@@ -195,3 +196,4 @@ router.include_router(discord_message_template_router)
 router.include_router(discord_bot_task_router)
 router.include_router(discord_execution_router)
 router.include_router(discord_guild_template_router)
+router.include_router(integration_router)

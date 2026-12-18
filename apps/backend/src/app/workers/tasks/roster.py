@@ -21,6 +21,7 @@ from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.audit.infrastructure.repositories import TortoiseAuditLogRepository
 from app.core.clock import SystemClock
 from app.core.config import get_settings
+from app.core.integration_status import with_activity
 from app.core.redis import create_redis
 from app.workers.broker import broker
 from app.workers.tasks.mentoring import process_enrollment_ended
@@ -47,6 +48,7 @@ async def _service() -> AsyncIterator[RosterSyncService]:
 
 
 @broker.task(task_name="academy.roster_sync.execute")
+@with_activity("명단 동기화 · 학사")
 async def execute_roster_sync(run_id: str) -> None:
     async with _service() as service:
         run = await service.execute(uuid.UUID(run_id))
@@ -55,6 +57,7 @@ async def execute_roster_sync(run_id: str) -> None:
 
 
 @broker.task(task_name="academy.roster_sync.scheduled", schedule=[{"cron": HOURLY}])
+@with_activity("명단 동기화 · 학사")
 async def scheduled_roster_sync() -> None:
     if not get_settings().airtable_configured:
         logger.warning("Airtable 설정(AIRTABLE_*)이 없어 주기 명단 동기화를 건너뜁니다.")

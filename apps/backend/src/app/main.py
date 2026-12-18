@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import partial
 
 import httpx
 from fastapi import FastAPI
@@ -17,6 +18,7 @@ from app.composition.contract_people import ContractPeopleComposer
 from app.composition.discord_cohorts import DiscordCohortLinksComposer
 from app.composition.discord_message_context import DiscordMessageContextComposer
 from app.composition.discord_task_cohorts import DiscordTaskCohortsComposer
+from app.composition.integration_probes import build_integration_probes
 from app.composition.member_links import MemberLinksComposer
 from app.composition.mentor_cohorts import MentorCohortComposer
 from app.composition.student_detail import StudentDetailComposer
@@ -52,10 +54,13 @@ from app.contexts.organization.infrastructure.repositories import (
     TortoiseEmployeePositionRepository,
     TortoiseEmployeeRepository,
 )
+from app.contexts.system.application.recorder import BufferedIntegrationRecorder
+from app.contexts.system.infrastructure.repositories import TortoiseIntegrationStatusRepository
 from app.core.clock import SystemClock
 from app.core.config import Settings, get_settings
 from app.core.database import build_tortoise_config
 from app.core.errors import register_exception_handlers
+from app.core.integration_status import install_sink
 from app.core.logging import configure_logging
 from app.core.notifications import build_mail_sender, build_sms_sender
 from app.core.redis import create_redis
@@ -86,7 +91,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app,
                 config=build_tortoise_config(settings.database_url, with_aerich=False),
             ):
-                yield
+                # 외부 연결 최근 성공·실패 기록 (T66): 클라이언트 보고를 모아 따로 저장한다
+                recorder = BufferedIntegrationRecorder(TortoiseIntegrationStatusRepository(), clock)
+                install_sink(recorder, clock=clock)
+                recorder.start()
+                try:
+                    yield
+                finally:
+                    install_sink(None)
+                    await recorder.stop()
         finally:
             await broker.shutdown()
             await app.state.http_client.aclose()
@@ -100,6 +113,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.clock = clock = SystemClock()
     app.state.storage = build_s3_storage(settings)
+    # 설정 › 외부 연결 점검 (T66): 외부 HTTP 클라이언트는 lifespan에서 만들어지므로 함수로 넘긴다
+    app.state.integration_probe_factory = partial(build_integration_probes, settings, clock=clock)
     app.state.mail_sender = build_mail_sender(settings)
     app.state.sms_sender = build_sms_sender(settings)
     # 컨텍스트 간 공개 서비스 연결 (composition root). 다른 컨텍스트의 presentation 의존성이

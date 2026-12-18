@@ -91,6 +91,7 @@ from app.contexts.mentoring.infrastructure.repositories import (
 from app.core.clock import SystemClock
 from app.core.config import get_settings
 from app.core.holidays import build_holiday_source
+from app.core.integration_status import with_activity
 from app.core.meet import (
     build_drive_archive_client,
     build_meet_client,
@@ -282,11 +283,13 @@ async def create_space_with_retry(
 
 
 @broker.task(task_name="mentoring.meet.create_space")
+@with_activity("Meet 공간 만들기 · 멘토링")
 async def create_meet_space(session_id: str) -> None:
     await create_space_with_retry(uuid.UUID(session_id))
 
 
 @broker.task(task_name="mentoring.meet.sync", schedule=[EVERY_10_MINUTES])
+@with_activity("Meet 공간 만들기 · 멘토링")
 async def sync_meet_spaces() -> None:
     created, closed = await build_meet_service().sync()
     if created or closed:
@@ -340,11 +343,13 @@ async def handle_event_with_retry(
 
 
 @broker.task(task_name="mentoring.meet.events.handle")
+@with_activity("Meet 이벤트 처리 · 멘토링")
 async def handle_meet_event(event_id: str, event_type: str, resource_name: str) -> None:
     await handle_event_with_retry(MeetEvent(event_id, event_type, resource_name))
 
 
 @broker.task(task_name="mentoring.meet.events.subscribe", schedule=[EVERY_6_HOURS])
+@with_activity("Meet 이벤트 구독 · 멘토링")
 async def subscribe_meet_events() -> None:
     source = await build_meet_events_client(get_settings())
     if source is None:
@@ -432,11 +437,13 @@ async def collect_with_retry(
 
 
 @broker.task(task_name="mentoring.meet.artifacts.collect")
+@with_activity("녹화·전사 정리 · 멘토링")
 async def collect_meet_artifacts(session_id: str) -> None:
     await collect_with_retry(uuid.UUID(session_id))
 
 
 @broker.task(task_name="mentoring.meet.artifacts.sync", schedule=[HOURLY_ON_THE_HOUR])
+@with_activity("녹화·전사 정리 · 멘토링")
 async def sync_meet_artifacts() -> None:
     service = await build_artifact_service()
     collected, archived = await service.sync()
@@ -453,6 +460,7 @@ DAILY_0300_KST = {"cron": "0 3 * * *", "cron_offset": "Asia/Seoul"}
 
 
 @broker.task(task_name="mentoring.public_holidays.sync", schedule=[DAILY_0300_KST])
+@with_activity("공휴일 동기화 · 설정")
 async def sync_public_holidays() -> None:
     async with httpx.AsyncClient() as http:
         source = build_holiday_source(get_settings(), http)
