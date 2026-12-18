@@ -1,7 +1,7 @@
 # 115. 설정 › 외부 연결 (FA-2)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호 기록 예정)
+- 관련 PR: #349
 - 관련 결정: `docs/decisions.md` **T66** (F168·F58)
 - 계획: `docs/implement_plans/attendance_frontend.md` FA-2
 - 백엔드: [backend/203](../backend/203_integration_status.md) (#348)
