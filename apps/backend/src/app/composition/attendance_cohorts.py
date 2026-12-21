@@ -266,3 +266,8 @@ class AttendanceCohortsComposer:
         """법정공휴일 (감시일 계산, `public_holidays` 읽기만)."""
         holidays = await TortoisePublicHolidayRepository().list_between(start, end)
         return {h.holiday_date for h in holidays}
+
+    async def public_holiday_names(self, start: date, end: date) -> dict[date, str]:
+        """법정공휴일 이름 (수강생 출결 달력, `public_holidays` 읽기만)."""
+        holidays = await TortoisePublicHolidayRepository().list_between(start, end)
+        return {h.holiday_date: h.name for h in holidays}

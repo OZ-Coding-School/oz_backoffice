@@ -15038,6 +15038,152 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "수강생 출결 상세 (월)",
+        "description": "수강생 연결 정보, 그달 달력(감시일·HRD 출결·확인 필요·정정 표시), 오늘까지 요약, 보는 사람이 할 수 있는 일. `month`가 없으면 이번 달.",
+        "operationId": "get_student_month_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Student Id"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "YYYY-MM",
+              "title": "Month"
+            },
+            "description": "YYYY-MM"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentAttendanceMonthResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "수강생 출결 상세 (하루)",
+        "description": "고른 날의 기준 시각, HRD-Net 입실·퇴실, ZEP 입실·수강 준비 완료, 휴식 합계, 하루 흐름 구간과 휴식 기록.",
+        "operationId": "get_student_day_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__days__day__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Student Id"
+            }
+          },
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentAttendanceDayResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integrations/slack/events": {
       "post": {
         "tags": [
@@ -23048,6 +23194,30 @@
         ],
         "title": "BotTaskType"
       },
+      "BreakHistoryRefResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/HistoryType"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "occurred_at"
+        ],
+        "title": "BreakHistoryRefResponse"
+      },
       "BreakKind": {
         "type": "string",
         "enum": [
@@ -25311,7 +25481,7 @@
           "reflected_hrd": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/HrdValuesResponse"
+                "$ref": "#/components/schemas/app__contexts__attendance__presentation__correction_router__HrdValuesResponse"
               },
               {
                 "type": "null"
@@ -25366,7 +25536,7 @@
           "hrd": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/HrdValuesResponse"
+                "$ref": "#/components/schemas/app__contexts__attendance__presentation__correction_router__HrdValuesResponse"
               },
               {
                 "type": "null"
@@ -25563,7 +25733,7 @@
           "reflected_hrd": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/HrdValuesResponse"
+                "$ref": "#/components/schemas/app__contexts__attendance__presentation__correction_router__HrdValuesResponse"
               },
               {
                 "type": "null"
@@ -25798,6 +25968,89 @@
         "title": "DataScope",
         "description": "직위의 데이터 범위 (A87): 기수에 속한 엔터티에 미치는 범위."
       },
+      "DayBreakResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BreakKind"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At",
+            "description": "진행 중이면 null"
+          },
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes",
+            "description": "수업 시간 안(점심 제외) 분, 올림"
+          },
+          "counted": {
+            "type": "boolean",
+            "title": "Counted",
+            "description": "하루 휴식에 넣음 (카메라 OFF·휴식으로 본 ZEP 퇴실)"
+          },
+          "over_minutes": {
+            "type": "integer",
+            "title": "Over Minutes",
+            "description": "1회 제한을 넘은 분"
+          },
+          "warning_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning Seq",
+            "description": "그달 경고 순번"
+          },
+          "warning_canceled": {
+            "type": "boolean",
+            "title": "Warning Canceled"
+          },
+          "histories": {
+            "items": {
+              "$ref": "#/components/schemas/BreakHistoryRefResponse"
+            },
+            "type": "array",
+            "title": "Histories",
+            "description": "이 구간을 근거로 한 히스토리"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "started_at",
+          "ended_at",
+          "minutes",
+          "counted",
+          "over_minutes",
+          "warning_seq",
+          "warning_canceled",
+          "histories"
+        ],
+        "title": "DayBreakResponse"
+      },
       "DayNightSeType": {
         "type": "string",
         "enum": [
@@ -25847,6 +26100,39 @@
           "date"
         ],
         "title": "DayResponse"
+      },
+      "DaySegmentResponse": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SegmentKind",
+            "description": "ZEP_ONLINE ZEP 접속 · CAMERA_ON 카메라 ON · CAMERA_OFF 휴식(카메라 OFF) · ZEP_EXIT 수업 중 ZEP 퇴실"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "모르면 null (진행 중·기록 없음)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "start",
+          "end"
+        ],
+        "title": "DaySegmentResponse"
       },
       "DeactivateRequest": {
         "properties": {
@@ -33801,6 +34087,36 @@
         "type": "object",
         "title": "HrdCohortUpdate"
       },
+      "HrdCountResponse": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "count"
+        ],
+        "title": "HrdCountResponse"
+      },
       "HrdLinkedBootcamp": {
         "properties": {
           "id": {
@@ -33913,66 +34229,6 @@
           "reflected"
         ],
         "title": "HrdSyncResultResponse"
-      },
-      "HrdValuesResponse": {
-        "properties": {
-          "status_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status Code",
-            "description": "HRD 출결 코드 (휴가는 없음)"
-          },
-          "status_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status Name",
-            "description": "HRD 출결 이름 (반영 기록에는 없음)"
-          },
-          "entry_minute": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entry Minute",
-            "description": "HRD 입실 시각 (자정부터 분)"
-          },
-          "exit_minute": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Exit Minute",
-            "description": "HRD 퇴실 시각"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status_code",
-          "status_name",
-          "entry_minute",
-          "exit_minute"
-        ],
-        "title": "HrdValuesResponse"
       },
       "ImageUploadRequest": {
         "properties": {
@@ -36403,6 +36659,177 @@
           "month"
         ],
         "title": "MonthBody"
+      },
+      "MonthDayResponse": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "class_day": {
+            "type": "boolean",
+            "title": "Class Day",
+            "description": "감시일(수업일)인지"
+          },
+          "no_class_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_class_day",
+                  "public_holiday",
+                  "closed_day"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Class Reason",
+            "description": "not_class_day 수업 요일 아님 · public_holiday 공휴일 · closed_day 휴강일"
+          },
+          "holiday_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holiday Name",
+            "description": "법정공휴일 이름"
+          },
+          "hrd": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__contexts__attendance__presentation__student_detail_router__HrdValuesResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pending_checks": {
+            "type": "integer",
+            "title": "Pending Checks",
+            "description": "확인 필요 히스토리 수"
+          },
+          "correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "출결 정정 표시: PENDING 반영 대기 · REFLECTED 반영됨 · NOT_REFLECTED 미반영"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "class_day",
+          "no_class_reason",
+          "holiday_name",
+          "hrd",
+          "pending_checks",
+          "correction"
+        ],
+        "title": "MonthDayResponse"
+      },
+      "MonthSummaryResponse": {
+        "properties": {
+          "class_days": {
+            "type": "integer",
+            "title": "Class Days",
+            "description": "그달 수업일"
+          },
+          "class_days_elapsed": {
+            "type": "integer",
+            "title": "Class Days Elapsed",
+            "description": "오늘까지 수업일"
+          },
+          "hrd": {
+            "items": {
+              "$ref": "#/components/schemas/HrdCountResponse"
+            },
+            "type": "array",
+            "title": "Hrd",
+            "description": "오늘까지 HRD 출결 이름별 일수"
+          },
+          "pending_total": {
+            "type": "integer",
+            "title": "Pending Total",
+            "description": "확인 필요 (날짜 무관)"
+          },
+          "pending_today": {
+            "type": "integer",
+            "title": "Pending Today",
+            "description": "확인 필요 (오늘)"
+          },
+          "break_warnings": {
+            "type": "integer",
+            "title": "Break Warnings",
+            "description": "그달 휴식 경고 (취소 제외)"
+          },
+          "break_average_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Average Minutes",
+            "description": "입실 완료한 수업일 하루 휴식 평균"
+          },
+          "break_max_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Max Minutes",
+            "description": "입실 완료한 수업일 하루 휴식 최대"
+          },
+          "break_limit_minutes": {
+            "type": "integer",
+            "title": "Break Limit Minutes",
+            "description": "하루 휴식 제한 (정상 입실 기준)"
+          },
+          "corrections_pending": {
+            "type": "integer",
+            "title": "Corrections Pending",
+            "description": "그달 출결 정정 반영 대기"
+          },
+          "corrections_reflected": {
+            "type": "integer",
+            "title": "Corrections Reflected",
+            "description": "그달 출결 정정 반영됨"
+          }
+        },
+        "type": "object",
+        "required": [
+          "class_days",
+          "class_days_elapsed",
+          "hrd",
+          "pending_total",
+          "pending_today",
+          "break_warnings",
+          "break_average_minutes",
+          "break_max_minutes",
+          "break_limit_minutes",
+          "corrections_pending",
+          "corrections_reflected"
+        ],
+        "title": "MonthSummaryResponse"
       },
       "MyAssignmentResponse": {
         "properties": {
@@ -38963,6 +39390,16 @@
         ],
         "title": "ScheduleResponse"
       },
+      "SegmentKind": {
+        "type": "string",
+        "enum": [
+          "ZEP_ONLINE",
+          "CAMERA_ON",
+          "CAMERA_OFF",
+          "ZEP_EXIT"
+        ],
+        "title": "SegmentKind"
+      },
       "SendBody": {
         "properties": {
           "body": {
@@ -40678,6 +41115,375 @@
           "remaining_minutes"
         ],
         "title": "StudentAccountResponse"
+      },
+      "StudentAttendanceDayResponse": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "class_day": {
+            "type": "boolean",
+            "title": "Class Day"
+          },
+          "no_class_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_class_day",
+                  "public_holiday",
+                  "closed_day"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Class Reason"
+          },
+          "holiday_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holiday Name"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/LiveScheduleResponse"
+          },
+          "hrd": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__contexts__attendance__presentation__student_detail_router__HrdValuesResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hrd_fetched_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hrd Fetched At",
+            "description": "그날 HRD-Net 마지막 조회"
+          },
+          "zep_entered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zep Entered At",
+            "description": "최초 입실 (ZEP)"
+          },
+          "ready_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready At",
+            "description": "수강 준비 완료 (ZEP 입실 + 카메라 ON 처음)"
+          },
+          "break_minutes": {
+            "type": "integer",
+            "title": "Break Minutes",
+            "description": "하루 휴식 분"
+          },
+          "break_limit_minutes": {
+            "type": "integer",
+            "title": "Break Limit Minutes",
+            "description": "하루 휴식 제한 (입실 완료 시각 기준)"
+          },
+          "break_count": {
+            "type": "integer",
+            "title": "Break Count",
+            "description": "휴식 횟수"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/DaySegmentResponse"
+            },
+            "type": "array",
+            "title": "Segments",
+            "description": "하루 흐름 막대 구간"
+          },
+          "breaks": {
+            "items": {
+              "$ref": "#/components/schemas/DayBreakResponse"
+            },
+            "type": "array",
+            "title": "Breaks",
+            "description": "휴식 기록 (카메라 OFF·ZEP 퇴실 구간)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "class_day",
+          "no_class_reason",
+          "holiday_name",
+          "schedule",
+          "hrd",
+          "hrd_fetched_at",
+          "zep_entered_at",
+          "ready_at",
+          "break_minutes",
+          "break_limit_minutes",
+          "break_count",
+          "segments",
+          "breaks"
+        ],
+        "title": "StudentAttendanceDayResponse"
+      },
+      "StudentAttendanceHeaderResponse": {
+        "properties": {
+          "student_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Student Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "수강 상태 (ENROLLED·COMPLETED·DROPPED…)"
+          },
+          "zep_nickname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zep Nickname",
+            "description": "판정에 쓰는 ZEP 닉네임 (없으면 null — 자동 값이 다른 수강생의 직접 지정 값과 겹침)"
+          },
+          "zep_nickname_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "manual"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zep Nickname Source",
+            "description": "auto 자동 · manual 운영진 지정"
+          },
+          "zep_nickname_changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zep Nickname Changed At",
+            "description": "자동 닉네임이 처음 채운 뒤 바뀐 시각 (동명이인 추가·이름 변경). 수강생이 ZEP 닉네임을 바꿔야 한다는 뜻"
+          },
+          "duplicate_name": {
+            "type": "boolean",
+            "title": "Duplicate Name",
+            "description": "같은 기수에 같은 이름이 있어 자동 닉네임에 A·B·C 구분자를 붙임"
+          },
+          "discord_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discord User Id"
+          },
+          "paused_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused From"
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until"
+          },
+          "pause_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pause Reason"
+          },
+          "hrd_trainee_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hrd Trainee Id",
+            "description": "HRD-Net 훈련생 ID. 명단 동기화가 Airtable `고유 ID`로 채움 (없으면 null, T50)"
+          },
+          "monitored": {
+            "type": "boolean",
+            "title": "Monitored",
+            "description": "오늘 감시 대상인지"
+          },
+          "excluded_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_enrolled",
+                  "paused"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluded Reason",
+            "description": "not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간"
+          },
+          "month_break_warnings": {
+            "type": "integer",
+            "title": "Month Break Warnings",
+            "description": "이번 달(오늘 기준) 휴식 경고 수 (취소 제외)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "student_id",
+          "name",
+          "status",
+          "zep_nickname",
+          "zep_nickname_source",
+          "zep_nickname_changed_at",
+          "duplicate_name",
+          "discord_user_id",
+          "paused_from",
+          "paused_until",
+          "pause_reason",
+          "hrd_trainee_id",
+          "monitored",
+          "excluded_reason",
+          "month_break_warnings"
+        ],
+        "title": "StudentAttendanceHeaderResponse"
+      },
+      "StudentAttendanceMonthResponse": {
+        "properties": {
+          "student": {
+            "$ref": "#/components/schemas/StudentAttendanceHeaderResponse"
+          },
+          "month": {
+            "type": "string",
+            "title": "Month",
+            "description": "YYYY-MM"
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/MonthDayResponse"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "그달 1일부터 말일까지"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/MonthSummaryResponse"
+          },
+          "viewer": {
+            "$ref": "#/components/schemas/StudentAttendanceViewerResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "student",
+          "month",
+          "today",
+          "days",
+          "summary",
+          "viewer"
+        ],
+        "title": "StudentAttendanceMonthResponse"
+      },
+      "StudentAttendanceViewerResponse": {
+        "properties": {
+          "can_check": {
+            "type": "boolean",
+            "title": "Can Check",
+            "description": "조치 없음·휴식으로 처리·경고 취소를 할 수 있음"
+          },
+          "can_correct": {
+            "type": "boolean",
+            "title": "Can Correct",
+            "description": "출결 정정 완료·정정 기록 만들기·고치기를 할 수 있음 (과정 운영매니저)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "can_check",
+          "can_correct"
+        ],
+        "title": "StudentAttendanceViewerResponse"
       },
       "StudentCandidateResponse": {
         "properties": {
@@ -42428,6 +43234,126 @@
           "HYBRID"
         ],
         "title": "WeekendSeType"
+      },
+      "app__contexts__attendance__presentation__correction_router__HrdValuesResponse": {
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code",
+            "description": "HRD 출결 코드 (휴가는 없음)"
+          },
+          "status_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Name",
+            "description": "HRD 출결 이름 (반영 기록에는 없음)"
+          },
+          "entry_minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Minute",
+            "description": "HRD 입실 시각 (자정부터 분)"
+          },
+          "exit_minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Minute",
+            "description": "HRD 퇴실 시각"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status_code",
+          "status_name",
+          "entry_minute",
+          "exit_minute"
+        ],
+        "title": "HrdValuesResponse"
+      },
+      "app__contexts__attendance__presentation__student_detail_router__HrdValuesResponse": {
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code",
+            "description": "HRD 출결 코드 (휴가 등은 null)"
+          },
+          "status_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Name",
+            "description": "HRD 출결 이름 (출석·지각·외출·조퇴·결석…)"
+          },
+          "entry_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Time",
+            "description": "HRD-Net 입실 HH:MM"
+          },
+          "exit_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Time",
+            "description": "HRD-Net 퇴실 HH:MM"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status_code",
+          "status_name",
+          "entry_time",
+          "exit_time"
+        ],
+        "title": "HrdValuesResponse"
       },
       "app__contexts__educator__presentation__mentor_router__MentorProfileResponse": {
         "properties": {
