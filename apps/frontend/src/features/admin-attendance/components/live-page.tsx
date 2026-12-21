@@ -275,7 +275,7 @@ function StudentTable({
           </thead>
           <tbody className="divide-y divide-border">
             {rows.map((s) => (
-              <StudentRow key={s.student_id} s={s} now={data.today.now} />
+              <StudentRow key={s.student_id} s={s} now={data.today.now} cohortId={cohortId} />
             ))}
           </tbody>
         </table>
@@ -315,7 +315,7 @@ function TimePair({ label, at }: { label: string; at: string | null }) {
   );
 }
 
-function StudentRow({ s, now }: { s: LiveStudent; now: string }) {
+function StudentRow({ s, now, cohortId }: { s: LiveStudent; now: string; cohortId: string }) {
   const status = STATUS[s.status];
   const detail = statusDetail(s, now);
   const chips = noteChips(s);
@@ -325,7 +325,16 @@ function StudentRow({ s, now }: { s: LiveStudent; now: string }) {
     <tr className="align-middle">
       <td className="py-3 pr-3 pl-4">
         <Two
-          top={<span className="truncate text-body-strong text-foreground">{s.name}</span>}
+          top={
+            <Link
+              to="/admin/attendance/students/$studentId"
+              params={{ studentId: s.student_id }}
+              search={{ cohort: cohortId }}
+              className="truncate rounded text-body-strong text-foreground outline-none hover:text-primary-text hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {s.name}
+            </Link>
+          }
           bottom={<Sub>{s.zep_nickname ?? "닉네임 없음"}</Sub>}
         />
       </td>
