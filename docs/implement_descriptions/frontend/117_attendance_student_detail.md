@@ -1,7 +1,7 @@
 # 117. 출결 › 수강생 출결 상세 (FA-4)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호 기록 예정)
+- 관련 PR: #356
 - 관련 결정: `docs/decisions.md` **T70**·F167 ③ (F168·F170 ④)
 - 계획: `docs/implement_plans/attendance_frontend.md` FA-4
 - 백엔드: [backend/207](../backend/207_attendance_student_detail.md) (#354, 응답 스키마 이름 수정 #355)
