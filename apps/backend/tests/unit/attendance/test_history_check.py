@@ -8,11 +8,10 @@ import pytest
 
 from app.contexts.attendance.domain.enums import (
     BreakKind,
-    BreakTreatment,
+    CheckAction,
     CheckResult,
     CheckStatus,
     HistoryType,
-    WarningDecision,
 )
 from app.contexts.attendance.domain.history_check import (
     CheckPlan,
@@ -83,12 +82,12 @@ def _check(
     record: HistoryRecord,
     memo: str = "확인",
     *,
-    treatment: BreakTreatment | None = None,
-    warning: WarningDecision | None = None,
+    action: CheckAction = CheckAction.NO_ACTION,
+    warning: bool = False,
     actor: uuid.UUID = ACTOR,
     now: datetime = NOW,
 ) -> CheckPlan:
-    return check(record, memo=memo, treatment=treatment, warning=warning, actor_id=actor, now=now)
+    return check(record, memo=memo, action=action, warning=warning, actor_id=actor, now=now)
 
 
 def test_check_marks_no_correction_with_memo() -> None:
@@ -136,7 +135,7 @@ def test_history_followed_by_early_exit_cannot_be_checked() -> None:
         checked_at=NOW,
     )
     with pytest.raises(ConflictError) as e:
-        _check(record, treatment=BreakTreatment.BREAK)
+        _check(record, action=CheckAction.BREAK)
     assert e.value.code == "attendance_history_followed"
 
 
@@ -155,52 +154,58 @@ def exit_over(row: IntervalRow | None = None) -> HistoryRecord:
 
 
 @pytest.mark.parametrize(
-    ("treatment", "counted", "warn"),
+    ("action", "warning", "counted", "warn", "result"),
     [
-        (BreakTreatment.BREAK, True, None),
-        (BreakTreatment.BREAK_WITH_WARNING, True, True),
-        (BreakTreatment.NOT_BREAK, None, None),
+        (CheckAction.BREAK, False, True, None, CheckResult.BREAK_TREATED),
+        (CheckAction.BREAK, True, True, True, CheckResult.BREAK_TREATED),
+        (CheckAction.NO_ACTION, False, None, None, CheckResult.NO_CORRECTION),
     ],
 )
-def test_exit_treatment_from_fresh(
-    treatment: BreakTreatment, counted: bool | None, warn: bool | None
+def test_exit_actions_from_fresh(
+    action: CheckAction,
+    warning: bool,
+    counted: bool | None,
+    warn: bool | None,
+    result: CheckResult,
 ) -> None:
-    plan = _check(exit_over(), treatment=treatment)
+    plan = _check(exit_over(), action=action, warning=warning)
     assert (plan.counted_as_break, plan.warn) == (counted, warn)
+    assert plan.record.check_result is result
 
 
-def test_exit_treatment_rechoose_cancels_or_adds_warning() -> None:
+def test_exit_action_rechoose_cancels_or_adds_warning() -> None:
     warned = dataclasses.replace(
         interval(kst(11), 30, BreakKind.ZEP_EXIT, counted=True), over_limit_seq=1
     )
-    plan = _check(exit_over(warned), treatment=BreakTreatment.BREAK)
+    plan = _check(exit_over(warned), action=CheckAction.BREAK)
     assert (plan.counted_as_break, plan.warn) == (None, False)
     assert plan.record.interval is not None
     assert plan.record.interval.warning_canceled
     assert plan.record.interval.over_limit_seq is None
-    off = _check(exit_over(warned), treatment=BreakTreatment.NOT_BREAK)
+    off = _check(exit_over(warned))  # 조치 없음 = 휴식에 넣지 않음
     assert (off.counted_as_break, off.warn) == (False, False)
-    again = _check(exit_over(warned), treatment=BreakTreatment.BREAK_WITH_WARNING)
+    again = _check(exit_over(warned), action=CheckAction.BREAK, warning=True)
     assert (again.counted_as_break, again.warn) == (None, None)
 
 
-def test_exit_treatment_required_after_return() -> None:
+def test_exit_cannot_cancel_warning() -> None:
     with pytest.raises(BusinessRuleViolation) as e:
-        _check(exit_over())
-    assert e.value.code == "attendance_break_treatment_required"
+        _check(exit_over(), action=CheckAction.CANCEL_WARNING)
+    assert e.value.code == "attendance_check_action_not_allowed"
 
 
-def test_exit_treatment_waits_for_return() -> None:
+def test_exit_break_waits_for_return() -> None:
     open_row = interval(kst(11), 30, BreakKind.ZEP_EXIT, open_=True)
-    _check(exit_over(open_row))  # 돌아오기 전에는 고르지 않고 확인만 할 수 있다
+    plan = _check(exit_over(open_row))  # 돌아오기 전에는 조치 없음만
+    assert (plan.counted_as_break, plan.warn) == (None, None)
     with pytest.raises(BusinessRuleViolation) as e:
-        _check(exit_over(open_row), treatment=BreakTreatment.BREAK)
+        _check(exit_over(open_row), action=CheckAction.BREAK)
     assert e.value.code == "attendance_break_treatment_open"
 
 
-def test_legacy_reentry_with_exit_can_choose_treatment() -> None:
+def test_legacy_reentry_with_exit_can_break() -> None:
     row = interval(kst(11), 15, BreakKind.ZEP_EXIT)
-    plan = _check(history(HistoryType.REENTRY, row=row), treatment=BreakTreatment.BREAK)
+    plan = _check(history(HistoryType.REENTRY, row=row), action=CheckAction.BREAK)
     assert plan.counted_as_break is True
     assert _check(history(HistoryType.REENTRY, row=row)).counted_as_break is None
 
@@ -213,49 +218,51 @@ def test_legacy_reentry_with_exit_can_choose_treatment() -> None:
         history(HistoryType.BREAK_OVER_LIMIT, row=interval(kst(11), 25)),
     ],
 )
-def test_break_treatment_only_for_exit_checks(record: HistoryRecord) -> None:
+def test_break_only_for_exit_checks(record: HistoryRecord) -> None:
     with pytest.raises(BusinessRuleViolation) as e:
-        _check(record, treatment=BreakTreatment.BREAK, warning=WarningDecision.KEEP)
+        _check(record, action=CheckAction.BREAK)
     assert e.value.code == "attendance_break_treatment_not_allowed"
 
 
-# ---------------------------------------------------------------- 경고 유지·취소 (T61 ①)
+@pytest.mark.parametrize("action", [CheckAction.NO_ACTION, CheckAction.CANCEL_WARNING])
+def test_warning_flag_only_with_break(action: CheckAction) -> None:
+    row = dataclasses.replace(interval(kst(11), 25), over_limit_seq=1)
+    with pytest.raises(BusinessRuleViolation) as e:
+        _check(history(HistoryType.BREAK_OVER_LIMIT, row=row), action=action, warning=True)
+    assert e.value.code == "attendance_warning_not_allowed"
+
+
+# ---------------------------------------------------------------- 경고 유지·취소 (T61 ①·T70)
 def over(row: IntervalRow) -> HistoryRecord:
     return history(HistoryType.BREAK_OVER_LIMIT, row=row)
 
 
-def test_warning_choice_is_required_for_break_over_limit() -> None:
+def test_no_action_keeps_and_cancel_warning() -> None:
     row = dataclasses.replace(interval(kst(11), 25), over_limit_seq=1)
-    with pytest.raises(BusinessRuleViolation) as e:
-        _check(over(row))
-    assert e.value.code == "attendance_warning_required"
-
-
-def test_warning_keep_and_cancel() -> None:
-    row = dataclasses.replace(interval(kst(11), 25), over_limit_seq=1)
-    assert _check(over(row), warning=WarningDecision.KEEP).warn is None
-    cancel = _check(over(row), warning=WarningDecision.CANCEL)
+    keep = _check(over(row))
+    assert keep.warn is None
+    assert keep.record.check_result is CheckResult.NO_CORRECTION
+    cancel = _check(over(row), action=CheckAction.CANCEL_WARNING)
     assert cancel.warn is False
+    assert cancel.record.check_result is CheckResult.WARNING_CANCELED
     assert cancel.record.interval is not None
     assert cancel.record.interval.warning_canceled
     canceled = dataclasses.replace(row, over_limit_seq=None, warning_canceled=True)
-    assert _check(over(canceled), warning=WarningDecision.KEEP).warn is True
+    assert _check(over(canceled)).warn is True  # 조치 없음으로 다시 고르면 경고를 되살림
 
 
-def test_warning_keep_needs_break_for_exit_interval() -> None:
+def test_no_action_leaves_unwarnable_exit_interval() -> None:
     away = interval(kst(14), 30, BreakKind.ZEP_EXIT)  # 휴식에 넣지 않은 ZEP 퇴실
-    with pytest.raises(BusinessRuleViolation) as e:
-        _check(over(away), warning=WarningDecision.KEEP)
-    assert e.value.code == "attendance_warning_exit_not_break"
-    assert _check(over(away), warning=WarningDecision.CANCEL).warn is None  # 취소는 된다
+    assert _check(over(away)).warn is None
+    assert _check(over(away), action=CheckAction.CANCEL_WARNING).warn is None
     rest = dataclasses.replace(away, counted_as_break=True)
-    assert _check(over(rest), warning=WarningDecision.KEEP).warn is True
+    assert _check(over(rest)).warn is True
 
 
-def test_warning_only_for_break_over_limit() -> None:
+def test_cancel_warning_only_for_break_over_limit() -> None:
     with pytest.raises(BusinessRuleViolation) as e:
-        _check(history(HistoryType.ZEP_LATE_ENTRY), warning=WarningDecision.CANCEL)
-    assert e.value.code == "attendance_warning_not_allowed"
+        _check(history(HistoryType.ZEP_LATE_ENTRY), action=CheckAction.CANCEL_WARNING)
+    assert e.value.code == "attendance_check_action_not_allowed"
 
 
 def test_renumber_orders_by_start() -> None:

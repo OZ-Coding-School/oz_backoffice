@@ -22,7 +22,7 @@ from typing import Protocol
 
 from app.contexts.attendance.application.roster import RosterStudent
 from app.contexts.attendance.application.settings_service import AlertStaff, AttendanceCohort
-from app.contexts.attendance.domain.alerts import AlertContext, SlackMessage, render
+from app.contexts.attendance.domain.alerts import AlertContext, SlackMessage, history_url, render
 from app.contexts.attendance.domain.delivery import (
     BATCH_SIZE,
     AlertJob,
@@ -176,10 +176,7 @@ class AlertSender:
                 cohort_label=label,
                 break_limit_minutes=settings.break_limit_minutes if settings else 0,
                 assistant_slack_ids=info.assistant_slack_ids,
-                correction_url=(
-                    f"{self._frontend}/admin/attendance/corrections"
-                    f"?cohort={history.cohort_id}&history={history.id}"
-                ),
+                detail_url=history_url(self._frontend, history),
                 checked_by_name=checker,
             )
         )
@@ -259,8 +256,8 @@ class AlertSender:
                 break_limit_minutes=info.settings.break_limit_minutes if info.settings else 0,
                 tag_slack_ids=tuple(tags),
                 histories_url=(
-                    f"{self._frontend}/admin/attendance/histories"
-                    f"?cohort={job.cohort_id}&date={job.day.isoformat()}"
+                    f"{self._frontend}/admin/attendance/corrections"
+                    f"?cohort={job.cohort_id}&tab=pending"
                 ),
             )
         )

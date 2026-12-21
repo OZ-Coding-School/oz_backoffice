@@ -30,8 +30,8 @@ from app.contexts.attendance.presentation.settings_router import (
 from app.contexts.attendance.presentation.slack_events_router import (
     router as attendance_slack_events_router,
 )
-from app.contexts.attendance.presentation.slack_interactions_router import (
-    router as attendance_slack_interactions_router,
+from app.contexts.attendance.presentation.student_detail_router import (
+    router as attendance_student_detail_router,
 )
 from app.contexts.discord.presentation.bot_task_router import router as discord_bot_task_router
 from app.contexts.discord.presentation.execution_router import router as discord_execution_router
@@ -192,8 +192,8 @@ router.include_router(attendance_roster_router)
 router.include_router(attendance_live_router)
 router.include_router(attendance_history_router)
 router.include_router(attendance_correction_router)
+router.include_router(attendance_student_detail_router)
 router.include_router(attendance_slack_events_router)
-router.include_router(attendance_slack_interactions_router)
 router.include_router(discord_guild_router)
 router.include_router(discord_guild_resource_router)
 router.include_router(discord_message_template_router)

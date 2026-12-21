@@ -249,11 +249,6 @@ TEMPLATES: dict[DmTemplate, str] = {
         "- 변경 후: {요청 출결}\n"
         "- 정정 사유: {사유}\n\n" + _ASK_MORE + "\n\n" + _REFLECT_NOTE
     ),
-    DmTemplate.CORRECTION_CANCELED: (
-        "## [오즈코딩스쿨 {날짜} {요일} 출결 정정 취소 알림]\n\n{이름} 님,\n"
-        "{사유 발생일} 출결 정정({요청 출결})이 취소되었음을 알려드립니다. 해당일 출결은 HRD-Net "
-        "기록을 따릅니다.\n\n" + _ASK_MORE
-    ),
 }
 
 # 수강생에게 출결 처리 '예정'을 알린 문구 → 예정 출결 (정정 불필요 DM 대상, T60 ⑪·T63)
@@ -501,7 +496,7 @@ def _build_check(ctx: DmContext, values: dict[str, str]) -> BuiltDm | str:
 def _build_correction(ctx: DmContext, values: dict[str, str]) -> BuiltDm | str:
     """출결 정정 (T63 ⑤~⑦). 머리는 처리한 날, 요청 출결은 만들거나 고칠 때 정한 값.
 
-    정정이 취소됐으면 만들 때·수정 DM은 보내지 않는다."""
+    예전에 취소된 정정(T70 ④ 전)이면 보내지 않는다."""
     c = ctx.correction
     if c is None:
         return "correction_missing"
@@ -509,10 +504,7 @@ def _build_correction(ctx: DmContext, values: dict[str, str]) -> BuiltDm | str:
     values["사유 발생일"] = day_label(c.attend_date)
     values["사유"] = c.request.reason
     values.update(ctx.preset)
-    canceled = c.status is CorrectionStatus.CANCELED
-    if ctx.kind is DmKind.CORRECTION_CANCELED:
-        return BuiltDm(DmTemplate.CORRECTION_CANCELED, values) if canceled else "not_canceled"
-    if canceled:
+    if c.status is CorrectionStatus.CANCELED:
         return "correction_canceled"
     if ctx.kind is DmKind.CORRECTION_CHANGED:
         return BuiltDm(DmTemplate.CORRECTION_CHANGED, values)
@@ -708,7 +700,7 @@ def exit_result(check: HistoryRecord, row: IntervalRow) -> str:
     if check.check_status is CheckStatus.PENDING:
         return "확인 대기"
     if check.check_result is CheckResult.CORRECTION_REQUESTED:
-        return "정정 요청함"
+        return "출결 정정 완료"
     if row.counted_as_break:
         return "휴식 처리 + 경고" if row.over_limit_seq is not None else "휴식 처리"
     return "휴식에 넣지 않음"
@@ -802,7 +794,6 @@ _CORRECTION_TEMPLATES = frozenset(
     {
         DmTemplate.CORRECTION_CREATED,
         DmTemplate.CORRECTION_CHANGED,
-        DmTemplate.CORRECTION_CANCELED,
     }
 )
 

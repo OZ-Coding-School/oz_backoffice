@@ -4,8 +4,8 @@ GET   /admin/cohorts/{cohort_id}/attendance/corrections                      목
 GET   /admin/cohorts/{cohort_id}/attendance/corrections/{correction_id}      단건 (monitor.read)
 POST  /admin/cohorts/{cohort_id}/attendance/corrections                      만들기 (monitor.manage)
 PATCH /admin/cohorts/{cohort_id}/attendance/corrections/{correction_id}      수정 (monitor.manage)
-POST  /admin/cohorts/{cohort_id}/attendance/corrections/{correction_id}/cancel
-      취소 (monitor.manage)
+
+만들기·수정은 그 과정의 운영매니저와 최고 관리자만 한다(그 밖은 403, T70 ③). 취소는 없다(T70 ④).
 """
 
 import uuid
@@ -20,6 +20,8 @@ from app.contexts.attendance.application.correction import (
     CorrectionDetail,
     CorrectionService,
     CorrectionView,
+    Corrector,
+    CourseManagers,
 )
 from app.contexts.attendance.application.history_check import HistoryDirectory
 from app.contexts.attendance.domain.correction import (
@@ -63,6 +65,7 @@ def get_correction_service(
         histories=TortoiseHistoryStore(),
         records=TortoiseAttendanceRecordStore(),
         directory=cast("HistoryDirectory", request.app.state.attendance_cohorts),
+        managers=cast("CourseManagers", request.app.state.attendance_cohorts),
         settings=TortoiseAttendanceSettingsRepository(),
         deliveries=TortoiseDeliveryStore(),
         alerts=cast("AlertKicker", request.app.state.attendance_alerts),
@@ -257,8 +260,9 @@ async def create_correction(
     admin: MonitorManager,
     service: ServiceDep,
 ) -> CorrectionDetailResponse:
-    """근거 히스토리는 '정정 요청함' 확인 완료가 된다. 근거가 섞였거나 확인 필요가 아니면 422,
-    이미 다른 정정에 묶였거나 같은 수강생·날짜에 반영 대기가 있으면 409."""
+    """출결 정정 완료. 근거 히스토리는 '출결 정정 완료' 확인 완료가 된다. 근거가 섞였거나 확인
+    필요가 아니면 422, 이미 다른 정정에 묶였거나 같은 수강생·날짜에 반영 대기가 있으면 409,
+    과정 운영매니저가 아니면 403."""
     detail = await service.create(
         cohort_id,
         request=CorrectionRequest(
@@ -269,7 +273,7 @@ async def create_correction(
         ),
         memo=body.memo,
         history_ids=body.history_ids,
-        actor_id=admin.id,
+        actor=Corrector(user_id=admin.id, is_super_admin=admin.is_super_admin),
     )
     return _detail(detail)
 
@@ -285,7 +289,7 @@ async def update_correction(
     admin: MonitorManager,
     service: ServiceDep,
 ) -> CorrectionDetailResponse:
-    """반영 대기면 요청 내용·사유·메모·근거, 반영됨·미반영이면 메모만(그 밖은 409), 취소는 409.
+    """반영 대기면 요청 내용·사유·메모·근거, 반영됨·미반영이면 메모만(그 밖은 409).
     근거에서 빠진 히스토리는 확인 대기로 돌아간다."""
     sent = body.model_fields_set
     names = {
@@ -308,17 +312,6 @@ async def update_correction(
         memo=body.memo,
         memo_set="memo" in sent,
         history_ids=body.history_ids if "history_ids" in sent else None,
-        actor_id=admin.id,
+        actor=Corrector(user_id=admin.id, is_super_admin=admin.is_super_admin),
     )
     return _detail(detail)
-
-
-@router.post(
-    "/cohorts/{cohort_id}/attendance/corrections/{correction_id}/cancel",
-    response_model=CorrectionDetailResponse,
-)
-async def cancel_correction(
-    cohort_id: uuid.UUID, correction_id: uuid.UUID, admin: MonitorManager, service: ServiceDep
-) -> CorrectionDetailResponse:
-    """반영 대기만(그 밖은 409). 근거 히스토리는 확인 대기로 돌아간다."""
-    return _detail(await service.cancel(cohort_id, correction_id, actor_id=admin.id))

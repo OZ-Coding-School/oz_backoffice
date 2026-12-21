@@ -1,13 +1,15 @@
 """출결 정정 기록 (decisions T56·T57, 계획 AT-12b).
 
-- 만들기: 근거 히스토리(같은 수강생·같은 날 확인 필요)를 고르면 '정정 요청함' 확인 완료로 묶는다.
+- 만들기(출결 정정 완료): 근거 히스토리(같은 수강생·같은 날 확인 필요)를 고르면 '출결 정정
+  완료' 확인 완료로 묶는다.
 - 수정: 바꿀 칸만 받는다. 반영 대기면 요청 내용·사유·메모·근거, 반영됨·미반영이면 메모만.
-  근거에서 빠진 히스토리는 확인 대기로 돌아간다.
-- 취소: 반영 대기만. 행은 '취소'로 남고 근거 히스토리는 확인 대기로 돌아간다.
+  근거에서 빠진 히스토리는 확인 대기로 돌아간다. 취소는 없다(T70 ④).
+- 만들기·고치기는 그 과정의 운영매니저(과정 담당자 중 직위 '운영 매니저')와 최고 관리자만
+  한다(T70 ③).
 - 반영 비교·30일 미반영은 HRD 동기화(`hrd_sync`)가 한다.
 - 잠금 순서는 정정 → 히스토리(id 순)다. 변경은 감사 로그에 남긴다.
-- 묶거나 푼 근거 히스토리의 보낸 Slack 알림은 다시 그리도록 예약한다(T58 ④, 취소면 버튼이 돌아옴).
-- 수강생 DM을 켠 기수면 만들 때·요청 출결 코드가 바뀐 수정·취소 때 수강생 DM을 넣는다
+- 묶거나 푼 근거 히스토리의 보낸 Slack 알림은 다시 그리도록 예약한다(T58 ④).
+- 수강생 DM을 켠 기수면 만들 때·요청 출결 코드가 바뀐 수정 때 수강생 DM을 넣는다
   (T63 ⑤~⑦, 처리한 그날 안에 보냄).
 - HRD 훈련생 ID가 없는 수강생도 만들 수 있다. 응답의 `hrd_linked`로 화면이 Airtable 고유 ID 입력을
   안내한다(T57).
@@ -18,7 +20,7 @@ import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, Protocol
 
 from app.contexts.attendance.application.alert_sender import AlertKicker
 from app.contexts.attendance.application.history_check import (
@@ -50,9 +52,25 @@ from app.contexts.attendance.domain.student_dm import PREVIOUS_KEY, REQUEST_KEY,
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.core.clock import Clock
 from app.core.uow import UnitOfWork
-from app.shared.errors import NotFoundError
+from app.shared.errors import NotFoundError, PermissionDeniedError
 from app.shared.ids import new_id
 from app.shared.time import business_date
+
+
+class CourseManagers(Protocol):
+    """`app.composition.attendance_cohorts`가 구현한다."""
+
+    async def course_manager_user_ids(self, cohort_id: uuid.UUID) -> set[uuid.UUID]:
+        """기수 과정의 운영매니저(과정 담당자 중 직위 '운영 매니저') 회원 id (T4)."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class Corrector:
+    """출결 정정을 하려는 사람."""
+
+    user_id: uuid.UUID
+    is_super_admin: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +114,7 @@ class CorrectionService:
         histories: HistoryStore,
         records: AttendanceRecordStore,
         directory: HistoryDirectory,
+        managers: CourseManagers,
         settings: AttendanceSettingsRepository,
         deliveries: DeliveryStore,
         alerts: AlertKicker,
@@ -103,6 +122,7 @@ class CorrectionService:
         clock: Clock,
         uow: UnitOfWork,
     ) -> None:
+        self._managers = managers
         self._settings = settings
         self._deliveries = deliveries
         self._alerts = alerts
@@ -151,6 +171,19 @@ class CorrectionService:
             hrd=hrd.get(correction.student_id),
         )
 
+    async def can_correct(self, cohort_id: uuid.UUID, actor: Corrector) -> bool:
+        """출결 정정 완료·정정 기록 만들기·고치기를 할 수 있는지 (T70 ③)."""
+        if actor.is_super_admin:
+            return True
+        return actor.user_id in await self._managers.course_manager_user_ids(cohort_id)
+
+    async def _ensure_corrector(self, cohort_id: uuid.UUID, actor: Corrector) -> None:
+        if not await self.can_correct(cohort_id, actor):
+            raise PermissionDeniedError(
+                "출결 정정은 과정 운영매니저만 할 수 있습니다.",
+                code="attendance_correction_manager_only",
+            )
+
     async def create(
         self,
         cohort_id: uuid.UUID,
@@ -158,8 +191,10 @@ class CorrectionService:
         request: CorrectionRequest,
         memo: str | None,
         history_ids: Iterable[uuid.UUID],
-        actor_id: uuid.UUID,
+        actor: Corrector,
     ) -> CorrectionDetail:
+        await self._ensure_corrector(cohort_id, actor)
+        actor_id = actor.user_id
         now = self._clock.now()
         async with self._uow:
             histories = await self._lock_histories(cohort_id, set(history_ids))
@@ -198,8 +233,10 @@ class CorrectionService:
         memo: str | None,
         memo_set: bool,
         history_ids: Iterable[uuid.UUID] | None,
-        actor_id: uuid.UUID,
+        actor: Corrector,
     ) -> CorrectionDetail:
+        await self._ensure_corrector(cohort_id, actor)
+        actor_id = actor.user_id
         now = self._clock.now()
         async with self._uow:
             correction = await self._corrections.get_correction(cohort_id, correction_id, lock=True)
@@ -250,33 +287,6 @@ class CorrectionService:
                 target_id=correction.id,
                 before=_snapshot(correction),
                 after=_snapshot(updated),
-            )
-        return await self.get(cohort_id, correction_id)
-
-    async def cancel(
-        self, cohort_id: uuid.UUID, correction_id: uuid.UUID, *, actor_id: uuid.UUID
-    ) -> CorrectionDetail:
-        now = self._clock.now()
-        async with self._uow:
-            correction = await self._corrections.get_correction(cohort_id, correction_id, lock=True)
-            if correction is None:
-                raise _not_found()
-            canceled = rules.cancel(correction, actor_id=actor_id, now=now)
-            histories = await self._lock_histories(cohort_id, set(correction.history_ids))
-            await self._corrections.save_correction(canceled)
-            for history in histories:
-                await self._histories.save_check(rules.unbind(history))
-            await self._redraw_alerts(correction.history_ids, now)
-            await self._enqueue_dm(
-                canceled, DmKind.CORRECTION_CANCELED, now, {REQUEST_KEY: _label(canceled)}
-            )
-            await self._audit.record(
-                actor_user_id=actor_id,
-                action="attendance.correction.cancel",
-                target_type="attendance_correction",
-                target_id=correction.id,
-                before=_snapshot(correction),
-                after=_snapshot(canceled),
             )
         return await self.get(cohort_id, correction_id)
 

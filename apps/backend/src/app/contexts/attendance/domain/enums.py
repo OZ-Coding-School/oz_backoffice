@@ -56,9 +56,21 @@ class CheckStatus(StrEnum):
 
 
 class CheckResult(StrEnum):
-    NO_CORRECTION = "NO_CORRECTION"  # 정정 불필요
-    CORRECTION_REQUESTED = "CORRECTION_REQUESTED"  # 정정 요청함 (HRD-Net 직권 정정)
+    """확인 완료 결과 (T70: 조치 없음 · 휴식으로 처리 · 경고 취소 · 출결 정정 완료)."""
+
+    NO_CORRECTION = "NO_CORRECTION"  # 조치 없음 (예전 '정정 불필요')
+    BREAK_TREATED = "BREAK_TREATED"  # 휴식으로 처리 (ZEP 퇴실 구간, 경고 1회는 구간 순번으로)
+    WARNING_CANCELED = "WARNING_CANCELED"  # 경고 취소 (1회 휴식 초과)
+    CORRECTION_REQUESTED = "CORRECTION_REQUESTED"  # 출결 정정 완료 (정정 기록의 근거)
     EARLY_EXIT_FOLLOWED = "EARLY_EXIT_FOLLOWED"  # 조기 퇴실로 이어짐 (자동, T61 ⑥)
+
+
+class CheckAction(StrEnum):
+    """운영진이 고르는 처리 (T70 ②). 출결 정정 완료는 정정 기록 만들기로 한다."""
+
+    NO_ACTION = "NO_ACTION"  # 조치 없음
+    BREAK = "BREAK"  # 휴식으로 처리 (ZEP 퇴실 제한 초과·재입실, '경고 1회' 함께 고름)
+    CANCEL_WARNING = "CANCEL_WARNING"  # 경고 취소 (1회 휴식 초과)
 
 
 class BreakTreatment(StrEnum):
@@ -98,10 +110,10 @@ class DmKind(StrEnum):
     BREAK_WARNED = "BREAK_WARNED"  # ZEP 퇴실 제한 초과 → 휴식 처리 + 경고 1회
     WARNING_CANCELED = "WARNING_CANCELED"  # 경고가 빠짐 (1회 휴식 초과 경고 취소 등)
     NO_CORRECTION = "NO_CORRECTION"  # '예정' DM을 받은 히스토리를 처음 정정 불필요로 확인
-    # 출결 정정 (AT-13c-2b-2, T63): 만들 때·요청 출결 코드가 바뀐 수정·취소, 처리한 그날 안
+    # 출결 정정 (AT-13c-2b-2, T63): 만들 때·요청 출결 코드가 바뀐 수정, 처리한 그날 안
+    # (정정 취소는 없앰, T70 ④)
     CORRECTION_CREATED = "CORRECTION_CREATED"
     CORRECTION_CHANGED = "CORRECTION_CHANGED"
-    CORRECTION_CANCELED = "CORRECTION_CANCELED"
 
 
 # 운영진 처리 결과 DM (근거 히스토리가 확인됐어도 보낸다)
@@ -109,9 +121,7 @@ CHECK_DM_KINDS = frozenset(
     {DmKind.BREAK_TREATED, DmKind.BREAK_WARNED, DmKind.WARNING_CANCELED, DmKind.NO_CORRECTION}
 )
 # 출결 정정 DM (근거는 정정 기록)
-CORRECTION_DM_KINDS = frozenset(
-    {DmKind.CORRECTION_CREATED, DmKind.CORRECTION_CHANGED, DmKind.CORRECTION_CANCELED}
-)
+CORRECTION_DM_KINDS = frozenset({DmKind.CORRECTION_CREATED, DmKind.CORRECTION_CHANGED})
 
 
 class DmTemplate(StrEnum):
@@ -133,7 +143,6 @@ class DmTemplate(StrEnum):
     NO_CORRECTION = "NO_CORRECTION"  # A-5. 정정 불필요 ('예정' DM을 받은 건)
     CORRECTION_CREATED = "CORRECTION_CREATED"  # A-6~A-14. 출결 정정 처리 (근거 유형별 줄)
     CORRECTION_CHANGED = "CORRECTION_CHANGED"  # A-15. 정정 수정 (요청 출결이 바뀜)
-    CORRECTION_CANCELED = "CORRECTION_CANCELED"  # A-16. 정정 취소
 
 
 class DeliveryChannel(StrEnum):

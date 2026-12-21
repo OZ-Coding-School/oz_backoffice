@@ -1,15 +1,18 @@
-"""히스토리 확인 규칙 (decisions T53·T54 ④·T56, 계획 AT-12a).
+"""히스토리 처리 규칙 (decisions T53·T54 ④·T56·T70, 계획 AT-12a·AT-14d).
 
-- 확인할 수 있는 것은 확인 필요 히스토리만이다. 확인 API의 결과는 '정정 불필요'뿐이고
-  '정정 요청함'은 출결 정정 기록의 근거가 될 때만 생긴다(AT-12b). 정정 기록에 묶인 히스토리는
-  확인 API로 바꾸지 않는다.
-- 확인에는 사유(메모)가 꼭 있어야 한다(T58 ⑤). 확인 완료 뒤에도 메모·처리를
-  다시 고를 수 있다. 확인한 사람·시각은 마지막 것이다. 조기 퇴실로 이어진 건은 고를 수 없다.
-- ZEP 퇴실 제한 초과(돌아온 뒤): 휴식 처리 · 휴식 처리 + 경고 1회 · 휴식에 넣지 않음(T60 ⑦).
-  휴식에 넣으면 하루 총량을 다시 본다. 넘으면 '하루 휴식 초과'를 새로 만든다(이미 있으면 그대로,
-  빼도 지우지 않음). 경고를 붙이면 그달 경고 순번과 '1회 휴식 초과'를 더한다(T61 ④).
-- 1회 휴식 초과: 경고 유지 · 경고 취소(T60 ⑧·T61 ①). 바뀌면 그달 순번을 다시 매긴다.
-  휴식에 넣지 않은 ZEP 퇴실 구간에는 경고를 둘 수 없다(취소만).
+- 처리할 수 있는 것은 확인 필요 히스토리만이다. 고르는 처리는 조치 없음 · 휴식으로 처리 ·
+  경고 취소이고(T70 ②) '출결 정정 완료'는 출결 정정 기록의 근거가 될 때만 생긴다(AT-12b).
+  정정 기록에 묶인 히스토리는 다시 처리하지 않는다.
+- 사유(메모)가 꼭 있어야 한다(T58 ⑤). 처리한 뒤에도 메모·처리를 다시 고를 수 있다. 처리한
+  사람·시각은 마지막 것이다. 조기 퇴실로 이어진 건은 고를 수 없다.
+- ZEP 퇴실 구간이 있는 ZEP 퇴실 제한 초과·재입실(돌아온 뒤): 조치 없음 = 휴식에 넣지 않음,
+  휴식으로 처리 = 휴식에 넣음(+ 경고 1회를 고르면 경고, T60 ⑦). 아직 돌아오지 않았으면 조치
+  없음만. 휴식에 넣으면 하루 총량을 다시 본다. 넘으면 '하루 휴식 초과'를 새로 만든다(이미 있으면
+  그대로, 빼도 지우지 않음). 경고를 붙이면 그달 경고 순번과 '1회 휴식 초과'를 더한다(T61 ④).
+- 1회 휴식 초과: 조치 없음 = 경고 유지(취소했던 것은 되살림) · 경고 취소(T60 ⑧·T61 ①·T70 ②).
+  바뀌면 그달 순번을 다시 매긴다. 휴식에 넣지 않은 ZEP 퇴실 구간에는 경고를 둘 수 없다
+  (조치 없음이면 경고 없는 채로 둔다).
+- 그 밖의 확인 필요 유형은 조치 없음만.
 """
 
 import dataclasses
@@ -22,6 +25,7 @@ from typing import Literal
 from app.contexts.attendance.domain.enums import (
     BreakKind,
     BreakTreatment,
+    CheckAction,
     CheckResult,
     CheckStatus,
     HistoryType,
@@ -98,21 +102,66 @@ def can_warn(interval: IntervalRow) -> bool:
     return interval.kind is BreakKind.CAMERA_OFF or interval.counted_as_break
 
 
+def _invalid(message: str, code: str) -> BusinessRuleViolation:
+    return BusinessRuleViolation(message, code=code)
+
+
+def resolve(
+    record: HistoryRecord, action: CheckAction, warning: bool
+) -> tuple[BreakTreatment | None, WarningDecision | None, CheckResult]:
+    """고른 처리 → ZEP 퇴실 구간 처리·경고 결정·확인 결과 (T70 ②)."""
+    exit_interval = _exit_interval(record)
+    if warning and action is not CheckAction.BREAK:
+        raise _invalid(
+            "경고 1회는 휴식으로 처리할 때만 붙일 수 있습니다.",
+            "attendance_warning_not_allowed",
+        )
+    if exit_interval is not None:
+        if action is CheckAction.CANCEL_WARNING:
+            raise _invalid(
+                "경고 취소는 1회 휴식 초과에만 고를 수 있습니다.",
+                "attendance_check_action_not_allowed",
+            )
+        if exit_interval.ended_at is None:
+            if action is CheckAction.BREAK:
+                raise _invalid(
+                    "ZEP에 다시 들어와 카메라를 켠 뒤 휴식으로 처리할 수 있습니다.",
+                    "attendance_break_treatment_open",
+                )
+            return None, None, CheckResult.NO_CORRECTION
+        if action is CheckAction.BREAK:
+            treatment = BreakTreatment.BREAK_WITH_WARNING if warning else BreakTreatment.BREAK
+            return treatment, None, CheckResult.BREAK_TREATED
+        return BreakTreatment.NOT_BREAK, None, CheckResult.NO_CORRECTION
+    if action is CheckAction.BREAK:
+        raise _invalid(
+            "휴식으로 처리는 수업 중 ZEP 퇴실 구간이 있었던 히스토리에만 고를 수 있습니다.",
+            "attendance_break_treatment_not_allowed",
+        )
+    interval = record.interval
+    if record.type is HistoryType.BREAK_OVER_LIMIT and interval is not None:
+        if action is CheckAction.CANCEL_WARNING:
+            return None, WarningDecision.CANCEL, CheckResult.WARNING_CANCELED
+        keep = WarningDecision.KEEP if can_warn(interval) else None
+        return None, keep, CheckResult.NO_CORRECTION
+    if action is CheckAction.CANCEL_WARNING:
+        raise _invalid(
+            "경고 취소는 1회 휴식 초과에만 고를 수 있습니다.",
+            "attendance_check_action_not_allowed",
+        )
+    return None, None, CheckResult.NO_CORRECTION
+
+
 def check(
     record: HistoryRecord,
     *,
     memo: str,
-    treatment: BreakTreatment | None,
-    warning: WarningDecision | None,
+    action: CheckAction,
+    warning: bool = False,
     actor_id: uuid.UUID,
     now: datetime,
 ) -> CheckPlan:
-    """'정정 불필요'로 확인한다 (T56·T60 ⑦⑧·T61 ①④).
-
-    - ZEP 퇴실 제한 초과(돌아온 뒤)는 휴식 처리 · 휴식 처리 + 경고 1회 · 휴식에 넣지 않음을
-      고른다(예전 확인 필요 재입실도 같다).
-    - 1회 휴식 초과는 경고 유지 · 경고 취소를 고른다.
-    """
+    """조치 없음 · 휴식으로 처리 · 경고 취소로 처리한다 (T56·T60 ⑦⑧·T61 ①④·T70)."""
     if not record.needs_check:
         raise BusinessRuleViolation(
             "확인이 필요한 히스토리가 아닙니다.", code="attendance_history_not_checkable"
@@ -134,56 +183,26 @@ def check(
         raise BusinessRuleViolation(
             f"메모는 {MEMO_MAX_LENGTH}자까지 쓸 수 있습니다.", code="attendance_memo_too_long"
         )
+    treatment, decision, result = resolve(record, action, warning)
     counted: bool | None = None
     warn: bool | None = None
     interval = record.interval
     exit_interval = _exit_interval(record)
-    if treatment is not None:
-        if exit_interval is None:
-            raise BusinessRuleViolation(
-                "휴식 처리는 수업 중 ZEP 퇴실 구간이 있었던 히스토리에만 고를 수 있습니다.",
-                code="attendance_break_treatment_not_allowed",
-            )
-        if exit_interval.ended_at is None:
-            raise BusinessRuleViolation(
-                "ZEP에 다시 들어와 카메라를 켠 뒤 휴식 처리를 고를 수 있습니다.",
-                code="attendance_break_treatment_open",
-            )
+    if treatment is not None and exit_interval is not None:
         want_break = treatment is not BreakTreatment.NOT_BREAK
         want_warn = treatment is BreakTreatment.BREAK_WITH_WARNING
         if exit_interval.counted_as_break != want_break:
             counted = want_break
         if warned(exit_interval) != want_warn:
             warn = want_warn
-    elif record.type is HistoryType.EXIT_OVER_LIMIT and exit_interval is not None:
-        if exit_interval.ended_at is not None:
-            raise BusinessRuleViolation(
-                "휴식 처리 · 휴식 처리 + 경고 · 휴식에 넣지 않음 중 하나를 고르세요.",
-                code="attendance_break_treatment_required",
-            )
-    if record.type is HistoryType.BREAK_OVER_LIMIT and interval is not None:
-        if warning is None:
-            raise BusinessRuleViolation(
-                "경고 유지 · 경고 취소 중 하나를 고르세요.", code="attendance_warning_required"
-            )
-        want_warn = warning is WarningDecision.KEEP
-        if want_warn and not can_warn(interval):
-            raise BusinessRuleViolation(
-                "휴식에 넣지 않은 ZEP 퇴실 구간에는 경고를 둘 수 없습니다. "
-                "ZEP 퇴실 제한 초과에서 처리를 바꾸세요.",
-                code="attendance_warning_exit_not_break",
-            )
+    if decision is not None and interval is not None:
+        want_warn = decision is WarningDecision.KEEP
         if warned(interval) != want_warn:
             warn = want_warn
-    elif warning is not None:
-        raise BusinessRuleViolation(
-            "경고 유지·취소는 1회 휴식 초과에만 고를 수 있습니다.",
-            code="attendance_warning_not_allowed",
-        )
     updated = dataclasses.replace(
         record,
         check_status=CheckStatus.DONE,
-        check_result=CheckResult.NO_CORRECTION,
+        check_result=result,
         checked_by=actor_id,
         checked_at=now,
         memo=memo,

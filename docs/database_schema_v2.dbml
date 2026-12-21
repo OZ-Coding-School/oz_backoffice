@@ -1167,7 +1167,7 @@ Table attendance_histories {
     (student_id, type, message_ts) [unique, name: "uid_attendance_histories_message", note: "raw SQL 부분 유니크: WHERE type IN ('EXIT','MID_EXIT','REENTRY')"]
   }
   checks {
-    `type IN ('FIRST_ENTRY','READY','EXIT','MID_EXIT','REENTRY','EXIT_OVER_LIMIT','ZEP_LATE_ENTRY','BREAK_OVER_LIMIT','DAILY_BREAK_EXCEEDED','LOW_PARTICIPATION','EARLY_EXIT','LATE_CHECKOUT','NO_CHECKOUT','NO_PARTICIPATION') AND (check_status IS NULL OR check_status IN ('PENDING','DONE')) AND (check_result IS NULL OR check_result IN ('NO_CORRECTION','CORRECTION_REQUESTED','EARLY_EXIT_FOLLOWED'))` [name: "check_attendance_histories_values"]
+    `type IN ('FIRST_ENTRY','READY','EXIT','MID_EXIT','REENTRY','EXIT_OVER_LIMIT','ZEP_LATE_ENTRY','BREAK_OVER_LIMIT','DAILY_BREAK_EXCEEDED','LOW_PARTICIPATION','EARLY_EXIT','LATE_CHECKOUT','NO_CHECKOUT','NO_PARTICIPATION') AND (check_status IS NULL OR check_status IN ('PENDING','DONE')) AND (check_result IS NULL OR check_result IN ('NO_CORRECTION','BREAK_TREATED','WARNING_CANCELED','CORRECTION_REQUESTED','EARLY_EXIT_FOLLOWED'))` [name: "check_attendance_histories_values"]
     `needs_check = (check_status IS NOT NULL) AND COALESCE(check_status = 'DONE', FALSE) = (check_result IS NOT NULL AND checked_at IS NOT NULL) AND (checked_by IS NULL OR checked_at IS NOT NULL)` [name: "check_attendance_histories_check"]
   }
 }
@@ -1591,8 +1591,10 @@ Enum AttendanceCheckStatus {
 }
 
 Enum AttendanceCheckResult {
-  NO_CORRECTION [note: "정정 불필요"]
-  CORRECTION_REQUESTED [note: "정정 요청함"]
+  NO_CORRECTION [note: "조치 없음 (T70, 예전 '정정 불필요')"]
+  BREAK_TREATED [note: "휴식으로 처리 (T70)"]
+  WARNING_CANCELED [note: "경고 취소 (T70)"]
+  CORRECTION_REQUESTED [note: "출결 정정 완료 (정정 기록의 근거)"]
   EARLY_EXIT_FOLLOWED [note: "조기 퇴실로 이어짐 (자동, T61)"]
 }
 

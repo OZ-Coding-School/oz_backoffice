@@ -97,18 +97,6 @@ class AttendanceCohortsComposer:
             return None
         return (await self._members([employee.id]))[0]
 
-    async def staff_user_by_slack(self, slack_member_id: str) -> uuid.UUID | None:
-        """Slack 멤버 ID → 로그인할 수 있는 승인된 직원의 회원 id (Slack 버튼, T58 ③)."""
-        employee = await TortoiseEmployeeRepository().get_by_slack_member_id(
-            slack_member_id.upper()
-        )
-        if employee is None:
-            return None
-        user = await TortoiseUserRepository().get(employee.user_id)
-        if user is None or not user.can_login or not user.is_approved:
-            return None
-        return user.id
-
     async def _members(self, employee_ids: list[uuid.UUID]) -> tuple[AlertStaffMember, ...]:
         employees = await TortoiseEmployeeRepository().list_by_ids(employee_ids)
         by_id = {e.id: e for e in employees}
@@ -162,6 +150,14 @@ class AttendanceCohortsComposer:
                 if i in by_id and manager is not None and by_id[i].position_id == manager.id
             ),
         )
+
+    async def course_manager_user_ids(self, cohort_id: uuid.UUID) -> set[uuid.UUID]:
+        """기수 과정의 운영매니저 회원 id (출결 정정 권한, T70 ③)."""
+        staff = await self.alert_staff(cohort_id)
+        employees = await TortoiseEmployeeRepository().list_by_ids(
+            [m.employee_id for m in staff.managers]
+        )
+        return {e.user_id for e in employees}
 
     async def bootcamp_channel(self, bootcamp_id: uuid.UUID) -> str | None:
         bootcamp = await TortoiseBootcampRepository().get(bootcamp_id)
@@ -270,3 +266,8 @@ class AttendanceCohortsComposer:
         """법정공휴일 (감시일 계산, `public_holidays` 읽기만)."""
         holidays = await TortoisePublicHolidayRepository().list_between(start, end)
         return {h.holiday_date for h in holidays}
+
+    async def public_holiday_names(self, start: date, end: date) -> dict[date, str]:
+        """법정공휴일 이름 (수강생 출결 달력, `public_holidays` 읽기만)."""
+        holidays = await TortoisePublicHolidayRepository().list_between(start, end)
+        return {h.holiday_date: h.name for h in holidays}

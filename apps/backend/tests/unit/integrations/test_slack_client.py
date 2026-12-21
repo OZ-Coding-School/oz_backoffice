@@ -261,18 +261,3 @@ async def test_post_and_update_message() -> None:
     with pytest.raises(SlackApiError) as e:
         await client.update_message("C9", "1765.0001", "조기 퇴실", [])
     assert e.value.error == "message_not_found"
-
-
-@respx.mock
-async def test_open_view_and_post_ephemeral() -> None:
-    opened = respx.post(BASE_URL + "views.open").respond(json={"ok": True})
-    ephemeral = respx.post(BASE_URL + "chat.postEphemeral").respond(json={"ok": True})
-    client = await _client([])
-    view = {"type": "modal", "callback_id": "cb"}
-    await client.open_view("trigger-1", view)
-    sent = parse_qs(opened.calls[0].request.content.decode())
-    assert sent["trigger_id"] == ["trigger-1"]
-    assert json.loads(sent["view"][0]) == view
-    await client.post_ephemeral("C9", "U1", "권한 없음")
-    note = parse_qs(ephemeral.calls[0].request.content.decode())
-    assert (note["channel"], note["user"], note["text"]) == (["C9"], ["U1"], ["권한 없음"])
