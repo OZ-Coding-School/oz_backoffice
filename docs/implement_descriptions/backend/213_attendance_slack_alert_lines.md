@@ -1,7 +1,7 @@
 # 213. 출결 Slack 즉시 알림을 한 블록 줄 목록으로
 
 - 상태: 완료
-- 관련 PR: (PR 번호 기록 예정)
+- 관련 PR: #362
 - 관련 결정: `docs/decisions.md` **T75** (T74 ②③ 변경)
 - 이전 기록: [212](212_attendance_slack_alert_layout.md)
 
