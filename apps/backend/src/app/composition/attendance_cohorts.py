@@ -151,6 +151,14 @@ class AttendanceCohortsComposer:
             ),
         )
 
+    async def course_manager_user_ids(self, cohort_id: uuid.UUID) -> set[uuid.UUID]:
+        """기수 과정의 운영매니저 회원 id (출결 정정 권한, T70 ③)."""
+        staff = await self.alert_staff(cohort_id)
+        employees = await TortoiseEmployeeRepository().list_by_ids(
+            [m.employee_id for m in staff.managers]
+        )
+        return {e.user_id for e in employees}
+
     async def bootcamp_channel(self, bootcamp_id: uuid.UUID) -> str | None:
         bootcamp = await TortoiseBootcampRepository().get(bootcamp_id)
         if bootcamp is None:

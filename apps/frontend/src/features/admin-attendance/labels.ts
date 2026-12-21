@@ -17,10 +17,9 @@ export const DM_TEMPLATES: { value: DmTemplate; label: string }[] = [
   { value: "BREAK_TREATED", label: "휴식 처리" },
   { value: "BREAK_WARNED", label: "휴식 처리 + 경고" },
   { value: "WARNING_CANCELED", label: "경고 취소" },
-  { value: "NO_CORRECTION", label: "정정 불필요" },
+  { value: "NO_CORRECTION", label: "조치 없음" },
   { value: "CORRECTION_CREATED", label: "출결 정정" },
   { value: "CORRECTION_CHANGED", label: "출결 정정 변경" },
-  { value: "CORRECTION_CANCELED", label: "출결 정정 취소" },
 ];
 
 export const CHANGE_KIND: Record<string, string> = {

@@ -1,8 +1,9 @@
 """출결 정정 기록 규칙 (decisions T56·T57, 계획 AT-12b).
 
 - 근거는 같은 수강생·같은 날의 확인 필요 히스토리 하나 이상이다. 정정 기록에 묶이면 그 히스토리는
-  '정정 요청함' 확인 완료가 되고, 정정을 취소하거나 근거에서 빼면 확인 대기로 돌아간다.
-- 반영 대기인 동안 요청 내용·사유·메모·근거를 고치거나 취소할 수 있다. 반영됨·미반영은 메모만.
+  '출결 정정 완료' 확인 완료가 되고, 근거에서 빼면 확인 대기로 돌아간다.
+- 반영 대기인 동안 요청 내용·사유·메모·근거를 고칠 수 있다. 반영됨·미반영은 메모만.
+  정정 기록은 취소할 수 없다(T70 ④). '취소' 상태는 그 전에 취소된 기록에만 남아 있다.
   같은 수강생·날짜에 반영 대기 정정은 하나다(DB 부분 유일).
 - 반영 비교는 그날이 지난 뒤 받은 HRD 값과만 한다. 코드가 같고, 요청 시각을 적었으면 시각도 같으면
   '반영됨'이다. 한 번 반영되면 HRD가 다시 바뀌어도 그대로 둔다.
@@ -250,16 +251,6 @@ def update(
     if memo_set:
         updated = dataclasses.replace(updated, memo=_memo(memo))
     return updated
-
-
-def cancel(correction: Correction, *, actor_id: uuid.UUID, now: datetime) -> Correction:
-    if correction.status is not CorrectionStatus.PENDING:
-        raise ConflictError(
-            "반영 대기인 정정만 취소할 수 있습니다.", code="attendance_correction_not_cancelable"
-        )
-    return dataclasses.replace(
-        correction, status=CorrectionStatus.CANCELED, closed_at=now, canceled_by=actor_id
-    )
 
 
 def matches(request: CorrectionRequest, hrd: HrdDayValues | None) -> bool:

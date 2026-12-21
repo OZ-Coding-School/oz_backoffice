@@ -1,5 +1,6 @@
 """출결 정정 기록 규칙 (AT-12b, decisions T56·T57)."""
 
+import dataclasses
 import uuid
 from datetime import date, datetime, timedelta
 
@@ -10,7 +11,6 @@ from app.contexts.attendance.domain.correction import (
     CorrectionRequest,
     CorrectionStatus,
     bind,
-    cancel,
     create,
     expire_before,
     matches,
@@ -198,7 +198,7 @@ def test_update_closed_allows_memo_only() -> None:
     with pytest.raises(ConflictError) as e:
         update(reflected, request=request(), memo=None, memo_set=False, histories=None)
     assert e.value.code == "attendance_correction_not_editable"
-    canceled = cancel(make(), actor_id=ACTOR, now=NOW)
+    canceled = dataclasses.replace(make(), status=CorrectionStatus.CANCELED)  # T70 전 취소
     with pytest.raises(ConflictError) as c:
         update(canceled, request=None, memo="x", memo_set=True, histories=None)
     assert c.value.code == "attendance_correction_canceled"
@@ -208,15 +208,6 @@ def test_update_memo_too_long() -> None:
     with pytest.raises(BusinessRuleViolation) as e:
         update(make(), request=None, memo="가" * 1001, memo_set=True, histories=None)
     assert e.value.code == "attendance_memo_too_long"
-
-
-def test_cancel_only_pending() -> None:
-    canceled = cancel(make(), actor_id=ACTOR, now=NOW)
-    assert canceled.status is CorrectionStatus.CANCELED
-    assert (canceled.closed_at, canceled.canceled_by) == (NOW, ACTOR)
-    with pytest.raises(ConflictError) as e:
-        cancel(canceled, actor_id=ACTOR, now=NOW)
-    assert e.value.code == "attendance_correction_not_cancelable"
 
 
 @pytest.mark.parametrize(

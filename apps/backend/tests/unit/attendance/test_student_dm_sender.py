@@ -594,7 +594,6 @@ async def test_correction_break_over_shows_month_warnings() -> None:
     [
         (DmKind.CORRECTION_CREATED, CorrectionStatus.CANCELED, "correction_canceled"),
         (DmKind.CORRECTION_CHANGED, CorrectionStatus.CANCELED, "correction_canceled"),
-        (DmKind.CORRECTION_CANCELED, CorrectionStatus.PENDING, "not_canceled"),
     ],
 )
 async def test_correction_dm_canceled_when_state_changed(
@@ -610,12 +609,12 @@ async def test_correction_dm_canceled_when_state_changed(
 
 async def test_correction_missing_is_canceled() -> None:
     env = Env(kst(11, day=17))
-    env.queue(DmKind.CORRECTION_CANCELED, kst(10, 0, day=17))
+    env.queue(DmKind.CORRECTION_CHANGED, kst(10, 0, day=17))
     assert await env.run() == {"CANCELLED": 1}
     assert env.outcome().error == "correction_missing"
 
 
-async def test_correction_changed_and_canceled_use_preset_labels() -> None:
+async def test_correction_changed_uses_preset_labels() -> None:
     env = Env(kst(11, day=17))
     late = late_history()
     env.histories.rows[late.id] = late
@@ -625,17 +624,10 @@ async def test_correction_changed_and_canceled_use_preset_labels() -> None:
         correction=correction(late),
         values=(("이전 요청 출결", "지각 (입실 10:15)"), ("요청 출결", "외출")),
     )
-    env.queue(
-        DmKind.CORRECTION_CANCELED,
-        kst(10, 30, day=17),
-        correction=correction(late, status=CorrectionStatus.CANCELED),
-        values=(("요청 출결", "외출"),),
-    )
-    assert await env.run() == {"SENT": 2}
-    changed, canceled = (content for _, content in env.discord.sent)
+    assert await env.run() == {"SENT": 1}
+    ((_, changed),) = env.discord.sent
     assert "출결 정정 변경 알림" in changed
     assert "- 변경 전: 지각 (입실 10:15)\n- 변경 후: 외출\n- 정정 사유: 장애" in changed
-    assert "2026.12.16 (수) 출결 정정(외출)이 취소되었음" in canceled
 
 
 async def test_correction_dm_after_processing_day_is_canceled() -> None:

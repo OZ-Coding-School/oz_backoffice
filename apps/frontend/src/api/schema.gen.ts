@@ -4040,8 +4040,9 @@ export interface paths {
         put?: never;
         /**
          * Create Correction
-         * @description 근거 히스토리는 '정정 요청함' 확인 완료가 된다. 근거가 섞였거나 확인 필요가 아니면 422,
-         *     이미 다른 정정에 묶였거나 같은 수강생·날짜에 반영 대기가 있으면 409.
+         * @description 출결 정정 완료. 근거 히스토리는 '출결 정정 완료' 확인 완료가 된다. 근거가 섞였거나 확인
+         *     필요가 아니면 422, 이미 다른 정정에 묶였거나 같은 수강생·날짜에 반영 대기가 있으면 409,
+         *     과정 운영매니저가 아니면 403.
          */
         post: operations["create_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections_post"];
         delete?: never;
@@ -4066,30 +4067,10 @@ export interface paths {
         head?: never;
         /**
          * Update Correction
-         * @description 반영 대기면 요청 내용·사유·메모·근거, 반영됨·미반영이면 메모만(그 밖은 409), 취소는 409.
+         * @description 반영 대기면 요청 내용·사유·메모·근거, 반영됨·미반영이면 메모만(그 밖은 409).
          *     근거에서 빠진 히스토리는 확인 대기로 돌아간다.
          */
         patch: operations["update_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections__correction_id__patch"];
-        trace?: never;
-    };
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/corrections/{correction_id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Cancel Correction
-         * @description 반영 대기만(그 밖은 409). 근거 히스토리는 확인 대기로 돌아간다.
-         */
-        post: operations["cancel_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections__correction_id__cancel_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/integrations/slack/events": {
@@ -9801,7 +9782,7 @@ export interface components {
          * @description 수강생 DM 고정 문구 (사용자 확정 `docs/attendance_student_dm_templates.md`, T58 ⑧).
          * @enum {string}
          */
-        DmTemplate: "NO_ENTRY" | "LATE_ENTRY" | "BREAK_RETURN" | "BREAK_OVER_FIRST" | "BREAK_OVER_REPEAT" | "DAILY_BREAK_OVER" | "LOW_PARTICIPATION" | "EARLY_LEAVE" | "EARLY_ABSENT" | "MID_EXIT" | "BREAK_TREATED" | "BREAK_WARNED" | "WARNING_CANCELED" | "NO_CORRECTION" | "CORRECTION_CREATED" | "CORRECTION_CHANGED" | "CORRECTION_CANCELED";
+        DmTemplate: "NO_ENTRY" | "LATE_ENTRY" | "BREAK_RETURN" | "BREAK_OVER_FIRST" | "BREAK_OVER_REPEAT" | "DAILY_BREAK_OVER" | "LOW_PARTICIPATION" | "EARLY_LEAVE" | "EARLY_ABSENT" | "MID_EXIT" | "BREAK_TREATED" | "BREAK_WARNED" | "WARNING_CANCELED" | "NO_CORRECTION" | "CORRECTION_CREATED" | "CORRECTION_CHANGED";
         /** EmailCodeRequest */
         EmailCodeRequest: {
             /** Email */
@@ -22717,38 +22698,6 @@ export interface operations {
                 "application/json": components["schemas"]["CorrectionUpdateRequest"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorrectionDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    cancel_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections__correction_id__cancel_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cohort_id: string;
-                correction_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

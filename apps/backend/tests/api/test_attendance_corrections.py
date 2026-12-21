@@ -5,17 +5,13 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
 from httpx import AsyncClient
 
 from app.cli import create_super_admin
 from app.contexts.academy.domain.entities import Cohort, Student
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
-from app.contexts.attendance.domain.alerts import alert_delivery_id
 from app.contexts.attendance.domain.enums import (
-    DeliveryChannel,
     DeliveryKind,
-    DeliveryStatus,
     HistoryType,
 )
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
@@ -32,6 +28,7 @@ from app.contexts.attendance.infrastructure.repositories import (
 from app.contexts.audit.infrastructure.models import AuditLogModel
 from app.contexts.identity.domain.entities import User
 from app.contexts.identity.infrastructure.repositories import TortoiseUserRepository
+from app.contexts.organization.infrastructure.models import EmployeePositionModel
 from app.core.config import Settings
 from app.core.security import JWTService
 from app.shared.time import KST
@@ -67,6 +64,20 @@ async def _staff(settings: Settings, codes: set[str], cohort: Cohort) -> dict[st
     user.approve(now=datetime.now(UTC))
     await TortoiseUserRepository().save(user)
     await give_permissions(user.id, codes, cohort_ids=(cohort.id,))
+    return bearer(settings, user)
+
+
+async def _course_manager(settings: Settings, cohort: Cohort) -> dict[str, str]:
+    """과정 담당 '운영 매니저' 직위 직원 (출결 정정 권한, T70 ③)."""
+    user = await create_applicant()
+    user.approve(now=datetime.now(UTC))
+    await TortoiseUserRepository().save(user)
+    employee = await give_permissions(
+        user.id,
+        {"attendance.monitor.read", "attendance.monitor.manage"},
+        bootcamp_ids=(cohort.bootcamp_id,),
+    )
+    await EmployeePositionModel.filter(id=employee.position_id).update(name="운영 매니저")
     return bearer(settings, user)
 
 
@@ -270,51 +281,6 @@ async def test_update_evidence_request_and_memo(client: AsyncClient, admin: dict
     assert await AuditLogModel.filter(action="attendance.correction.update").count() == 2
 
 
-async def test_cancel_returns_evidence_and_allows_new(
-    app: FastAPI, client: AsyncClient, admin: dict[str, str]
-) -> None:
-    cohort = await create_cohort("AF", cohort_number=7)
-    kim = await _student(cohort)
-    ids = await _histories(kim)
-    sent = await AttendanceDeliveryModel.create(
-        id=alert_delivery_id(ids[HistoryType.EARLY_EXIT]),
-        cohort_id=cohort.id,
-        kind=DeliveryKind.HISTORY_ALERT,
-        channel=DeliveryChannel.SLACK,
-        history_id=ids[HistoryType.EARLY_EXIT],
-        delivery_revision=0,
-        message={},
-        status=DeliveryStatus.SENT,
-        due_at=datetime.now(UTC),
-        provider_channel_id="C1",
-        provider_message_id="1765.1",
-    )
-    first = (
-        await client.post(url(cohort), headers=admin, json=_body(ids[HistoryType.EARLY_EXIT]))
-    ).json()
-
-    res = await client.post(url(cohort, first["id"], "/cancel"), headers=admin)
-    assert res.status_code == 200
-    body = res.json()
-    assert body["status"] == "CANCELED"
-    assert body["closed_at"] is not None
-    assert body["canceled_by_name"] is not None
-    assert body["history_ids"] == [str(ids[HistoryType.EARLY_EXIT])]  # 취소된 근거도 남는다
-    (evidence,) = body["histories"]
-    assert (evidence["check_status"], evidence["correction_id"]) == ("PENDING", None)
-    # 만들 때와 취소할 때 보낸 Slack 알림을 다시 그리도록 예약한다 (T58 ④)
-    await sent.refresh_from_db()
-    assert sent.update_due_at is not None
-    assert app.state.attendance_alerts.kicks == 2
-
-    again = await client.post(url(cohort, first["id"], "/cancel"), headers=admin)
-    assert again.json()["error"]["code"] == "attendance_correction_not_cancelable"
-    patch = await client.patch(url(cohort, first["id"]), headers=admin, json={"memo": "x"})
-    assert patch.json()["error"]["code"] == "attendance_correction_canceled"
-    second = await client.post(url(cohort), headers=admin, json=_body(ids[HistoryType.EARLY_EXIT]))
-    assert second.status_code == 201
-
-
 async def test_list_filters_counts_and_cursor(
     client: AsyncClient, admin: dict[str, str], settings: Settings
 ) -> None:
@@ -331,13 +297,12 @@ async def test_list_filters_counts_and_cursor(
     ):
         res = await client.post(url(cohort), headers=admin, json=_body(history_id))
         created.append(res.json()["id"])
-    await client.post(url(cohort, created[1], "/cancel"), headers=admin)
     reader = await _staff(settings, {"attendance.monitor.read"}, cohort)
 
     res = await client.get(url(cohort), headers=reader, params={"limit": 2})
     body = res.json()
     assert [i["id"] for i in body["items"]] == [created[2], created[1]]
-    assert body["counts"] == {"pending": 2, "reflected": 0, "not_reflected": 0, "canceled": 1}
+    assert body["counts"] == {"pending": 3, "reflected": 0, "not_reflected": 0, "canceled": 0}
     rest = await client.get(
         url(cohort), headers=reader, params={"limit": 2, "cursor": body["next_cursor"]}
     )
@@ -359,14 +324,26 @@ async def test_permissions(client: AsyncClient, settings: Settings) -> None:
     kim = await _student(cohort)
     ids = await _histories(kim)
     reader = await _staff(settings, {"attendance.monitor.read"}, cohort)
-    manager = await _staff(settings, {"attendance.monitor.manage"}, cohort)
+    assistant = await _staff(settings, {"attendance.monitor.manage"}, cohort)
+    manager = await _course_manager(settings, cohort)
 
     assert (await client.get(url(cohort))).status_code == 401
     assert (await client.get(url(cohort), headers=reader)).status_code == 200
     denied = await client.post(url(cohort), headers=reader, json=_body(ids[HistoryType.EARLY_EXIT]))
     assert denied.status_code == 403
+    # 관리 권한이 있어도 과정 운영매니저가 아니면 정정하지 못한다 (T70 ③)
+    not_manager = await client.post(
+        url(cohort), headers=assistant, json=_body(ids[HistoryType.EARLY_EXIT])
+    )
+    assert not_manager.status_code == 403
+    assert not_manager.json()["error"]["code"] == "attendance_correction_manager_only"
     res = await client.post(url(cohort), headers=manager, json=_body(ids[HistoryType.EARLY_EXIT]))
     assert res.status_code == 201
+    patch = await client.patch(url(cohort, res.json()["id"]), headers=assistant, json={"memo": "x"})
+    assert patch.status_code == 403
+    assert (
+        await client.patch(url(cohort, res.json()["id"]), headers=manager, json={"memo": "x"})
+    ).status_code == 200
     other = await create_cohort("AK", cohort_number=7)
     assert (await client.get(url(other), headers=manager)).status_code == 403
 
@@ -402,7 +379,6 @@ async def test_correction_enqueues_student_dms(client: AsyncClient, admin: dict[
         headers=admin,
         json={"requested_code": "02", "requested_exit_minute": None},
     )
-    await client.post(url(cohort, created["id"], "/cancel"), headers=admin)
 
     first = await AttendanceDeliveryModel.filter(kind=DeliveryKind.STUDENT_DM).first()
     assert first is not None
@@ -410,7 +386,6 @@ async def test_correction_enqueues_student_dms(client: AsyncClient, admin: dict[
     assert await _dms(kim) == [
         ("CORRECTION_CREATED", {"요청 출결": "조퇴 (퇴실 16:00)"}),
         ("CORRECTION_CHANGED", {"이전 요청 출결": "조퇴 (퇴실 16:00)", "요청 출결": "결석"}),
-        ("CORRECTION_CANCELED", {"요청 출결": "결석"}),
     ]
 
 

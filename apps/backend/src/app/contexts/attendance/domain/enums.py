@@ -110,10 +110,10 @@ class DmKind(StrEnum):
     BREAK_WARNED = "BREAK_WARNED"  # ZEP 퇴실 제한 초과 → 휴식 처리 + 경고 1회
     WARNING_CANCELED = "WARNING_CANCELED"  # 경고가 빠짐 (1회 휴식 초과 경고 취소 등)
     NO_CORRECTION = "NO_CORRECTION"  # '예정' DM을 받은 히스토리를 처음 정정 불필요로 확인
-    # 출결 정정 (AT-13c-2b-2, T63): 만들 때·요청 출결 코드가 바뀐 수정·취소, 처리한 그날 안
+    # 출결 정정 (AT-13c-2b-2, T63): 만들 때·요청 출결 코드가 바뀐 수정, 처리한 그날 안
+    # (정정 취소는 없앰, T70 ④)
     CORRECTION_CREATED = "CORRECTION_CREATED"
     CORRECTION_CHANGED = "CORRECTION_CHANGED"
-    CORRECTION_CANCELED = "CORRECTION_CANCELED"
 
 
 # 운영진 처리 결과 DM (근거 히스토리가 확인됐어도 보낸다)
@@ -121,9 +121,7 @@ CHECK_DM_KINDS = frozenset(
     {DmKind.BREAK_TREATED, DmKind.BREAK_WARNED, DmKind.WARNING_CANCELED, DmKind.NO_CORRECTION}
 )
 # 출결 정정 DM (근거는 정정 기록)
-CORRECTION_DM_KINDS = frozenset(
-    {DmKind.CORRECTION_CREATED, DmKind.CORRECTION_CHANGED, DmKind.CORRECTION_CANCELED}
-)
+CORRECTION_DM_KINDS = frozenset({DmKind.CORRECTION_CREATED, DmKind.CORRECTION_CHANGED})
 
 
 class DmTemplate(StrEnum):
@@ -145,7 +143,6 @@ class DmTemplate(StrEnum):
     NO_CORRECTION = "NO_CORRECTION"  # A-5. 정정 불필요 ('예정' DM을 받은 건)
     CORRECTION_CREATED = "CORRECTION_CREATED"  # A-6~A-14. 출결 정정 처리 (근거 유형별 줄)
     CORRECTION_CHANGED = "CORRECTION_CHANGED"  # A-15. 정정 수정 (요청 출결이 바뀜)
-    CORRECTION_CANCELED = "CORRECTION_CANCELED"  # A-16. 정정 취소
 
 
 class DeliveryChannel(StrEnum):
