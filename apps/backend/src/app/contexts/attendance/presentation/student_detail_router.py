@@ -80,14 +80,14 @@ def _parse_month(value: str | None) -> date | None:
         ) from exc
 
 
-class HrdValuesResponse(BaseModel):
+class StudentHrdValuesResponse(BaseModel):
     status_code: str | None = Field(description="HRD 출결 코드 (휴가 등은 null)")
     status_name: str | None = Field(description="HRD 출결 이름 (출석·지각·외출·조퇴·결석…)")
     entry_time: str | None = Field(description="HRD-Net 입실 HH:MM")
     exit_time: str | None = Field(description="HRD-Net 퇴실 HH:MM")
 
     @classmethod
-    def of(cls, v: HrdDayValues | None) -> "HrdValuesResponse | None":
+    def of(cls, v: HrdDayValues | None) -> "StudentHrdValuesResponse | None":
         if v is None:
             return None
         return cls(
@@ -109,7 +109,7 @@ class MonthDayResponse(BaseModel):
         description="not_class_day 수업 요일 아님 · public_holiday 공휴일 · closed_day 휴강일"
     )
     holiday_name: str | None = Field(description="법정공휴일 이름")
-    hrd: HrdValuesResponse | None
+    hrd: StudentHrdValuesResponse | None
     pending_checks: int = Field(description="확인 필요 히스토리 수")
     correction: CorrectionStatus | None = Field(
         description="출결 정정 표시: PENDING 반영 대기 · REFLECTED 반영됨 · NOT_REFLECTED 미반영"
@@ -122,7 +122,7 @@ class MonthDayResponse(BaseModel):
             class_day=d.no_class_reason is None,
             no_class_reason=d.no_class_reason,
             holiday_name=d.holiday_name,
-            hrd=HrdValuesResponse.of(d.hrd),
+            hrd=StudentHrdValuesResponse.of(d.hrd),
             pending_checks=d.pending_checks,
             correction=d.correction,
         )
@@ -246,7 +246,7 @@ class StudentAttendanceDayResponse(BaseModel):
     no_class_reason: NoClassReason | None
     holiday_name: str | None
     schedule: LiveScheduleResponse
-    hrd: HrdValuesResponse | None
+    hrd: StudentHrdValuesResponse | None
     hrd_fetched_at: datetime | None = Field(description="그날 HRD-Net 마지막 조회")
     zep_entered_at: datetime | None = Field(description="최초 입실 (ZEP)")
     ready_at: datetime | None = Field(description="수강 준비 완료 (ZEP 입실 + 카메라 ON 처음)")
@@ -264,7 +264,7 @@ class StudentAttendanceDayResponse(BaseModel):
             no_class_reason=v.no_class_reason,
             holiday_name=v.holiday_name,
             schedule=LiveScheduleResponse.of(v.schedule),
-            hrd=HrdValuesResponse.of(v.hrd),
+            hrd=StudentHrdValuesResponse.of(v.hrd),
             hrd_fetched_at=v.hrd_fetched_at,
             zep_entered_at=v.zep_entered_at,
             ready_at=v.ready_at,

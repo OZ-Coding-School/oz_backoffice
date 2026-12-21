@@ -25481,7 +25481,7 @@
           "reflected_hrd": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contexts__attendance__presentation__correction_router__HrdValuesResponse"
+                "$ref": "#/components/schemas/HrdValuesResponse"
               },
               {
                 "type": "null"
@@ -25536,7 +25536,7 @@
           "hrd": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contexts__attendance__presentation__correction_router__HrdValuesResponse"
+                "$ref": "#/components/schemas/HrdValuesResponse"
               },
               {
                 "type": "null"
@@ -25733,7 +25733,7 @@
           "reflected_hrd": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contexts__attendance__presentation__correction_router__HrdValuesResponse"
+                "$ref": "#/components/schemas/HrdValuesResponse"
               },
               {
                 "type": "null"
@@ -34230,6 +34230,66 @@
         ],
         "title": "HrdSyncResultResponse"
       },
+      "HrdValuesResponse": {
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code",
+            "description": "HRD 출결 코드 (휴가는 없음)"
+          },
+          "status_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Name",
+            "description": "HRD 출결 이름 (반영 기록에는 없음)"
+          },
+          "entry_minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Minute",
+            "description": "HRD 입실 시각 (자정부터 분)"
+          },
+          "exit_minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Minute",
+            "description": "HRD 퇴실 시각"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status_code",
+          "status_name",
+          "entry_minute",
+          "exit_minute"
+        ],
+        "title": "HrdValuesResponse"
+      },
       "ImageUploadRequest": {
         "properties": {
           "content_type": {
@@ -36704,7 +36764,7 @@
           "hrd": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contexts__attendance__presentation__student_detail_router__HrdValuesResponse"
+                "$ref": "#/components/schemas/StudentHrdValuesResponse"
               },
               {
                 "type": "null"
@@ -41160,7 +41220,7 @@
           "hrd": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contexts__attendance__presentation__student_detail_router__HrdValuesResponse"
+                "$ref": "#/components/schemas/StudentHrdValuesResponse"
               },
               {
                 "type": "null"
@@ -41721,6 +41781,66 @@
           "mentoring"
         ],
         "title": "StudentDetailResponse"
+      },
+      "StudentHrdValuesResponse": {
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code",
+            "description": "HRD 출결 코드 (휴가 등은 null)"
+          },
+          "status_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Name",
+            "description": "HRD 출결 이름 (출석·지각·외출·조퇴·결석…)"
+          },
+          "entry_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Time",
+            "description": "HRD-Net 입실 HH:MM"
+          },
+          "exit_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Time",
+            "description": "HRD-Net 퇴실 HH:MM"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status_code",
+          "status_name",
+          "entry_time",
+          "exit_time"
+        ],
+        "title": "StudentHrdValuesResponse"
       },
       "StudentMemberResponse": {
         "properties": {
@@ -43234,126 +43354,6 @@
           "HYBRID"
         ],
         "title": "WeekendSeType"
-      },
-      "app__contexts__attendance__presentation__correction_router__HrdValuesResponse": {
-        "properties": {
-          "status_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status Code",
-            "description": "HRD 출결 코드 (휴가는 없음)"
-          },
-          "status_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status Name",
-            "description": "HRD 출결 이름 (반영 기록에는 없음)"
-          },
-          "entry_minute": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entry Minute",
-            "description": "HRD 입실 시각 (자정부터 분)"
-          },
-          "exit_minute": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Exit Minute",
-            "description": "HRD 퇴실 시각"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status_code",
-          "status_name",
-          "entry_minute",
-          "exit_minute"
-        ],
-        "title": "HrdValuesResponse"
-      },
-      "app__contexts__attendance__presentation__student_detail_router__HrdValuesResponse": {
-        "properties": {
-          "status_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status Code",
-            "description": "HRD 출결 코드 (휴가 등은 null)"
-          },
-          "status_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status Name",
-            "description": "HRD 출결 이름 (출석·지각·외출·조퇴·결석…)"
-          },
-          "entry_time": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entry Time",
-            "description": "HRD-Net 입실 HH:MM"
-          },
-          "exit_time": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Exit Time",
-            "description": "HRD-Net 퇴실 HH:MM"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status_code",
-          "status_name",
-          "entry_time",
-          "exit_time"
-        ],
-        "title": "HrdValuesResponse"
       },
       "app__contexts__educator__presentation__mentor_router__MentorProfileResponse": {
         "properties": {

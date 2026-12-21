@@ -7595,7 +7595,7 @@ export interface components {
             /** Reflected At */
             reflected_at: string | null;
             /** @description 반영됐을 때 HRD 값 */
-            reflected_hrd: components["schemas"]["app__contexts__attendance__presentation__correction_router__HrdValuesResponse"] | null;
+            reflected_hrd: components["schemas"]["HrdValuesResponse"] | null;
             /**
              * Closed At
              * @description 미반영·취소된 시각
@@ -7611,7 +7611,7 @@ export interface components {
              */
             histories: components["schemas"]["HistoryResponse"][];
             /** @description 그날 지금 HRD 값 (받은 적 없으면 없음) */
-            hrd: components["schemas"]["app__contexts__attendance__presentation__correction_router__HrdValuesResponse"] | null;
+            hrd: components["schemas"]["HrdValuesResponse"] | null;
         };
         /** CorrectionPageResponse */
         CorrectionPageResponse: {
@@ -7685,7 +7685,7 @@ export interface components {
             /** Reflected At */
             reflected_at: string | null;
             /** @description 반영됐을 때 HRD 값 */
-            reflected_hrd: components["schemas"]["app__contexts__attendance__presentation__correction_router__HrdValuesResponse"] | null;
+            reflected_hrd: components["schemas"]["HrdValuesResponse"] | null;
             /**
              * Closed At
              * @description 미반영·취소된 시각
@@ -10766,6 +10766,29 @@ export interface components {
              */
             reflected: number;
         };
+        /** HrdValuesResponse */
+        HrdValuesResponse: {
+            /**
+             * Status Code
+             * @description HRD 출결 코드 (휴가는 없음)
+             */
+            status_code: string | null;
+            /**
+             * Status Name
+             * @description HRD 출결 이름 (반영 기록에는 없음)
+             */
+            status_name: string | null;
+            /**
+             * Entry Minute
+             * @description HRD 입실 시각 (자정부터 분)
+             */
+            entry_minute: number | null;
+            /**
+             * Exit Minute
+             * @description HRD 퇴실 시각
+             */
+            exit_minute: number | null;
+        };
         /** ImageUploadRequest */
         ImageUploadRequest: {
             /**
@@ -11903,7 +11926,7 @@ export interface components {
              * @description 법정공휴일 이름
              */
             holiday_name: string | null;
-            hrd: components["schemas"]["app__contexts__attendance__presentation__student_detail_router__HrdValuesResponse"] | null;
+            hrd: components["schemas"]["StudentHrdValuesResponse"] | null;
             /**
              * Pending Checks
              * @description 확인 필요 히스토리 수
@@ -13738,7 +13761,7 @@ export interface components {
             /** Holiday Name */
             holiday_name: string | null;
             schedule: components["schemas"]["LiveScheduleResponse"];
-            hrd: components["schemas"]["app__contexts__attendance__presentation__student_detail_router__HrdValuesResponse"] | null;
+            hrd: components["schemas"]["StudentHrdValuesResponse"] | null;
             /**
              * Hrd Fetched At
              * @description 그날 HRD-Net 마지막 조회
@@ -13949,6 +13972,29 @@ export interface components {
             /** @description 가입 계정 (미가입이면 null) */
             member: components["schemas"]["StudentMemberResponse"] | null;
             mentoring: components["schemas"]["StudentMentoringResponse"];
+        };
+        /** StudentHrdValuesResponse */
+        StudentHrdValuesResponse: {
+            /**
+             * Status Code
+             * @description HRD 출결 코드 (휴가 등은 null)
+             */
+            status_code: string | null;
+            /**
+             * Status Name
+             * @description HRD 출결 이름 (출석·지각·외출·조퇴·결석…)
+             */
+            status_name: string | null;
+            /**
+             * Entry Time
+             * @description HRD-Net 입실 HH:MM
+             */
+            entry_time: string | null;
+            /**
+             * Exit Time
+             * @description HRD-Net 퇴실 HH:MM
+             */
+            exit_time: string | null;
         };
         /** StudentMemberResponse */
         StudentMemberResponse: {
@@ -14619,52 +14665,6 @@ export interface components {
          * @enum {string}
          */
         WeekendSeType: "WEEKEND" | "WEEKDAY" | "HYBRID";
-        /** HrdValuesResponse */
-        app__contexts__attendance__presentation__correction_router__HrdValuesResponse: {
-            /**
-             * Status Code
-             * @description HRD 출결 코드 (휴가는 없음)
-             */
-            status_code: string | null;
-            /**
-             * Status Name
-             * @description HRD 출결 이름 (반영 기록에는 없음)
-             */
-            status_name: string | null;
-            /**
-             * Entry Minute
-             * @description HRD 입실 시각 (자정부터 분)
-             */
-            entry_minute: number | null;
-            /**
-             * Exit Minute
-             * @description HRD 퇴실 시각
-             */
-            exit_minute: number | null;
-        };
-        /** HrdValuesResponse */
-        app__contexts__attendance__presentation__student_detail_router__HrdValuesResponse: {
-            /**
-             * Status Code
-             * @description HRD 출결 코드 (휴가 등은 null)
-             */
-            status_code: string | null;
-            /**
-             * Status Name
-             * @description HRD 출결 이름 (출석·지각·외출·조퇴·결석…)
-             */
-            status_name: string | null;
-            /**
-             * Entry Time
-             * @description HRD-Net 입실 HH:MM
-             */
-            entry_time: string | null;
-            /**
-             * Exit Time
-             * @description HRD-Net 퇴실 HH:MM
-             */
-            exit_time: string | null;
-        };
         /** MentorProfileResponse */
         app__contexts__educator__presentation__mentor_router__MentorProfileResponse: {
             /**
