@@ -1,6 +1,6 @@
 # 117. 출결 › 수강생 출결 상세 (FA-4)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #356
 - 관련 결정: `docs/decisions.md` **T70**·**T71**·**T72**·**T73**·F167 ③ (F168·F170 ④)
 - 계획: `docs/implement_plans/attendance_frontend.md` FA-4
@@ -76,7 +76,8 @@ Figma `FA-4 수강생 출결 상세`를 확정했다(F168). 피드백으로 히�
   - 출결 코드 표·요청 출결 고르기·이름·배지 색 도우미.
   - 불러오기 오류.
   - 처리 선택지·달 이동·달력 칸 도우미.
-- lint·format·typecheck·test(690)·build·e2e(63) 통과.
+- lint·format·typecheck·test(690)·build·e2e(63) 통과, CI 통과.
+- 사용자 확인 후 병합.(화면 피드백은 위 주요 결정에 반영)
 
 ## 확인용 목데이터 (개발 DB)
 - AH 7기, 실시간 현황에서 '휴식 중'인 수강생 1명의 12월 기록을 더했다.
