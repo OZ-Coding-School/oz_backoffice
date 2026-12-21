@@ -3,9 +3,10 @@
 - 수업 중 생기는 확인 필요 히스토리(ZEP 입실 지연·1회 휴식 초과·하루 휴식 초과·ZEP 퇴실 제한
   초과·훈련 참여 시간 절반 미만·조기 퇴실)만 즉시 보낸다. 하루 마감 항목은 아침 요약(AT-13b)에
   넣는다.
-- 모양: 한 줄 제목(유형·수강생·기수) + 근거 줄 + 담당 조교 태그 + [상세 보기 ↗] 링크 버튼.
+- 모양(T74): 왼쪽 색 띠(확인 대기 주황·처리 완료 초록) 안에 제목 줄(이모지·유형·담당 조교
+  태그) → 굵은 '과정 이름 N기 | 수강생' → 흐린 발생 시각 → 굵은 라벨의 근거 → [상세 보기 ↗].
   처리는 Slack에서 하지 않고 수강생 출결 상세의 히스토리 패널에서 한다(T70, T58 ③ 변경).
-  처리됐으면 링크 대신 처리 줄(고른 것 + 처리자·시각)을 붙인다.
+  처리됐으면 제목에 '✅ … · 처리 완료', 처리 줄(고른 것 + 처리자·시각)을 더하고 버튼은 기본색.
 - 보낼 때와 고칠 때 모두 지금 히스토리 상태로 다시 만든다(보내기 전에 처리됐으면 처리 줄과 함께).
 """
 
@@ -58,6 +59,8 @@ TYPE_LABELS: dict[HistoryType, str] = {
 }
 WEEKDAYS = "월화수목금토일"
 DETAIL_LINK_ACTION = "attendance_history_open"  # 링크 버튼도 action_id가 있어야 한다
+PENDING_COLOR = "#E8912D"  # 확인 대기 (주황 띠)
+DONE_COLOR = "#2EB67D"  # 처리 완료 (초록 띠)
 
 
 def history_url(frontend: str, history: HistoryRecord) -> str:
@@ -84,7 +87,7 @@ class AlertContext:
 
     history: HistoryRecord
     student_name: str
-    cohort_label: str  # 예: "AIG 7기"
+    cohort_label: str  # 예: "AI 헬스케어 7기"
     break_limit_minutes: int
     assistant_slack_ids: Sequence[str]  # 태그할 조교 (Slack ID가 있는 사람만)
     detail_url: str  # [상세 보기] 링크 (수강생 출결 상세의 그 히스토리)
@@ -95,6 +98,7 @@ class AlertContext:
 class SlackMessage:
     text: str  # 알림·검색용 대체 글
     blocks: list[dict[str, Any]]
+    color: str | None = None  # 왼쪽 색 띠 (있으면 블록을 첨부 안에 넣는다)
 
 
 def _at(value: datetime) -> str:
@@ -121,6 +125,17 @@ def _span(interval: IntervalRow) -> str:
     if interval.ended_at is None:
         return f"{_hm(interval.started_at)}부터"
     return f"{_hm(interval.started_at)}~{_hm(interval.ended_at)} ({interval.minutes}분)"
+
+
+def evidence_label(history: HistoryRecord) -> str:
+    """근거 줄의 굵은 라벨 (예: '카메라 OFF', 'ZEP 퇴실')."""
+    interval = history.interval
+    if interval is not None and history.type in (
+        HistoryType.BREAK_OVER_LIMIT,
+        HistoryType.EXIT_OVER_LIMIT,
+    ):
+        return "카메라 OFF" if interval.kind is BreakKind.CAMERA_OFF else "ZEP 퇴실"
+    return "내용"
 
 
 def evidence(history: HistoryRecord, break_limit_minutes: int) -> str:
@@ -198,36 +213,50 @@ def is_exit_check(history: HistoryRecord) -> bool:
 
 def render(context: AlertContext) -> SlackMessage:
     history = context.history
-    head = f"*{title(history)}* · {context.student_name} ({context.cohort_label})"
-    lines = [evidence(history, context.break_limit_minutes)]
-    if context.assistant_slack_ids:
-        lines.append("담당: " + " ".join(f"<@{i}>" for i in context.assistant_slack_ids))
     done = processed_line(history, context.checked_by_name)
-    emoji = "⚪" if done else "🟠"
+    head = f"✅ *{title(history)}* · 처리 완료" if done else f"🟠 *{title(history)}*"
+    if context.assistant_slack_ids:
+        head += "  " + " ".join(f"<@{i}>" for i in context.assistant_slack_ids)
     blocks: list[dict[str, Any]] = [
-        {"type": "section", "text": {"type": "mrkdwn", "text": f"{emoji} {head}"}},
-        {"type": "context", "elements": [{"type": "mrkdwn", "text": "\n".join(lines)}]},
+        _section(head),
+        _section(f"*{context.cohort_label} | {context.student_name}*"),
+        {"type": "context", "elements": [{"type": "mrkdwn", "text": _at(history.occurred_at)}]},
     ]
+    found = detail(history, context.break_limit_minutes)
+    if found:
+        blocks.append(_section(f"*{evidence_label(history)}:* {_strip_kind(found)}"))
     if done:
-        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": done}]})
-    else:
-        blocks.append(
-            {
-                "type": "actions",
-                "block_id": f"history:{history.id}",
-                "elements": _buttons(context),
-            }
-        )
-    text = f"{title(history)} · {context.student_name} ({context.cohort_label})"
-    return SlackMessage(text=text, blocks=blocks)
-
-
-def _buttons(context: AlertContext) -> list[dict[str, Any]]:
-    return [
+        blocks.append(_section(f"*처리:* {done}"))
+    blocks.append(
         {
-            "type": "button",
-            "action_id": DETAIL_LINK_ACTION,
-            "text": {"type": "plain_text", "text": "상세 보기 ↗"},
-            "url": context.detail_url,
+            "type": "actions",
+            "block_id": f"history:{history.id}",
+            "elements": [_detail_button(context.detail_url, primary=not done)],
         }
-    ]
+    )
+    text = f"{title(history)} · {context.cohort_label} | {context.student_name}"
+    return SlackMessage(text=text, blocks=blocks, color=DONE_COLOR if done else PENDING_COLOR)
+
+
+def _strip_kind(found: str) -> str:
+    """근거에서 라벨로 뺀 앞말('카메라 OFF ', 'ZEP 퇴실 ')을 지운다."""
+    for kind in ("카메라 OFF ", "ZEP 퇴실 "):
+        if found.startswith(kind):
+            return found[len(kind) :]
+    return found
+
+
+def _section(text: str) -> dict[str, Any]:
+    return {"type": "section", "text": {"type": "mrkdwn", "text": text}}
+
+
+def _detail_button(url: str, *, primary: bool) -> dict[str, Any]:
+    button: dict[str, Any] = {
+        "type": "button",
+        "action_id": DETAIL_LINK_ACTION,
+        "text": {"type": "plain_text", "text": "상세 보기 ↗"},
+        "url": url,
+    }
+    if primary:
+        button["style"] = "primary"
+    return button

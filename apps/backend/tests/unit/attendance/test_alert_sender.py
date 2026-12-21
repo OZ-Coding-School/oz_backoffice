@@ -14,6 +14,7 @@ from app.contexts.attendance.application.settings_service import (
     AlertStaffMember,
     AttendanceCohort,
 )
+from app.contexts.attendance.domain.alerts import DONE_COLOR, PENDING_COLOR
 from app.contexts.attendance.domain.delivery import (
     MAX_SEND_ATTEMPTS,
     RETRY_AFTER,
@@ -100,6 +101,7 @@ class FakeDirectory:
             slack_channel_id=self.channel,
             bootcamp_code="AIG",
             cohort_number=7,
+            bootcamp_name="AI 개발",
         )
 
     async def alert_staff(self, cohort_id: uuid.UUID) -> AlertStaff:
@@ -125,19 +127,29 @@ class FakePoster:
     fail: list[str] = field(default_factory=list)
     posts: list[tuple[str, str, list[dict[str, Any]]]] = field(default_factory=list)
     edits: list[tuple[str, str, list[dict[str, Any]]]] = field(default_factory=list)
+    colors: list[str | None] = field(default_factory=list)
 
-    async def post(self, channel_id: str, text: str, blocks: list[dict[str, Any]]) -> PostedMessage:
+    async def post(
+        self, channel_id: str, text: str, blocks: list[dict[str, Any]], color: str | None = None
+    ) -> PostedMessage:
         if self.fail:
             raise MessagingError(self.fail.pop(0))
         self.posts.append((channel_id, text, blocks))
+        self.colors.append(color)
         return PostedMessage(channel_id=channel_id, ts="1765.1")
 
     async def update(
-        self, channel_id: str, ts: str, text: str, blocks: list[dict[str, Any]]
+        self,
+        channel_id: str,
+        ts: str,
+        text: str,
+        blocks: list[dict[str, Any]],
+        color: str | None = None,
     ) -> None:
         if self.fail:
             raise MessagingError(self.fail.pop(0))
         self.edits.append((channel_id, ts, blocks))
+        self.colors.append(color)
 
 
 def history(**values: Any) -> HistoryRecord:
@@ -201,9 +213,11 @@ async def test_sends_to_bootcamp_channel_with_assistant_tags_and_link() -> None:
     assert summary.results == {"SENT": 1}
     ((channel, text, blocks),) = world.poster.posts
     assert channel == "C-ALERT"
-    assert text == "ZEP 입실 지연 · 홍길동 (AIG 7기)"
-    assert blocks[1]["elements"][0]["text"].endswith("담당: <@U1>")  # 매니저는 태그 안 함
-    assert blocks[2]["elements"][-1]["url"] == (
+    assert text == "ZEP 입실 지연 · AI 개발 7기 | 홍길동"
+    assert blocks[0]["text"]["text"] == "🟠 *ZEP 입실 지연*  <@U1>"  # 매니저는 태그 안 함
+    assert blocks[1]["text"]["text"] == "*AI 개발 7기 | 홍길동*"
+    assert world.poster.colors == [PENDING_COLOR]
+    assert blocks[-1]["elements"][-1]["url"] == (
         f"https://bo.example/admin/attendance/students/{record.student_id}"
         f"?cohort={COHORT}&date={record.attend_date.isoformat()}&history={record.id}"
     )
@@ -224,7 +238,9 @@ async def test_already_processed_is_sent_with_processed_line() -> None:
     )
     await world.sender().run()
     ((_, _, blocks),) = world.poster.posts
-    assert blocks[-1]["elements"][0]["text"] == "✅ 조치 없음 · 김조교 · 12/10(목) 14:00"
+    assert blocks[0]["text"]["text"].startswith("✅ *ZEP 입실 지연* · 처리 완료")
+    assert blocks[-2]["text"]["text"] == "*처리:* ✅ 조치 없음 · 김조교 · 12/10(목) 14:00"
+    assert world.poster.colors == [DONE_COLOR]
 
 
 @pytest.mark.parametrize(
@@ -302,7 +318,8 @@ async def test_updates_redraw_current_state() -> None:
     assert summary.updated == 1
     ((channel, ts, blocks),) = world.poster.edits
     assert (channel, ts) == ("C-ALERT", "1765.1")
-    assert [b["type"] for b in blocks] == ["section", "context", "context"]
+    assert blocks[0]["text"]["text"].startswith("✅ ")  # 처리 완료 모양으로 다시 그림
+    assert world.poster.colors == [DONE_COLOR]
     assert world.deliveries.update_results == [("d1", None, None)]
 
 
@@ -355,9 +372,12 @@ async def test_summary_lists_pending_by_student_and_tags_everyone() -> None:
     assert summary.summaries == {"SENT": 1}
     ((channel, text, blocks),) = world.poster.posts
     assert channel == "C-ALERT"
-    assert text == "출결 아침 요약 · AIG 7기 · 12/9(수) · 확인 대기 2건"
+    assert text == "출결 아침 요약 · AI 개발 7기 · 12/9(수) · 확인 대기 2건"
     texts = [b["text"]["text"] if "text" in b else "" for b in blocks]
-    assert texts[2] == (
+    assert texts[0] == "📋 *출결 아침 요약* · 12/9(수)  <@U1> <@U9>"
+    assert texts[1] == "*AI 개발 7기*"
+    assert world.poster.colors == [PENDING_COLOR]
+    assert texts[3] == (
         "*홍길동*\n• ZEP 입실 지연 · 10:10 · 이 시각까지 ZEP 입실·카메라 ON이 없음"
         "\n• 미퇴실 · 19:50 · 퇴실 마감까지 HRD 퇴실 기록 없음"
     )
@@ -365,7 +385,6 @@ async def test_summary_lists_pending_by_student_and_tags_everyone() -> None:
     assert contexts == [
         "전날 확인 대기 2건 · 수강생 1명",
         "⏳ 지난 미확인 1건 (최근 7일)",
-        "담당: <@U1> <@U9>",
     ]
     assert blocks[-1]["elements"][0]["url"] == (
         f"https://bo.example/admin/attendance/corrections?cohort={COHORT}&tab=pending"
@@ -380,8 +399,9 @@ async def test_summary_without_anything_says_nothing_special() -> None:
     await world.sender().run()
     ((_, text, blocks),) = world.poster.posts
     assert text.endswith("특이사항 없음")
-    assert blocks[1]["text"]["text"] == "✅ 특이사항 없음"
-    assert blocks[2]["elements"][0]["text"] == "담당: <@U1> <@U9>"  # 특이사항 없음에도 태그
+    assert blocks[0]["text"]["text"].endswith("<@U1> <@U9>")  # 특이사항 없음에도 태그
+    assert blocks[2]["text"]["text"] == "✅ 특이사항 없음"
+    assert world.poster.colors == [DONE_COLOR]
 
 
 @pytest.mark.parametrize(

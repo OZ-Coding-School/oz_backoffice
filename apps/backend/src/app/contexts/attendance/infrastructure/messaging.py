@@ -78,18 +78,25 @@ class SlackPosterGateway:
     def __init__(self, client: SlackWebClient) -> None:
         self._client = client
 
-    async def post(self, channel_id: str, text: str, blocks: list[dict[str, Any]]) -> PostedMessage:
+    async def post(
+        self, channel_id: str, text: str, blocks: list[dict[str, Any]], color: str | None = None
+    ) -> PostedMessage:
         try:
-            posted = await self._client.post_message(channel_id, text, blocks)
+            posted = await self._client.post_message(channel_id, text, blocks, color)
         except SlackApiError as e:
             raise MessagingError(e.error) from e
         return PostedMessage(channel_id=posted.channel_id, ts=posted.ts)
 
     async def update(
-        self, channel_id: str, ts: str, text: str, blocks: list[dict[str, Any]]
+        self,
+        channel_id: str,
+        ts: str,
+        text: str,
+        blocks: list[dict[str, Any]],
+        color: str | None = None,
     ) -> None:
         try:
-            await self._client.update_message(channel_id, ts, text, blocks)
+            await self._client.update_message(channel_id, ts, text, blocks, color)
         except SlackApiError as e:
             raise MessagingError(e.error) from e
 
@@ -97,12 +104,19 @@ class SlackPosterGateway:
 class ConsoleSlackPoster:
     """console 드라이버: 보내지 않고 로그(발송 id·채널만)를 남긴 뒤 보낸 것으로 본다."""
 
-    async def post(self, channel_id: str, text: str, blocks: list[dict[str, Any]]) -> PostedMessage:
+    async def post(
+        self, channel_id: str, text: str, blocks: list[dict[str, Any]], color: str | None = None
+    ) -> PostedMessage:
         logger.info("[console] Slack 알림 (채널 %s, 블록 %d개)", channel_id, len(blocks))
         return PostedMessage(channel_id=channel_id, ts=CONSOLE_TS)
 
     async def update(
-        self, channel_id: str, ts: str, text: str, blocks: list[dict[str, Any]]
+        self,
+        channel_id: str,
+        ts: str,
+        text: str,
+        blocks: list[dict[str, Any]],
+        color: str | None = None,
     ) -> None:
         logger.info("[console] Slack 알림 수정 (채널 %s)", channel_id)
 

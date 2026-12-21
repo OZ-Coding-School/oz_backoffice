@@ -73,6 +73,13 @@ class SummaryDirectory(Protocol):
     async def public_holidays(self, start: date, end: date) -> set[date]: ...
 
 
+def cohort_label(cohort: AttendanceCohort | None) -> str:
+    """알림의 기수 표시: 과정 이름 + 기수 (예: 'AI 헬스케어 7기', T74). 이름이 없으면 과정 코드."""
+    if cohort is None:
+        return ""
+    return f"{cohort.bootcamp_name or cohort.bootcamp_code} {cohort.cohort_number}기"
+
+
 @dataclass
 class SendSummary:
     enqueued: int = 0
@@ -167,7 +174,7 @@ class AlertSender:
                 history.checked_by
             )
         cohort = info.cohort
-        label = f"{cohort.bootcamp_code} {cohort.cohort_number}기" if cohort else ""
+        label = cohort_label(cohort)
         settings = info.settings
         return render(
             AlertContext(
@@ -249,7 +256,7 @@ class AlertSender:
         return render_summary(
             SummaryContext(
                 day=job.day,
-                cohort_label=f"{cohort.bootcamp_code} {cohort.cohort_number}기" if cohort else "",
+                cohort_label=cohort_label(cohort),
                 pending=pending,
                 student_names=info.names,
                 past_pending=counts.get("pending", 0),
@@ -266,7 +273,9 @@ class AlertSender:
         self, job: AlertJob | SummaryJob, channel_id: str, message: SlackMessage
     ) -> DeliveryStatus:
         try:
-            posted = await self._poster.post(channel_id, message.text, message.blocks)
+            posted = await self._poster.post(
+                channel_id, message.text, message.blocks, message.color
+            )
         except MessagingError as e:
             now = self._clock.now()
             outcome = failure_outcome(e.reason, attempts=job.attempts, now=now)
@@ -291,7 +300,9 @@ class AlertSender:
             return False
         message = await self._message(history, await self._info(job.cohort_id, cache))
         try:
-            await self._poster.update(job.channel_id, job.ts, message.text, message.blocks)
+            await self._poster.update(
+                job.channel_id, job.ts, message.text, message.blocks, message.color
+            )
         except MessagingError as e:
             retry_at = update_retry(attempts=job.attempts, now=self._clock.now())
             logger.warning("출결 Slack 알림 고치기 실패 (발송 %s, 이유 %s)", job.id, e.reason)

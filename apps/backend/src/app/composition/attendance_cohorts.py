@@ -63,6 +63,7 @@ class AttendanceCohortsComposer:
             discord_guild_id=cohort.discord_guild_id,
             bootcamp_code=bootcamp.code if bootcamp else "",
             cohort_number=cohort.cohort_number,
+            bootcamp_name=bootcamp.name if bootcamp else "",
         )
 
     async def bootcamp(self, bootcamp_id: uuid.UUID) -> AttendanceBootcamp | None:
