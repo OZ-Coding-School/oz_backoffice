@@ -221,6 +221,7 @@ def test_summary_counts_by_type_without_names() -> None:
             day=day,
             cohort_label="AI 개발 7기",
             pending=records,
+            student_names={student: "홍길동"},
             past_pending=0,
             tag_slack_ids=("U1",),
             histories_url="https://bo.example/h",
@@ -229,9 +230,8 @@ def test_summary_counts_by_type_without_names() -> None:
     assert message.color == PENDING_COLOR
     assert len(message.blocks) == 2  # 수강생이 많아도 길어지지 않는다 (T76)
     assert message.blocks[0]["text"]["text"].split("\n") == [
-        "📋 *출결 아침 요약*  <@U1>",
-        "*AI 개발 7기 · 12/9(수)*",
-        "• 확인 대기: 32건 (수강생 31명)",
-        "• 휴식 초과 1 · 조기 퇴실 1 · 미퇴실 30",
+        "📋 *12/9(수) AI 개발 7기 출결 아침 요약*  <@U1>",
+        "• 확인 대기: 32건 (휴식 초과 1건 · 조기 퇴실 1건 · 미퇴실 30건)",
+        "• 대상 인원: 31명 (" + ", ".join(["(이름 없음)", "홍길동"]) + ")",
     ]
     assert message.blocks[1]["elements"][0]["style"] == "primary"

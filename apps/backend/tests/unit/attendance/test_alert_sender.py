@@ -381,13 +381,12 @@ async def test_summary_lists_pending_by_student_and_tags_everyone() -> None:
     assert summary.summaries == {"SENT": 1}
     ((channel, text, blocks),) = world.poster.posts
     assert channel == "C-ALERT"
-    assert text == "출결 아침 요약 · AI 개발 7기 · 12/9(수) · 확인 대기 2건"
+    assert text == "12/9(수) AI 개발 7기 출결 아침 요약 · 확인 대기 2건"
     assert blocks[0]["text"]["text"].split("\n") == [
-        "📋 *출결 아침 요약*  <@U1> <@U9>",
-        "*AI 개발 7기 · 12/9(수)*",
-        "• 확인 대기: 2건 (수강생 1명)",
-        "• ZEP 입실 지연 1 · 미퇴실 1",
-        "• 지난 미확인: 1건 (최근 7일)",
+        "📋 *12/9(수) AI 개발 7기 출결 아침 요약*  <@U1> <@U9>",
+        "• 확인 대기: 2건 (ZEP 입실 지연 1건 · 미퇴실 1건)",
+        "• 대상 인원: 1명 (홍길동)",
+        "• 최근 7일 미확인: 1건",
     ]
     assert world.poster.colors == [PENDING_COLOR]
     assert blocks[-1]["elements"][0]["url"] == (
@@ -403,7 +402,7 @@ async def test_summary_without_anything_says_nothing_special() -> None:
     await world.sender().run()
     ((_, text, blocks),) = world.poster.posts
     assert text.endswith("특이사항 없음")
-    head, _, nothing = blocks[0]["text"]["text"].split("\n")
+    head, nothing = blocks[0]["text"]["text"].split("\n")
     assert head.endswith("<@U1> <@U9>")  # 특이사항 없음에도 태그
     assert nothing == "✅ 특이사항 없음"
     assert world.poster.colors == [DONE_COLOR]

@@ -1,13 +1,13 @@
 """Slack 출결 아침 요약 (decisions T58 ①②⑥, T59, T76, 계획 AT-13b-2). 순수 함수만 둔다.
 
 - 매일 08:00, Slack 운영진 알림을 켠 진행 중 기수 중 전날이 감시일인 기수에 보낸다(T59 ①).
-- 전날 확인 대기(수업 중·하루 마감 모두)는 유형별 건수만, 그 앞 7일의 확인 대기는 '지난
-  미확인 N건'으로 센다(T59 ②, T76). 둘 다 없으면 '특이사항 없음'. 수강생 이름·시각·사유는
-  [확인 필요 보기]에서 본다(T76: 확인 대기가 많은 날 메시지가 길어지지 않게).
+- 전날 확인 대기(수업 중·하루 마감 모두)는 건수·유형별 건수·대상 인원(이름)만, 그 앞 7일의
+  확인 대기는 '최근 7일 미확인 N건'으로 센다(T59 ②, T76). 둘 다 없으면 '특이사항 없음'.
+  시각·사유는 [확인 필요 항목 보기]에서 본다.
 - 버튼 없이 히스토리 화면 링크 하나(T59 ③), 담당 조교 + 운영 매니저는 항상 태그(T59 ④).
 - 모양(T74·T76): 왼쪽 색 띠(확인할 것이 있으면 주황·없으면 초록) 안의 한 블록
-  `📋 *출결 아침 요약*  @태그` → 굵은 `과정 이름 N기 · 날짜` → `• 확인 대기: N건 (수강생 M명)` →
-  `• 유형 N · 유형 N` → `• 지난 미확인: N건 (최근 7일)` → 초록 [확인 필요 보기 ↗].
+  `📋 *날짜 과정 이름 N기 출결 아침 요약*  @태그` → `• 확인 대기: N건 (유형 N건 · …)` →
+  `• 대상 인원: M명 (이름, …)` → `• 최근 7일 미확인: N건` → 초록 [확인 필요 항목 보기 ↗].
 """
 
 import hashlib
@@ -47,6 +47,7 @@ class SummaryContext:
     day: date  # 요약할 날 (전날)
     cohort_label: str  # 예: "AI 헬스케어 7기"
     pending: Sequence[HistoryRecord]  # 그날 확인 대기
+    student_names: dict[uuid.UUID, str]
     past_pending: int  # 그 앞 7일의 확인 대기 수
     tag_slack_ids: Sequence[str]  # 조교 + 매니저 (Slack ID가 있는 사람만)
     histories_url: str
@@ -59,25 +60,26 @@ def _day_label(day: date) -> str:
 def _type_counts(pending: Sequence[HistoryRecord]) -> str:
     """유형별 건수 (유형 순서는 `ALERT_TITLES` 순서)."""
     counts = Counter(h.type for h in pending)
-    return " · ".join(f"{label} {counts[t]}" for t, label in ALERT_TITLES.items() if counts[t])
+    return " · ".join(f"{label} {counts[t]}건" for t, label in ALERT_TITLES.items() if counts[t])
 
 
 def render_summary(context: SummaryContext) -> SlackMessage:
-    head = "📋 *출결 아침 요약*"
+    head = f"📋 *{_day_label(context.day)} {context.cohort_label} 출결 아침 요약*"
     if context.tag_slack_ids:
         head += "  " + " ".join(f"<@{i}>" for i in context.tag_slack_ids)
-    lines = [head, f"*{context.cohort_label} · {_day_label(context.day)}*"]
+    lines = [head]
     pending = context.pending
-    students = len({h.student_id for h in pending})
     if pending:
-        lines.append(f"• 확인 대기: {len(pending)}건 (수강생 {students}명)")
-        lines.append(f"• {_type_counts(pending)}")
+        names = sorted({context.student_names.get(h.student_id, "(이름 없음)") for h in pending})
+        students = len({h.student_id for h in pending})
+        lines.append(f"• 확인 대기: {len(pending)}건 ({_type_counts(pending)})")
+        lines.append(f"• 대상 인원: {students}명 ({', '.join(names)})")
     elif context.past_pending:
         lines.append("• 확인 대기: 없음")
     else:
         lines.append("✅ 특이사항 없음")
     if context.past_pending:
-        lines.append(f"• 지난 미확인: {context.past_pending}건 (최근 {PAST_DAYS}일)")
+        lines.append(f"• 최근 {PAST_DAYS}일 미확인: {context.past_pending}건")
     blocks: list[dict[str, Any]] = [
         {"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}},
         {
@@ -86,7 +88,7 @@ def render_summary(context: SummaryContext) -> SlackMessage:
                 {
                     "type": "button",
                     "action_id": "attendance_histories_open",
-                    "text": {"type": "plain_text", "text": "확인 필요 보기 ↗"},
+                    "text": {"type": "plain_text", "text": "확인 필요 항목 보기 ↗"},
                     "url": context.histories_url,
                     "style": "primary",
                 }
@@ -96,9 +98,9 @@ def render_summary(context: SummaryContext) -> SlackMessage:
     if pending:
         result = f"확인 대기 {len(pending)}건"
     elif context.past_pending:
-        result = f"지난 미확인 {context.past_pending}건"
+        result = f"최근 {PAST_DAYS}일 미확인 {context.past_pending}건"
     else:
         result = "특이사항 없음"
-    text = f"출결 아침 요약 · {context.cohort_label} · {_day_label(context.day)} · {result}"
+    text = f"{_day_label(context.day)} {context.cohort_label} 출결 아침 요약 · {result}"
     color = PENDING_COLOR if pending or context.past_pending else DONE_COLOR
     return SlackMessage(text=text, blocks=blocks, color=color)

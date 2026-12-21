@@ -269,6 +269,7 @@ class AlertSender:
                 day=job.day,
                 cohort_label=cohort_label(cohort),
                 pending=pending,
+                student_names=info.names,
                 past_pending=counts.get("pending", 0),
                 tag_slack_ids=tuple(tags),
                 histories_url=(
