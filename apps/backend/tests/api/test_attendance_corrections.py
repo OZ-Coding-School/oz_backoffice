@@ -158,7 +158,7 @@ async def test_create_binds_evidence_and_blocks_second_pending(
     check = await client.post(
         history_url(cohort, ids[HistoryType.EARLY_EXIT]) + "/check",
         headers=admin,
-        json={"memo": "확인"},
+        json={"memo": "확인", "action": "NO_ACTION"},
     )
     assert check.json()["error"]["code"] == "attendance_history_in_correction"
     # 같은 수강생·날짜 반영 대기는 하나

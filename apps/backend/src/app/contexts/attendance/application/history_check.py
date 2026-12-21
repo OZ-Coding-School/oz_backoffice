@@ -2,30 +2,30 @@
 
 - 목록: 기간·수강생·유형·확인 상태로 거르고 일이 생긴 시각 최신순, 커서는 마지막 항목 id.
   확인 상태별 건수(확인 대기·확인 완료·참고)를 함께 준다.
-- 확인: '정정 불필요' + 사유(필수) + ZEP 퇴실 구간 처리(휴식·휴식 + 경고·휴식 아님) 또는
-  1회 휴식 초과 경고(유지·취소). 다시 고를 수 있고 감사 로그를 남긴다(T60·T61).
+- 처리: 조치 없음 · 휴식으로 처리(+ 경고 1회) · 경고 취소 + 사유(필수) (T70). 다시 고를 수 있고
+  감사 로그를 남긴다(T60·T61). 처리 이력은 그 감사 로그다(T70 ⑥).
   이미 보낸 Slack 알림(순번이 바뀐 알림 포함)을 고치도록 예약하고 커밋 뒤 발송 작업을 깨운다.
   휴식에 넣으면 그날 하루 휴식 총량을 다시 보고 넘으면 '하루 휴식 초과'를 더한다.
 - 수강생 DM을 켠 기수면 처리 결과 DM을 발송 큐에 넣는다(T63): ZEP 퇴실 구간 휴식 처리·휴식 +
   경고, 경고가 빠짐(경고 취소, '외출 예정'이 풀린 휴식 초과 건 안내), '예정' DM을 받은
-  히스토리를 처음 정정 불필요로 확인. 다시 고를 때마다 넣는다.
+  히스토리를 처음 조치 없음으로 처리. 다시 고를 때마다 넣는다.
 """
 
 import dataclasses
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import Literal, Protocol
 
 from app.contexts.attendance.application.alert_sender import AlertKicker
+from app.contexts.attendance.application.history import AuditReader
 from app.contexts.attendance.application.roster import RosterStudent
 from app.contexts.attendance.domain.enums import (
-    BreakTreatment,
+    CheckAction,
     CheckResult,
     CheckStatus,
     DmKind,
     HistoryType,
-    WarningDecision,
 )
 from app.contexts.attendance.domain.history_check import (
     EXIT_TYPES,
@@ -75,6 +75,32 @@ class HistoryView:
     checked_by_name: str | None
 
 
+ProcessKind = Literal["CHECK", "CORRECTION_CREATE", "CORRECTION_UPDATE"]
+PROCESS_ACTIONS: dict[str, ProcessKind] = {
+    "attendance.history.check": "CHECK",
+    "attendance.correction.create": "CORRECTION_CREATE",
+    "attendance.correction.update": "CORRECTION_UPDATE",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessEntry:
+    """처리 이력 한 줄 (감사 로그, T70 ⑥)."""
+
+    kind: ProcessKind
+    at: datetime
+    actor_name: str | None
+    result: CheckResult | None  # 히스토리 처리 결과 (정정은 None)
+    warning: bool  # 휴식으로 처리 + 경고 1회
+    memo: str | None  # 처리 사유 (정정은 사유)
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryDetail:
+    view: HistoryView
+    process: list[ProcessEntry]  # 최신순
+
+
 @dataclass(frozen=True, slots=True)
 class HistoryPage:
     items: list[HistoryView]
@@ -97,9 +123,11 @@ class HistoryCheckService:
         deliveries: DeliveryStore,
         alerts: AlertKicker,
         audit: AuditRecorder,
+        audit_reader: AuditReader,
         clock: Clock,
         uow: UnitOfWork,
     ) -> None:
+        self._audit_reader = audit_reader
         self._deliveries = deliveries
         self._alerts = alerts
         self._histories = histories
@@ -135,16 +163,44 @@ class HistoryCheckService:
         (view,) = await self._views(cohort_id, [record])
         return view
 
+    async def detail(self, cohort_id: uuid.UUID, history_id: uuid.UUID) -> HistoryDetail:
+        """단건과 처리 이력 (그 히스토리 처리 + 묶인 출결 정정 만들기·고치기)."""
+        view = await self.get(cohort_id, history_id)
+        targets = [("attendance_history", history_id)]
+        if view.record.correction_id is not None:
+            targets.append(("attendance_correction", view.record.correction_id))
+        logs = await self._audit_reader.list_for_targets(
+            targets, actions=frozenset(PROCESS_ACTIONS), limit=MAX_LIMIT
+        )
+        actors = {log.actor_user_id for log in logs if log.actor_user_id is not None}
+        names = await self._directory.user_names(actors) if actors else {}
+        entries = []
+        for log in logs:
+            after = log.after or {}
+            kind = PROCESS_ACTIONS[log.action]
+            result = after.get("check_result") if kind == "CHECK" else None
+            entries.append(
+                ProcessEntry(
+                    kind=kind,
+                    at=log.created_at,
+                    actor_name=names.get(log.actor_user_id) if log.actor_user_id else None,
+                    result=CheckResult(result) if isinstance(result, str) else None,
+                    warning=bool(after.get("warning")),
+                    memo=str(after.get("memo" if kind == "CHECK" else "reason") or "") or None,
+                )
+            )
+        return HistoryDetail(view=view, process=entries)
+
     async def check(
         self,
         cohort_id: uuid.UUID,
         history_id: uuid.UUID,
         *,
         memo: str,
-        treatment: BreakTreatment | None = None,
-        warning: WarningDecision | None = None,
+        action: CheckAction,
+        warning: bool = False,
         actor_id: uuid.UUID,
-    ) -> HistoryView:
+    ) -> HistoryDetail:
         now = self._clock.now()
         async with self._uow:
             record = await self._histories.get_history(cohort_id, history_id, lock=True)
@@ -153,7 +209,7 @@ class HistoryCheckService:
             plan = check(
                 record,
                 memo=memo,
-                treatment=treatment,
+                action=action,
                 warning=warning,
                 actor_id=actor_id,
                 now=now,
@@ -195,9 +251,14 @@ class HistoryCheckService:
                 target_type="attendance_history",
                 target_id=record.id,
                 before=_snapshot(record),
-                after={**_snapshot(updated), "daily_break_exceeded_added": added},
+                after={
+                    **_snapshot(updated),
+                    "action": action.value,
+                    "warning": warning,
+                    "daily_break_exceeded_added": added,
+                },
             )
-        return await self.get(cohort_id, history_id)
+        return await self.detail(cohort_id, history_id)
 
     async def _enqueue_dms(
         self,
@@ -223,7 +284,10 @@ class HistoryCheckService:
             add(DmKind.BREAK_WARNED)
         elif plan.counted_as_break is True:
             add(DmKind.BREAK_TREATED)
-        if plan.warn is not False and record.check_status is CheckStatus.PENDING:
+        if (
+            plan.record.check_result is CheckResult.NO_CORRECTION
+            and record.check_status is CheckStatus.PENDING
+        ):
             predicted = await self._predicted(record)
             if predicted is not None:
                 add(DmKind.NO_CORRECTION, **{PREDICTED_KEY: predicted})
@@ -334,7 +398,7 @@ class HistoryCheckService:
             dataclasses.replace(
                 made,
                 check_status=CheckStatus.DONE,
-                check_result=CheckResult.NO_CORRECTION,
+                check_result=CheckResult.WARNING_CANCELED,
                 checked_by=actor_id,
                 checked_at=now,
                 memo=record.memo,

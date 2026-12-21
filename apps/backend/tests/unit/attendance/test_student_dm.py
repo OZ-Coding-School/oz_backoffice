@@ -288,7 +288,7 @@ def test_evidence_hides_empty_groups_and_shows_closed_exit() -> None:
     ("status", "result", "counted", "seq", "text"),
     [
         (CheckStatus.PENDING, None, False, None, "확인 대기"),
-        (CheckStatus.DONE, CheckResult.CORRECTION_REQUESTED, False, None, "정정 요청함"),
+        (CheckStatus.DONE, CheckResult.CORRECTION_REQUESTED, False, None, "출결 정정 완료"),
         (CheckStatus.DONE, CheckResult.NO_CORRECTION, True, None, "휴식 처리"),
         (CheckStatus.DONE, CheckResult.NO_CORRECTION, True, 2, "휴식 처리 + 경고"),
         (CheckStatus.DONE, CheckResult.NO_CORRECTION, False, None, "휴식에 넣지 않음"),

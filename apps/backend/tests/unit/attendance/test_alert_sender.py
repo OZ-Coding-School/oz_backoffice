@@ -224,7 +224,7 @@ async def test_already_processed_is_sent_with_processed_line() -> None:
     )
     await world.sender().run()
     ((_, _, blocks),) = world.poster.posts
-    assert blocks[-1]["elements"][0]["text"] == "✅ 정정 불필요 · 김조교 · 12/10(목) 14:00"
+    assert blocks[-1]["elements"][0]["text"] == "✅ 조치 없음 · 김조교 · 12/10(목) 14:00"
 
 
 @pytest.mark.parametrize(

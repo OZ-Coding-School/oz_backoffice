@@ -708,7 +708,7 @@ def exit_result(check: HistoryRecord, row: IntervalRow) -> str:
     if check.check_status is CheckStatus.PENDING:
         return "확인 대기"
     if check.check_result is CheckResult.CORRECTION_REQUESTED:
-        return "정정 요청함"
+        return "출결 정정 완료"
     if row.counted_as_break:
         return "휴식 처리 + 경고" if row.over_limit_seq is not None else "휴식 처리"
     return "휴식에 넣지 않음"

@@ -139,20 +139,25 @@ def test_processed_lines() -> None:
     assert processed_line(pending, None) is None
     done = {"check_status": CheckStatus.DONE, "checked_at": kst(15, 30)}
     no_fix = history(HistoryType.ZEP_LATE_ENTRY, check_result=CheckResult.NO_CORRECTION, **done)
-    assert processed_line(no_fix, "김조교") == "✅ 정정 불필요 · 김조교 · 12/10(목) 15:30"
+    assert processed_line(no_fix, "김조교") == "✅ 조치 없음 · 김조교 · 12/10(목) 15:30"
     asked = history(HistoryType.EARLY_EXIT, check_result=CheckResult.CORRECTION_REQUESTED, **done)
-    assert processed_line(asked, None) == "📝 정정 요청함 · 운영진 · 12/10(목) 15:30"
+    assert processed_line(asked, None) == "📝 출결 정정 완료 · 운영진 · 12/10(목) 15:30"
     fixed = {"check_result": CheckResult.NO_CORRECTION, **done}
     counted = row(kst(13, 30), 30, BreakKind.ZEP_EXIT, counted=True)
     rest = history(HistoryType.EXIT_OVER_LIMIT, counted, **fixed)
-    assert processed_line(rest, "김조교") == "☕ 휴식 처리 · 김조교 · 12/10(목) 15:30"
+    assert processed_line(rest, "김조교") == "☕ 휴식으로 처리 · 김조교 · 12/10(목) 15:30"
     warned = row(kst(13, 30), 30, BreakKind.ZEP_EXIT, counted=True, seq=1)
     warn = history(HistoryType.EXIT_OVER_LIMIT, warned, **fixed)
-    assert processed_line(warn, "김조교") == "☕ 휴식 처리 + 경고 · 김조교 · 12/10(목) 15:30"
+    assert (
+        processed_line(warn, "김조교") == "☕ 휴식으로 처리 + 경고 1회 · 김조교 · 12/10(목) 15:30"
+    )
     away = history(HistoryType.EXIT_OVER_LIMIT, row(kst(13, 30), 30, BreakKind.ZEP_EXIT), **fixed)
-    assert processed_line(away, "김조교") == "🚫 휴식에 넣지 않음 · 김조교 · 12/10(목) 15:30"
+    assert (
+        processed_line(away, "김조교")
+        == "✅ 조치 없음 (휴식에 넣지 않음) · 김조교 · 12/10(목) 15:30"
+    )
     keep = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13), 25, seq=1), **fixed)
-    assert processed_line(keep, "김조교") == "⚠️ 경고 유지 · 김조교 · 12/10(목) 15:30"
+    assert processed_line(keep, "김조교") == "✅ 조치 없음 (경고 유지) · 김조교 · 12/10(목) 15:30"
     cancel = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13), 25, canceled=True), **fixed)
     assert processed_line(cancel, "김조교") == "↩️ 경고 취소 · 김조교 · 12/10(목) 15:30"
     followed = history(
@@ -196,7 +201,7 @@ def test_render_processed_replaces_buttons_with_line() -> None:
     assert message.blocks[0]["text"]["text"].startswith("⚪ ")
     assert "담당" not in message.blocks[1]["elements"][0]["text"]
     assert [b["type"] for b in message.blocks] == ["section", "context", "context"]
-    assert message.blocks[2]["elements"][0]["text"] == "✅ 정정 불필요 · 김조교 · 12/10(목) 15:00"
+    assert message.blocks[2]["elements"][0]["text"] == "✅ 조치 없음 · 김조교 · 12/10(목) 15:00"
 
 
 def test_summary_caps_students_and_counts_rest() -> None:

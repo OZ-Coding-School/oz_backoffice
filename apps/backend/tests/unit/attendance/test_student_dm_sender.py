@@ -379,7 +379,7 @@ async def test_low_participation_reads_exit_checks() -> None:
     env.queue(DmKind.LOW_PARTICIPATION, kst(18), history=low)
     assert await env.run() == {"SENT": 1}
     ((_, content),) = env.discord.sent
-    assert "13:00(퇴실) ~ 17:00(복귀) (240분, 정정 요청함)" in content
+    assert "13:00(퇴실) ~ 17:00(복귀) (240분, 출결 정정 완료)" in content
 
 
 async def test_break_return_without_history() -> None:

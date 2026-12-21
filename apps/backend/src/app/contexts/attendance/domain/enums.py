@@ -56,9 +56,21 @@ class CheckStatus(StrEnum):
 
 
 class CheckResult(StrEnum):
-    NO_CORRECTION = "NO_CORRECTION"  # 정정 불필요
-    CORRECTION_REQUESTED = "CORRECTION_REQUESTED"  # 정정 요청함 (HRD-Net 직권 정정)
+    """확인 완료 결과 (T70: 조치 없음 · 휴식으로 처리 · 경고 취소 · 출결 정정 완료)."""
+
+    NO_CORRECTION = "NO_CORRECTION"  # 조치 없음 (예전 '정정 불필요')
+    BREAK_TREATED = "BREAK_TREATED"  # 휴식으로 처리 (ZEP 퇴실 구간, 경고 1회는 구간 순번으로)
+    WARNING_CANCELED = "WARNING_CANCELED"  # 경고 취소 (1회 휴식 초과)
+    CORRECTION_REQUESTED = "CORRECTION_REQUESTED"  # 출결 정정 완료 (정정 기록의 근거)
     EARLY_EXIT_FOLLOWED = "EARLY_EXIT_FOLLOWED"  # 조기 퇴실로 이어짐 (자동, T61 ⑥)
+
+
+class CheckAction(StrEnum):
+    """운영진이 고르는 처리 (T70 ②). 출결 정정 완료는 정정 기록 만들기로 한다."""
+
+    NO_ACTION = "NO_ACTION"  # 조치 없음
+    BREAK = "BREAK"  # 휴식으로 처리 (ZEP 퇴실 제한 초과·재입실, '경고 1회' 함께 고름)
+    CANCEL_WARNING = "CANCEL_WARNING"  # 경고 취소 (1회 휴식 초과)
 
 
 class BreakTreatment(StrEnum):

@@ -14622,7 +14622,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HistoryResponse"
+                  "$ref": "#/components/schemas/HistoryDetailResponse"
                 }
               }
             }
@@ -14690,7 +14690,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HistoryResponse"
+                  "$ref": "#/components/schemas/HistoryDetailResponse"
                 }
               }
             }
@@ -23116,16 +23116,6 @@
         "title": "BreakKind",
         "description": "휴식 기록 종류 (T39·T43)."
       },
-      "BreakTreatment": {
-        "type": "string",
-        "enum": [
-          "BREAK",
-          "BREAK_WITH_WARNING",
-          "NOT_BREAK"
-        ],
-        "title": "BreakTreatment",
-        "description": "ZEP 퇴실 구간 처리 (확인할 때 고름, T60 ⑦·T61 ④)."
-      },
       "BulkReactivateRequest": {
         "properties": {
           "assignment_ids": {
@@ -23406,14 +23396,27 @@
         ],
         "title": "ChatThreadKind"
       },
+      "CheckAction": {
+        "type": "string",
+        "enum": [
+          "NO_ACTION",
+          "BREAK",
+          "CANCEL_WARNING"
+        ],
+        "title": "CheckAction",
+        "description": "운영진이 고르는 처리 (T70 ②). 출결 정정 완료는 정정 기록 만들기로 한다."
+      },
       "CheckResult": {
         "type": "string",
         "enum": [
           "NO_CORRECTION",
+          "BREAK_TREATED",
+          "WARNING_CANCELED",
           "CORRECTION_REQUESTED",
           "EARLY_EXIT_FOLLOWED"
         ],
-        "title": "CheckResult"
+        "title": "CheckResult",
+        "description": "확인 완료 결과 (T70: 조치 없음 · 휴식으로 처리 · 경고 취소 · 출결 정정 완료)."
       },
       "CheckStatus": {
         "type": "string",
@@ -32445,38 +32448,27 @@
       },
       "HistoryCheckRequest": {
         "properties": {
+          "action": {
+            "$ref": "#/components/schemas/CheckAction",
+            "description": "NO_ACTION 조치 없음(ZEP 퇴실 구간은 휴식에 넣지 않음, 1회 휴식 초과는 경고 유지) · BREAK 휴식으로 처리(ZEP 퇴실 구간이 있고 돌아온 뒤만) · CANCEL_WARNING 경고 취소(1회 휴식 초과만)"
+          },
+          "warning": {
+            "type": "boolean",
+            "title": "Warning",
+            "description": "휴식으로 처리 + 경고 1회 (BREAK만)",
+            "default": false
+          },
           "memo": {
             "type": "string",
             "maxLength": 1000,
             "minLength": 1,
             "title": "Memo",
-            "description": "확인 사유 (필수, T58 ⑤)"
-          },
-          "break_treatment": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BreakTreatment"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "ZEP 퇴실 제한 초과(돌아온 뒤 필수)·예전 재입실: BREAK 휴식 처리 · BREAK_WITH_WARNING 휴식 처리 + 경고 1회 · NOT_BREAK 휴식에 넣지 않음"
-          },
-          "warning": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/WarningDecision"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "1회 휴식 초과만(필수): KEEP 경고 유지 · CANCEL 경고 취소"
+            "description": "처리 사유 (필수, T58 ⑤)"
           }
         },
         "type": "object",
         "required": [
+          "action",
           "memo"
         ],
         "title": "HistoryCheckRequest"
@@ -32506,6 +32498,174 @@
           "reference"
         ],
         "title": "HistoryCounts"
+      },
+      "HistoryDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "student_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Student Id"
+          },
+          "student_name": {
+            "type": "string",
+            "title": "Student Name"
+          },
+          "attend_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Attend Date"
+          },
+          "type": {
+            "$ref": "#/components/schemas/HistoryType"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At",
+            "description": "일이 생긴 시각 (이벤트·제한에 닿은 시각 등)"
+          },
+          "message_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Text",
+            "description": "근거 ZEP 로그 메시지"
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryIntervalResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "근거 구간"
+          },
+          "needs_check": {
+            "type": "boolean",
+            "title": "Needs Check"
+          },
+          "check_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "check_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "NO_CORRECTION 조치 없음 · BREAK_TREATED 휴식으로 처리 · WARNING_CANCELED 경고 취소 · CORRECTION_REQUESTED 출결 정정 완료 · EARLY_EXIT_FOLLOWED 조기 퇴실로 이어짐"
+          },
+          "checked_by_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked By Id"
+          },
+          "checked_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked By Name"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "memo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memo"
+          },
+          "correction_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Id",
+            "description": "묶인 출결 정정 기록 (출결 정정 완료일 때)"
+          },
+          "process": {
+            "items": {
+              "$ref": "#/components/schemas/ProcessEntryResponse"
+            },
+            "type": "array",
+            "title": "Process",
+            "description": "처리 이력, 최신순"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "student_id",
+          "student_name",
+          "attend_date",
+          "type",
+          "occurred_at",
+          "message_text",
+          "interval",
+          "needs_check",
+          "check_status",
+          "check_result",
+          "checked_by_id",
+          "checked_by_name",
+          "checked_at",
+          "memo",
+          "correction_id",
+          "process"
+        ],
+        "title": "HistoryDetailResponse"
       },
       "HistoryIntervalResponse": {
         "properties": {
@@ -32685,7 +32845,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "NO_CORRECTION 조치 없음 · BREAK_TREATED 휴식으로 처리 · WARNING_CANCELED 경고 취소 · CORRECTION_REQUESTED 출결 정정 완료 · EARLY_EXIT_FOLLOWED 조기 퇴실로 이어짐"
           },
           "checked_by_id": {
             "anyOf": [
@@ -32744,7 +32905,7 @@
               }
             ],
             "title": "Correction Id",
-            "description": "묶인 출결 정정 기록 (정정 요청함일 때, 취소된 정정 제외)"
+            "description": "묶인 출결 정정 기록 (출결 정정 완료일 때)"
           }
         },
         "type": "object",
@@ -37608,6 +37769,74 @@
         "title": "PriceUnit",
         "description": "단가 기준 (A109④)."
       },
+      "ProcessEntryResponse": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CHECK",
+              "CORRECTION_CREATE",
+              "CORRECTION_UPDATE"
+            ],
+            "title": "Kind",
+            "description": "CHECK 히스토리 처리 · CORRECTION_CREATE 출결 정정 완료 · CORRECTION_UPDATE 출결 정정 수정"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "히스토리 처리 결과 (CHECK만)"
+          },
+          "warning": {
+            "type": "boolean",
+            "title": "Warning",
+            "description": "휴식으로 처리 + 경고 1회"
+          },
+          "memo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memo",
+            "description": "처리 사유 (정정은 정정 사유)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "at",
+          "actor_name",
+          "result",
+          "warning",
+          "memo"
+        ],
+        "title": "ProcessEntryResponse"
+      },
       "ProfileUpdate": {
         "properties": {
           "nickname": {
@@ -42250,15 +42479,6 @@
           "NOT_APPLICABLE"
         ],
         "title": "VatType"
-      },
-      "WarningDecision": {
-        "type": "string",
-        "enum": [
-          "KEEP",
-          "CANCEL"
-        ],
-        "title": "WarningDecision",
-        "description": "1회 휴식 초과 경고 (확인할 때 고름, T60 ⑧·T61 ①)."
       },
       "WeekendSeType": {
         "type": "string",

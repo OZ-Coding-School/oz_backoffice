@@ -169,21 +169,21 @@ def processed_line(history: HistoryRecord, checked_by_name: str | None) -> str |
     who = checked_by_name or "운영진"
     when = _at(history.checked_at)
     if history.check_result is CheckResult.CORRECTION_REQUESTED:
-        return f"📝 정정 요청함 · {who} · {when}"
+        return f"📝 출결 정정 완료 · {who} · {when}"
     if history.check_result is CheckResult.EARLY_EXIT_FOLLOWED:
         return f"➡️ 조기 퇴실로 이어짐 · {when}"
     interval = history.interval
     if is_exit_check(history) and interval is not None and interval.ended_at is not None:
         if interval.counted_as_break and interval.over_limit_seq is not None:
-            return f"☕ 휴식 처리 + 경고 · {who} · {when}"
+            return f"☕ 휴식으로 처리 + 경고 1회 · {who} · {when}"
         if interval.counted_as_break:
-            return f"☕ 휴식 처리 · {who} · {when}"
-        return f"🚫 휴식에 넣지 않음 · {who} · {when}"
+            return f"☕ 휴식으로 처리 · {who} · {when}"
+        return f"✅ 조치 없음 (휴식에 넣지 않음) · {who} · {when}"
     if history.type is HistoryType.BREAK_OVER_LIMIT and interval is not None:
         if interval.warning_canceled:
             return f"↩️ 경고 취소 · {who} · {when}"
-        return f"⚠️ 경고 유지 · {who} · {when}"
-    return f"✅ 정정 불필요 · {who} · {when}"
+        return f"✅ 조치 없음 (경고 유지) · {who} · {when}"
+    return f"✅ 조치 없음 · {who} · {when}"
 
 
 def is_exit_check(history: HistoryRecord) -> bool:

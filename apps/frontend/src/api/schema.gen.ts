@@ -6739,12 +6739,6 @@ export interface components {
          * @enum {string}
          */
         BreakKind: "CAMERA_OFF" | "ZEP_EXIT";
-        /**
-         * BreakTreatment
-         * @description ZEP 퇴실 구간 처리 (확인할 때 고름, T60 ⑦·T61 ④).
-         * @enum {string}
-         */
-        BreakTreatment: "BREAK" | "BREAK_WITH_WARNING" | "NOT_BREAK";
         /** BulkReactivateRequest */
         BulkReactivateRequest: {
             /** Assignment Ids */
@@ -6862,10 +6856,17 @@ export interface components {
          */
         ChatThreadKind: "DIRECT" | "TEAM";
         /**
-         * CheckResult
+         * CheckAction
+         * @description 운영진이 고르는 처리 (T70 ②). 출결 정정 완료는 정정 기록 만들기로 한다.
          * @enum {string}
          */
-        CheckResult: "NO_CORRECTION" | "CORRECTION_REQUESTED" | "EARLY_EXIT_FOLLOWED";
+        CheckAction: "NO_ACTION" | "BREAK" | "CANCEL_WARNING";
+        /**
+         * CheckResult
+         * @description 확인 완료 결과 (T70: 조치 없음 · 휴식으로 처리 · 경고 취소 · 출결 정정 완료).
+         * @enum {string}
+         */
+        CheckResult: "NO_CORRECTION" | "BREAK_TREATED" | "WARNING_CANCELED" | "CORRECTION_REQUESTED" | "EARLY_EXIT_FOLLOWED";
         /**
          * CheckStatus
          * @description 확인 필요 히스토리의 확인 상태 (T53).
@@ -10097,15 +10098,19 @@ export interface components {
         };
         /** HistoryCheckRequest */
         HistoryCheckRequest: {
+            /** @description NO_ACTION 조치 없음(ZEP 퇴실 구간은 휴식에 넣지 않음, 1회 휴식 초과는 경고 유지) · BREAK 휴식으로 처리(ZEP 퇴실 구간이 있고 돌아온 뒤만) · CANCEL_WARNING 경고 취소(1회 휴식 초과만) */
+            action: components["schemas"]["CheckAction"];
+            /**
+             * Warning
+             * @description 휴식으로 처리 + 경고 1회 (BREAK만)
+             * @default false
+             */
+            warning: boolean;
             /**
              * Memo
-             * @description 확인 사유 (필수, T58 ⑤)
+             * @description 처리 사유 (필수, T58 ⑤)
              */
             memo: string;
-            /** @description ZEP 퇴실 제한 초과(돌아온 뒤 필수)·예전 재입실: BREAK 휴식 처리 · BREAK_WITH_WARNING 휴식 처리 + 경고 1회 · NOT_BREAK 휴식에 넣지 않음 */
-            break_treatment?: components["schemas"]["BreakTreatment"] | null;
-            /** @description 1회 휴식 초과만(필수): KEEP 경고 유지 · CANCEL 경고 취소 */
-            warning?: components["schemas"]["WarningDecision"] | null;
         };
         /** HistoryCounts */
         HistoryCounts: {
@@ -10124,6 +10129,63 @@ export interface components {
              * @description 참고 (확인 필요 아님)
              */
             reference: number;
+        };
+        /** HistoryDetailResponse */
+        HistoryDetailResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /** Student Name */
+            student_name: string;
+            /**
+             * Attend Date
+             * Format: date
+             */
+            attend_date: string;
+            type: components["schemas"]["HistoryType"];
+            /**
+             * Occurred At
+             * Format: date-time
+             * @description 일이 생긴 시각 (이벤트·제한에 닿은 시각 등)
+             */
+            occurred_at: string;
+            /**
+             * Message Text
+             * @description 근거 ZEP 로그 메시지
+             */
+            message_text: string | null;
+            /** @description 근거 구간 */
+            interval: components["schemas"]["HistoryIntervalResponse"] | null;
+            /** Needs Check */
+            needs_check: boolean;
+            check_status: components["schemas"]["CheckStatus"] | null;
+            /** @description NO_CORRECTION 조치 없음 · BREAK_TREATED 휴식으로 처리 · WARNING_CANCELED 경고 취소 · CORRECTION_REQUESTED 출결 정정 완료 · EARLY_EXIT_FOLLOWED 조기 퇴실로 이어짐 */
+            check_result: components["schemas"]["CheckResult"] | null;
+            /** Checked By Id */
+            checked_by_id: string | null;
+            /** Checked By Name */
+            checked_by_name: string | null;
+            /** Checked At */
+            checked_at: string | null;
+            /** Memo */
+            memo: string | null;
+            /**
+             * Correction Id
+             * @description 묶인 출결 정정 기록 (출결 정정 완료일 때)
+             */
+            correction_id: string | null;
+            /**
+             * Process
+             * @description 처리 이력, 최신순
+             */
+            process: components["schemas"]["ProcessEntryResponse"][];
         };
         /** HistoryIntervalResponse */
         HistoryIntervalResponse: {
@@ -10207,6 +10269,7 @@ export interface components {
             /** Needs Check */
             needs_check: boolean;
             check_status: components["schemas"]["CheckStatus"] | null;
+            /** @description NO_CORRECTION 조치 없음 · BREAK_TREATED 휴식으로 처리 · WARNING_CANCELED 경고 취소 · CORRECTION_REQUESTED 출결 정정 완료 · EARLY_EXIT_FOLLOWED 조기 퇴실로 이어짐 */
             check_result: components["schemas"]["CheckResult"] | null;
             /** Checked By Id */
             checked_by_id: string | null;
@@ -10218,7 +10281,7 @@ export interface components {
             memo: string | null;
             /**
              * Correction Id
-             * @description 묶인 출결 정정 기록 (정정 요청함일 때, 취소된 정정 제외)
+             * @description 묶인 출결 정정 기록 (출결 정정 완료일 때)
              */
             correction_id: string | null;
         };
@@ -12247,6 +12310,34 @@ export interface components {
          * @enum {string}
          */
         PriceUnit: "HOURLY" | "PER_SESSION" | "DAILY" | "MONTHLY" | "PER_ITEM";
+        /** ProcessEntryResponse */
+        ProcessEntryResponse: {
+            /**
+             * Kind
+             * @description CHECK 히스토리 처리 · CORRECTION_CREATE 출결 정정 완료 · CORRECTION_UPDATE 출결 정정 수정
+             * @enum {string}
+             */
+            kind: "CHECK" | "CORRECTION_CREATE" | "CORRECTION_UPDATE";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Actor Name */
+            actor_name: string | null;
+            /** @description 히스토리 처리 결과 (CHECK만) */
+            result: components["schemas"]["CheckResult"] | null;
+            /**
+             * Warning
+             * @description 휴식으로 처리 + 경고 1회
+             */
+            warning: boolean;
+            /**
+             * Memo
+             * @description 처리 사유 (정정은 정정 사유)
+             */
+            memo: string | null;
+        };
         /**
          * ProfileUpdate
          * @description 보낸 필드만 바꾼다. 닉네임·한 줄 소개·소개·전문 분야는 null(또는 빈 값)로 비운다.
@@ -14194,12 +14285,6 @@ export interface components {
          * @enum {string}
          */
         VatType: "INCLUDED" | "EXCLUDED" | "NOT_APPLICABLE";
-        /**
-         * WarningDecision
-         * @description 1회 휴식 초과 경고 (확인할 때 고름, T60 ⑧·T61 ①).
-         * @enum {string}
-         */
-        WarningDecision: "KEEP" | "CANCEL";
         /**
          * WeekendSeType
          * @enum {string}
@@ -22462,7 +22547,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HistoryResponse"];
+                    "application/json": components["schemas"]["HistoryDetailResponse"];
                 };
             };
             /** @description Validation Error */
@@ -22498,7 +22583,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HistoryResponse"];
+                    "application/json": components["schemas"]["HistoryDetailResponse"];
                 };
             };
             /** @description Validation Error */
