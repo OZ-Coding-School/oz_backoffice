@@ -1,4 +1,5 @@
 import {
+  Activity,
   BadgeCheck,
   Bot,
   Building2,
@@ -103,6 +104,12 @@ const MODULES: StaffModule[] = [
     icon: ZepIcon,
     // F167: 실시간 현황 · 출결 정정 · 발송 이력 · 출결 설정 (화면 PR마다 더한다)
     items: [
+      {
+        to: "/admin/attendance/status",
+        label: "실시간 현황",
+        icon: Activity,
+        permissions: ["attendance.monitor.read"],
+      },
       {
         to: "/admin/attendance/settings",
         label: "출결 설정",
