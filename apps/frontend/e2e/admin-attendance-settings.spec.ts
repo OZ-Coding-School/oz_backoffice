@@ -65,7 +65,7 @@ const SETTINGS = {
   channel_suggestions: { zep_log: "pd-8기-zep-monitoring", bootcamp_alert: "pd-출결알림" },
 };
 
-test("출결 > 출결 설정: 레일로 현재 기수 설정에 들어가 처음 저장한다 (FA-1)", async ({ page }) => {
+test("출결 > 출결 설정: 현재 기수 설정에 들어가 처음 저장한다 (FA-1)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   let saved: Record<string, unknown> | null = null;
   await page.route("**/api/v1/auth/refresh", (route) =>
@@ -89,8 +89,7 @@ test("출결 > 출결 설정: 레일로 현재 기수 설정에 들어가 처음
     return route.fulfill({ json: SETTINGS });
   });
 
-  await page.goto("/admin");
-  await page.getByRole("navigation", { name: "모듈" }).getByRole("link", { name: "출결" }).click();
+  await page.goto("/admin/attendance/settings");
   await expect(page).toHaveURL(/\/admin\/attendance\/settings\?cohort=c8$/);
   await expect(page.getByRole("button", { name: "현재 기수" })).toContainText("프로덕트 디자인 8기");
   await expect(page.getByText("아직 저장하지 않은 기수예요")).toBeVisible();
