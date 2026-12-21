@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, ChevronRight as Arrow, Inbox } from "lucide-react";
+import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
@@ -285,7 +285,8 @@ function DayTimeline({ day }: { day: StudentDay }) {
   const range = timelineRange(day);
   // 끝나지 않은 구간은 지금까지 그린다 (화면을 연 시각 기준)
   const [now] = useState(() => new Date().toISOString());
-  const zep = segmentBars(day.segments, ["ZEP_ONLINE"], day, now);
+  const zep = segmentBars(day.segments, ["ZEP_ONLINE", "ZEP_EXIT"], day, now);
+  // ZEP 퇴실 중에는 카메라도 꺼진 것이라 카메라 줄에는 OFF로 함께 그린다
   const camera = segmentBars(day.segments, ["CAMERA_ON", "CAMERA_OFF", "ZEP_EXIT"], day, now);
   const entry = toMinuteOrNull(day.hrd?.entry_time);
   const exit = toMinuteOrNull(day.hrd?.exit_time);
@@ -315,10 +316,16 @@ function DayTimeline({ day }: { day: StudentDay }) {
             </span>
           ))}
         </Track>
-        <TrackLabel>ZEP 접속</TrackLabel>
-        <Track label={`ZEP 접속 ${zep.length}구간`}>
+        <TrackLabel>ZEP</TrackLabel>
+        <Track
+          label={`ZEP 접속 ${zep.filter((b) => b.kind === "ZEP_ONLINE").length}구간 · ZEP 퇴실 ${zep.filter((b) => b.kind === "ZEP_EXIT").length}구간`}
+        >
           {zep.map((b, i) => (
-            <span key={i} className="absolute inset-y-1 rounded-sm bg-success" style={barStyle(b, range)} />
+            <span
+              key={i}
+              className={cn("absolute inset-y-1 rounded-sm", b.kind === "ZEP_EXIT" ? "bg-destructive" : "bg-success")}
+              style={barStyle(b, range)}
+            />
           ))}
         </Track>
         <TrackLabel>카메라</TrackLabel>
@@ -329,8 +336,7 @@ function DayTimeline({ day }: { day: StudentDay }) {
               className={cn(
                 "absolute inset-y-1 rounded-sm",
                 b.kind === "CAMERA_ON" && "bg-primary",
-                b.kind === "CAMERA_OFF" && "bg-warning",
-                b.kind === "ZEP_EXIT" && "bg-destructive",
+                (b.kind === "CAMERA_OFF" || b.kind === "ZEP_EXIT") && "bg-warning",
               )}
               style={barStyle(b, range)}
             />
@@ -374,9 +380,9 @@ function DayTimeline({ day }: { day: StudentDay }) {
 function Legend() {
   const items = [
     { label: "접속", className: "bg-success" },
+    { label: "ZEP 퇴실", className: "bg-destructive" },
     { label: "카메라 ON", className: "bg-primary" },
     { label: "카메라 OFF", className: "bg-warning" },
-    { label: "ZEP 퇴실", className: "bg-destructive" },
     { label: "HRD 입실~퇴실", className: "bg-info/40" },
   ];
   return (
@@ -434,29 +440,35 @@ function Empty({ title }: { title: string }) {
   return <EmptyState icon={Inbox} title={title} className="py-8" />;
 }
 
-function RowButton({ label, onClick }: { label: string; onClick: () => void }) {
+/** 행 전체를 누르면 패널 (행 크기로 늘린 버튼, 1:1 멘토링 목록과 같은 방식) */
+function RowOpen({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <Button variant="ghost" size="sm" className="px-2" aria-label={label} onClick={onClick}>
-      <Arrow />
-    </Button>
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+    >
+      {children}
+    </button>
   );
 }
 
 function HistoryTable({ items, onOpen }: { items: History[]; onOpen: (id: string) => void }) {
   if (!items.length) return <Empty title="히스토리가 없어요" />;
   return (
-    <Table head={["시각", "유형", "내용", "확인 상태", ""]}>
+    <Table head={["시각", "유형", "내용", "확인 상태"]}>
       {items.map((h) => {
         const lines = historyLines(h);
         const badge = checkBadge(h);
         return (
-          <tr
-            key={h.id}
-            className="cursor-pointer transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50"
-            onClick={() => onOpen(h.id)}
-          >
+          <tr key={h.id} className="relative transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50">
             <td className={cn(TD, "w-20 text-body-sm text-foreground tabular-nums")}>{hhmm(h.occurred_at)}</td>
-            <td className={cn(TD, "w-44 text-body-strong text-foreground")}>{HISTORY_TYPE[h.type]}</td>
+            <td className={cn(TD, "w-44 text-body-strong text-foreground")}>
+              <RowOpen label={`${HISTORY_TYPE[h.type]} ${hhmm(h.occurred_at)} 열기`} onClick={() => onOpen(h.id)}>
+                {HISTORY_TYPE[h.type]}
+              </RowOpen>
+            </td>
             <td className={TD}>
               <span className="flex flex-col gap-0.5">
                 <span className="truncate text-body-sm text-foreground">{lines.main}</span>
@@ -469,9 +481,6 @@ function HistoryTable({ items, onOpen }: { items: History[]; onOpen: (id: string
               ) : (
                 <span className="text-caption text-muted-foreground">참고</span>
               )}
-            </td>
-            <td className={cn(TD, "w-12")} onClick={(e) => e.stopPropagation()}>
-              <RowButton label={`${HISTORY_TYPE[h.type]} ${hhmm(h.occurred_at)} 열기`} onClick={() => onOpen(h.id)} />
             </td>
           </tr>
         );
@@ -540,17 +549,15 @@ function requestedTime(c: Correction): string {
 function CorrectionTable({ items, onOpen }: { items: Correction[]; onOpen: (id: string) => void }) {
   if (!items.length) return <Empty title="출결 정정 기록이 없어요" />;
   return (
-    <Table head={["요청 출결", "요청 시각", "근거 히스토리", "상태", "남긴 사람", ""]}>
+    <Table head={["요청 출결", "요청 시각", "근거 히스토리", "상태", "남긴 사람"]}>
       {items.map((c) => {
         const status = CORRECTION_STATUS[c.status];
         return (
-          <tr
-            key={c.id}
-            className="cursor-pointer transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50"
-            onClick={() => onOpen(c.id)}
-          >
+          <tr key={c.id} className="relative transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50">
             <td className={cn(TD, "w-28")}>
-              <Badge variant={hrdVariant(codeLabel(c.requested_code))}>{codeLabel(c.requested_code)}</Badge>
+              <RowOpen label={`${codeLabel(c.requested_code)} 정정 열기`} onClick={() => onOpen(c.id)}>
+                <Badge variant={hrdVariant(codeLabel(c.requested_code))}>{codeLabel(c.requested_code)}</Badge>
+              </RowOpen>
             </td>
             <td className={cn(TD, "w-40 text-body-sm text-foreground tabular-nums")}>{requestedTime(c)}</td>
             <td className={cn(TD, "text-body-sm text-foreground")}>{c.history_ids.length}건</td>
@@ -560,9 +567,6 @@ function CorrectionTable({ items, onOpen }: { items: Correction[]; onOpen: (id: 
             <td className={cn(TD, "w-44 text-body-sm text-foreground")}>
               {c.requested_by_name ?? "—"}
               <span className="ml-1 text-caption text-muted-foreground">{formatKst(c.requested_at, "M/d HH:mm")}</span>
-            </td>
-            <td className={cn(TD, "w-12")} onClick={(e) => e.stopPropagation()}>
-              <RowButton label={`${codeLabel(c.requested_code)} 정정 열기`} onClick={() => onOpen(c.id)} />
             </td>
           </tr>
         );

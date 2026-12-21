@@ -18,8 +18,17 @@ import { cn } from "@/lib/utils";
 
 import { errorMessage } from "../labels";
 import { hhmm } from "../live";
-import { CHECK_RESULT, CORRECTION_CODES, HISTORY_TYPE, checkActions, checkBadge, checkable } from "../student";
 import {
+  CHECK_RESULT,
+  CORRECTION_CODES,
+  HISTORY_TYPE,
+  checkActions,
+  checkBadge,
+  checkable,
+  codeLabel,
+} from "../student";
+import {
+  correctionQuery,
   dayHistoriesQuery,
   historyQuery,
   useCheckHistory,
@@ -33,11 +42,34 @@ import {
 
 type Choice = CheckAction | "CORRECTION";
 
-const PROCESS_KIND = {
-  CHECK: "처리",
-  CORRECTION_CREATE: "출결 정정",
-  CORRECTION_UPDATE: "출결 정정 고침",
-} as const;
+/** 처리 이력 카드: 요청 출결(정정이면) · 처리 상태 | 일시, 사유·담당자 */
+function ProcessCard({ p, code }: { p: HistoryDetail["process"][number]; code: string | null }) {
+  return (
+    <li className="flex flex-col gap-2.5 rounded-lg border border-border bg-card px-4 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-body-strong text-foreground">{processLabel(p, code)}</span>
+        {p.warning ? <Badge variant="warning">경고 1회</Badge> : null}
+        <span className="ml-auto text-caption text-muted-foreground tabular-nums">
+          {formatKst(p.at, "yyyy.M.d HH:mm")}
+        </span>
+      </div>
+      <dl className="grid grid-cols-[48px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-body-sm">
+        <dt className="text-muted-foreground">사유</dt>
+        <dd className="whitespace-pre-line text-foreground">{p.memo ?? "—"}</dd>
+        <dt className="text-muted-foreground">담당자</dt>
+        <dd className="text-foreground">{p.actor_name ?? "알 수 없음"}</dd>
+      </dl>
+    </li>
+  );
+}
+
+/** 처리 이력 한 줄의 이름: 처리 결과, 출결 정정 완료·수정 */
+function processLabel(p: HistoryDetail["process"][number], code: string | null): string {
+  // 출결 정정은 요청 출결과 함께 한 구문으로: '결석 처리 완료' · '결석 처리 수정'
+  if (p.kind === "CORRECTION_CREATE") return code ? `${codeLabel(code)} 처리 완료` : "출결 정정 완료";
+  if (p.kind === "CORRECTION_UPDATE") return code ? `${codeLabel(code)} 처리 수정` : "출결 정정 수정";
+  return p.result ? CHECK_RESULT[p.result] : "처리";
+}
 
 /** 히스토리 처리 패널 (T70): 조치 없음 · 휴식으로 처리(+ 경고 1회) · 경고 취소 · 출결 정정 완료 */
 export function HistorySheet({
@@ -159,6 +191,11 @@ function HistoryForm({
   const correct = useCreateCorrection(cohortId, studentId);
   const pending = check.isPending || correct.isPending;
   const badge = checkBadge(h);
+  // 출결 정정 이력에는 요청 출결(지각·외출·조퇴·결석 …)을 함께 보여 준다
+  const correction = useQuery({
+    ...correctionQuery(cohortId, h.correction_id ?? ""),
+    enabled: !!h.correction_id,
+  });
 
   const timeOk = (v: string) => v === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
   const minute = (v: string) => (v ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : null);
@@ -221,14 +258,15 @@ function HistoryForm({
             <div role="radiogroup" aria-label="처리" className="flex flex-col gap-2">
               {options.map((o) => (
                 <OptionCard key={o} value={o} h={h} selected={choice === o} onSelect={() => setChoice(o)}>
-                  {o === "BREAK" && choice === "BREAK" ? (
-                    <label className="flex items-center justify-between gap-3 rounded-md bg-muted/60 px-3 py-2">
-                      <span className="flex flex-col">
-                        <span className="text-body-strong text-foreground">경고 1회</span>
-                        <span className="text-caption text-muted-foreground">이번 달 휴식 경고에 한 번 더해요</span>
-                      </span>
-                      <Switch checked={warning} onCheckedChange={setWarning} aria-label="경고 1회" />
-                    </label>
+                  {choice === o && o !== "CORRECTION" ? (
+                    <div className="flex flex-col gap-3 rounded-md bg-muted/60 p-3">
+                      {o === "BREAK" ? (
+                        <PanelRow label="경고 1회" help="이번 달 휴식 경고에 한 번 더해요.">
+                          <Switch checked={warning} onCheckedChange={setWarning} aria-label="경고 1회" />
+                        </PanelRow>
+                      ) : null}
+                      <ReasonField value={memo} onChange={setMemo} />
+                    </div>
                   ) : null}
                   {o === "CORRECTION" && choice === "CORRECTION" ? (
                     <CorrectionFields
@@ -245,22 +283,12 @@ function HistoryForm({
                       setEvidence={setEvidence}
                       note={note}
                       setNote={setNote}
+                      reason={<ReasonField value={memo} onChange={setMemo} />}
                     />
                   ) : null}
                 </OptionCard>
               ))}
             </div>
-            <label className="flex flex-col gap-1.5">
-              <span className="text-label text-foreground">사유 (필수)</span>
-              <Textarea
-                value={memo}
-                onChange={(e) => setMemo(e.target.value)}
-                maxLength={1000}
-                rows={3}
-                aria-label="사유"
-                placeholder="처리한 까닭을 적어 주세요"
-              />
-            </label>
             {error ? (
               <p role="alert" className="text-caption text-destructive-text">
                 {error}
@@ -270,19 +298,9 @@ function HistoryForm({
         ) : null}
         <PanelSection title="처리 이력">
           {h.process.length ? (
-            <ol className="flex flex-col gap-2">
+            <ol aria-label="처리 이력" className="flex flex-col gap-2">
               {h.process.map((p, i) => (
-                <li key={i} className="flex flex-col gap-0.5 border-l-2 border-primary/40 pl-3">
-                  <span className="text-body-sm text-foreground">
-                    {PROCESS_KIND[p.kind]}
-                    {p.result ? ` · ${CHECK_RESULT[p.result]}` : ""}
-                    {p.warning ? " · 경고 1회" : ""}
-                  </span>
-                  <span className="text-caption text-muted-foreground">
-                    {p.actor_name ?? "알 수 없음"} · {formatKst(p.at, "M/d HH:mm")}
-                    {p.memo ? ` · 사유 '${p.memo}'` : ""}
-                  </span>
-                </li>
+                <ProcessCard key={i} p={p} code={correction.data?.requested_code ?? null} />
               ))}
             </ol>
           ) : (
@@ -373,7 +391,7 @@ const OPTION_TEXT: Record<Choice, { title: string; description: (h: HistoryDetai
     description: (h) => (h.type === "BREAK_OVER_LIMIT" ? "경고는 그대로 둬요" : "확인만 하고 끝내요"),
   },
   BREAK: { title: "휴식으로 처리", description: () => "ZEP 퇴실 구간을 휴식에 넣고 하루 휴식 총량을 다시 봐요" },
-  CANCEL_WARNING: { title: "경고 취소", description: () => "이번 달 경고 순번을 다시 매겨요" },
+  CANCEL_WARNING: { title: "경고 취소", description: () => "이 건으로 받은 휴식 경고 1회를 없애요" },
   CORRECTION: { title: "출결 정정 완료", description: () => "출결 정정 기록을 남겨요 · 과정 운영매니저만" },
 };
 
@@ -438,6 +456,7 @@ function CorrectionFields({
   setEvidence,
   note,
   setNote,
+  reason,
 }: {
   cohortId: string;
   studentId: string;
@@ -452,6 +471,8 @@ function CorrectionFields({
   setEvidence: (v: string[]) => void;
   note: string;
   setNote: (v: string) => void;
+  /** 사유 입력 (수강생 DM에 들어감) */
+  reason: ReactNode;
 }) {
   const day = useQuery(dayHistoriesQuery(cohortId, studentId, h.attend_date));
   // 근거로 더할 수 있는 히스토리: 같은 날 확인 대기 (정정 근거·조기 퇴실로 이어진 것은 빼요)
@@ -508,16 +529,33 @@ function CorrectionFields({
           })}
         </span>
       </PanelRow>
-      <PanelRow label="메모" help="운영진만 보는 메모예요. 수강생 DM에는 들어가지 않아요." top>
+      {reason}
+      <PanelRow label="메모 (선택)" help="운영진만 보는 메모예요. 수강생 DM에는 들어가지 않아요." top>
         <Textarea
-          aria-label="메모"
+          aria-label="운영진 메모"
           value={note}
           onChange={(e) => setNote(e.target.value)}
           maxLength={1000}
           rows={2}
-          placeholder="선택"
+          placeholder="운영진끼리 남길 말"
         />
       </PanelRow>
     </div>
+  );
+}
+
+/** 처리 사유: 고른 처리 카드 안에 둔다. 수강생 DM의 '검토 사유'·'정정 사유' 등으로 들어간다 */
+function ReasonField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <PanelRow label="사유 (필수)" help="수강생에게 가는 DM에 이 사유가 그대로 들어가요." top>
+      <Textarea
+        aria-label="사유"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        maxLength={1000}
+        rows={3}
+        placeholder="이렇게 처리하는 이유를 적어 주세요"
+      />
+    </PanelRow>
   );
 }

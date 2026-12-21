@@ -271,15 +271,15 @@ function MonthCalendar({
         <h2 className="text-h3 text-foreground">
           {y}년 {Number(m)}월
         </h2>
-        <HelpTip label="달력">
-          날마다 HRD-Net 출결과 확인 필요·출결 정정을 보여 줘요. 날짜를 누르면 아래에 그날 기록이 나와요.
-        </HelpTip>
         <Button variant="outline" size="sm" className="px-2" aria-label="다음 달" asChild>
           <Link to={PATH} params={{ studentId }} search={move(1)}>
             <ChevronRight />
           </Link>
         </Button>
       </div>
+      <p className="-mt-2 text-body-sm text-muted-foreground">
+        날마다 HRD-Net 출결과 확인할 일·출결 정정을 보여 줘요. 날짜를 누르면 아래에서 그날 기록을 볼 수 있어요.
+      </p>
       <table className="w-full table-fixed border-collapse">
         <thead>
           <tr>
