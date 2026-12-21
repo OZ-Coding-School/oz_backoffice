@@ -1,7 +1,7 @@
 # 116. 출결 › 실시간 현황 (FA-3)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 관련 PR: #353
 - 관련 결정: `docs/decisions.md` **F170**·T69 (F167·F168)
 - 계획: `docs/implement_plans/attendance_frontend.md` FA-3
 - 백엔드: [backend/206](../backend/206_attendance_live_status.md) (#352)
