@@ -234,29 +234,30 @@ class SlackWebClient:
         return members
 
     async def post_message(
-        self, channel_id: str, text: str, blocks: list[dict[str, Any]]
+        self, channel_id: str, text: str, blocks: list[dict[str, Any]], color: str | None = None
     ) -> SlackPosted:
-        """채널에 메시지를 보낸다 (`chat:write`). `text`는 알림·검색용 대체 글."""
+        """채널에 메시지를 보낸다 (`chat:write`). `text`는 알림·검색용 대체 글.
+
+        `color`가 있으면 블록을 왼쪽 색 띠가 있는 첨부 안에 넣는다(`_body`).
+        """
         data = await self.call(
             "chat.postMessage",
             channel=channel_id,
-            text=text,
-            blocks=json.dumps(blocks, ensure_ascii=False),
             unfurl_links="false",
+            **_body(text, blocks, color),
         )
         return SlackPosted(channel_id=str(data.get("channel") or channel_id), ts=str(data["ts"]))
 
     async def update_message(
-        self, channel_id: str, ts: str, text: str, blocks: list[dict[str, Any]]
+        self,
+        channel_id: str,
+        ts: str,
+        text: str,
+        blocks: list[dict[str, Any]],
+        color: str | None = None,
     ) -> None:
         """보낸 메시지를 고친다 (`chat.update`, 봇이 보낸 메시지만)."""
-        await self.call(
-            "chat.update",
-            channel=channel_id,
-            ts=ts,
-            text=text,
-            blocks=json.dumps(blocks, ensure_ascii=False),
-        )
+        await self.call("chat.update", channel=channel_id, ts=ts, **_body(text, blocks, color))
 
     async def _paginate(self, method: str, key: str, **params: Any) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
@@ -275,3 +276,14 @@ def _retry_after(response: httpx.Response) -> float:
     except ValueError:
         seconds = 1.0
     return min(max(seconds, 0.0), MAX_RETRY_AFTER_SECONDS)
+
+
+def _body(text: str, blocks: list[dict[str, Any]], color: str | None) -> dict[str, str]:
+    """메시지 본문 인자. 색이 있으면 블록을 첨부(`attachments`) 안에 넣고 위 `text`는 보내지 않는다.
+
+    위 `text`가 있으면 첨부 위에 그대로 보여서, 알림·검색용 글은 첨부의 `fallback`으로 넘긴다.
+    """
+    if color is None:
+        return {"text": text, "blocks": json.dumps(blocks, ensure_ascii=False)}
+    attachment = {"color": color, "fallback": text, "blocks": blocks}
+    return {"attachments": json.dumps([attachment], ensure_ascii=False)}

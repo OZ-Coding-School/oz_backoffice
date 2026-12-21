@@ -83,9 +83,16 @@ class SlackPoster(Protocol):
     `network_error`·`invalid_response`)."""
 
     async def post(
-        self, channel_id: str, text: str, blocks: list[dict[str, Any]]
-    ) -> PostedMessage: ...
+        self, channel_id: str, text: str, blocks: list[dict[str, Any]], color: str | None = None
+    ) -> PostedMessage:
+        """`color`가 있으면 왼쪽 색 띠 안에 블록을 넣는다(T74)."""
+        ...
 
     async def update(
-        self, channel_id: str, ts: str, text: str, blocks: list[dict[str, Any]]
+        self,
+        channel_id: str,
+        ts: str,
+        text: str,
+        blocks: list[dict[str, Any]],
+        color: str | None = None,
     ) -> None: ...

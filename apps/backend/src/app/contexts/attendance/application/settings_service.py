@@ -49,6 +49,7 @@ class AttendanceCohort:
     discord_guild_id: str | None = None  # 기수 디스코드 서버
     bootcamp_code: str = ""
     cohort_number: int = 0
+    bootcamp_name: str = ""
 
 
 @dataclass(frozen=True, slots=True)

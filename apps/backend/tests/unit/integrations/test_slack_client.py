@@ -261,3 +261,26 @@ async def test_post_and_update_message() -> None:
     with pytest.raises(SlackApiError) as e:
         await client.update_message("C9", "1765.0001", "조기 퇴실", [])
     assert e.value.error == "message_not_found"
+
+
+@respx.mock
+async def test_color_puts_blocks_in_attachment_without_top_text() -> None:
+    post = respx.post(BASE_URL + "chat.postMessage").mock(
+        return_value=httpx.Response(200, json={"ok": True, "channel": "C9", "ts": "1765.0002"})
+    )
+    update = respx.post(BASE_URL + "chat.update").mock(
+        return_value=httpx.Response(200, json={"ok": True})
+    )
+    client = await _client([])
+    blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": "조기 퇴실"}}]
+    await client.post_message("C9", "조기 퇴실", blocks, "#E8912D")
+    sent = parse_qs(post.calls[0].request.content.decode())
+    assert "text" not in sent  # 위 글은 첨부 위에 보여서 보내지 않는다
+    assert "blocks" not in sent
+    assert json.loads(sent["attachments"][0]) == [
+        {"color": "#E8912D", "fallback": "조기 퇴실", "blocks": blocks}
+    ]
+    await client.update_message("C9", "1765.0002", "조기 퇴실", blocks, "#2EB67D")
+    edited = parse_qs(update.calls[0].request.content.decode())
+    assert json.loads(edited["attachments"][0])[0]["color"] == "#2EB67D"
+    assert "blocks" not in edited

@@ -7,7 +7,9 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app.contexts.attendance.domain.alerts import (
+    DONE_COLOR,
     IN_CLASS_ALERT_TYPES,
+    PENDING_COLOR,
     AlertContext,
     alert_delivery_id,
     evidence,
@@ -75,7 +77,7 @@ def context(record: HistoryRecord, **values: object) -> AlertContext:
     base: dict[str, object] = {
         "history": record,
         "student_name": "홍길동",
-        "cohort_label": "AIG 7기",
+        "cohort_label": "AI 개발 7기",
         "break_limit_minutes": 10,
         "assistant_slack_ids": ["U1", "U2"],
         "detail_url": "https://bo.example/admin/attendance/students/1?history=1",
@@ -169,17 +171,37 @@ def test_processed_lines() -> None:
     assert processed_line(followed, None) == "➡️ 조기 퇴실로 이어짐 · 12/10(목) 15:30"
 
 
-def test_render_pending_has_detail_link_and_tags() -> None:
-    record = history(HistoryType.ZEP_LATE_ENTRY)
+def test_render_pending_is_orange_card_with_tags_and_primary_link() -> None:
+    record = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13, 50), 15, seq=4))
     message = render(context(record))
-    assert message.text == "ZEP 입실 지연 · 홍길동 (AIG 7기)"
-    assert message.blocks[0]["text"]["text"] == "🟠 *ZEP 입실 지연* · 홍길동 (AIG 7기)"
-    assert message.blocks[1]["elements"][0]["text"].endswith("담당: <@U1> <@U2>")
-    actions = message.blocks[2]
+    assert message.color == PENDING_COLOR
+    assert message.text == "1회 휴식 초과 (이번 달 4번째) · AI 개발 7기 | 홍길동"
+    texts = [b["text"]["text"] for b in message.blocks if b["type"] == "section"]
+    assert texts == [
+        "🟠 *1회 휴식 초과 (이번 달 4번째)*  <@U1> <@U2>",
+        "*AI 개발 7기 | 홍길동*",
+        "*카메라 OFF:* 13:50~14:05 (15분) / 제한 10분",
+    ]
+    assert message.blocks[2] == {
+        "type": "context",
+        "elements": [{"type": "mrkdwn", "text": "12/10(목) 14:05"}],
+    }
+    actions = message.blocks[-1]
     assert actions["type"] == "actions"
     (link,) = actions["elements"]  # 처리 버튼 없이 상세 보기 링크만 (T70)
     assert link["text"]["text"] == "상세 보기 ↗"
+    assert link["style"] == "primary"
     assert link["url"] == "https://bo.example/admin/attendance/students/1?history=1"
+
+
+def test_render_evidence_label_for_other_types() -> None:
+    message = render(context(history(HistoryType.ZEP_LATE_ENTRY), assistant_slack_ids=[]))
+    texts = [b["text"]["text"] for b in message.blocks if b["type"] == "section"]
+    assert texts[0] == "🟠 *ZEP 입실 지연*"
+    assert texts[-1] == "*내용:* 이 시각까지 ZEP 입실·카메라 ON이 없음"
+    exit_row = row(kst(13, 30), 20, BreakKind.ZEP_EXIT)
+    away = render(context(history(HistoryType.EXIT_OVER_LIMIT, exit_row)))
+    assert away.blocks[3]["text"]["text"] == "*ZEP 퇴실:* 13:30~13:50 (20분) / 제한 10분"
 
 
 def test_history_url_opens_student_day() -> None:
@@ -190,18 +212,20 @@ def test_history_url_opens_student_day() -> None:
     )
 
 
-def test_render_processed_replaces_buttons_with_line() -> None:
+def test_render_processed_is_green_with_done_line() -> None:
     record = history(
         HistoryType.ZEP_LATE_ENTRY,
         check_status=CheckStatus.DONE,
         check_result=CheckResult.NO_CORRECTION,
         checked_at=kst(15),
     )
-    message = render(context(record, assistant_slack_ids=[], checked_by_name="김조교"))
-    assert message.blocks[0]["text"]["text"].startswith("⚪ ")
-    assert "담당" not in message.blocks[1]["elements"][0]["text"]
-    assert [b["type"] for b in message.blocks] == ["section", "context", "context"]
-    assert message.blocks[2]["elements"][0]["text"] == "✅ 조치 없음 · 김조교 · 12/10(목) 15:00"
+    message = render(context(record, checked_by_name="김조교"))
+    assert message.color == DONE_COLOR
+    texts = [b["text"]["text"] for b in message.blocks if b["type"] == "section"]
+    assert texts[0] == "✅ *ZEP 입실 지연* · 처리 완료  <@U1> <@U2>"
+    assert texts[-1] == "*처리:* ✅ 조치 없음 · 김조교 · 12/10(목) 15:00"
+    (link,) = message.blocks[-1]["elements"]
+    assert "style" not in link  # 처리 뒤에는 기본색
 
 
 def test_summary_caps_students_and_counts_rest() -> None:
@@ -222,7 +246,7 @@ def test_summary_caps_students_and_counts_rest() -> None:
     message = render_summary(
         SummaryContext(
             day=day,
-            cohort_label="AIG 7기",
+            cohort_label="AI 개발 7기",
             pending=records,
             student_names={},
             past_pending=0,
@@ -232,8 +256,9 @@ def test_summary_caps_students_and_counts_rest() -> None:
         )
     )
     sections = [b for b in message.blocks if b["type"] == "section"]
-    assert len(sections) == 1 + MAX_STUDENTS
+    assert len(sections) == 2 + MAX_STUDENTS
     assert len(message.blocks) <= 50
     notes = [b["elements"][0]["text"] for b in message.blocks if b["type"] == "context"]
     assert notes[-1] == "외 2명은 출결 정정 화면에서 확인하세요."
-    assert "종일 미참여 · 18:50" in sections[1]["text"]["text"]
+    assert "종일 미참여 · 18:50" in sections[2]["text"]["text"]
+    assert message.color == PENDING_COLOR
