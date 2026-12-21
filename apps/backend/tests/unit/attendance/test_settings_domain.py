@@ -18,7 +18,7 @@ def make(**values: Any) -> AttendanceSettings:
 
 def test_defaults() -> None:
     s = make()
-    assert (s.entry_minute, s.exit_minute, s.late_grace_minutes) == (600, 1130, 10)
+    assert (s.entry_minute, s.exit_minute, s.late_grace_minutes) == (600, 1130, 0)
     assert (s.lunch_start_minute, s.lunch_end_minute) == (710, 770)
     assert (s.break_limit_minutes, s.checkout_deadline_minutes) == (20, 60)
     assert not s.student_dm_enabled
@@ -45,7 +45,11 @@ def test_normalizes_lists_and_channel() -> None:
         {"class_days": (8,)},
         {"exit_minute": 1441},
         {"entry_minute": -1},
-        {"entry_minute": 1110, "late_grace_minutes": 10, "exit_minute": 1120},  # 같으면 안 됨
+        {
+            "entry_minute": 1110,
+            "late_grace_minutes": 0,
+            "exit_minute": 1120,
+        },  # HRD 입실 마감과 같으면 안 됨
         {"late_grace_minutes": -1},
         {"lunch_start_minute": 770, "lunch_end_minute": 770},
         {"break_limit_minutes": 9},
@@ -61,7 +65,7 @@ def test_rejects(values: dict[str, Any]) -> None:
 
 
 def test_boundaries_allowed() -> None:
-    make(entry_minute=0, late_grace_minutes=0, exit_minute=1)
+    make(entry_minute=0, late_grace_minutes=0, exit_minute=11)  # HRD 입실 마감(+10분)보다 뒤
     make(
         exit_minute=1440, lunch_end_minute=1440, break_limit_minutes=10, checkout_deadline_minutes=0
     )

@@ -17,11 +17,14 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
+from app.contexts.attendance.domain.enums import QR_GRACE_MINUTES
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.shared.time import KST
 
 WATCH_LEAD = timedelta(hours=1)  # 감시 시작 = 일정 시작 1시간 전
-QR_GRACE = timedelta(minutes=10)  # 시작 후 10분까지 정상 입실, 종료 10분 전부터 정상 퇴실
+QR_GRACE = timedelta(
+    minutes=QR_GRACE_MINUTES
+)  # 시작 후 10분까지 정상 입실, 종료 10분 전부터 정상 퇴실
 HOUR = timedelta(hours=1)
 HALF_HOUR = timedelta(minutes=30)
 BREAK_PER_HOUR = timedelta(minutes=10)  # 소정훈련시간 1시간당 휴식 10분
@@ -57,7 +60,8 @@ class DaySchedule:
     end: datetime  # 정규 일정 종료
     lunch_start: datetime
     lunch_end: datetime
-    zep_grace_deadline: datetime  # 시작 + ZEP 미입실 유예: 이때까지 ZEP 입실 + 카메라 ON
+    # HRD 입실 QR 마감(시작 + 10분) + ZEP 미입실 유예: 이때까지 ZEP 입실 + 카메라 ON (T73)
+    zep_grace_deadline: datetime
     checkout_deadline: datetime  # 퇴실 마감: 이 뒤 체크아웃은 늦은 퇴실
     break_limit: timedelta  # 1회 휴식 제한
 
@@ -69,7 +73,8 @@ class DaySchedule:
             end=at_minute(day, settings.exit_minute),
             lunch_start=at_minute(day, settings.lunch_start_minute),
             lunch_end=at_minute(day, settings.lunch_end_minute),
-            zep_grace_deadline=at_minute(day, settings.entry_minute + settings.late_grace_minutes),
+            zep_grace_deadline=at_minute(day, settings.entry_minute + settings.late_grace_minutes)
+            + QR_GRACE,
             checkout_deadline=at_minute(
                 day, settings.exit_minute + settings.checkout_deadline_minutes
             ),
@@ -86,7 +91,8 @@ class DaySchedule:
     def zep_late_from(self) -> datetime:
         """이 시각부터 ZEP 입실(+ 카메라 ON)이 늦음 (HRD처럼 분 단위, T60 ②).
 
-        유예 10분·09:00 시작이면 09:10:59까지 정시, 09:11:00부터 'ZEP 입실 지연'.
+        기준은 HRD 입실 QR 마감(시작 + 10분, T73). 유예 0분·09:00 시작이면 HRD와 같이
+        09:10:59까지 정시, 09:11:00부터 'ZEP 입실 지연'. 유예 5분이면 09:16:00부터.
         """
         return self.zep_grace_deadline + timedelta(minutes=1)
 

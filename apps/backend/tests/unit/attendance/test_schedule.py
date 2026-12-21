@@ -199,7 +199,8 @@ def test_day_guide_lunch_pulls_cutoff_and_edges() -> None:
         )
     )
     assert g.late_cutoff_minute == 13 * 60  # 딱 맞으면 점심 시작 앞으로 당김
-    assert g.zep_late_from_minute == 9 * 60 + 1
+    # 유예 0분이면 ZEP 입실 마감은 HRD 입실 QR 마감과 같다 (T73)
+    assert g.zep_late_from_minute == g.late_entry_from_minute == 9 * 60 + 11
     assert g.checkout_deadline_minute == 18 * 60
     assert g.training_minutes == 480
     assert g.daily_break_limit_minutes == 80
@@ -207,3 +208,10 @@ def test_day_guide_lunch_pulls_cutoff_and_edges() -> None:
     late = DayGuide.of(settings(entry_minute=30, exit_minute=24 * 60, checkout_deadline_minutes=0))
     assert late.watch_start_minute == 0  # 그날 0시보다 이르지 않음
     assert late.checkout_deadline_minute == 24 * 60
+
+
+def test_zep_grace_counts_from_hrd_entry_deadline() -> None:
+    """T73: ZEP 미입실 유예는 HRD 입실 QR 마감(시작 + 10분) 뒤 분이다."""
+    g = DayGuide.of(settings(entry_minute=10 * 60, late_grace_minutes=5))
+    assert g.late_entry_from_minute == 10 * 60 + 11
+    assert g.zep_late_from_minute == 10 * 60 + 16

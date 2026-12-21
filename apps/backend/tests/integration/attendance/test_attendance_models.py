@@ -45,7 +45,7 @@ async def test_settings_defaults() -> None:
     await row.refresh_from_db()
     assert row.slack_alerts_enabled is False
     assert row.class_days == [1, 2, 3, 4, 5]
-    assert (row.entry_minute, row.exit_minute, row.late_grace_minutes) == (600, 1130, 10)
+    assert (row.entry_minute, row.exit_minute, row.late_grace_minutes) == (600, 1130, 0)
     assert (row.lunch_start_minute, row.lunch_end_minute) == (710, 770)
     assert (row.break_limit_minutes, row.checkout_deadline_minutes) == (20, 60)
     assert row.zep_log_channel_id is None

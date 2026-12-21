@@ -158,7 +158,10 @@ class AttendanceSettingsFields(BaseModel):
     entry_time: str = Field(pattern=TIME_PATTERN, description="정규 일정 시작")
     exit_time: str = Field(pattern=TIME_PATTERN, description="정규 일정 종료")
     late_grace_minutes: int = Field(
-        ge=0, le=600, description="ZEP 미입실 유예(분): 시작 + 유예까지 ZEP 입실 + 카메라 ON"
+        ge=0,
+        le=600,
+        description="ZEP 미입실 유예(분): HRD 입실 QR 마감(시작 + 10분) + 유예까지 "
+        "ZEP 입실 + 카메라 ON. 0이면 HRD 입실 마감과 같다(T73)",
     )
     checkout_deadline_minutes: int = Field(
         ge=0, le=1440, description="퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)"

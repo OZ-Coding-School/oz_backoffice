@@ -1053,7 +1053,7 @@ Table attendance_settings {
   class_days "smallint[]" [not null, default: '{1,2,3,4,5}', note: "수업 요일 (ISO 1~7)"]
   entry_minute smallint [not null, default: 600, note: "일정 시작 10:00 (T37·T45)"]
   exit_minute smallint [not null, default: 1130, note: "일정 종료 18:50"]
-  late_grace_minutes smallint [not null, default: 10, note: "ZEP 미입실 유예 (시작 + 유예까지 ZEP 입실이 없으면 확인 항목)"]
+  late_grace_minutes smallint [not null, default: 0, note: "ZEP 미입실 유예: HRD 입실 QR 마감(시작 + 10분) + 유예까지 ZEP 입실·카메라 ON이 없으면 ZEP 입실 지연 (T73)"]
   checkout_deadline_minutes smallint [not null, default: 60, note: "퇴실 마감 = 일정 종료 + 이 분 (T45)"]
   lunch_start_minute smallint [not null, default: 710, note: "11:50"]
   lunch_end_minute smallint [not null, default: 770, note: "12:50"]
