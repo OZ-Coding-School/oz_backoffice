@@ -1,7 +1,7 @@
 # 212. 출결 Slack 알림을 색 띠 카드로
 
 - 상태: 완료
-- 관련 PR: (PR 번호 기록 예정)
+- 관련 PR: #361
 - 관련 결정: `docs/decisions.md` **T74** (T58 ②·T59·T70 모양 변경)
 - 이전 기록: [194](194_attendance_slack_alert.md), [196](196_attendance_morning_summary.md)
 
