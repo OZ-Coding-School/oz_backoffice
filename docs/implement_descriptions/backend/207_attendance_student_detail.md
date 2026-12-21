@@ -1,7 +1,7 @@
 # 207. 수강생 출결 상세 API·히스토리 처리 개편 (AT-14d)
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #354
 - 관련 결정: `docs/decisions.md` **T70**
 - 이전 기록: [206](206_attendance_live_status.md), [192](192_attendance_history_check.md), [193](193_attendance_correction.md), [195](195_attendance_slack_buttons.md)
 
