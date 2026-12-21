@@ -1,7 +1,7 @@
 # 211. ZEP 미입실 유예를 HRD 입실 QR 마감 기준으로
 
 - 상태: 완료
-- 관련 PR: (PR 번호)
+- 관련 PR: #360
 - 관련 결정: `docs/decisions.md` **T73** (T19·T60 ② 변경)
 - 이전 기록: [181](181_attendance_settings_schedule.md)
 
