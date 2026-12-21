@@ -7,8 +7,6 @@ import { ErrorState } from "@/components/error-state";
 import { PanelHead, PanelRow, PanelSection } from "@/components/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Segmented } from "@/components/ui/segmented";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
@@ -17,16 +15,9 @@ import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
 import { errorMessage } from "../labels";
+import { CodePicker } from "./code-picker";
 import { hhmm } from "../live";
-import {
-  CHECK_RESULT,
-  CORRECTION_CODES,
-  HISTORY_TYPE,
-  checkActions,
-  checkBadge,
-  checkable,
-  codeLabel,
-} from "../student";
+import { CHECK_RESULT, HISTORY_TYPE, checkActions, checkBadge, checkable, codesLabel } from "../student";
 import {
   correctionQuery,
   dayHistoriesQuery,
@@ -43,11 +34,11 @@ import {
 type Choice = CheckAction | "CORRECTION";
 
 /** 처리 이력 카드: 요청 출결(정정이면) · 처리 상태 | 일시, 사유·담당자 */
-function ProcessCard({ p, code }: { p: HistoryDetail["process"][number]; code: string | null }) {
+function ProcessCard({ p, codes }: { p: HistoryDetail["process"][number]; codes: string[] | null }) {
   return (
     <li className="flex flex-col gap-2.5 rounded-lg border border-border bg-card px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-body-strong text-foreground">{processLabel(p, code)}</span>
+        <span className="text-body-strong text-foreground">{processLabel(p, codes)}</span>
         {p.warning ? <Badge variant="warning">경고 1회</Badge> : null}
         <span className="ml-auto text-caption text-muted-foreground tabular-nums">
           {formatKst(p.at, "yyyy.M.d HH:mm")}
@@ -64,10 +55,10 @@ function ProcessCard({ p, code }: { p: HistoryDetail["process"][number]; code: s
 }
 
 /** 처리 이력 한 줄의 이름: 처리 결과, 출결 정정 완료·수정 */
-function processLabel(p: HistoryDetail["process"][number], code: string | null): string {
+function processLabel(p: HistoryDetail["process"][number], codes: string[] | null): string {
   // 출결 정정은 요청 출결과 함께 한 구문으로: '결석 처리 완료' · '결석 처리 수정'
-  if (p.kind === "CORRECTION_CREATE") return code ? `${codeLabel(code)} 처리 완료` : "출결 정정 완료";
-  if (p.kind === "CORRECTION_UPDATE") return code ? `${codeLabel(code)} 처리 수정` : "출결 정정 수정";
+  if (p.kind === "CORRECTION_CREATE") return codes?.length ? `${codesLabel(codes)} 처리 완료` : "출결 정정 완료";
+  if (p.kind === "CORRECTION_UPDATE") return codes?.length ? `${codesLabel(codes)} 처리 수정` : "출결 정정 수정";
   return p.result ? CHECK_RESULT[p.result] : "처리";
 }
 
@@ -181,11 +172,8 @@ function HistoryForm({
   const [choice, setChoice] = useState<Choice | null>(() => initialChoice(h, options));
   const [warning, setWarning] = useState(h.check_result === "BREAK_TREATED" && (h.interval?.over_limit_seq ?? 0) > 0);
   const [memo, setMemo] = useState("");
-  const [code, setCode] = useState<CorrectionCode>("01");
-  const [entry, setEntry] = useState("");
-  const [exit, setExit] = useState("");
+  const [codes, setCodes] = useState<CorrectionCode[]>([]);
   const [evidence, setEvidence] = useState<string[]>([h.id]);
-  const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const check = useCheckHistory(cohortId, studentId);
   const correct = useCreateCorrection(cohortId, studentId);
@@ -197,28 +185,18 @@ function HistoryForm({
     enabled: !!h.correction_id,
   });
 
-  const timeOk = (v: string) => v === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-  const minute = (v: string) => (v ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : null);
-
   const submit = () => {
     setError(null);
     if (!choice) return setError("처리를 골라 주세요.");
+    if (choice === "CORRECTION" && !codes.length) return setError("요청 출결을 골라 주세요.");
     if (!memo.trim()) return setError("사유를 적어 주세요.");
     const onError = (e: unknown) =>
       setError(
         errorMessage(e instanceof ApiError ? e.code : undefined, "처리하지 못했어요. 잠시 후 다시 시도해 주세요."),
       );
     if (choice === "CORRECTION") {
-      if (!timeOk(entry) || !timeOk(exit)) return setError("요청 시각은 HH:MM으로 적어 주세요.");
       correct.mutate(
-        {
-          history_ids: evidence,
-          requested_code: code,
-          requested_entry_minute: minute(entry),
-          requested_exit_minute: minute(exit),
-          reason: memo.trim(),
-          memo: note.trim() || null,
-        },
+        { history_ids: evidence, requested_codes: codes, reason: memo.trim() },
         {
           onSuccess: () => {
             toast.success("출결 정정 기록을 남겼어요");
@@ -273,16 +251,10 @@ function HistoryForm({
                       cohortId={cohortId}
                       studentId={studentId}
                       h={h}
-                      code={code}
-                      setCode={setCode}
-                      entry={entry}
-                      setEntry={setEntry}
-                      exit={exit}
-                      setExit={setExit}
+                      codes={codes}
+                      setCodes={setCodes}
                       evidence={evidence}
                       setEvidence={setEvidence}
-                      note={note}
-                      setNote={setNote}
                       reason={<ReasonField value={memo} onChange={setMemo} />}
                     />
                   ) : null}
@@ -300,7 +272,7 @@ function HistoryForm({
           {h.process.length ? (
             <ol aria-label="처리 이력" className="flex flex-col gap-2">
               {h.process.map((p, i) => (
-                <ProcessCard key={i} p={p} code={correction.data?.requested_code ?? null} />
+                <ProcessCard key={i} p={p} codes={correction.data?.requested_codes ?? null} />
               ))}
             </ol>
           ) : (
@@ -446,31 +418,19 @@ function CorrectionFields({
   cohortId,
   studentId,
   h,
-  code,
-  setCode,
-  entry,
-  setEntry,
-  exit,
-  setExit,
+  codes,
+  setCodes,
   evidence,
   setEvidence,
-  note,
-  setNote,
   reason,
 }: {
   cohortId: string;
   studentId: string;
   h: HistoryDetail;
-  code: CorrectionCode;
-  setCode: (v: CorrectionCode) => void;
-  entry: string;
-  setEntry: (v: string) => void;
-  exit: string;
-  setExit: (v: string) => void;
+  codes: CorrectionCode[];
+  setCodes: (v: CorrectionCode[]) => void;
   evidence: string[];
   setEvidence: (v: string[]) => void;
-  note: string;
-  setNote: (v: string) => void;
   /** 사유 입력 (수강생 DM에 들어감) */
   reason: ReactNode;
 }) {
@@ -481,31 +441,8 @@ function CorrectionFields({
     setEvidence(evidence.includes(id) ? evidence.filter((x) => x !== id) : [...evidence, id]);
   return (
     <div className="flex flex-col gap-3 rounded-md bg-muted/60 p-3">
-      <PanelRow label="요청 출결">
-        <Segmented label="요청 출결" value={code} onChange={setCode} options={CORRECTION_CODES} />
-      </PanelRow>
-      <PanelRow label="요청 시각" help="HRD-Net에 고칠 입실·퇴실 시각이에요. 비우면 시각은 그대로 둬요.">
-        <span className="flex items-center gap-2">
-          <Input
-            aria-label="요청 입실 시각"
-            placeholder="입실 HH:MM"
-            inputMode="numeric"
-            maxLength={5}
-            value={entry}
-            onChange={(e) => setEntry(e.target.value)}
-            className="w-28 text-center tabular-nums"
-          />
-          <span className="text-muted-foreground">~</span>
-          <Input
-            aria-label="요청 퇴실 시각"
-            placeholder="퇴실 HH:MM"
-            inputMode="numeric"
-            maxLength={5}
-            value={exit}
-            onChange={(e) => setExit(e.target.value)}
-            className="w-28 text-center tabular-nums"
-          />
-        </span>
+      <PanelRow label="요청 출결" help="출석·결석은 하나만, 지각·외출·조퇴는 함께 고를 수 있어요.">
+        <CodePicker value={codes} onChange={setCodes} />
       </PanelRow>
       <PanelRow label="근거 히스토리" help="같은 날 확인을 기다리는 히스토리를 함께 근거로 고를 수 있어요." top="text">
         <span role="group" aria-label="근거 히스토리" className="flex flex-wrap gap-1.5">
@@ -530,16 +467,6 @@ function CorrectionFields({
         </span>
       </PanelRow>
       {reason}
-      <PanelRow label="메모 (선택)" help="운영진만 보는 메모예요. 수강생 DM에는 들어가지 않아요." top>
-        <Textarea
-          aria-label="운영진 메모"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          maxLength={1000}
-          rows={2}
-          placeholder="운영진끼리 남길 말"
-        />
-      </PanelRow>
     </div>
   );
 }

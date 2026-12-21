@@ -51,16 +51,38 @@ export const CORRECTION_STATUS: Record<CorrectionStatus, { label: string; varian
 };
 
 /** 요청 출결 (HRD 코드) */
+/** HRD-Net 출결 코드 (백엔드 `CODE_NAMES`와 같다) */
 export const CORRECTION_CODES: { value: CorrectionCode; label: string }[] = [
   { value: "01", label: "출석" },
-  { value: "02", label: "지각" },
-  { value: "03", label: "외출" },
-  { value: "04", label: "조퇴" },
-  { value: "05", label: "결석" },
+  { value: "02", label: "결석" },
+  { value: "03", label: "지각" },
+  { value: "04", label: "외출" },
+  { value: "05", label: "조퇴" },
 ];
+
+/** 다른 출결과 함께 고를 수 없는 코드: 출석·결석 (T71) */
+const SOLE_CODES: readonly string[] = ["01", "02"];
 
 export function codeLabel(code: string): string {
   return CORRECTION_CODES.find((c) => c.value === code)?.label ?? code;
+}
+
+/** 요청 출결 이름: '지각·조퇴' */
+export function codesLabel(codes: readonly string[]): string {
+  return codes.map(codeLabel).join("·");
+}
+
+/** 요청 출결 배지 색: 하나면 그 출결 색, 여럿(지각·외출·조퇴)이면 경고 */
+export function codesVariant(codes: readonly string[]): Variant {
+  return codes.length === 1 ? hrdVariant(codeLabel(codes[0] ?? "")) : "warning";
+}
+
+/** 요청 출결 고르기: 출석·결석은 그것만, 지각·외출·조퇴는 켜고 끄며 함께 (코드 순) */
+export function toggleCode(codes: readonly CorrectionCode[], code: CorrectionCode): CorrectionCode[] {
+  if (SOLE_CODES.includes(code)) return [code];
+  const rest = codes.filter((c) => !SOLE_CODES.includes(c));
+  const next = rest.includes(code) ? rest.filter((c) => c !== code) : [...rest, code];
+  return next.sort();
 }
 
 /** HRD 출결 이름 배지 색 */

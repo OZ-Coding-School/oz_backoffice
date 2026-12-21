@@ -19,7 +19,8 @@ import {
   HISTORY_TYPE,
   barStyle,
   checkBadge,
-  codeLabel,
+  codesLabel,
+  codesVariant,
   historyLines,
   hrdVariant,
   markStyle,
@@ -538,29 +539,25 @@ function BreakTable({ breaks, onOpen }: { breaks: DayBreak[]; onOpen: (historyId
   );
 }
 
-function requestedTime(c: Correction): string {
-  const parts = [
-    c.requested_entry_minute !== null ? `입실 ${minuteLabel(c.requested_entry_minute)}` : null,
-    c.requested_exit_minute !== null ? `퇴실 ${minuteLabel(c.requested_exit_minute)}` : null,
-  ].filter(Boolean);
-  return parts.join(" · ") || "—";
-}
-
 function CorrectionTable({ items, onOpen }: { items: Correction[]; onOpen: (id: string) => void }) {
   if (!items.length) return <Empty title="출결 정정 기록이 없어요" />;
   return (
-    <Table head={["요청 출결", "요청 시각", "근거 히스토리", "상태", "남긴 사람"]}>
+    <Table head={["요청 출결", "사유", "근거 히스토리", "상태", "남긴 사람"]}>
       {items.map((c) => {
         const status = CORRECTION_STATUS[c.status];
         return (
           <tr key={c.id} className="relative transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50">
-            <td className={cn(TD, "w-28")}>
-              <RowOpen label={`${codeLabel(c.requested_code)} 정정 열기`} onClick={() => onOpen(c.id)}>
-                <Badge variant={hrdVariant(codeLabel(c.requested_code))}>{codeLabel(c.requested_code)}</Badge>
+            <td className={cn(TD, "w-36")}>
+              <RowOpen label={`${codesLabel(c.requested_codes)} 정정 열기`} onClick={() => onOpen(c.id)}>
+                <Badge variant={codesVariant(c.requested_codes)}>{codesLabel(c.requested_codes)}</Badge>
               </RowOpen>
             </td>
-            <td className={cn(TD, "w-40 text-body-sm text-foreground tabular-nums")}>{requestedTime(c)}</td>
-            <td className={cn(TD, "text-body-sm text-foreground")}>{c.history_ids.length}건</td>
+            <td className={cn(TD, "max-w-0 text-body-sm text-foreground")}>
+              <span className="block truncate" title={c.reason}>
+                {c.reason}
+              </span>
+            </td>
+            <td className={cn(TD, "w-28 text-body-sm text-foreground")}>{c.history_ids.length}건</td>
             <td className={cn(TD, "w-28")}>
               <Badge variant={status.variant}>{status.label}</Badge>
             </td>

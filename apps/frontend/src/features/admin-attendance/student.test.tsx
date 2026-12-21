@@ -8,7 +8,17 @@ import { apiUrl, errorBody } from "@/mocks/api";
 import { server } from "@/mocks/node";
 import { renderRoute } from "@/test/render";
 
-import { calendarWeeks, checkActions, monthOf, shiftDay, shiftMonth } from "./student";
+import {
+  CORRECTION_CODES,
+  calendarWeeks,
+  checkActions,
+  codesLabel,
+  codesVariant,
+  monthOf,
+  shiftDay,
+  shiftMonth,
+  toggleCode,
+} from "./student";
 import type { History, HistoryDetail, MonthDay, StudentDay, StudentMonth } from "./student-api";
 
 const ADMIN = makeMe({ name: "김운영", account_type: "STAFF", is_super_admin: false });
@@ -312,8 +322,23 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
 
     const panel = await screen.findByRole("dialog");
     await user.click(await within(panel).findByRole("radio", { name: /출결 정정 완료/ }));
-    await user.click(within(panel).getByRole("radio", { name: "외출" }));
-    await user.type(within(panel).getByRole("textbox", { name: "요청 퇴실 시각" }), "18:50");
+    const codes = within(panel).getByRole("group", { name: "요청 출결" });
+    const pick = (name: string) => user.click(within(codes).getByRole("button", { name }));
+    const pressed = () =>
+      within(codes)
+        .getAllByRole("button", { pressed: true })
+        .map((b) => b.textContent);
+    // 지각·외출·조퇴는 함께, 출석·결석은 혼자만
+    await pick("조퇴");
+    await pick("지각");
+    expect(pressed()).toEqual(["지각", "조퇴"]);
+    await pick("출석");
+    expect(pressed()).toEqual(["출석"]);
+    await pick("지각");
+    await pick("조퇴");
+    expect(pressed()).toEqual(["지각", "조퇴"]);
+    expect(within(panel).queryByRole("textbox", { name: "요청 퇴실 시각" })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("textbox", { name: "운영진 메모" })).not.toBeInTheDocument();
     await user.type(within(panel).getByRole("textbox", { name: "사유" }), "병원 진료");
     expect(panel).toHaveTextContent("수강생에게 출결 정정 DM이 가요");
     await user.click(within(panel).getByRole("button", { name: "출결 정정 남기기" }));
@@ -321,11 +346,8 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
     expect(await within(panel).findByRole("alert")).toHaveTextContent("출결 정정은 과정 운영매니저만 할 수 있어요.");
     expect(posted.correction).toEqual({
       history_ids: [H1],
-      requested_code: "03",
-      requested_entry_minute: null,
-      requested_exit_minute: 1130,
+      requested_codes: ["03", "05"],
       reason: "병원 진료",
-      memo: null,
     });
   });
 
@@ -337,6 +359,27 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
 });
 
 describe("수강생 출결 상세 도우미", () => {
+  it("요청 출결은 HRD 코드대로, 출석·결석은 혼자만 고른다", () => {
+    expect(CORRECTION_CODES.map((c) => `${c.value} ${c.label}`)).toEqual([
+      "01 출석",
+      "02 결석",
+      "03 지각",
+      "04 외출",
+      "05 조퇴",
+    ]);
+    expect(toggleCode([], "05")).toEqual(["05"]);
+    expect(toggleCode(["05"], "03")).toEqual(["03", "05"]);
+    expect(toggleCode(["03", "05"], "05")).toEqual(["03"]);
+    expect(toggleCode(["03"], "03")).toEqual([]);
+    expect(toggleCode(["03", "04"], "02")).toEqual(["02"]);
+    expect(toggleCode(["02"], "02")).toEqual(["02"]);
+    expect(toggleCode(["01"], "04")).toEqual(["04"]);
+    expect(codesLabel(["03", "04", "05"])).toBe("지각·외출·조퇴");
+    expect(codesVariant(["01"])).toBe("success");
+    expect(codesVariant(["02"])).toBe("destructive");
+    expect(codesVariant(["03", "05"])).toBe("warning");
+  });
+
   it("처리 선택지는 유형과 구간에 따른다", () => {
     expect(checkActions(history())).toEqual(["NO_ACTION", "BREAK"]);
     expect(checkActions(history({ interval: { ...history().interval!, ended_at: null } }))).toEqual(["NO_ACTION"]);
