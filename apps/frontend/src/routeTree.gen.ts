@@ -68,6 +68,7 @@ import { Route as MemberMentoringRequestsRequestIdChangeRouteImport } from './ro
 import { Route as MemberMentoringReservationsRequestIdChangeRouteImport } from './routes/_member/mentoring/reservations/$requestId_.change'
 import { Route as StaffAdminAcademyStudentsIndexRouteImport } from './routes/_staff/admin/academy/students/index'
 import { Route as StaffAdminAcademyStudentsStudentIdRouteImport } from './routes/_staff/admin/academy/students/$studentId'
+import { Route as StaffAdminAttendanceStudentsStudentIdRouteImport } from './routes/_staff/admin/attendance/students/$studentId'
 import { Route as StaffAdminEducatorsMentorsIndexRouteImport } from './routes/_staff/admin/educators/mentors/index'
 import { Route as StaffAdminEducatorsMentorsMentorIdRouteImport } from './routes/_staff/admin/educators/mentors/$mentorId'
 import { Route as StaffAdminMentoringOneOnOneStudentIdRouteImport } from './routes/_staff/admin/mentoring/one-on-one_.$studentId'
@@ -402,6 +403,12 @@ const StaffAdminAcademyStudentsStudentIdRoute =
     path: '/admin/academy/students/$studentId',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffAdminAttendanceStudentsStudentIdRoute =
+  StaffAdminAttendanceStudentsStudentIdRouteImport.update({
+    id: '/admin/attendance/students/$studentId',
+    path: '/admin/attendance/students/$studentId',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffAdminEducatorsMentorsIndexRoute =
   StaffAdminEducatorsMentorsIndexRouteImport.update({
     id: '/admin/educators/mentors/',
@@ -482,6 +489,7 @@ export interface FileRoutesByFullPath {
   '/mentoring/requests/$requestId/change': typeof MemberMentoringRequestsRequestIdChangeRoute
   '/mentoring/reservations/$requestId/change': typeof MemberMentoringReservationsRequestIdChangeRoute
   '/admin/academy/students/$studentId': typeof StaffAdminAcademyStudentsStudentIdRoute
+  '/admin/attendance/students/$studentId': typeof StaffAdminAttendanceStudentsStudentIdRoute
   '/admin/educators/mentors/$mentorId': typeof StaffAdminEducatorsMentorsMentorIdRoute
   '/admin/mentoring/one-on-one/$studentId': typeof StaffAdminMentoringOneOnOneStudentIdRoute
   '/admin/mentoring/teams/$teamId': typeof StaffAdminMentoringTeamsTeamIdRoute
@@ -543,6 +551,7 @@ export interface FileRoutesByTo {
   '/mentoring/requests/$requestId/change': typeof MemberMentoringRequestsRequestIdChangeRoute
   '/mentoring/reservations/$requestId/change': typeof MemberMentoringReservationsRequestIdChangeRoute
   '/admin/academy/students/$studentId': typeof StaffAdminAcademyStudentsStudentIdRoute
+  '/admin/attendance/students/$studentId': typeof StaffAdminAttendanceStudentsStudentIdRoute
   '/admin/educators/mentors/$mentorId': typeof StaffAdminEducatorsMentorsMentorIdRoute
   '/admin/mentoring/one-on-one/$studentId': typeof StaffAdminMentoringOneOnOneStudentIdRoute
   '/admin/mentoring/teams/$teamId': typeof StaffAdminMentoringTeamsTeamIdRoute
@@ -609,6 +618,7 @@ export interface FileRoutesById {
   '/_member/mentoring/requests/$requestId_/change': typeof MemberMentoringRequestsRequestIdChangeRoute
   '/_member/mentoring/reservations/$requestId_/change': typeof MemberMentoringReservationsRequestIdChangeRoute
   '/_staff/admin/academy/students/$studentId': typeof StaffAdminAcademyStudentsStudentIdRoute
+  '/_staff/admin/attendance/students/$studentId': typeof StaffAdminAttendanceStudentsStudentIdRoute
   '/_staff/admin/educators/mentors/$mentorId': typeof StaffAdminEducatorsMentorsMentorIdRoute
   '/_staff/admin/mentoring/one-on-one_/$studentId': typeof StaffAdminMentoringOneOnOneStudentIdRoute
   '/_staff/admin/mentoring/teams_/$teamId': typeof StaffAdminMentoringTeamsTeamIdRoute
@@ -672,6 +682,7 @@ export interface FileRouteTypes {
     | '/mentoring/requests/$requestId/change'
     | '/mentoring/reservations/$requestId/change'
     | '/admin/academy/students/$studentId'
+    | '/admin/attendance/students/$studentId'
     | '/admin/educators/mentors/$mentorId'
     | '/admin/mentoring/one-on-one/$studentId'
     | '/admin/mentoring/teams/$teamId'
@@ -733,6 +744,7 @@ export interface FileRouteTypes {
     | '/mentoring/requests/$requestId/change'
     | '/mentoring/reservations/$requestId/change'
     | '/admin/academy/students/$studentId'
+    | '/admin/attendance/students/$studentId'
     | '/admin/educators/mentors/$mentorId'
     | '/admin/mentoring/one-on-one/$studentId'
     | '/admin/mentoring/teams/$teamId'
@@ -798,6 +810,7 @@ export interface FileRouteTypes {
     | '/_member/mentoring/requests/$requestId_/change'
     | '/_member/mentoring/reservations/$requestId_/change'
     | '/_staff/admin/academy/students/$studentId'
+    | '/_staff/admin/attendance/students/$studentId'
     | '/_staff/admin/educators/mentors/$mentorId'
     | '/_staff/admin/mentoring/one-on-one_/$studentId'
     | '/_staff/admin/mentoring/teams_/$teamId'
@@ -1228,6 +1241,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffAdminAcademyStudentsStudentIdRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/admin/attendance/students/$studentId': {
+      id: '/_staff/admin/attendance/students/$studentId'
+      path: '/admin/attendance/students/$studentId'
+      fullPath: '/admin/attendance/students/$studentId'
+      preLoaderRoute: typeof StaffAdminAttendanceStudentsStudentIdRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/admin/educators/mentors/': {
       id: '/_staff/admin/educators/mentors/'
       path: '/admin/educators/mentors'
@@ -1358,6 +1378,7 @@ interface StaffRouteChildren {
   StaffAdminSettingsHolidaysRoute: typeof StaffAdminSettingsHolidaysRoute
   StaffAdminSettingsIntegrationsRoute: typeof StaffAdminSettingsIntegrationsRoute
   StaffAdminAcademyStudentsStudentIdRoute: typeof StaffAdminAcademyStudentsStudentIdRoute
+  StaffAdminAttendanceStudentsStudentIdRoute: typeof StaffAdminAttendanceStudentsStudentIdRoute
   StaffAdminEducatorsMentorsMentorIdRoute: typeof StaffAdminEducatorsMentorsMentorIdRoute
   StaffAdminMentoringOneOnOneStudentIdRoute: typeof StaffAdminMentoringOneOnOneStudentIdRoute
   StaffAdminMentoringTeamsTeamIdRoute: typeof StaffAdminMentoringTeamsTeamIdRoute
@@ -1395,6 +1416,8 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffAdminSettingsIntegrationsRoute: StaffAdminSettingsIntegrationsRoute,
   StaffAdminAcademyStudentsStudentIdRoute:
     StaffAdminAcademyStudentsStudentIdRoute,
+  StaffAdminAttendanceStudentsStudentIdRoute:
+    StaffAdminAttendanceStudentsStudentIdRoute,
   StaffAdminEducatorsMentorsMentorIdRoute:
     StaffAdminEducatorsMentorsMentorIdRoute,
   StaffAdminMentoringOneOnOneStudentIdRoute:

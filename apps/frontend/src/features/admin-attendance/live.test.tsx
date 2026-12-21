@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 
@@ -9,6 +9,7 @@ import { server } from "@/mocks/node";
 import { renderRoute } from "@/test/render";
 
 import type { AttendanceLive, LiveStudent } from "./api";
+import { TodayCard } from "./components/today-card";
 import { statusDetail } from "./live";
 
 const ADMIN = makeMe({ name: "김관리", account_type: "STAFF", is_super_admin: false });
@@ -166,8 +167,10 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
     expect(within(today).getByText("지금 수업 중")).toBeInTheDocument();
     expect(within(today).getByText("14:32 · 종료까지 4시간 18분")).toBeInTheDocument();
     const marks = within(today).getByRole("list", { name: "오늘 기준 시각" });
-    expect(marks).toHaveTextContent("ZEP 입실 마감 10:10");
-    expect(marks).toHaveTextContent("HRD 지각 10:11");
+    // ZEP 미입실 유예 0분이면 HRD 입실 마감과 같아 하나로 (T73)
+    expect(marks).toHaveTextContent("HRD·ZEP 입실 마감 10:10");
+    expect(marks).not.toHaveTextContent("HRD 지각");
+    expect(marks).toHaveTextContent("퇴실 시작 18:40");
     expect(marks).toHaveTextContent("퇴실 마감 19:50");
 
     const summary = screen.getByRole("region", { name: "요약" });
@@ -186,6 +189,10 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
     expect(rows[2]).toHaveTextContent("ZEP 닉네임 확인 필요");
     expect(rows[2]).toHaveTextContent("Discord ID 확인 필요");
     expect(within(rows[2]!).getAllByText("미확인")).toHaveLength(4);
+    expect(within(rows[0]!).getByRole("link", { name: "김하늘" })).toHaveAttribute(
+      "href",
+      `/admin/attendance/students/${encodeURIComponent("김하늘")}?cohort=c8`,
+    );
     expect(screen.getByRole("link", { name: /실시간 현황/ })).toBeInTheDocument();
   });
 
@@ -244,5 +251,15 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
     // HRD-Net 입실이 없으면 ZEP 기록과 상관없이 결석 (T72)
     expect(statusDetail(student("c", { status: "HRD_ABSENT" }), LIVE.today.now)).toBe("종료까지 HRD-Net 입실 없음");
     expect(statusDetail(student("d", { status: "HRD_NOT_ENTERED" }), LIVE.today.now)).toBe("HRD-Net 입실 QR 없음");
+  });
+});
+
+describe("오늘 일정 입실 마감 표지", () => {
+  it("ZEP 미입실 유예가 있으면 HRD 입실 마감과 ZEP 입실 마감을 따로 보여 준다", () => {
+    render(<TodayCard today={{ ...LIVE.today, schedule: { ...LIVE.today.schedule, zep_late_from: "10:16" } }} />);
+    const marks = screen.getByRole("list", { name: "오늘 기준 시각" });
+    expect(marks).toHaveTextContent("HRD 입실 마감 10:10");
+    expect(marks).toHaveTextContent("ZEP 입실 마감 10:15");
+    expect(marks).not.toHaveTextContent("HRD·ZEP");
   });
 });

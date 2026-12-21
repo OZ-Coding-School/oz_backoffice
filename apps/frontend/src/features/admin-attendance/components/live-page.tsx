@@ -275,7 +275,7 @@ function StudentTable({
           </thead>
           <tbody className="divide-y divide-border">
             {rows.map((s) => (
-              <StudentRow key={s.student_id} s={s} now={data.today.now} />
+              <StudentRow key={s.student_id} s={s} now={data.today.now} cohortId={cohortId} />
             ))}
           </tbody>
         </table>
@@ -315,17 +315,27 @@ function TimePair({ label, at }: { label: string; at: string | null }) {
   );
 }
 
-function StudentRow({ s, now }: { s: LiveStudent; now: string }) {
+function StudentRow({ s, now, cohortId }: { s: LiveStudent; now: string; cohortId: string }) {
   const status = STATUS[s.status];
   const detail = statusDetail(s, now);
   const chips = noteChips(s);
   const paused = s.status === "PAUSED";
   const ratio = s.break_limit_minutes ? s.break_minutes / s.break_limit_minutes : 0;
   return (
-    <tr className="align-middle">
+    <tr className="relative align-middle transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50">
       <td className="py-3 pr-3 pl-4">
         <Two
-          top={<span className="truncate text-body-strong text-foreground">{s.name}</span>}
+          top={
+            // 행 전체를 누르면 수강생 출결 상세 (F170 ④): 링크를 행 크기로 늘린다
+            <Link
+              to="/admin/attendance/students/$studentId"
+              params={{ studentId: s.student_id }}
+              search={{ cohort: cohortId }}
+              className="truncate text-body-strong text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+            >
+              {s.name}
+            </Link>
+          }
           bottom={<Sub>{s.zep_nickname ?? "닉네임 없음"}</Sub>}
         />
       </td>
