@@ -121,6 +121,13 @@ class FakeDirectory:
     async def user_names(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
         return {CHECKER: "김조교"} if CHECKER in user_ids else {}
 
+    async def staff_member(self, user_id: uuid.UUID) -> AlertStaffMember | None:
+        if user_id != CHECKER:
+            return None
+        return AlertStaffMember(
+            employee_id=uuid.uuid4(), name="김조교", slack_member_id="U-CHECKER"
+        )
+
 
 @dataclass
 class FakePoster:
@@ -213,9 +220,10 @@ async def test_sends_to_bootcamp_channel_with_assistant_tags_and_link() -> None:
     assert summary.results == {"SENT": 1}
     ((channel, text, blocks),) = world.poster.posts
     assert channel == "C-ALERT"
-    assert text == "ZEP 입실 지연 · AI 개발 7기 | 홍길동"
-    assert blocks[0]["text"]["text"] == "🟠 *ZEP 입실 지연*  <@U1>"  # 매니저는 태그 안 함
-    assert blocks[1]["text"]["text"] == "*AI 개발 7기 | 홍길동*"
+    assert text == "ZEP 입실 지연 알림 | AI 개발 7기 홍길동"
+    head, target, _ = blocks[0]["text"]["text"].split("\n")
+    assert head == "⚠️ *ZEP 입실 지연 알림*  <@U1>"  # 매니저는 태그 안 함
+    assert target == "*AI 개발 7기 홍길동*"
     assert world.poster.colors == [PENDING_COLOR]
     assert blocks[-1]["elements"][-1]["url"] == (
         f"https://bo.example/admin/attendance/students/{record.student_id}"
@@ -238,8 +246,9 @@ async def test_already_processed_is_sent_with_processed_line() -> None:
     )
     await world.sender().run()
     ((_, _, blocks),) = world.poster.posts
-    assert blocks[0]["text"]["text"].startswith("✅ *ZEP 입실 지연* · 처리 완료")
-    assert blocks[-2]["text"]["text"] == "*처리:* ✅ 조치 없음 · 김조교 · 12/10(목) 14:00"
+    text = blocks[0]["text"]["text"]
+    assert text.startswith("✅ *[처리완료] ZEP 입실 지연 알림*")
+    assert text.endswith("• 처리일시: 12/10(목) 14:00 (<@U-CHECKER>)")  # 처리자 Slack 태그
     assert world.poster.colors == [DONE_COLOR]
 
 

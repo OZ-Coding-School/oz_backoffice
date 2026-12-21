@@ -21,7 +21,11 @@ from datetime import date, timedelta
 from typing import Protocol
 
 from app.contexts.attendance.application.roster import RosterStudent
-from app.contexts.attendance.application.settings_service import AlertStaff, AttendanceCohort
+from app.contexts.attendance.application.settings_service import (
+    AlertStaff,
+    AlertStaffMember,
+    AttendanceCohort,
+)
 from app.contexts.attendance.domain.alerts import AlertContext, SlackMessage, history_url, render
 from app.contexts.attendance.domain.delivery import (
     BATCH_SIZE,
@@ -65,6 +69,10 @@ class AlertDirectory(Protocol):
     async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]: ...
 
     async def user_names(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]: ...
+
+    async def staff_member(self, user_id: uuid.UUID) -> AlertStaffMember | None:
+        """처리자 직원 정보 (Slack 멤버 ID 태그용). 직원이 아니면 None."""
+        ...
 
 
 class SummaryDirectory(Protocol):
@@ -168,8 +176,10 @@ class AlertSender:
         return cache[cohort_id]
 
     async def _message(self, history: HistoryRecord, info: _CohortInfo) -> SlackMessage:
-        checker = None
+        checker = checker_slack = None
         if history.checked_by is not None:
+            member = await self._directory.staff_member(history.checked_by)
+            checker_slack = member.slack_member_id if member else None
             checker = (await self._directory.user_names({history.checked_by})).get(
                 history.checked_by
             )
@@ -185,6 +195,7 @@ class AlertSender:
                 assistant_slack_ids=info.assistant_slack_ids,
                 detail_url=history_url(self._frontend, history),
                 checked_by_name=checker,
+                checked_by_slack_id=checker_slack,
             )
         )
 

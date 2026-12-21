@@ -12,9 +12,8 @@ from app.contexts.attendance.domain.alerts import (
     PENDING_COLOR,
     AlertContext,
     alert_delivery_id,
-    evidence,
     history_url,
-    processed_line,
+    reason,
     render,
     title,
 )
@@ -110,98 +109,59 @@ def test_title_counts_month_order_for_break_over_limit() -> None:
     assert title(history(HistoryType.EARLY_EXIT)) == "조기 퇴실"
 
 
-def test_evidence_lines() -> None:
-    assert evidence(history(HistoryType.ZEP_LATE_ENTRY), 10) == (
-        "12/10(목) 14:05 · 이 시각까지 ZEP 입실·카메라 ON이 없음"
+def lines(record: HistoryRecord, **values: object) -> list[str]:
+    message = render(context(record, **values))
+    text: str = message.blocks[0]["text"]["text"]
+    return text.split("\n")
+
+
+def test_reason_lines() -> None:
+    assert reason(history(HistoryType.ZEP_LATE_ENTRY), 10) == (
+        "12/10(목) 14:05까지 ZEP 입실·카메라 ON 없음"
     )
     closed = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13, 50), 15, seq=2))
-    assert evidence(closed, 10) == "12/10(목) 14:05 · 카메라 OFF 13:50~14:05 (15분) / 제한 10분"
+    assert reason(closed, 25) == "12/10(목) 13:50~14:05 카메라 꺼짐 (회당 휴식 제한 25분)"
     still = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13, 50), 15, open_=True, seq=2))
-    assert evidence(still, 10) == "12/10(목) 14:05 · 카메라 OFF 13:50부터 / 제한 10분"
-    exit_row = row(kst(13, 30), 20, BreakKind.ZEP_EXIT)
-    assert evidence(history(HistoryType.REENTRY, exit_row), 10) == (
-        "12/10(목) 14:05 · ZEP 퇴장 13:30 → 재입장 13:50 (20분)"
-    )
+    assert reason(still, 25) == "12/10(목) 13:50부터 카메라 꺼짐 (회당 휴식 제한 25분)"
+    away = history(HistoryType.EXIT_OVER_LIMIT, row(kst(13, 30), 20, BreakKind.ZEP_EXIT))
+    assert reason(away, 20) == "12/10(목) 13:30~13:50 ZEP 퇴장 (회당 휴식 제한 20분)"
     early = history(HistoryType.EARLY_EXIT, row(kst(16), 0, BreakKind.ZEP_EXIT, open_=True))
-    assert evidence(early, 10) == "12/10(목) 14:05 · 16:00 ZEP 퇴장 후 돌아오지 않음"
-    assert evidence(history(HistoryType.DAILY_BREAK_EXCEEDED), 10) == (
-        "12/10(목) 14:05 · 오늘 휴식 합계가 하루 총량을 넘음"
+    assert reason(early, 10) == "12/10(목) 16:00 ZEP 퇴장 후 돌아오지 않음"
+    assert reason(history(HistoryType.DAILY_BREAK_EXCEEDED), 10) == (
+        "12/10(목) 14:05 오늘 휴식 합계가 하루 총량을 넘음"
     )
-    away = history(HistoryType.EXIT_OVER_LIMIT, row(kst(13, 30), 0, BreakKind.ZEP_EXIT, open_=True))
-    assert evidence(away, 20) == "12/10(목) 14:05 · ZEP 퇴실 13:30부터 / 제한 20분"
-    warned_exit = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13, 30), 30, BreakKind.ZEP_EXIT))
-    assert evidence(warned_exit, 20) == "12/10(목) 14:05 · ZEP 퇴실 13:30~14:00 (30분) / 제한 20분"
-    assert evidence(history(HistoryType.LOW_PARTICIPATION), 10) == (
-        "12/10(목) 14:05 · 미참여 시간이 소정 훈련 시간의 절반을 넘음"
+    assert reason(history(HistoryType.LOW_PARTICIPATION), 10) == (
+        "12/10(목) 14:05 미참여 시간이 소정 훈련 시간의 절반을 넘음"
     )
 
 
-def test_processed_lines() -> None:
-    pending = history(HistoryType.ZEP_LATE_ENTRY)
-    assert processed_line(pending, None) is None
-    done = {"check_status": CheckStatus.DONE, "checked_at": kst(15, 30)}
-    no_fix = history(HistoryType.ZEP_LATE_ENTRY, check_result=CheckResult.NO_CORRECTION, **done)
-    assert processed_line(no_fix, "김조교") == "✅ 조치 없음 · 김조교 · 12/10(목) 15:30"
-    asked = history(HistoryType.EARLY_EXIT, check_result=CheckResult.CORRECTION_REQUESTED, **done)
-    assert processed_line(asked, None) == "📝 출결 정정 완료 · 운영진 · 12/10(목) 15:30"
-    fixed = {"check_result": CheckResult.NO_CORRECTION, **done}
-    counted = row(kst(13, 30), 30, BreakKind.ZEP_EXIT, counted=True)
-    rest = history(HistoryType.EXIT_OVER_LIMIT, counted, **fixed)
-    assert processed_line(rest, "김조교") == "☕ 휴식으로 처리 · 김조교 · 12/10(목) 15:30"
-    warned = row(kst(13, 30), 30, BreakKind.ZEP_EXIT, counted=True, seq=1)
-    warn = history(HistoryType.EXIT_OVER_LIMIT, warned, **fixed)
-    assert (
-        processed_line(warn, "김조교") == "☕ 휴식으로 처리 + 경고 1회 · 김조교 · 12/10(목) 15:30"
-    )
-    away = history(HistoryType.EXIT_OVER_LIMIT, row(kst(13, 30), 30, BreakKind.ZEP_EXIT), **fixed)
-    assert (
-        processed_line(away, "김조교")
-        == "✅ 조치 없음 (휴식에 넣지 않음) · 김조교 · 12/10(목) 15:30"
-    )
-    keep = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13), 25, seq=1), **fixed)
-    assert processed_line(keep, "김조교") == "✅ 조치 없음 (경고 유지) · 김조교 · 12/10(목) 15:30"
-    cancel = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13), 25, canceled=True), **fixed)
-    assert processed_line(cancel, "김조교") == "↩️ 경고 취소 · 김조교 · 12/10(목) 15:30"
-    followed = history(
-        HistoryType.EXIT_OVER_LIMIT,
-        row(kst(17), 110, BreakKind.ZEP_EXIT),
-        check_result=CheckResult.EARLY_EXIT_FOLLOWED,
-        **done,
-    )
-    assert processed_line(followed, None) == "➡️ 조기 퇴실로 이어짐 · 12/10(목) 15:30"
-
-
-def test_render_pending_is_orange_card_with_tags_and_primary_link() -> None:
-    record = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13, 50), 15, seq=4))
+def test_render_pending_is_orange_with_tags_target_and_primary_link() -> None:
+    record = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13, 50), 15, seq=3))
     message = render(context(record))
     assert message.color == PENDING_COLOR
-    assert message.text == "1회 휴식 초과 (이번 달 4번째) · AI 개발 7기 | 홍길동"
-    texts = [b["text"]["text"] for b in message.blocks if b["type"] == "section"]
-    assert texts == [
-        "🟠 *1회 휴식 초과 (이번 달 4번째)*  <@U1> <@U2>",
-        "*AI 개발 7기 | 홍길동*",
-        "*카메라 OFF:* 13:50~14:05 (15분) / 제한 10분",
+    assert message.text == "휴식 초과 알림 | AI 개발 7기 홍길동"
+    assert lines(record) == [
+        "⚠️ *휴식 초과 알림*  <@U1> <@U2>",
+        "*AI 개발 7기 홍길동*",
+        "• 12월 경고 누적: 3회",
+        "• 사유: 12/10(목) 13:50~14:05 카메라 꺼짐 (회당 휴식 제한 10분)",
     ]
-    assert message.blocks[2] == {
-        "type": "context",
-        "elements": [{"type": "mrkdwn", "text": "12/10(목) 14:05"}],
-    }
-    actions = message.blocks[-1]
-    assert actions["type"] == "actions"
-    (link,) = actions["elements"]  # 처리 버튼 없이 상세 보기 링크만 (T70)
+    assert len(message.blocks) == 2  # 한 블록 + 버튼 (Slack '더 보기'로 접히지 않게)
+    (link,) = message.blocks[-1]["elements"]  # 처리 버튼 없이 상세 보기 링크만 (T70)
     assert link["text"]["text"] == "상세 보기 ↗"
     assert link["style"] == "primary"
     assert link["url"] == "https://bo.example/admin/attendance/students/1?history=1"
 
 
-def test_render_evidence_label_for_other_types() -> None:
-    message = render(context(history(HistoryType.ZEP_LATE_ENTRY), assistant_slack_ids=[]))
-    texts = [b["text"]["text"] for b in message.blocks if b["type"] == "section"]
-    assert texts[0] == "🟠 *ZEP 입실 지연*"
-    assert texts[-1] == "*내용:* 이 시각까지 ZEP 입실·카메라 ON이 없음"
-    exit_row = row(kst(13, 30), 20, BreakKind.ZEP_EXIT)
-    away = render(context(history(HistoryType.EXIT_OVER_LIMIT, exit_row)))
-    assert away.blocks[3]["text"]["text"] == "*ZEP 퇴실:* 13:30~13:50 (20분) / 제한 10분"
+def test_month_count_only_for_break_over_limit() -> None:
+    canceled = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13), 25, canceled=True))
+    assert lines(canceled)[2] == "• 12월 경고 누적: 경고 취소"
+    late = lines(history(HistoryType.ZEP_LATE_ENTRY), assistant_slack_ids=[])
+    assert late == [
+        "⚠️ *ZEP 입실 지연 알림*",
+        "*AI 개발 7기 홍길동*",
+        "• 사유: 12/10(목) 14:05까지 ZEP 입실·카메라 ON 없음",
+    ]
 
 
 def test_history_url_opens_student_day() -> None:
@@ -212,20 +172,28 @@ def test_history_url_opens_student_day() -> None:
     )
 
 
-def test_render_processed_is_green_with_done_line() -> None:
-    record = history(
-        HistoryType.ZEP_LATE_ENTRY,
-        check_status=CheckStatus.DONE,
-        check_result=CheckResult.NO_CORRECTION,
-        checked_at=kst(15),
-    )
-    message = render(context(record, checked_by_name="김조교"))
+def test_render_processed_is_green_with_processed_at() -> None:
+    done = {
+        "check_status": CheckStatus.DONE,
+        "check_result": CheckResult.NO_CORRECTION,
+        "checked_at": kst(15, 30),
+    }
+    record = history(HistoryType.ZEP_LATE_ENTRY, **done)
+    message = render(context(record, checked_by_name="김조교", checked_by_slack_id="U7"))
     assert message.color == DONE_COLOR
-    texts = [b["text"]["text"] for b in message.blocks if b["type"] == "section"]
-    assert texts[0] == "✅ *ZEP 입실 지연* · 처리 완료  <@U1> <@U2>"
-    assert texts[-1] == "*처리:* ✅ 조치 없음 · 김조교 · 12/10(목) 15:00"
+    assert message.text == "[처리완료] ZEP 입실 지연 알림 | AI 개발 7기 홍길동"
+    text = lines(record, checked_by_name="김조교", checked_by_slack_id="U7")
+    assert text[0] == "✅ *[처리완료] ZEP 입실 지연 알림*  <@U1> <@U2>"
+    assert text[-1] == "• 처리일시: 12/10(목) 15:30 (<@U7>)"
     (link,) = message.blocks[-1]["elements"]
     assert "style" not in link  # 처리 뒤에는 기본색
+    assert lines(record, checked_by_name="김조교")[-1] == "• 처리일시: 12/10(목) 15:30 (김조교)"
+    followed = history(
+        HistoryType.EXIT_OVER_LIMIT,
+        row(kst(17), 110, BreakKind.ZEP_EXIT),
+        **(done | {"check_result": CheckResult.EARLY_EXIT_FOLLOWED}),
+    )
+    assert lines(followed)[-1] == "• 처리일시: 12/10(목) 15:30 (조기 퇴실로 이어짐)"
 
 
 def test_summary_caps_students_and_counts_rest() -> None:
