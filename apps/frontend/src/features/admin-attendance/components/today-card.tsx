@@ -35,11 +35,26 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
     { from: m.checkout, to: m.deadline, label: "퇴실", tone: "checkout" },
     { from: m.deadline, to: DAY, label: "일정 외 시간", tone: "off" },
   ].filter((g) => g.to > g.from);
-  // ZEP 입실 마감은 '마감'이라 그 시각 1분 전까지 (10:11부터 지연이면 10:10)
+  // 입실 마감은 '마감'이라 지각·지연이 시작되는 분의 1분 전까지 (10:11부터 지각이면 10:10:59까지 → 10:10)
+  // ZEP 미입실 유예는 HRD 입실 마감에서 세므로(T73) 유예가 0분이면 두 마감이 같아 하나로 합친다
   const zepDeadline = m.zep - 1;
+  const hrdDeadline = m.late - 1;
+  const entryMarkers =
+    zepDeadline === hrdDeadline
+      ? [
+          {
+            at: hrdDeadline,
+            label: `HRD·ZEP 입실 마감 ${minuteLabel(hrdDeadline)}`,
+            tone: "destructive",
+            align: "center",
+          },
+        ]
+      : [
+          { at: hrdDeadline, label: `HRD 입실 마감 ${minuteLabel(hrdDeadline)}`, tone: "destructive", align: "end" },
+          { at: zepDeadline, label: `ZEP 입실 마감 ${minuteLabel(zepDeadline)}`, tone: "destructive", align: "start" },
+        ];
   const markers = [
-    { at: zepDeadline, label: `ZEP 입실 마감 ${minuteLabel(zepDeadline)}`, tone: "destructive", align: "end" },
-    { at: m.late, label: `HRD 지각 ${s.late_entry_from}`, tone: "destructive", align: "start" },
+    ...entryMarkers,
     ...(today.monitoring_day ? [{ at: now, label: `지금 ${hhmm(today.now)}`, tone: "now", align: "center" }] : []),
     { at: m.checkout, label: `퇴실 시작 ${s.normal_checkout_from}`, tone: "warning", align: "end" },
     { at: m.deadline, label: `퇴실 마감 ${s.checkout_deadline}`, tone: "warning", align: "center" },
