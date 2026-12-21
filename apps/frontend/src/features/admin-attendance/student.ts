@@ -230,7 +230,7 @@ export function timelineRange(day: StudentDay): { from: number; to: number; hour
   return { from, to, hours };
 }
 
-/** 일정 줄: 수업 전 · 수업 · 점심 · 수업 · 퇴실 */
+/** 일정 줄: 수업 전 · 수업 · 점심 · 수업 · 퇴실(정상 퇴실 시작부터) */
 export function scheduleBars(day: StudentDay): (Bar & { kind: "before" | "class" | "lunch" | "checkout" })[] {
   const s = day.schedule;
   const m = (t: string) => toMinute(t);
@@ -238,8 +238,9 @@ export function scheduleBars(day: StudentDay): (Bar & { kind: "before" | "class"
     { kind: "before" as const, from: m(s.watch_start), to: m(s.start), label: "수업 전" },
     { kind: "class" as const, from: m(s.start), to: m(s.lunch_start), label: "수업" },
     { kind: "lunch" as const, from: m(s.lunch_start), to: m(s.lunch_end), label: "점심" },
-    { kind: "class" as const, from: m(s.lunch_end), to: m(s.end), label: "수업" },
-    { kind: "checkout" as const, from: m(s.end), to: m(s.checkout_deadline), label: "퇴실" },
+    // 퇴실 QR은 종료 10분 전부터 정상이라 퇴실 구간은 그때부터
+    { kind: "class" as const, from: m(s.lunch_end), to: m(s.normal_checkout_from), label: "수업" },
+    { kind: "checkout" as const, from: m(s.normal_checkout_from), to: m(s.checkout_deadline), label: "퇴실" },
   ].filter((b) => b.to > b.from);
 }
 

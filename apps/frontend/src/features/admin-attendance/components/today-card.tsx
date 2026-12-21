@@ -20,6 +20,7 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
     lunchStart: toMinute(s.lunch_start),
     lunchEnd: toMinute(s.lunch_end),
     end: toMinute(s.end),
+    checkout: toMinute(s.normal_checkout_from),
     deadline: toMinute(s.checkout_deadline),
   };
   const phase = PHASE[today.phase];
@@ -29,8 +30,9 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
     { from: m.watch, to: m.start, label: "수업 전", tone: "before" },
     { from: m.start, to: m.lunchStart, label: "수업", tone: "class" },
     { from: m.lunchStart, to: m.lunchEnd, label: "점심", tone: "lunch" },
-    { from: m.lunchEnd, to: m.end, label: "수업", tone: "class" },
-    { from: m.end, to: m.deadline, label: "퇴실", tone: "checkout" },
+    // 퇴실 QR은 종료 10분 전부터 정상이라 퇴실 구간은 그때부터 (수업은 종료까지)
+    { from: m.lunchEnd, to: m.checkout, label: "수업", tone: "class" },
+    { from: m.checkout, to: m.deadline, label: "퇴실", tone: "checkout" },
     { from: m.deadline, to: DAY, label: "일정 외 시간", tone: "off" },
   ].filter((g) => g.to > g.from);
   // ZEP 입실 마감은 '마감'이라 그 시각 1분 전까지 (10:11부터 지연이면 10:10)
@@ -39,6 +41,7 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
     { at: zepDeadline, label: `ZEP 입실 마감 ${minuteLabel(zepDeadline)}`, tone: "destructive", align: "end" },
     { at: m.late, label: `HRD 지각 ${s.late_entry_from}`, tone: "destructive", align: "start" },
     ...(today.monitoring_day ? [{ at: now, label: `지금 ${hhmm(today.now)}`, tone: "now", align: "center" }] : []),
+    { at: m.checkout, label: `퇴실 시작 ${s.normal_checkout_from}`, tone: "warning", align: "end" },
     { at: m.deadline, label: `퇴실 마감 ${s.checkout_deadline}`, tone: "warning", align: "center" },
   ];
 

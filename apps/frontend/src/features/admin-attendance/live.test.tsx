@@ -168,6 +168,7 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
     const marks = within(today).getByRole("list", { name: "오늘 기준 시각" });
     expect(marks).toHaveTextContent("ZEP 입실 마감 10:10");
     expect(marks).toHaveTextContent("HRD 지각 10:11");
+    expect(marks).toHaveTextContent("퇴실 시작 18:40");
     expect(marks).toHaveTextContent("퇴실 마감 19:50");
 
     const summary = screen.getByRole("region", { name: "요약" });
