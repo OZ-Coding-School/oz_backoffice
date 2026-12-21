@@ -450,7 +450,11 @@ function HistoryTable({ items, onOpen }: { items: History[]; onOpen: (id: string
         const lines = historyLines(h);
         const badge = checkBadge(h);
         return (
-          <tr key={h.id} className="cursor-pointer hover:bg-accent/40" onClick={() => onOpen(h.id)}>
+          <tr
+            key={h.id}
+            className="cursor-pointer transition-colors hover:bg-sidebar-accent/60 dark:hover:bg-muted/50"
+            onClick={() => onOpen(h.id)}
+          >
             <td className={cn(TD, "w-20 text-body-sm text-foreground tabular-nums")}>{hhmm(h.occurred_at)}</td>
             <td className={cn(TD, "w-44 text-body-strong text-foreground")}>{HISTORY_TYPE[h.type]}</td>
             <td className={TD}>
@@ -540,7 +544,11 @@ function CorrectionTable({ items, onOpen }: { items: Correction[]; onOpen: (id: 
       {items.map((c) => {
         const status = CORRECTION_STATUS[c.status];
         return (
-          <tr key={c.id} className="cursor-pointer hover:bg-accent/40" onClick={() => onOpen(c.id)}>
+          <tr
+            key={c.id}
+            className="cursor-pointer transition-colors hover:bg-sidebar-accent/60 dark:hover:bg-muted/50"
+            onClick={() => onOpen(c.id)}
+          >
             <td className={cn(TD, "w-28")}>
               <Badge variant={hrdVariant(codeLabel(c.requested_code))}>{codeLabel(c.requested_code)}</Badge>
             </td>
