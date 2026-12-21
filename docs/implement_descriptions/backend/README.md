@@ -209,4 +209,4 @@
 | 205 | [공공데이터포털 인코딩 키도 받기](205_holiday_key_encoding.md) | 완료 (#351) |
 | 206 | [출결 실시간 현황 API (AT-14c)](206_attendance_live_status.md) | 완료 (#352) |
 | 207 | [수강생 출결 상세 API·히스토리 처리 개편 (AT-14d)](207_attendance_student_detail.md) | 완료 (#354) |
-| 208 | [출결 정정 요청 출결 여러 개·요청 시각·메모 없앰](208_attendance_correction_codes.md) | PR 진행 중 |
+| 208 | [출결 정정 요청 출결 여러 개·요청 시각·메모 없앰](208_attendance_correction_codes.md) | 완료 (#357) |

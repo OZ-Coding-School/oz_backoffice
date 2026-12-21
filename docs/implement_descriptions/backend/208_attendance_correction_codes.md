@@ -1,7 +1,7 @@
 # 208. 출결 정정 요청 출결 여러 개·요청 시각·메모 없앰
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 상태: 완료
+- 관련 PR: #357
 - 관련 결정: `docs/decisions.md` **T71** (T56 ⑤·⑦, T63 ⑦·⑬, T70 ④ 일부 변경)
 - 이전 기록: [193](193_attendance_correction.md), [207](207_attendance_student_detail.md)
 
