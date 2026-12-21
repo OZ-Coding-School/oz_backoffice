@@ -20,7 +20,7 @@ from app.contexts.attendance.domain.alerts import (
 from app.contexts.attendance.domain.enums import BreakKind, CheckResult, CheckStatus, HistoryType
 from app.contexts.attendance.domain.history_check import HistoryRecord
 from app.contexts.attendance.domain.state import IntervalRow
-from app.contexts.attendance.domain.summary import MAX_STUDENTS, SummaryContext, render_summary
+from app.contexts.attendance.domain.summary import SummaryContext, render_summary
 from app.shared.time import KST
 
 pytestmark = pytest.mark.unit
@@ -196,37 +196,42 @@ def test_render_processed_is_green_with_processed_at() -> None:
     assert lines(followed)[-1] == "• 처리일시: 12/10(목) 15:30 (조기 퇴실로 이어짐)"
 
 
-def test_summary_caps_students_and_counts_rest() -> None:
+def test_summary_counts_by_type_without_names() -> None:
     day = date(2026, 12, 9)
-    records = [
-        HistoryRecord(
+    student = uuid.uuid4()
+
+    def pending(type_: HistoryType, student_id: uuid.UUID) -> HistoryRecord:
+        return HistoryRecord(
             id=uuid.uuid4(),
             cohort_id=uuid.uuid4(),
-            student_id=uuid.uuid4(),
+            student_id=student_id,
             attend_date=day,
-            type=HistoryType.NO_PARTICIPATION,
+            type=type_,
             occurred_at=datetime(2026, 12, 9, 18, 50, tzinfo=KST),
             needs_check=True,
             check_status=CheckStatus.PENDING,
         )
-        for _ in range(MAX_STUDENTS + 2)
+
+    records = [pending(HistoryType.NO_CHECKOUT, uuid.uuid4()) for _ in range(30)] + [
+        pending(HistoryType.BREAK_OVER_LIMIT, student),
+        pending(HistoryType.EARLY_EXIT, student),
     ]
     message = render_summary(
         SummaryContext(
             day=day,
             cohort_label="AI 개발 7기",
             pending=records,
-            student_names={},
             past_pending=0,
-            break_limit_minutes=10,
-            tag_slack_ids=(),
+            tag_slack_ids=("U1",),
             histories_url="https://bo.example/h",
         )
     )
-    sections = [b for b in message.blocks if b["type"] == "section"]
-    assert len(sections) == 2 + MAX_STUDENTS
-    assert len(message.blocks) <= 50
-    notes = [b["elements"][0]["text"] for b in message.blocks if b["type"] == "context"]
-    assert notes[-1] == "외 2명은 출결 정정 화면에서 확인하세요."
-    assert "종일 미참여 · 18:50" in sections[2]["text"]["text"]
     assert message.color == PENDING_COLOR
+    assert len(message.blocks) == 2  # 수강생이 많아도 길어지지 않는다 (T76)
+    assert message.blocks[0]["text"]["text"].split("\n") == [
+        "📋 *출결 아침 요약*  <@U1>",
+        "*AI 개발 7기 · 12/9(수)*",
+        "• 확인 대기: 32건 (수강생 31명)",
+        "• 휴식 초과 1 · 조기 퇴실 1 · 미퇴실 30",
+    ]
+    assert message.blocks[1]["elements"][0]["style"] == "primary"

@@ -269,9 +269,7 @@ class AlertSender:
                 day=job.day,
                 cohort_label=cohort_label(cohort),
                 pending=pending,
-                student_names=info.names,
                 past_pending=counts.get("pending", 0),
-                break_limit_minutes=info.settings.break_limit_minutes if info.settings else 0,
                 tag_slack_ids=tuple(tags),
                 histories_url=(
                     f"{self._frontend}/admin/attendance/corrections"
