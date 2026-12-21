@@ -156,7 +156,7 @@ async def test_default_then_save_and_conflict(client: AsyncClient, admin: dict[s
     assert current["configured"] is False
     assert (current["entry_time"], current["exit_time"]) == ("10:00", "18:50")
     assert (current["lunch_start_time"], current["lunch_end_time"]) == ("11:50", "12:50")
-    assert (current["late_grace_minutes"], current["checkout_deadline_minutes"]) == (10, 60)
+    assert (current["late_grace_minutes"], current["checkout_deadline_minutes"]) == (0, 60)
     assert current["break_limit_minutes"] == 20
     assert current["revision"] == 0
     assert current["student_dm_enabled"] is False

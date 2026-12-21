@@ -6254,7 +6254,7 @@ export interface components {
             exit_time: string;
             /**
              * Late Grace Minutes
-             * @description ZEP 미입실 유예(분): 시작 + 유예까지 ZEP 입실 + 카메라 ON
+             * @description ZEP 미입실 유예(분): HRD 입실 QR 마감(시작 + 10분) + 유예까지 ZEP 입실 + 카메라 ON. 0이면 HRD 입실 마감과 같다(T73)
              */
             late_grace_minutes: number;
             /**
@@ -6311,7 +6311,7 @@ export interface components {
             exit_time: string;
             /**
              * Late Grace Minutes
-             * @description ZEP 미입실 유예(분): 시작 + 유예까지 ZEP 입실 + 카메라 ON
+             * @description ZEP 미입실 유예(분): HRD 입실 QR 마감(시작 + 10분) + 유예까지 ZEP 입실 + 카메라 ON. 0이면 HRD 입실 마감과 같다(T73)
              */
             late_grace_minutes: number;
             /**
@@ -6398,7 +6398,7 @@ export interface components {
             exit_time: string;
             /**
              * Late Grace Minutes
-             * @description ZEP 미입실 유예(분): 시작 + 유예까지 ZEP 입실 + 카메라 ON
+             * @description ZEP 미입실 유예(분): HRD 입실 QR 마감(시작 + 10분) + 유예까지 ZEP 입실 + 카메라 ON. 0이면 HRD 입실 마감과 같다(T73)
              */
             late_grace_minutes: number;
             /**

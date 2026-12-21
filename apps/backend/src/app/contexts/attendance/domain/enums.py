@@ -168,7 +168,8 @@ class DeliveryStatus(StrEnum):
 DEFAULT_CLASS_DAYS = (1, 2, 3, 4, 5)  # 월~금 (ISO 요일)
 DEFAULT_ENTRY_MINUTE = 10 * 60  # 일정 시작 10:00
 DEFAULT_EXIT_MINUTE = 18 * 60 + 50  # 일정 종료 18:50
-DEFAULT_LATE_GRACE_MINUTES = 10  # ZEP 미입실 유예
+QR_GRACE_MINUTES = 10  # HRD: 시작 후 10분까지 정상 입실, 종료 10분 전부터 정상 퇴실
+DEFAULT_LATE_GRACE_MINUTES = 0  # ZEP 미입실 유예 (HRD 입실 QR 마감 뒤, T73)
 DEFAULT_LUNCH_START_MINUTE = 11 * 60 + 50  # 11:50
 DEFAULT_LUNCH_END_MINUTE = 12 * 60 + 50  # 12:50
 DEFAULT_BREAK_LIMIT_MINUTES = 20  # 1회 휴식 제한

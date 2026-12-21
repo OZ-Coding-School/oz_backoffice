@@ -25,6 +25,7 @@ from app.contexts.attendance.domain.enums import (
     MAX_BREAK_LIMIT_MINUTES,
     MAX_CLOSED_DAYS,
     MIN_BREAK_LIMIT_MINUTES,
+    QR_GRACE_MINUTES,
 )
 from app.shared.domain import AggregateRoot
 from app.shared.errors import BusinessRuleViolation, ConflictError
@@ -96,8 +97,8 @@ class AttendanceSettings(AggregateRoot):
             _rule(0 <= getattr(self, name) <= MINUTES_PER_DAY, "시각은 00:00~24:00입니다.")
         _rule(self.late_grace_minutes >= 0, "ZEP 미입실 유예는 0분 이상입니다.")
         _rule(
-            self.entry_minute + self.late_grace_minutes < self.exit_minute,
-            "일정 종료는 일정 시작 + ZEP 미입실 유예보다 늦어야 합니다.",
+            self.entry_minute + QR_GRACE_MINUTES + self.late_grace_minutes < self.exit_minute,
+            "일정 종료는 HRD 입실 마감(시작 + 10분) + ZEP 미입실 유예보다 늦어야 합니다.",
         )
         _rule(
             self.checkout_deadline_minutes >= 0
