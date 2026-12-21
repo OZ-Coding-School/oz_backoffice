@@ -211,3 +211,4 @@
 | 207 | [수강생 출결 상세 API·히스토리 처리 개편 (AT-14d)](207_attendance_student_detail.md) | 완료 (#354) |
 | 208 | [출결 정정 요청 출결 여러 개·요청 시각·메모 없앰](208_attendance_correction_codes.md) | 완료 (#357) |
 | 209 | [실시간 현황의 HRD-Net 미입실·결석](209_attendance_live_hrd_absent.md) | 완료 (#358) |
+| 210 | [오늘 일정 응답에 정상 퇴실 시작 시각](210_attendance_normal_checkout_from.md) | 완료 (#359) |

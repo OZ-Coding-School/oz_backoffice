@@ -68,6 +68,7 @@ const LIVE = {
       lunch_start: "11:50",
       lunch_end: "12:50",
       end: "18:50",
+      normal_checkout_from: "18:40",
       checkout_deadline: "19:50",
     },
     last_zep_event_at: "2026-12-18T05:32:00Z",
