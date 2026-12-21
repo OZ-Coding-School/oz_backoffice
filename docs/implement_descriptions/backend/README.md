@@ -214,3 +214,4 @@
 | 210 | [오늘 일정 응답에 정상 퇴실 시작 시각](210_attendance_normal_checkout_from.md) | 완료 (#359) |
 | 211 | [ZEP 미입실 유예를 HRD 입실 QR 마감 기준으로](211_attendance_zep_grace_from_hrd.md) | 완료 (#360) |
 | 212 | [출결 Slack 알림을 색 띠 카드로](212_attendance_slack_alert_layout.md) | 완료 (#361) |
+| 213 | [출결 Slack 즉시 알림을 한 블록 줄 목록으로](213_attendance_slack_alert_lines.md) | 완료 (#362) |
