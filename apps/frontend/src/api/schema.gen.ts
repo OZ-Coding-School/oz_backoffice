@@ -11049,6 +11049,11 @@ export interface components {
              */
             end: string;
             /**
+             * Normal Checkout From
+             * @description 정상 퇴실 시작: 이 시각부터 퇴실 QR이 정상 (종료 10분 전)
+             */
+            normal_checkout_from: string;
+            /**
              * Checkout Deadline
              * @description 퇴실 마감
              */
