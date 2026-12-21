@@ -271,6 +271,7 @@ class AttendanceLiveService:
                 ready_at=ready_at,
                 hrd_entry_minute=hrd.entry_minute if hrd else None,
                 hrd_exit_minute=hrd.exit_minute if hrd else None,
+                hrd_known=bool(student.hrd_trainee_id) and data.hrd_fetched_at is not None,
             ),
             paused=paused,
         )

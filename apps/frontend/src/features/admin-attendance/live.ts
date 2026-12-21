@@ -33,9 +33,11 @@ export const STATUS: Record<LiveStatus, { label: string; variant: Variant }> = {
   ON_BREAK: { label: "휴식 중", variant: "warning" },
   ZEP_AWAY: { label: "ZEP 중도 퇴실", variant: "warning" },
   ABSENT: { label: "미입실", variant: "destructive" },
+  HRD_NOT_ENTERED: { label: "HRD 미입실", variant: "warning" },
   LUNCH: { label: "점심", variant: "secondary" },
   CHECKED_OUT: { label: "퇴실", variant: "secondary" },
   NOT_CHECKED_OUT: { label: "퇴실 전", variant: "info" },
+  HRD_ABSENT: { label: "결석", variant: "destructive" },
   NO_PARTICIPATION: { label: "종일 미참여", variant: "destructive" },
 };
 
@@ -73,6 +75,10 @@ export function statusDetail(s: LiveStudent, now: string): string | null {
       return since ? `${hhmm(since)}부터 · ${minutesBetween(since, now)}분째` : null;
     case "ABSENT":
       return "ZEP 입실 마감 지남";
+    case "HRD_NOT_ENTERED":
+      return "HRD-Net 입실 QR 없음";
+    case "HRD_ABSENT":
+      return "종료까지 HRD-Net 입실 없음";
     case "CHECKED_OUT":
       if (s.zep_online === false && s.zep_changed_at) return `${hhmm(s.zep_changed_at)} ZEP 퇴장`;
       return since ? `${hhmm(since)} HRD-Net 퇴실` : null;
