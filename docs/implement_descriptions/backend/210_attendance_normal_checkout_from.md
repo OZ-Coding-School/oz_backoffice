@@ -1,7 +1,7 @@
 # 210. 오늘 일정 응답에 정상 퇴실 시작 시각
 
 - 상태: 완료
-- 관련 PR: (PR 번호)
+- 관련 PR: #359
 - 관련 결정: `docs/decisions.md` T35·T45 (퇴실은 종료 10분 전부터 정상)
 - 이전 기록: [206](206_attendance_live_status.md), [207](207_attendance_student_detail.md)
 
