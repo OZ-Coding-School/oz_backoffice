@@ -1,7 +1,7 @@
 # 214. 출결 Slack 아침 요약을 유형별 건수로
 
 - 상태: 완료
-- 관련 PR: (PR 번호 기록 예정)
+- 관련 PR: #363
 - 관련 결정: `docs/decisions.md` **T76** (T59 ②·T74 ⑤ 변경)
 - 이전 기록: [196](196_attendance_morning_summary.md), [213](213_attendance_slack_alert_lines.md)
 

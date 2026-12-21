@@ -215,4 +215,4 @@
 | 211 | [ZEP 미입실 유예를 HRD 입실 QR 마감 기준으로](211_attendance_zep_grace_from_hrd.md) | 완료 (#360) |
 | 212 | [출결 Slack 알림을 색 띠 카드로](212_attendance_slack_alert_layout.md) | 완료 (#361) |
 | 213 | [출결 Slack 즉시 알림을 한 블록 줄 목록으로](213_attendance_slack_alert_lines.md) | 완료 (#362) |
-| 214 | [출결 Slack 아침 요약을 유형별 건수로](214_attendance_slack_summary_counts.md) | 완료 (#PR) |
+| 214 | [출결 Slack 아침 요약을 유형별 건수로](214_attendance_slack_summary_counts.md) | 완료 (#363) |
