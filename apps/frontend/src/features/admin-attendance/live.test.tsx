@@ -186,6 +186,10 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
     expect(rows[2]).toHaveTextContent("ZEP 닉네임 확인 필요");
     expect(rows[2]).toHaveTextContent("Discord ID 확인 필요");
     expect(within(rows[2]!).getAllByText("미확인")).toHaveLength(4);
+    expect(within(rows[0]!).getByRole("link", { name: "김하늘" })).toHaveAttribute(
+      "href",
+      `/admin/attendance/students/${encodeURIComponent("김하늘")}?cohort=c8`,
+    );
     expect(screen.getByRole("link", { name: /실시간 현황/ })).toBeInTheDocument();
   });
 

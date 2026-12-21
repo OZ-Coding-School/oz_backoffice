@@ -322,15 +322,16 @@ function StudentRow({ s, now, cohortId }: { s: LiveStudent; now: string; cohortI
   const paused = s.status === "PAUSED";
   const ratio = s.break_limit_minutes ? s.break_minutes / s.break_limit_minutes : 0;
   return (
-    <tr className="align-middle">
+    <tr className="relative align-middle transition-colors hover:bg-muted/50">
       <td className="py-3 pr-3 pl-4">
         <Two
           top={
+            // 행 전체를 누르면 수강생 출결 상세 (F170 ④): 링크를 행 크기로 늘린다
             <Link
               to="/admin/attendance/students/$studentId"
               params={{ studentId: s.student_id }}
               search={{ cohort: cohortId }}
-              className="truncate rounded text-body-strong text-foreground outline-none hover:text-primary-text hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              className="truncate text-body-strong text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
             >
               {s.name}
             </Link>
