@@ -76,7 +76,7 @@ def render_summary(context: SummaryContext) -> SlackMessage:
             blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": text}})
         hidden = len(students) - MAX_STUDENTS
         if hidden > 0:
-            blocks.append(_context(f"외 {hidden}명은 히스토리 화면에서 확인하세요."))
+            blocks.append(_context(f"외 {hidden}명은 출결 정정 화면에서 확인하세요."))
     elif context.past_pending == 0:
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "✅ 특이사항 없음"}})
     else:
@@ -92,7 +92,7 @@ def render_summary(context: SummaryContext) -> SlackMessage:
                 {
                     "type": "button",
                     "action_id": "attendance_histories_open",
-                    "text": {"type": "plain_text", "text": "히스토리 화면 열기 ↗"},
+                    "text": {"type": "plain_text", "text": "확인 필요 보기 ↗"},
                     "url": context.histories_url,
                 }
             ],

@@ -15118,27 +15118,6 @@
         }
       }
     },
-    "/api/v1/integrations/slack/interactions": {
-      "post": {
-        "tags": [
-          "integrations"
-        ],
-        "summary": "Receive Slack Interaction",
-        "operationId": "receive_slack_interaction_api_v1_integrations_slack_interactions_post",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SlackInteractionAck"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/admin/discord/guilds": {
       "get": {
         "tags": [
@@ -39981,37 +39960,6 @@
         },
         "type": "object",
         "title": "SlackEventAck"
-      },
-      "SlackInteractionAck": {
-        "properties": {
-          "response_action": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Response Action"
-          },
-          "errors": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Errors"
-          }
-        },
-        "type": "object",
-        "title": "SlackInteractionAck"
       },
       "StaffAccessResponse": {
         "properties": {

@@ -7,23 +7,11 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app.contexts.attendance.domain.alerts import (
-    ACTION_BREAK,
-    ACTION_BREAK_WARNING,
-    ACTION_CANCEL_WARNING,
-    ACTION_KEEP_WARNING,
-    ACTION_NO_CORRECTION,
-    ACTION_NOT_BREAK,
-    CHECK_CALLBACK,
     IN_CLASS_ALERT_TYPES,
-    MEMO_BLOCK,
     AlertContext,
-    CheckRequest,
     alert_delivery_id,
-    check_actions,
-    check_modal,
     evidence,
-    parse_action_value,
-    parse_check_request,
+    history_url,
     processed_line,
     render,
     title,
@@ -90,7 +78,7 @@ def context(record: HistoryRecord, **values: object) -> AlertContext:
         "cohort_label": "AIG 7기",
         "break_limit_minutes": 10,
         "assistant_slack_ids": ["U1", "U2"],
-        "correction_url": "https://bo.example/admin/attendance/corrections?history=1",
+        "detail_url": "https://bo.example/admin/attendance/students/1?history=1",
     }
     return AlertContext(**(base | values))  # type: ignore[arg-type]  # 테스트용 키워드
 
@@ -176,7 +164,7 @@ def test_processed_lines() -> None:
     assert processed_line(followed, None) == "➡️ 조기 퇴실로 이어짐 · 12/10(목) 15:30"
 
 
-def test_render_pending_has_link_button_and_tags() -> None:
+def test_render_pending_has_detail_link_and_tags() -> None:
     record = history(HistoryType.ZEP_LATE_ENTRY)
     message = render(context(record))
     assert message.text == "ZEP 입실 지연 · 홍길동 (AIG 7기)"
@@ -184,53 +172,17 @@ def test_render_pending_has_link_button_and_tags() -> None:
     assert message.blocks[1]["elements"][0]["text"].endswith("담당: <@U1> <@U2>")
     actions = message.blocks[2]
     assert actions["type"] == "actions"
-    assert actions["block_id"] == f"history:{record.id}"
-    no_fix, link = actions["elements"]
-    assert (no_fix["action_id"], no_fix["value"]) == (
-        ACTION_NO_CORRECTION,
-        f"{record.cohort_id}:{record.id}",
+    (link,) = actions["elements"]  # 처리 버튼 없이 상세 보기 링크만 (T70)
+    assert link["text"]["text"] == "상세 보기 ↗"
+    assert link["url"] == "https://bo.example/admin/attendance/students/1?history=1"
+
+
+def test_history_url_opens_student_day() -> None:
+    record = history(HistoryType.EXIT_OVER_LIMIT)
+    assert history_url("https://bo.example", record) == (
+        f"https://bo.example/admin/attendance/students/{record.student_id}"
+        f"?cohort={record.cohort_id}&date=2026-12-10&history={record.id}"
     )
-    assert link["url"] == "https://bo.example/admin/attendance/corrections?history=1"
-
-
-def test_buttons_by_type() -> None:
-    exit_row = row(kst(13, 30), 30, BreakKind.ZEP_EXIT)
-    message = render(context(history(HistoryType.EXIT_OVER_LIMIT, exit_row)))
-    ids = [b["action_id"] for b in message.blocks[2]["elements"]]
-    assert ids == [
-        ACTION_BREAK,
-        ACTION_BREAK_WARNING,
-        ACTION_NOT_BREAK,
-        "attendance_correction_open",
-    ]
-    over = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13), 25, seq=1))
-    assert check_actions(over) == (ACTION_KEEP_WARNING, ACTION_CANCEL_WARNING)
-    away = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13), 30, BreakKind.ZEP_EXIT))
-    assert check_actions(away) == (ACTION_CANCEL_WARNING,)  # 휴식에 넣지 않은 ZEP 퇴실
-    camera = row(kst(13, 30), 20)  # 카메라 OFF 구간은 휴식 처리 대상이 아님
-    assert check_actions(history(HistoryType.REENTRY, camera)) == (ACTION_NO_CORRECTION,)
-    assert check_actions(history(HistoryType.EARLY_EXIT, exit_row)) == (ACTION_NO_CORRECTION,)
-
-
-def test_action_value_round_trip() -> None:
-    record = history(HistoryType.EARLY_EXIT)
-    assert parse_action_value(f"{record.cohort_id}:{record.id}") == (record.cohort_id, record.id)
-    assert parse_action_value("x:y") is None
-    assert parse_action_value("") is None
-
-
-def test_check_modal_round_trip() -> None:
-    request = CheckRequest(ACTION_BREAK_WARNING, uuid.uuid4(), uuid.uuid4(), "C1")
-    view = check_modal(request, "*ZEP 퇴실 제한 초과* · 홍길동 (AIG 7기)")
-    assert view["callback_id"] == CHECK_CALLBACK
-    assert view["title"]["text"] == "휴식 + 경고"
-    assert view["blocks"][1]["block_id"] == MEMO_BLOCK
-    assert view["blocks"][1]["element"]["max_length"] == 1000
-    assert parse_check_request(view["private_metadata"]) == request
-    assert parse_check_request("{}") is None
-    assert parse_check_request("not json") is None
-    other = view["private_metadata"].replace(ACTION_BREAK_WARNING, "delete_all")
-    assert parse_check_request(other) is None
 
 
 def test_render_processed_replaces_buttons_with_line() -> None:
@@ -278,5 +230,5 @@ def test_summary_caps_students_and_counts_rest() -> None:
     assert len(sections) == 1 + MAX_STUDENTS
     assert len(message.blocks) <= 50
     notes = [b["elements"][0]["text"] for b in message.blocks if b["type"] == "context"]
-    assert notes[-1] == "외 2명은 히스토리 화면에서 확인하세요."
+    assert notes[-1] == "외 2명은 출결 정정 화면에서 확인하세요."
     assert "종일 미참여 · 18:50" in sections[1]["text"]["text"]

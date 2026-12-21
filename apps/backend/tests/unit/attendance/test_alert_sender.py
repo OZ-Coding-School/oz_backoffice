@@ -204,7 +204,8 @@ async def test_sends_to_bootcamp_channel_with_assistant_tags_and_link() -> None:
     assert text == "ZEP 입실 지연 · 홍길동 (AIG 7기)"
     assert blocks[1]["elements"][0]["text"].endswith("담당: <@U1>")  # 매니저는 태그 안 함
     assert blocks[2]["elements"][-1]["url"] == (
-        f"https://bo.example/admin/attendance/corrections?cohort={COHORT}&history={record.id}"
+        f"https://bo.example/admin/attendance/students/{record.student_id}"
+        f"?cohort={COHORT}&date={record.attend_date.isoformat()}&history={record.id}"
     )
     assert world.deliveries.finished == [
         (job.id, SendOutcome(DeliveryStatus.SENT), "C-ALERT", "1765.1")
@@ -367,7 +368,7 @@ async def test_summary_lists_pending_by_student_and_tags_everyone() -> None:
         "담당: <@U1> <@U9>",
     ]
     assert blocks[-1]["elements"][0]["url"] == (
-        f"https://bo.example/admin/attendance/histories?cohort={COHORT}&date=2026-12-09"
+        f"https://bo.example/admin/attendance/corrections?cohort={COHORT}&tab=pending"
     )
     assert world.deliveries.finished == [
         ("s-1", SendOutcome(DeliveryStatus.SENT), "C-ALERT", "1765.1")
