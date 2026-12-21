@@ -322,7 +322,7 @@ function StudentRow({ s, now, cohortId }: { s: LiveStudent; now: string; cohortI
   const paused = s.status === "PAUSED";
   const ratio = s.break_limit_minutes ? s.break_minutes / s.break_limit_minutes : 0;
   return (
-    <tr className="relative align-middle transition-colors hover:bg-sidebar-accent/60 dark:hover:bg-muted/50">
+    <tr className="relative align-middle transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50">
       <td className="py-3 pr-3 pl-4">
         <Two
           top={

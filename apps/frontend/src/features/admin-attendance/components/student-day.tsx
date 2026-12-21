@@ -452,7 +452,7 @@ function HistoryTable({ items, onOpen }: { items: History[]; onOpen: (id: string
         return (
           <tr
             key={h.id}
-            className="cursor-pointer transition-colors hover:bg-sidebar-accent/60 dark:hover:bg-muted/50"
+            className="cursor-pointer transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50"
             onClick={() => onOpen(h.id)}
           >
             <td className={cn(TD, "w-20 text-body-sm text-foreground tabular-nums")}>{hhmm(h.occurred_at)}</td>
@@ -546,7 +546,7 @@ function CorrectionTable({ items, onOpen }: { items: Correction[]; onOpen: (id: 
         return (
           <tr
             key={c.id}
-            className="cursor-pointer transition-colors hover:bg-sidebar-accent/60 dark:hover:bg-muted/50"
+            className="cursor-pointer transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50"
             onClick={() => onOpen(c.id)}
           >
             <td className={cn(TD, "w-28")}>
