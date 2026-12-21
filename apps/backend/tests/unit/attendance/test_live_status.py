@@ -98,10 +98,15 @@ def status_at(
     entry: int | None = None,
     exit_: int | None = None,
     paused: bool = False,
+    hrd_known: bool = False,
 ) -> tuple[LiveStatus, datetime | None]:
     phase = live_phase(SCHEDULE, at, monitoring_day=True)
     return student_status(
-        phase, SCHEDULE, at, StudentDay(presence, ready_at, entry, exit_), paused=paused
+        phase,
+        SCHEDULE,
+        at,
+        StudentDay(presence, ready_at, entry, exit_, hrd_known=hrd_known),
+        paused=paused,
     )
 
 
@@ -210,3 +215,33 @@ def test_setup_warnings_only_for_used_features() -> None:
         slack_configured=True,
     )
     assert ok == ()
+
+
+def test_hrd_entry_missing_when_hrd_known() -> None:
+    """T72: HRD 값을 아는 수강생은 HRD 입실이 없으면 수업 중 'HRD 미입실', 종료 뒤 '결석'."""
+    ready = kst(9, 52)
+    on = Presence(online=True, camera_on=True, camera_at=kst(9, 54))
+    gone = Presence(online=False, online_at=kst(10, 18), away_since=kst(10, 18))
+    # 수업 중: ZEP 입실 완료여도 HRD 입실이 없으면 ZEP 상태보다 먼저
+    assert status_at(kst(14), on, ready, hrd_known=True) == (LiveStatus.HRD_NOT_ENTERED, None)
+    assert status_at(kst(12), on, ready, hrd_known=True) == (LiveStatus.HRD_NOT_ENTERED, None)
+    assert status_at(kst(14), on, ready, entry=601, hrd_known=True) == (
+        LiveStatus.ATTENDING,
+        kst(9, 54),
+    )
+    # ZEP 입실 완료 전은 지금처럼
+    assert status_at(kst(10, 5), hrd_known=True) == (LiveStatus.BEFORE_ENTRY, None)
+    assert status_at(kst(11), hrd_known=True) == (LiveStatus.ABSENT, kst(10, 11))
+    # 종료 뒤: ZEP 기록과 상관없이 결석
+    assert status_at(kst(18, 55), gone, ready, hrd_known=True) == (
+        LiveStatus.HRD_ABSENT,
+        kst(18, 50),
+    )
+    assert status_at(kst(20), hrd_known=True) == (LiveStatus.HRD_ABSENT, kst(18, 50))
+    assert status_at(kst(19), ready_at=ready, entry=600, hrd_known=True) == (
+        LiveStatus.NOT_CHECKED_OUT,
+        None,
+    )
+    # HRD 값을 모르면 지금처럼 ZEP 기준
+    assert status_at(kst(14), on, ready) == (LiveStatus.ATTENDING, kst(9, 54))
+    assert status_at(kst(19), gone, ready) == (LiveStatus.NOT_CHECKED_OUT, None)

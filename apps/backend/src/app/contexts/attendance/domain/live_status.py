@@ -10,9 +10,11 @@
 - 수업 중: 입실 완료 전이면 ZEP 입실 마감(`zep_late_from`)부터 ABSENT, 그 전엔 BEFORE_ENTRY.
   입실 완료 뒤에는 ZEP 퇴실 구간이 진행 중이거나 미접속이면 ZEP_AWAY, 카메라 OFF면 ON_BREAK,
   아니면 ATTENDING. 점심에는 입실 완료면 LUNCH.
+  단 HRD 값을 아는 수강생(HRD 연결 + 오늘 HRD를 받음)이 입실 완료했는데 HRD 입실이 없으면
+  ZEP 상태보다 HRD_NOT_ENTERED (T72).
 - HRD 퇴실이 있으면 수업 중(조퇴)이어도 CHECKED_OUT.
-- 종료 뒤: 입실 완료·HRD 입실이 모두 없으면 NO_PARTICIPATION,
-  아니면 NOT_CHECKED_OUT.
+- 종료 뒤: HRD 값을 아는 수강생에게 HRD 입실이 없으면 ZEP 기록과 상관없이 HRD_ABSENT(결석, T72).
+  그 밖에 입실 완료·HRD 입실이 모두 없으면 NO_PARTICIPATION, 아니면 NOT_CHECKED_OUT.
 - 일시 감시 제외면 구간과 무관하게 PAUSED.
 - 오늘 휴식: 카메라 OFF 구간 분 + 휴식으로 본 ZEP 퇴실 구간 분. 진행 중 카메라 OFF는 지금까지
   수업 시간 안 분(올림, 아직 행이 없으면 현재 상태의 카메라 OFF 시각부터).
@@ -51,6 +53,8 @@ class LiveStatus(StrEnum):
     ON_BREAK = "ON_BREAK"  # 휴식 중 (카메라 OFF)
     ZEP_AWAY = "ZEP_AWAY"  # ZEP 중도 퇴실
     ABSENT = "ABSENT"  # 미입실 (ZEP 입실 마감 지남)
+    HRD_NOT_ENTERED = "HRD_NOT_ENTERED"  # ZEP 입실 완료, HRD-Net 입실 없음 (수업 중, T72)
+    HRD_ABSENT = "HRD_ABSENT"  # 결석: 종료까지 HRD-Net 입실 없음 (T72)
     LUNCH = "LUNCH"
     CHECKED_OUT = "CHECKED_OUT"  # HRD-Net 퇴실
     NOT_CHECKED_OUT = "NOT_CHECKED_OUT"  # HRD-Net 퇴실 전
@@ -97,6 +101,9 @@ class StudentDay:
     ready_at: datetime | None  # 오늘 '수강 준비 완료' 히스토리 시각
     hrd_entry_minute: int | None
     hrd_exit_minute: int | None
+    # HRD 값을 아는지: HRD 훈련생 ID가 있고 오늘 HRD를 받았음.
+    # 모르면 HRD 입실이 없어도 결석으로 보지 않는다
+    hrd_known: bool = False
 
 
 def student_status(
@@ -126,6 +133,8 @@ def student_status(
             if now >= schedule.zep_late_from:
                 return LiveStatus.ABSENT, schedule.zep_late_from
             return LiveStatus.BEFORE_ENTRY, None
+        if day.hrd_known and day.hrd_entry_minute is None:
+            return LiveStatus.HRD_NOT_ENTERED, None
         if phase is LivePhase.LUNCH:
             return LiveStatus.LUNCH, schedule.lunch_start
         if p is None or not p.online:
@@ -135,6 +144,8 @@ def student_status(
         if not p.camera_on:
             return LiveStatus.ON_BREAK, p.camera_at
         return LiveStatus.ATTENDING, p.camera_at
+    if day.hrd_known and day.hrd_entry_minute is None:
+        return LiveStatus.HRD_ABSENT, schedule.end
     if day.ready_at is None and day.hrd_entry_minute is None:
         return LiveStatus.NO_PARTICIPATION, None
     return LiveStatus.NOT_CHECKED_OUT, None

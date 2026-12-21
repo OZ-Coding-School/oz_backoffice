@@ -319,6 +319,7 @@
 - 히스토리 처리 `action` NO_ACTION·BREAK(+ `warning`)·CANCEL_WARNING, 결과 '휴식으로 처리'·'경고 취소' 추가(마이그레이션 69), 단건·처리 응답에 감사 로그 처리 이력 `process`
 - 출결 정정 취소 API·A-16 DM 삭제, 정정 만들기·고치기는 과정 운영매니저·최고 관리자만
 - `GET …/attendance/students/{id}?month=`(연결 정보·달력·요약·`viewer`), `GET …/attendance/students/{id}/days/{date}`(기준 시각·HRD·ZEP·휴식·하루 흐름 구간·휴식 기록)
+- 보완(T72, 구현 기록 209): 실시간 현황은 HRD 값을 아는 수강생의 HRD 입실이 없으면 수업 중 'HRD 미입실', 종료 뒤 '결석'
 - 보완(T71, 구현 기록 208): 정정 요청 출결은 코드 여러 개 `requested_codes`(출석·결석은 혼자만, HRD 코드가 그중 하나면 반영됨), 요청 시각·메모 칸 삭제(마이그레이션 70)
 
 - `GET …/attendance/status`: 수강생별 종합 상태·HRD QR 상태와 시각·ZEP 상태·카메라·진행 중 휴식 경과·오늘 휴식 누계/총량·이달 경고·미처리 확인 항목 수, 요약

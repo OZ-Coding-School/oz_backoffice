@@ -240,5 +240,8 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
         LIVE.today.now,
       ),
     ).toBe("13:40 ZEP 퇴장");
+    // HRD-Net 입실이 없으면 ZEP 기록과 상관없이 결석 (T72)
+    expect(statusDetail(student("c", { status: "HRD_ABSENT" }), LIVE.today.now)).toBe("종료까지 HRD-Net 입실 없음");
+    expect(statusDetail(student("d", { status: "HRD_NOT_ENTERED" }), LIVE.today.now)).toBe("HRD-Net 입실 QR 없음");
   });
 });

@@ -11058,7 +11058,7 @@ export interface components {
          * LiveStatus
          * @enum {string}
          */
-        LiveStatus: "NO_CLASS" | "PAUSED" | "OFF_HOURS" | "BEFORE_ENTRY" | "READY" | "ATTENDING" | "ON_BREAK" | "ZEP_AWAY" | "ABSENT" | "LUNCH" | "CHECKED_OUT" | "NOT_CHECKED_OUT" | "NO_PARTICIPATION";
+        LiveStatus: "NO_CLASS" | "PAUSED" | "OFF_HOURS" | "BEFORE_ENTRY" | "READY" | "ATTENDING" | "ON_BREAK" | "ZEP_AWAY" | "ABSENT" | "HRD_NOT_ENTERED" | "HRD_ABSENT" | "LUNCH" | "CHECKED_OUT" | "NOT_CHECKED_OUT" | "NO_PARTICIPATION";
         /** LiveStudentResponse */
         LiveStudentResponse: {
             /**
@@ -11070,7 +11070,7 @@ export interface components {
             name: string;
             /** Zep Nickname */
             zep_nickname: string | null;
-            /** @description 현재 상태: NO_CLASS · PAUSED 일시 감시 제외 · OFF_HOURS · BEFORE_ENTRY 입실 전 · READY 수강 준비 완료 · ATTENDING 수강 중 · ON_BREAK 휴식 중 · ZEP_AWAY ZEP 중도 퇴실 · ABSENT 미입실 · LUNCH 점심 · CHECKED_OUT 퇴실 · NOT_CHECKED_OUT 퇴실 전 · NO_PARTICIPATION 종일 미참여 */
+            /** @description 현재 상태: NO_CLASS · PAUSED 일시 감시 제외 · OFF_HOURS · BEFORE_ENTRY 입실 전 · READY 수강 준비 완료 · ATTENDING 수강 중 · ON_BREAK 휴식 중 · ZEP_AWAY ZEP 중도 퇴실 · ABSENT 미입실 · HRD_NOT_ENTERED HRD-Net 미입실(ZEP 입실 완료, 수업 중) · LUNCH 점심 · CHECKED_OUT 퇴실 · NOT_CHECKED_OUT 퇴실 전 · HRD_ABSENT 결석(종료까지 HRD-Net 입실 없음) · NO_PARTICIPATION 종일 미참여. HRD_* 는 HRD 훈련생 ID가 있고 오늘 HRD를 받은 수강생만(T72) */
             status: components["schemas"]["LiveStatus"];
             /** Status Since */
             status_since: string | null;
