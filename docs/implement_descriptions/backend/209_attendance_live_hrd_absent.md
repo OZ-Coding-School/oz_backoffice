@@ -1,7 +1,7 @@
 # 209. 실시간 현황의 HRD-Net 미입실·결석
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 상태: 완료
+- 관련 PR: #358
 - 관련 결정: `docs/decisions.md` **T72** (T69 ⑤ 보완)
 - 이전 기록: [206](206_attendance_live_status.md)
 
