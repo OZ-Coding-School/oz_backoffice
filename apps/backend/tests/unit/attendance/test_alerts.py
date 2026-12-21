@@ -249,7 +249,8 @@ def test_summary_counts_by_type_without_names() -> None:
             check_status=CheckStatus.PENDING,
         )
 
-    records = [pending(HistoryType.NO_CHECKOUT, uuid.uuid4()) for _ in range(30)] + [
+    others = [uuid.uuid4() for _ in range(30)]
+    records = [pending(HistoryType.NO_CHECKOUT, s) for s in others] + [
         pending(HistoryType.BREAK_OVER_LIMIT, student),
         pending(HistoryType.EARLY_EXIT, student),
     ]
@@ -258,7 +259,7 @@ def test_summary_counts_by_type_without_names() -> None:
             day=day,
             cohort_label="AI 개발 7기",
             pending=records,
-            student_names={student: "홍길동"},
+            student_names={student: "홍길동", **{s: f"학생{i:02d}" for i, s in enumerate(others)}},
             past_pending=0,
             tag_slack_ids=("U1",),
             histories_url="https://bo.example/h",
@@ -269,7 +270,7 @@ def test_summary_counts_by_type_without_names() -> None:
     assert message.blocks[0]["text"]["text"].split("\n") == [
         "📋 *12/9(수) AI 개발 7기 출결 아침 요약*  <@U1>",
         "• 확인 대기: 32건 (휴식 시간 초과 1건 · 조기 퇴실(미복귀) 1건 · 미퇴실 30건)",
-        "• 대상 인원: 31명 (" + ", ".join(["(이름 없음)", "홍길동"]) + ")",
+        "• 대상 인원: 31명 (학생00, 학생01, 학생02, 학생03, 학생04 외 26명)",  # 5명까지 (T79)
     ]
     assert message.blocks[1]["elements"][0]["style"] == "primary"
 

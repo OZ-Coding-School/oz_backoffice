@@ -216,3 +216,4 @@
 | 212 | [출결 Slack 알림을 색 띠 카드로](212_attendance_slack_alert_layout.md) | 완료 (#361) |
 | 213 | [출결 Slack 즉시 알림을 한 블록 줄 목록으로](213_attendance_slack_alert_lines.md) | 완료 (#362) |
 | 214 | [출결 Slack 아침 요약을 건수·대상 인원으로](214_attendance_slack_summary_counts.md) | 완료 (#363) |
+| 215 | [출결 아침 요약 대상 인원 이름 5명까지](215_attendance_summary_name_cap.md) | 완료 (#364) |

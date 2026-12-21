@@ -7,7 +7,8 @@
 - 버튼 없이 히스토리 화면 링크 하나(T59 ③), 담당 조교 + 운영 매니저는 항상 태그(T59 ④).
 - 모양(T74·T76): 왼쪽 색 띠(확인할 것이 있으면 주황·없으면 초록) 안의 한 블록
   `📋 *날짜 과정 이름 N기 출결 아침 요약*  @태그` → `• 확인 대기: N건 (유형 N건 · …)` →
-  `• 대상 인원: M명 (이름, …)` → `• 최근 7일 미확인: N건` → 초록 [확인 필요 항목 보기 ↗].
+  `• 대상 인원: M명 (이름 5명까지, 넘으면 '외 N명')` → `• 최근 7일 미확인: N건` →
+  초록 [확인 필요 항목 보기 ↗].
 """
 
 import hashlib
@@ -63,6 +64,9 @@ def _type_counts(pending: Sequence[HistoryRecord]) -> str:
     return " · ".join(f"{label} {counts[t]}건" for t, label in ALERT_TITLES.items() if counts[t])
 
 
+NAME_LIMIT = 5  # 대상 인원 이름은 5명까지, 나머지는 '외 N명' (T79)
+
+
 def render_summary(context: SummaryContext) -> SlackMessage:
     head = f"📋 *{_day_label(context.day)} {context.cohort_label} 출결 아침 요약*"
     if context.tag_slack_ids:
@@ -70,10 +74,13 @@ def render_summary(context: SummaryContext) -> SlackMessage:
     lines = [head]
     pending = context.pending
     if pending:
-        names = sorted({context.student_names.get(h.student_id, "(이름 없음)") for h in pending})
-        students = len({h.student_id for h in pending})
+        students = {h.student_id for h in pending}
+        names = sorted(context.student_names.get(s, "(이름 없음)") for s in students)
+        shown = ", ".join(names[:NAME_LIMIT])
+        if len(names) > NAME_LIMIT:
+            shown += f" 외 {len(names) - NAME_LIMIT}명"
         lines.append(f"• 확인 대기: {len(pending)}건 ({_type_counts(pending)})")
-        lines.append(f"• 대상 인원: {students}명 ({', '.join(names)})")
+        lines.append(f"• 대상 인원: {len(students)}명 ({shown})")
     elif context.past_pending:
         lines.append("• 확인 대기: 없음")
     else:
