@@ -118,3 +118,4 @@
 | 114 | [출결 모듈 + 출결 설정 (FA-1)](114_attendance_settings.md) | 완료 (#347) |
 | 115 | [설정 › 외부 연결 (FA-2)](115_integrations.md) | 완료 (#349) |
 | 116 | [출결 › 실시간 현황 (FA-3)](116_attendance_live.md) | 완료 (#353) |
+| 117 | [출결 › 수강생 출결 상세 (FA-4)](117_attendance_student_detail.md) | PR 진행 중 |
