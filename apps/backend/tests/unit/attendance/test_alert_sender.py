@@ -36,6 +36,7 @@ from app.contexts.attendance.domain.history_check import (
 )
 from app.contexts.attendance.domain.messaging import MessagingError, PostedMessage
 from app.contexts.attendance.domain.settings import AttendanceSettings
+from app.contexts.attendance.domain.state import IntervalRow
 from app.core.clock import FixedClock
 from app.shared.time import KST
 from tests.fakes.attendance import FakeDeliveries
@@ -57,6 +58,12 @@ class FakeHistories:
         self, cohort_id: uuid.UUID, history_id: uuid.UUID, *, lock: bool = False
     ) -> HistoryRecord | None:
         return self.rows.get(history_id)
+
+    async def ready_at(self, student_id: uuid.UUID, day: date) -> datetime | None:
+        return None
+
+    async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
+        return []
 
     def _match(self, query: HistoryQuery) -> list[HistoryRecord]:
         return [
@@ -220,9 +227,9 @@ async def test_sends_to_bootcamp_channel_with_assistant_tags_and_link() -> None:
     assert summary.results == {"SENT": 1}
     ((channel, text, blocks),) = world.poster.posts
     assert channel == "C-ALERT"
-    assert text == "ZEP 입실 지연 알림 | AI 개발 7기 홍길동"
+    assert text == "ZEP 미입실 알림 | AI 개발 7기 홍길동"
     head, target, _ = blocks[0]["text"]["text"].split("\n")
-    assert head == "⚠️ *ZEP 입실 지연 알림*  <@U1>"  # 매니저는 태그 안 함
+    assert head == "⚠️ *ZEP 미입실 알림*  <@U1>"  # 매니저는 태그 안 함
     assert target == "*AI 개발 7기 홍길동*"
     assert world.poster.colors == [PENDING_COLOR]
     assert blocks[-1]["elements"][-1]["url"] == (
@@ -247,7 +254,7 @@ async def test_already_processed_is_sent_with_processed_line() -> None:
     await world.sender().run()
     ((_, _, blocks),) = world.poster.posts
     text = blocks[0]["text"]["text"]
-    assert text.startswith("✅ *[처리완료] ZEP 입실 지연 알림*")
+    assert text.startswith("✅ *[처리완료] ZEP 미입실 알림*")
     assert text.endswith("• 처리일시: 12/10(목) 14:00 (<@U-CHECKER>)")  # 처리자 Slack 태그
     assert world.poster.colors == [DONE_COLOR]
 
@@ -381,20 +388,14 @@ async def test_summary_lists_pending_by_student_and_tags_everyone() -> None:
     assert summary.summaries == {"SENT": 1}
     ((channel, text, blocks),) = world.poster.posts
     assert channel == "C-ALERT"
-    assert text == "출결 아침 요약 · AI 개발 7기 · 12/9(수) · 확인 대기 2건"
-    texts = [b["text"]["text"] if "text" in b else "" for b in blocks]
-    assert texts[0] == "📋 *출결 아침 요약* · 12/9(수)  <@U1> <@U9>"
-    assert texts[1] == "*AI 개발 7기*"
-    assert world.poster.colors == [PENDING_COLOR]
-    assert texts[3] == (
-        "*홍길동*\n• ZEP 입실 지연 · 10:10 · 이 시각까지 ZEP 입실·카메라 ON이 없음"
-        "\n• 미퇴실 · 19:50 · 퇴실 마감까지 HRD 퇴실 기록 없음"
-    )
-    contexts = [b["elements"][0]["text"] for b in blocks if b["type"] == "context"]
-    assert contexts == [
-        "전날 확인 대기 2건 · 수강생 1명",
-        "⏳ 지난 미확인 1건 (최근 7일)",
+    assert text == "12/9(수) AI 개발 7기 출결 아침 요약 · 확인 대기 2건"
+    assert blocks[0]["text"]["text"].split("\n") == [
+        "📋 *12/9(수) AI 개발 7기 출결 아침 요약*  <@U1> <@U9>",
+        "• 확인 대기: 2건 (ZEP 미입실 1건 · 미퇴실 1건)",
+        "• 대상 인원: 1명 (홍길동)",
+        "• 최근 7일 미확인: 1건",
     ]
+    assert world.poster.colors == [PENDING_COLOR]
     assert blocks[-1]["elements"][0]["url"] == (
         f"https://bo.example/admin/attendance/corrections?cohort={COHORT}&tab=pending"
     )
@@ -408,8 +409,9 @@ async def test_summary_without_anything_says_nothing_special() -> None:
     await world.sender().run()
     ((_, text, blocks),) = world.poster.posts
     assert text.endswith("특이사항 없음")
-    assert blocks[0]["text"]["text"].endswith("<@U1> <@U9>")  # 특이사항 없음에도 태그
-    assert blocks[2]["text"]["text"] == "✅ 특이사항 없음"
+    head, nothing = blocks[0]["text"]["text"].split("\n")
+    assert head.endswith("<@U1> <@U9>")  # 특이사항 없음에도 태그
+    assert nothing == "✅ 특이사항 없음"
     assert world.poster.colors == [DONE_COLOR]
 
 

@@ -15,7 +15,7 @@ import hashlib
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from app.contexts.attendance.domain.enums import (
@@ -27,7 +27,8 @@ from app.contexts.attendance.domain.enums import (
     HistoryType,
 )
 from app.contexts.attendance.domain.history_check import HistoryRecord
-from app.contexts.attendance.domain.state import IntervalRow
+from app.contexts.attendance.domain.schedule import DaySchedule
+from app.contexts.attendance.domain.state import IntervalRow, minutes
 from app.shared.time import KST
 
 # 수업 중 생겨 즉시 알리는 확인 필요 유형 (T58 ①)
@@ -94,6 +95,7 @@ class AlertContext:
     detail_url: str  # [상세 보기] 링크 (수강생 출결 상세의 그 히스토리)
     checked_by_name: str | None = None
     checked_by_slack_id: str | None = None  # 처리자 태그 (없으면 이름)
+    facts: "DayFacts | None" = None  # 사유 줄의 숫자 (없으면 숫자 없이)
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,8 +163,69 @@ def detail(history: HistoryRecord, break_limit_minutes: int) -> str | None:
             return None
 
 
-# 즉시 알림 제목의 유형 이름 (T75: 1회 휴식 초과는 '휴식 초과')
-ALERT_TITLES: dict[HistoryType, str] = {**TYPE_LABELS, HistoryType.BREAK_OVER_LIMIT: "휴식 초과"}
+# 즉시 알림 제목의 유형 이름 (T78: 운영진이 바로 알아보게)
+ALERT_TITLES: dict[HistoryType, str] = {
+    **TYPE_LABELS,
+    HistoryType.ZEP_LATE_ENTRY: "ZEP 미입실",
+    HistoryType.BREAK_OVER_LIMIT: "휴식 시간 초과",
+    HistoryType.EXIT_OVER_LIMIT: "ZEP 이탈 시간 초과",
+    HistoryType.DAILY_BREAK_EXCEEDED: "하루 휴식 총량 초과",
+    HistoryType.LOW_PARTICIPATION: "결석 처리 필요",
+    HistoryType.EARLY_EXIT: "조기 퇴실(미복귀)",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class DayFacts:
+    """사유 줄에 넣는 그날 숫자 (T78). 발송 서비스가 기수 설정·그날 구간으로 만든다."""
+
+    at: datetime  # 합계를 센 기준 시각
+    break_total: int  # 하루 휴식 합계 (카메라 OFF + 휴식으로 본 ZEP 이탈)
+    break_allowance: int  # 하루 휴식 총량
+    absent: int  # 미참여 시간 (시작 ~ 준비 전 + 모든 구간)
+    training: int  # 소정 훈련 시간
+    entry_deadline: datetime  # ZEP 입실 마감 (이 분까지 정상)
+    entry_is_hrd: bool  # ZEP 입실 마감이 HRD 입실 마감과 같은지 (미입실 유예 0분)
+    end: datetime  # 수업 종료
+
+
+def _until(row: IntervalRow, at: datetime, schedule: DaySchedule) -> int:
+    if row.started_at >= at:
+        return 0
+    if row.ended_at is not None and row.ended_at <= at:
+        return row.minutes
+    return minutes(schedule.counted(row.started_at, at))
+
+
+def day_facts(
+    schedule: DaySchedule,
+    ready_at: datetime | None,
+    intervals: Sequence[IntervalRow],
+    occurred_at: datetime,
+    now: datetime,
+) -> DayFacts:
+    """기준 시각은 지금(일이 생긴 뒤 ~ 수업 종료 사이로 맞춤). 계산은 수강생 DM과 같다."""
+    at = max(occurred_at, min(now, schedule.end))
+    breaks = sum(
+        _until(r, at, schedule)
+        for r in intervals
+        if r.kind is BreakKind.CAMERA_OFF or r.counted_as_break
+    )
+    late_until = at if ready_at is None else min(ready_at, at)
+    absent = minutes(schedule.counted(schedule.start, late_until)) + sum(
+        _until(r, at, schedule) for r in intervals
+    )
+    deadline = schedule.zep_grace_deadline
+    return DayFacts(
+        at=at,
+        break_total=breaks,
+        break_allowance=minutes(schedule.daily_break_allowance(ready_at)),
+        absent=absent,
+        training=minutes(schedule.training_time),
+        entry_deadline=deadline,
+        entry_is_hrd=deadline + timedelta(minutes=1) == schedule.late_entry_from,
+        end=schedule.end,
+    )
 
 
 def _day(value: datetime) -> str:
@@ -176,20 +239,44 @@ def _range(interval: IntervalRow) -> str:
     return f"{_hm(interval.started_at)}~{_hm(interval.ended_at)}"
 
 
-def reason(history: HistoryRecord, break_limit_minutes: int) -> str:
-    """사유 줄 (날짜 + 무엇이 있었는지, T75)."""
+def reason(history: HistoryRecord, break_limit_minutes: int, facts: DayFacts | None = None) -> str:
+    """사유 줄 (날짜 + 무엇이 있었는지 + 숫자, T78)."""
     interval = history.interval
     day = _day(history.occurred_at)
     at = _hm(history.occurred_at)
-    limit = f"(회당 휴식 제한 {break_limit_minutes}분)"
+    limit = break_limit_minutes
     match history.type:
         case HistoryType.BREAK_OVER_LIMIT | HistoryType.EXIT_OVER_LIMIT if interval is not None:
-            what = "카메라 꺼짐" if interval.kind is BreakKind.CAMERA_OFF else "ZEP 퇴장"
-            return f"{day} {_range(interval)} {what} {limit}"
+            camera = interval.kind is BreakKind.CAMERA_OFF
+            if interval.ended_at is None:
+                start = _hm(interval.started_at)
+                what = f"{start}부터 카메라 꺼짐" if camera else f"{start} ZEP 퇴장 후 미복귀"
+                return f"{day} {what} (회당 제한 {limit}분 초과)"
+            what = "카메라 꺼짐" if camera else "ZEP 이탈"
+            over = max(0, interval.minutes - limit)
+            return (
+                f"{day} {_range(interval)} {what} {interval.minutes}분 "
+                f"(회당 제한 {limit}분, {over}분 초과)"
+            )
+        case HistoryType.ZEP_LATE_ENTRY if facts is not None:
+            which = "HRD 입실 마감" if facts.entry_is_hrd else "ZEP 입실 마감"
+            return f"{day} {which} {_hm(facts.entry_deadline)}까지 ZEP 입실·카메라 ON 없음"
         case HistoryType.ZEP_LATE_ENTRY:
             return f"{day} {at}까지 ZEP 입실·카메라 ON 없음"
+        case HistoryType.DAILY_BREAK_EXCEEDED if facts is not None:
+            over = max(0, facts.break_total - facts.break_allowance)
+            return (
+                f"{day} {_hm(facts.at)} 기준 휴식 합계 {facts.break_total}분 "
+                f"(하루 제한 {facts.break_allowance}분, {over}분 초과)"
+            )
+        case HistoryType.LOW_PARTICIPATION if facts is not None:
+            return (
+                f"{day} {_hm(facts.at)} 기준 미참여 {facts.absent}분, "
+                f"소정 훈련 시간 {facts.training}분의 50% 넘음"
+            )
         case HistoryType.EARLY_EXIT if interval is not None:
-            return f"{day} {_hm(interval.started_at)} ZEP 퇴장 후 돌아오지 않음"
+            until = f"수업 종료 {_hm(facts.end)}" if facts is not None else "수업 종료"
+            return f"{day} {_hm(interval.started_at)} ZEP 퇴장 후 {until}까지 미복귀"
     found = detail(history, break_limit_minutes)
     return f"{day} {at} {found}" if found else f"{day} {at}"
 
@@ -232,7 +319,7 @@ def render(context: AlertContext) -> SlackMessage:
     count = _month_count(history)
     if count:
         lines.append(f"• {count}")
-    lines.append(f"• 사유: {reason(history, context.break_limit_minutes)}")
+    lines.append(f"• 사유: {reason(history, context.break_limit_minutes, context.facts)}")
     if processed:
         lines.append(f"• 처리일시: {processed}")
     blocks: list[dict[str, Any]] = [

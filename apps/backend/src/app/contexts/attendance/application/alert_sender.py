@@ -26,7 +26,14 @@ from app.contexts.attendance.application.settings_service import (
     AlertStaffMember,
     AttendanceCohort,
 )
-from app.contexts.attendance.domain.alerts import AlertContext, SlackMessage, history_url, render
+from app.contexts.attendance.domain.alerts import (
+    AlertContext,
+    DayFacts,
+    SlackMessage,
+    day_facts,
+    history_url,
+    render,
+)
 from app.contexts.attendance.domain.delivery import (
     BATCH_SIZE,
     AlertJob,
@@ -44,7 +51,7 @@ from app.contexts.attendance.domain.repositories import (
     DeliveryStore,
     HistoryStore,
 )
-from app.contexts.attendance.domain.schedule import is_monitoring_day
+from app.contexts.attendance.domain.schedule import DaySchedule, is_monitoring_day
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.summary import SummaryContext, past_range, render_summary
 from app.core.clock import Clock
@@ -186,6 +193,16 @@ class AlertSender:
         cohort = info.cohort
         label = cohort_label(cohort)
         settings = info.settings
+        facts: DayFacts | None = None
+        if settings is not None:
+            day = history.attend_date
+            facts = day_facts(
+                DaySchedule.of(settings, day),
+                await self._histories.ready_at(history.student_id, day),
+                await self._histories.day_intervals(history.student_id, day),
+                history.occurred_at,
+                self._clock.now(),
+            )
         return render(
             AlertContext(
                 history=history,
@@ -196,6 +213,7 @@ class AlertSender:
                 detail_url=history_url(self._frontend, history),
                 checked_by_name=checker,
                 checked_by_slack_id=checker_slack,
+                facts=facts,
             )
         )
 
@@ -271,7 +289,6 @@ class AlertSender:
                 pending=pending,
                 student_names=info.names,
                 past_pending=counts.get("pending", 0),
-                break_limit_minutes=info.settings.break_limit_minutes if info.settings else 0,
                 tag_slack_ids=tuple(tags),
                 histories_url=(
                     f"{self._frontend}/admin/attendance/corrections"
