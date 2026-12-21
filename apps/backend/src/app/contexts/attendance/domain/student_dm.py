@@ -807,7 +807,7 @@ def _correction_samples(s: DaySchedule, limit: int) -> dict[str, str]:
         "사유 발생일": day_label(s.day),
         "이력 이름": TYPE_LABELS[HistoryType.BREAK_OVER_LIMIT],
         REQUEST_KEY: "외출",
-        PREVIOUS_KEY: "지각 (입실 " + clock(s.start + timedelta(minutes=35)) + ")",
+        PREVIOUS_KEY: "지각·조퇴",
         "유형별 줄": (
             f"- 휴식 소요 시간: {clock(over)} ~ {clock(over + timedelta(minutes=spent))}, "
             f"{spent}분\n- 이번 달 경고 누적: 2회"

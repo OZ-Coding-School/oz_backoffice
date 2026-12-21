@@ -482,8 +482,7 @@ def correction(
         cohort_id=COHORT,
         student_id=STUDENT,
         attend_date=DAY,
-        request=CorrectionRequest(code="04", entry_minute=None, exit_minute=None, reason="장애"),
-        memo=None,
+        request=CorrectionRequest(codes=("04",), reason="장애"),
         status=status,
         requested_by=uuid.uuid4(),
         requested_at=NEXT,
@@ -492,16 +491,16 @@ def correction(
 
 
 @pytest.mark.parametrize(
-    ("entry", "exit_", "label"),
+    ("codes", "label"),
     [
-        (None, None, "지각"),
-        (615, None, "지각 (입실 10:15)"),
-        (615, 1130, "지각 (입실 10:15 · 퇴실 18:50)"),
-        (None, 1130, "지각 (퇴실 18:50)"),
+        (("03",), "지각"),
+        (("01",), "출석"),
+        (("03", "05"), "지각·조퇴"),
+        (("03", "04", "05"), "지각·외출·조퇴"),
     ],
 )
-def test_request_label(entry: int | None, exit_: int | None, label: str) -> None:
-    assert request_label(CorrectionRequest("03", entry, exit_, "사유")) == label
+def test_request_label(codes: tuple[str, ...], label: str) -> None:
+    assert request_label(CorrectionRequest(codes, "사유")) == label  # type: ignore[arg-type]
 
 
 def _deadline() -> str:

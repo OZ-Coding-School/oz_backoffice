@@ -57,9 +57,7 @@ def history(
 
 def request(**values: object) -> CorrectionRequest:
     base: dict[str, object] = {
-        "code": "05",
-        "entry_minute": None,
-        "exit_minute": None,
+        "codes": ("05",),
         "reason": " 병원 진료 ",
     }
     base.update(values)
@@ -71,7 +69,6 @@ def make(*histories: HistoryRecord, **values: object) -> Correction:
         correction_id=uuid.uuid4(),
         cohort_id=COHORT,
         request=request(**values),
-        memo=None,
         histories=histories or (history(),),
         actor_id=ACTOR,
         now=NOW,
@@ -99,9 +96,12 @@ def test_create_today_is_allowed_but_not_future() -> None:
 @pytest.mark.parametrize(
     ("values", "code"),
     [
-        ({"code": "99"}, "attendance_correction_code_invalid"),
-        ({"entry_minute": 1440}, "attendance_correction_time_invalid"),
-        ({"entry_minute": 600, "exit_minute": 600}, "attendance_correction_time_invalid"),
+        ({"codes": ()}, "attendance_correction_code_required"),
+        ({"codes": ("99",)}, "attendance_correction_code_invalid"),
+        ({"codes": ("03", "99")}, "attendance_correction_code_invalid"),
+        ({"codes": ("01", "03")}, "attendance_correction_code_combination"),
+        ({"codes": ("02", "05")}, "attendance_correction_code_combination"),
+        ({"codes": ("01", "02")}, "attendance_correction_code_combination"),
         ({"reason": "  "}, "attendance_correction_reason_required"),
         ({"reason": "가" * 1001}, "attendance_correction_reason_too_long"),
     ],
@@ -112,9 +112,22 @@ def test_create_rejects_bad_request(values: dict[str, object], code: str) -> Non
     assert e.value.code == code
 
 
-def test_create_accepts_boundary_times_and_reason_length() -> None:
-    correction = make(entry_minute=0, exit_minute=1439, reason="가" * 1000)
-    assert correction.request.exit_minute == 1439
+def test_create_accepts_reason_length() -> None:
+    assert make(reason="가" * 1000).request.reason == "가" * 1000
+
+
+@pytest.mark.parametrize(
+    ("codes", "expected"),
+    [
+        (("01",), ("01",)),
+        (("02",), ("02",)),
+        (("05", "03"), ("03", "05")),
+        (("04", "03", "05", "03"), ("03", "04", "05")),
+        (("02", "02"), ("02",)),
+    ],
+)
+def test_create_sorts_and_dedupes_codes(codes: tuple[str, ...], expected: tuple[str, ...]) -> None:
+    assert make(codes=codes).request.codes == expected
 
 
 def test_evidence_must_be_same_student_and_day() -> None:
@@ -142,7 +155,6 @@ def test_evidence_required() -> None:
             correction_id=uuid.uuid4(),
             cohort_id=COHORT,
             request=request(),
-            memo=None,
             histories=(),
             actor_id=ACTOR,
             now=NOW,
@@ -163,19 +175,12 @@ def test_bind_and_unbind() -> None:
     assert (back.check_result, back.checked_by, back.checked_at) == (None, None, None)
 
 
-def test_update_pending_changes_request_evidence_memo() -> None:
+def test_update_pending_changes_request_and_evidence() -> None:
     correction = make()
     other = history()
-    updated = update(
-        correction,
-        request=request(code="03", entry_minute=610),
-        memo=" 메모 ",
-        memo_set=True,
-        histories=[other],
-    )
-    assert updated.request.code == "03"
+    updated = update(correction, request=request(codes=("05", "03")), histories=[other])
+    assert updated.request.codes == ("03", "05")
     assert updated.history_ids == (other.id,)
-    assert updated.memo == "메모"
 
 
 def test_update_evidence_must_keep_student_and_day() -> None:
@@ -183,31 +188,22 @@ def test_update_evidence_must_keep_student_and_day() -> None:
         update(
             make(),
             request=None,
-            memo=None,
-            memo_set=False,
             histories=[history(day=DAY - timedelta(days=1))],
         )
     assert e.value.code == "attendance_correction_evidence_mixed"
 
 
-def test_update_closed_allows_memo_only() -> None:
+def test_update_closed_is_not_editable() -> None:
     reflected = reflect(make(), HrdDayValues(600, 900, "05", "조퇴"), NOW)
-    assert update(reflected, request=None, memo="확인", memo_set=True, histories=None).memo == (
-        "확인"
-    )
     with pytest.raises(ConflictError) as e:
-        update(reflected, request=request(), memo=None, memo_set=False, histories=None)
+        update(reflected, request=request(), histories=None)
     assert e.value.code == "attendance_correction_not_editable"
+    with pytest.raises(ConflictError):
+        update(reflected, request=None, histories=None)
     canceled = dataclasses.replace(make(), status=CorrectionStatus.CANCELED)  # T70 전 취소
     with pytest.raises(ConflictError) as c:
-        update(canceled, request=None, memo="x", memo_set=True, histories=None)
+        update(canceled, request=None, histories=None)
     assert c.value.code == "attendance_correction_canceled"
-
-
-def test_update_memo_too_long() -> None:
-    with pytest.raises(BusinessRuleViolation) as e:
-        update(make(), request=None, memo="가" * 1001, memo_set=True, histories=None)
-    assert e.value.code == "attendance_memo_too_long"
 
 
 @pytest.mark.parametrize(
@@ -216,11 +212,12 @@ def test_update_memo_too_long() -> None:
         ({}, HrdDayValues(600, 900, "05", "조퇴"), True),
         ({}, HrdDayValues(600, 900, "01", "출석"), False),
         ({}, None, False),
-        ({"entry_minute": 600}, HrdDayValues(600, 900, "05", "조퇴"), True),
-        ({"entry_minute": 601}, HrdDayValues(600, 900, "05", "조퇴"), False),
-        ({"exit_minute": 900}, HrdDayValues(600, 900, "05", "조퇴"), True),
-        ({"exit_minute": 901}, HrdDayValues(600, 900, "05", "조퇴"), False),
-        ({"exit_minute": 900}, HrdDayValues(600, None, "05", "조퇴"), False),
+        # 시각은 보지 않는다 (T71)
+        ({}, HrdDayValues(None, None, "05", "조퇴"), True),
+        # 여러 개를 골랐으면 그중 하나면 반영됨
+        ({"codes": ("03", "05")}, HrdDayValues(615, 900, "03", "지각"), True),
+        ({"codes": ("03", "05")}, HrdDayValues(615, 900, "05", "조퇴"), True),
+        ({"codes": ("03", "05")}, HrdDayValues(615, 900, "04", "외출"), False),
     ],
 )
 def test_matches(values: dict[str, object], hrd: HrdDayValues | None, expected: bool) -> None:

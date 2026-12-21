@@ -202,7 +202,7 @@ class FakeCorrections:
         day: date,
         code: str = "01",
         *,
-        entry: int | None = None,
+        also: tuple[str, ...] = (),
         requested_at: datetime | None = None,
     ) -> Correction:
         correction = Correction(
@@ -210,8 +210,7 @@ class FakeCorrections:
             cohort_id=COHORT,
             student_id=student_id,
             attend_date=day,
-            request=CorrectionRequest(code, entry, None, "사유"),  # type: ignore[arg-type]
-            memo=None,
+            request=CorrectionRequest((code, *also), "사유"),  # type: ignore[arg-type]
             status=CorrectionStatus.PENDING,
             requested_by=ACTOR,
             requested_at=requested_at or kst(day, 20),
@@ -465,17 +464,17 @@ async def test_reflects_only_after_the_day() -> None:
     assert reflected.reflected_hrd == HrdDayValues(600, 1130, "01", "출석")
 
 
-async def test_reflect_compares_code_and_given_time() -> None:
+async def test_reflect_compares_codes_only() -> None:
     corrections = FakeCorrections()
     wrong_code = corrections.request(KIM, MON, "03")
-    wrong_time = corrections.request(LEE, MON, "01", entry=610)
-    source = FakeSource([row("1", MON, "01", 600), row("2", MON, "01", 600)])
+    one_of = corrections.request(LEE, MON, "03", also=("05",))  # 지각·조퇴 중 조퇴로 반영
+    source = FakeSource([row("1", MON, "01", 600), row("2", MON, "05", 610)])
     (result,) = only(
         await service(kst(TUE, 6), FakeStore(), source, corrections=corrections).recheck_daily()
     )
-    assert result.reflected == 0
+    assert result.reflected == 1
     assert corrections.status(wrong_code) is CorrectionStatus.PENDING
-    assert corrections.status(wrong_time) is CorrectionStatus.PENDING
+    assert corrections.status(one_of) is CorrectionStatus.REFLECTED
 
 
 async def test_reflect_uses_stored_values_when_hrd_row_is_unchanged() -> None:

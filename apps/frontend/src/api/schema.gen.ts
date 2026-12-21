@@ -4067,8 +4067,8 @@ export interface paths {
         head?: never;
         /**
          * Update Correction
-         * @description 반영 대기면 요청 내용·사유·메모·근거, 반영됨·미반영이면 메모만(그 밖은 409).
-         *     근거에서 빠진 히스토리는 확인 대기로 돌아간다.
+         * @description 반영 대기면 요청 출결·사유·근거를 고친다(그 밖은 409).
+         *     근거에서 빠진 히스토리는 확인 대기로 돌아간다. null은 보내지 않은 것과 같다.
          */
         patch: operations["update_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections__correction_id__patch"];
         trace?: never;
@@ -7518,19 +7518,12 @@ export interface components {
              */
             history_ids: string[];
             /**
-             * Requested Code
-             * @description 요청 HRD 출결 코드: 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴
-             * @enum {string}
+             * Requested Codes
+             * @description 요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순
              */
-            requested_code: "01" | "02" | "03" | "04" | "05";
-            /** Requested Entry Minute */
-            requested_entry_minute?: number | null;
-            /** Requested Exit Minute */
-            requested_exit_minute?: number | null;
+            requested_codes: ("01" | "02" | "03" | "04" | "05")[];
             /** Reason */
             reason: string;
-            /** Memo */
-            memo?: string | null;
         };
         /** CorrectionDetailResponse */
         CorrectionDetailResponse: {
@@ -7559,24 +7552,12 @@ export interface components {
             /** @description PENDING 반영 대기 · REFLECTED 반영됨 · NOT_REFLECTED 미반영 · CANCELED 취소 */
             status: components["schemas"]["CorrectionStatus"];
             /**
-             * Requested Code
-             * @description 요청 HRD 출결 코드: 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴
+             * Requested Codes
+             * @description 요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순
              */
-            requested_code: string;
-            /**
-             * Requested Entry Minute
-             * @description 요청 입실 시각 (자정부터 분)
-             */
-            requested_entry_minute: number | null;
-            /**
-             * Requested Exit Minute
-             * @description 요청 퇴실 시각
-             */
-            requested_exit_minute: number | null;
+            requested_codes: string[];
             /** Reason */
             reason: string;
-            /** Memo */
-            memo: string | null;
             /**
              * History Ids
              * @description 근거 히스토리
@@ -7649,24 +7630,12 @@ export interface components {
             /** @description PENDING 반영 대기 · REFLECTED 반영됨 · NOT_REFLECTED 미반영 · CANCELED 취소 */
             status: components["schemas"]["CorrectionStatus"];
             /**
-             * Requested Code
-             * @description 요청 HRD 출결 코드: 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴
+             * Requested Codes
+             * @description 요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순
              */
-            requested_code: string;
-            /**
-             * Requested Entry Minute
-             * @description 요청 입실 시각 (자정부터 분)
-             */
-            requested_entry_minute: number | null;
-            /**
-             * Requested Exit Minute
-             * @description 요청 퇴실 시각
-             */
-            requested_exit_minute: number | null;
+            requested_codes: string[];
             /** Reason */
             reason: string;
-            /** Memo */
-            memo: string | null;
             /**
              * History Ids
              * @description 근거 히스토리
@@ -7703,30 +7672,18 @@ export interface components {
         CorrectionStatus: "PENDING" | "REFLECTED" | "NOT_REFLECTED" | "CANCELED";
         /**
          * CorrectionUpdateRequest
-         * @description 보낸 칸만 바꾼다. 반영됨·미반영은 `memo`만.
+         * @description 보낸 칸만 바꾼다. 반영 대기만 고칠 수 있다.
          */
         CorrectionUpdateRequest: {
             /** History Ids */
             history_ids?: string[] | null;
             /**
-             * Requested Code
-             * @description 요청 HRD 출결 코드: 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴
+             * Requested Codes
+             * @description 요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순
              */
-            requested_code?: ("01" | "02" | "03" | "04" | "05") | null;
-            /**
-             * Requested Entry Minute
-             * @description null이면 지움
-             */
-            requested_entry_minute?: number | null;
-            /**
-             * Requested Exit Minute
-             * @description null이면 지움
-             */
-            requested_exit_minute?: number | null;
+            requested_codes?: ("01" | "02" | "03" | "04" | "05")[] | null;
             /** Reason */
             reason?: string | null;
-            /** Memo */
-            memo?: string | null;
         };
         /** DashboardResponse */
         DashboardResponse: {

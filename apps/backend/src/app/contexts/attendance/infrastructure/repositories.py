@@ -655,19 +655,16 @@ def _correction(row: AttendanceCorrectionModel, history_ids: Sequence[uuid.UUID]
             status_code=row.reflected_hrd_status_code,
             status_name=None,
         )
-    code: RequestedCode = row.requested_code  # type: ignore[assignment]  # DB CHECK가 막는다
+    codes: tuple[RequestedCode, ...] = tuple(row.requested_codes)  # DB CHECK가 코드 값을 막는다
     return Correction(
         id=row.id,
         cohort_id=row.cohort_id,  # type: ignore[attr-defined]  # FK의 _id 칸
         student_id=row.student_id,  # type: ignore[attr-defined]
         attend_date=row.attend_date,
         request=CorrectionRequest(
-            code=code,
-            entry_minute=row.requested_entry_minute,
-            exit_minute=row.requested_exit_minute,
+            codes=codes,
             reason=row.reason,
         ),
-        memo=row.memo,
         status=CorrectionStatus(row.status),
         requested_by=row.requested_by_id,  # type: ignore[attr-defined]
         requested_at=row.requested_at,
@@ -683,11 +680,8 @@ def _correction_columns(c: Correction) -> dict[str, Any]:
     hrd = c.reflected_hrd
     return {
         "status": c.status,
-        "requested_code": c.request.code,
-        "requested_entry_minute": c.request.entry_minute,
-        "requested_exit_minute": c.request.exit_minute,
+        "requested_codes": list(c.request.codes),
         "reason": c.request.reason,
-        "memo": c.memo,
         "reflected_at": c.reflected_at,
         "reflected_hrd_status_code": hrd.status_code if hrd else None,
         "reflected_hrd_entry_minute": hrd.entry_minute if hrd else None,

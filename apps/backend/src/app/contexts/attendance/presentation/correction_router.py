@@ -31,7 +31,6 @@ from app.contexts.attendance.domain.correction import (
     CorrectionStatus,
     RequestedCode,
 )
-from app.contexts.attendance.domain.history_check import MEMO_MAX_LENGTH
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.repositories import (
@@ -53,8 +52,10 @@ from app.core.uow import UnitOfWork
 
 router = APIRouter(prefix="/admin", tags=["admin-attendance"])
 
-Minute = Annotated[int, Field(ge=0, le=1439)]
-CODE_DESCRIPTION = "요청 HRD 출결 코드: 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴"
+CODES_DESCRIPTION = (
+    "요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. "
+    "출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순"
+)
 
 
 def get_correction_service(
@@ -97,11 +98,8 @@ class CorrectionResponse(BaseModel):
     status: CorrectionStatus = Field(
         description="PENDING 반영 대기 · REFLECTED 반영됨 · NOT_REFLECTED 미반영 · CANCELED 취소"
     )
-    requested_code: str = Field(description=CODE_DESCRIPTION)
-    requested_entry_minute: int | None = Field(description="요청 입실 시각 (자정부터 분)")
-    requested_exit_minute: int | None = Field(description="요청 퇴실 시각")
+    requested_codes: list[str] = Field(description=CODES_DESCRIPTION)
     reason: str
-    memo: str | None
     history_ids: list[uuid.UUID] = Field(description="근거 히스토리")
     requested_by_id: uuid.UUID | None
     requested_by_name: str | None
@@ -137,22 +135,18 @@ class CorrectionCreateRequest(BaseModel):
         description="근거 히스토리 (같은 수강생·같은 날 확인 필요 히스토리). "
         "수강생·날짜는 여기서 정한다",
     )
-    requested_code: RequestedCode = Field(description=CODE_DESCRIPTION)
-    requested_entry_minute: Minute | None = None
-    requested_exit_minute: Minute | None = None
+    requested_codes: list[RequestedCode] = Field(min_length=1, description=CODES_DESCRIPTION)
     reason: str = Field(min_length=1, max_length=REASON_MAX_LENGTH)
-    memo: str | None = Field(default=None, max_length=MEMO_MAX_LENGTH)
 
 
 class CorrectionUpdateRequest(BaseModel):
-    """보낸 칸만 바꾼다. 반영됨·미반영은 `memo`만."""
+    """보낸 칸만 바꾼다. 반영 대기만 고칠 수 있다."""
 
     history_ids: list[uuid.UUID] | None = Field(default=None, min_length=1)
-    requested_code: RequestedCode | None = Field(default=None, description=CODE_DESCRIPTION)
-    requested_entry_minute: Minute | None = Field(default=None, description="null이면 지움")
-    requested_exit_minute: Minute | None = Field(default=None, description="null이면 지움")
+    requested_codes: list[RequestedCode] | None = Field(
+        default=None, min_length=1, description=CODES_DESCRIPTION
+    )
     reason: str | None = Field(default=None, min_length=1, max_length=REASON_MAX_LENGTH)
-    memo: str | None = Field(default=None, max_length=MEMO_MAX_LENGTH)
 
 
 def _hrd(values: HrdDayValues | None) -> HrdValuesResponse | None:
@@ -175,11 +169,8 @@ def _fields(view: CorrectionView) -> dict[str, object]:
         "hrd_linked": view.hrd_linked,
         "attend_date": c.attend_date,
         "status": c.status,
-        "requested_code": c.request.code,
-        "requested_entry_minute": c.request.entry_minute,
-        "requested_exit_minute": c.request.exit_minute,
+        "requested_codes": list(c.request.codes),
         "reason": c.request.reason,
-        "memo": c.memo,
         "history_ids": list(c.history_ids),
         "requested_by_id": c.requested_by,
         "requested_by_name": view.requested_by_name,
@@ -266,12 +257,9 @@ async def create_correction(
     detail = await service.create(
         cohort_id,
         request=CorrectionRequest(
-            code=body.requested_code,
-            entry_minute=body.requested_entry_minute,
-            exit_minute=body.requested_exit_minute,
+            codes=tuple(body.requested_codes),
             reason=body.reason,
         ),
-        memo=body.memo,
         history_ids=body.history_ids,
         actor=Corrector(user_id=admin.id, is_super_admin=admin.is_super_admin),
     )
@@ -289,29 +277,18 @@ async def update_correction(
     admin: MonitorManager,
     service: ServiceDep,
 ) -> CorrectionDetailResponse:
-    """반영 대기면 요청 내용·사유·메모·근거, 반영됨·미반영이면 메모만(그 밖은 409).
-    근거에서 빠진 히스토리는 확인 대기로 돌아간다."""
-    sent = body.model_fields_set
-    names = {
-        "requested_code": "code",
-        "requested_entry_minute": "entry_minute",
-        "requested_exit_minute": "exit_minute",
-        "reason": "reason",
-    }
+    """반영 대기면 요청 출결·사유·근거를 고친다(그 밖은 409).
+    근거에서 빠진 히스토리는 확인 대기로 돌아간다. null은 보내지 않은 것과 같다."""
     changes: dict[str, object] = {}
-    for field, name in names.items():
-        if field in sent:
-            value = getattr(body, field)
-            if value is None and field in ("requested_code", "reason"):
-                continue  # 필수 칸은 null로 지울 수 없다 (보내지 않은 것과 같게)
-            changes[name] = value
+    if body.requested_codes is not None:
+        changes["codes"] = tuple(body.requested_codes)
+    if body.reason is not None:
+        changes["reason"] = body.reason
     detail = await service.update(
         cohort_id,
         correction_id,
         request_changes=changes or None,
-        memo=body.memo,
-        memo_set="memo" in sent,
-        history_ids=body.history_ids if "history_ids" in sent else None,
+        history_ids=body.history_ids,
         actor=Corrector(user_id=admin.id, is_super_admin=admin.is_super_admin),
     )
     return _detail(detail)

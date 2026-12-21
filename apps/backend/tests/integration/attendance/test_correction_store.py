@@ -66,8 +66,7 @@ def _correction(
         "cohort_id": owner[0],
         "student_id": owner[1],
         "attend_date": DAY,
-        "request": CorrectionRequest("05", None, 960, "병원"),
-        "memo": None,
+        "request": CorrectionRequest(("03", "05"), "병원"),
         "status": CorrectionStatus.PENDING,
         "requested_by": None,
         "requested_at": NOW,
@@ -83,7 +82,7 @@ async def _row(owner: tuple[uuid.UUID, uuid.UUID], **overrides: Any) -> Attendan
         "student_id": owner[1],
         "attend_date": DAY,
         "status": CorrectionStatus.PENDING,
-        "requested_code": "05",
+        "requested_codes": ["05"],
         "reason": "병원",
         "requested_at": NOW,
     }
@@ -94,9 +93,11 @@ async def _row(owner: tuple[uuid.UUID, uuid.UUID], **overrides: Any) -> Attendan
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"requested_code": "99"},
-        {"requested_entry_minute": 1440},
-        {"requested_entry_minute": 900, "requested_exit_minute": 900},
+        {"requested_codes": []},
+        {"requested_codes": ["99"]},
+        {"requested_codes": ["03", "99"]},
+        {"requested_codes": ["01", "03"]},
+        {"requested_codes": ["02", "05"]},
         {"reason": "  "},
         {"status": CorrectionStatus.REFLECTED},  # 반영 시각 없음
         {"reflected_at": NOW},  # 반영 대기인데 반영 시각
@@ -155,7 +156,9 @@ async def test_round_trip_and_evidence_links() -> None:
 
     moved = dataclasses.replace(correction, history_ids=tuple(sorted((first, second))))
     await store.save_correction(moved)
-    moved = dataclasses.replace(moved, history_ids=(second,), memo="메모")
+    moved = dataclasses.replace(
+        moved, history_ids=(second,), request=CorrectionRequest(("04",), "고침")
+    )
     await store.save_correction(moved)
     assert await store.get_correction(owner[0], correction.id) == moved
     links = await AttendanceCorrectionHistoryModel.filter(correction_id=correction.id)
