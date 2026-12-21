@@ -189,7 +189,6 @@ class CorrectionService:
         cohort_id: uuid.UUID,
         *,
         request: CorrectionRequest,
-        memo: str | None,
         history_ids: Iterable[uuid.UUID],
         actor: Corrector,
     ) -> CorrectionDetail:
@@ -202,7 +201,6 @@ class CorrectionService:
                 correction_id=new_id(),
                 cohort_id=cohort_id,
                 request=request,
-                memo=memo,
                 histories=histories,
                 actor_id=actor_id,
                 now=now,
@@ -230,8 +228,6 @@ class CorrectionService:
         correction_id: uuid.UUID,
         *,
         request_changes: Mapping[str, Any] | None,  # CorrectionRequest 칸 이름 → 새 값
-        memo: str | None,
-        memo_set: bool,
         history_ids: Iterable[uuid.UUID] | None,
         actor: Corrector,
     ) -> CorrectionDetail:
@@ -261,8 +257,6 @@ class CorrectionService:
             updated = rules.update(
                 correction,
                 request=request,
-                memo=memo,
-                memo_set=memo_set,
                 histories=new_evidence,
             )
             await self._corrections.save_correction(updated)
@@ -273,7 +267,7 @@ class CorrectionService:
                     rules.bind(locked[history_id], actor_id=actor_id, now=now)
                 )
             await self._redraw_alerts(current ^ set(updated.history_ids), now)
-            if updated.request.code != correction.request.code:
+            if updated.request.codes != correction.request.codes:
                 await self._enqueue_dm(
                     updated,
                     DmKind.CORRECTION_CHANGED,
@@ -384,10 +378,7 @@ def _snapshot(correction: Correction) -> dict[str, object]:
         "status": correction.status.value,
         "attend_date": correction.attend_date.isoformat(),
         "student_id": str(correction.student_id),
-        "requested_code": request.code,
-        "requested_entry_minute": request.entry_minute,
-        "requested_exit_minute": request.exit_minute,
+        "requested_codes": list(request.codes),
         "reason": request.reason,
-        "memo": correction.memo,
         "history_ids": [str(i) for i in correction.history_ids],
     }

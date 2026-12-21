@@ -89,7 +89,7 @@ async def _correction(cohort: Cohort, student: Student, day: date, status: str) 
         student_id=student.id,
         attend_date=day,
         status=status,
-        requested_code="03",
+        requested_codes=["03"],
         reason="사유",
         requested_at=kst(9, 0, day + timedelta(days=1)),
         reflected_at=kst(9, 0, day + timedelta(days=2)) if status == "REFLECTED" else None,

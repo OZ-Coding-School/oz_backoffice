@@ -2,11 +2,13 @@
 
 - 근거는 같은 수강생·같은 날의 확인 필요 히스토리 하나 이상이다. 정정 기록에 묶이면 그 히스토리는
   '출결 정정 완료' 확인 완료가 되고, 근거에서 빼면 확인 대기로 돌아간다.
-- 반영 대기인 동안 요청 내용·사유·메모·근거를 고칠 수 있다. 반영됨·미반영은 메모만.
+- 요청 내용은 출결 코드(여러 개)와 사유뿐이다(T71). 출석·결석은 혼자만,
+  지각·외출·조퇴는 함께 고를 수 있다.
+- 반영 대기인 동안 요청 출결·사유·근거를 고칠 수 있다. 반영됨·미반영은 고칠 수 없다.
   정정 기록은 취소할 수 없다(T70 ④). '취소' 상태는 그 전에 취소된 기록에만 남아 있다.
   같은 수강생·날짜에 반영 대기 정정은 하나다(DB 부분 유일).
-- 반영 비교는 그날이 지난 뒤 받은 HRD 값과만 한다. 코드가 같고, 요청 시각을 적었으면 시각도 같으면
-  '반영됨'이다. 한 번 반영되면 HRD가 다시 바뀌어도 그대로 둔다.
+- 반영 비교는 그날이 지난 뒤 받은 HRD 값과만 한다. HRD 코드가 요청한
+  출결 중 하나면 '반영됨'이다(T71). 한 번 반영되면 HRD가 다시 바뀌어도 그대로 둔다.
 - 처음 요청한 뒤 30일이 지나도 반영되지 않으면 '미반영'으로 두고 더 조회하지 않는다.
 """
 
@@ -19,7 +21,7 @@ from enum import StrEnum
 from typing import Literal
 
 from app.contexts.attendance.domain.enums import CheckResult, CheckStatus
-from app.contexts.attendance.domain.history_check import MEMO_MAX_LENGTH, HistoryRecord
+from app.contexts.attendance.domain.history_check import HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.shared.errors import BusinessRuleViolation, ConflictError
 
@@ -30,6 +32,8 @@ REFLECT_DEADLINE = timedelta(days=30)
 RequestedCode = Literal["01", "02", "03", "04", "05"]
 REQUESTED_CODES: tuple[RequestedCode, ...] = ("01", "02", "03", "04", "05")
 CODE_NAMES: dict[str, str] = {"01": "출석", "02": "결석", "03": "지각", "04": "외출", "05": "조퇴"}
+# 다른 출결과 함께 고를 수 없는 코드: 출석·결석 (T71)
+SOLE_CODES: frozenset[str] = frozenset({"01", "02"})
 
 
 class CorrectionStatus(StrEnum):
@@ -41,11 +45,9 @@ class CorrectionStatus(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class CorrectionRequest:
-    """요청 내용 (시각은 한국 시각 자정부터 분)."""
+    """요청 내용: 출결 코드(코드 순, 겹치지 않음)와 사유 (T71)."""
 
-    code: RequestedCode
-    entry_minute: int | None
-    exit_minute: int | None
+    codes: tuple[RequestedCode, ...]
     reason: str
 
 
@@ -58,7 +60,6 @@ class Correction:
     student_id: uuid.UUID
     attend_date: date
     request: CorrectionRequest
-    memo: str | None
     status: CorrectionStatus
     requested_by: uuid.UUID | None
     requested_at: datetime
@@ -82,41 +83,25 @@ class CorrectionQuery:
 
 
 def request_label(request: CorrectionRequest) -> str:
-    """수강생 DM에 보일 요청 출결: '지각 (입실 10:15)'. 요청 시각이 없으면 이름만 (T63 ⑦)."""
-    times = [
-        f"{label} {minute // 60:02d}:{minute % 60:02d}"
-        for label, minute in (("입실", request.entry_minute), ("퇴실", request.exit_minute))
-        if minute is not None
-    ]
-    name = CODE_NAMES.get(request.code, request.code)
-    return f"{name} ({' · '.join(times)})" if times else name
+    """수강생 DM에 보일 요청 출결: '지각·조퇴' (T63 ⑦, T71)."""
+    return "·".join(CODE_NAMES.get(code, code) for code in request.codes)
 
 
 def _rule(message: str, code: str) -> BusinessRuleViolation:
     return BusinessRuleViolation(message, code=code)
 
 
-def _memo(memo: str | None) -> str | None:
-    memo = (memo or "").strip() or None
-    if memo is not None and len(memo) > MEMO_MAX_LENGTH:
-        raise _rule(f"메모는 {MEMO_MAX_LENGTH}자까지 쓸 수 있습니다.", "attendance_memo_too_long")
-    return memo
-
-
 def validate_request(request: CorrectionRequest) -> CorrectionRequest:
-    """요청 코드·시각·사유를 검사하고 사유 앞뒤 공백을 지운다."""
-    if request.code not in REQUESTED_CODES:
+    """요청 출결·사유를 검사한다. 코드는 겹침을 없애 코드 순으로, 사유는 앞뒤 공백을 지운다."""
+    codes = tuple(sorted(set(request.codes)))
+    if not codes:
+        raise _rule("요청 출결을 하나 이상 고르세요.", "attendance_correction_code_required")
+    if any(code not in REQUESTED_CODES for code in codes):
         raise _rule("요청할 수 없는 출결 코드입니다.", "attendance_correction_code_invalid")
-    for minute in (request.entry_minute, request.exit_minute):
-        if minute is not None and not 0 <= minute <= 1439:
-            raise _rule("시각이 올바르지 않습니다.", "attendance_correction_time_invalid")
-    if (
-        request.entry_minute is not None
-        and request.exit_minute is not None
-        and request.entry_minute >= request.exit_minute
-    ):
+    if len(codes) > 1 and SOLE_CODES & set(codes):
         raise _rule(
-            "퇴실 시각은 입실 시각보다 늦어야 합니다.", "attendance_correction_time_invalid"
+            "출석·결석은 다른 출결과 함께 고를 수 없습니다.",
+            "attendance_correction_code_combination",
         )
     reason = request.reason.strip()
     if not reason:
@@ -126,7 +111,7 @@ def validate_request(request: CorrectionRequest) -> CorrectionRequest:
             f"사유는 {REASON_MAX_LENGTH}자까지 쓸 수 있습니다.",
             "attendance_correction_reason_too_long",
         )
-    return dataclasses.replace(request, reason=reason)
+    return CorrectionRequest(codes=codes, reason=reason)
 
 
 def evidence_day(histories: Sequence[HistoryRecord]) -> tuple[uuid.UUID, date]:
@@ -186,7 +171,6 @@ def create(
     correction_id: uuid.UUID,
     cohort_id: uuid.UUID,
     request: CorrectionRequest,
-    memo: str | None,
     histories: Sequence[HistoryRecord],
     actor_id: uuid.UUID,
     now: datetime,
@@ -202,7 +186,6 @@ def create(
         student_id=student_id,
         attend_date=day,
         request=request,
-        memo=_memo(memo),
         status=CorrectionStatus.PENDING,
         requested_by=actor_id,
         requested_at=now,
@@ -212,7 +195,7 @@ def create(
 
 def _not_editable() -> ConflictError:
     return ConflictError(
-        "반영 대기인 정정만 요청 내용·근거를 고칠 수 있습니다.",
+        "반영 대기인 정정만 고칠 수 있습니다.",
         code="attendance_correction_not_editable",
     )
 
@@ -221,11 +204,9 @@ def update(
     correction: Correction,
     *,
     request: CorrectionRequest | None,
-    memo: str | None,
-    memo_set: bool,
     histories: Sequence[HistoryRecord] | None,
 ) -> Correction:
-    """수정. 반영 대기면 요청 내용·근거·메모, 반영됨·미반영이면 메모만, 취소는 막는다.
+    """수정. 반영 대기만 요청 출결·사유·근거를 고친다. 반영됨·미반영·취소는 막는다.
 
     `histories`는 새 근거 전체(그 정정에 이미 묶인 것은 확인 대기 상태로 바꿔 넘긴다).
     """
@@ -233,9 +214,7 @@ def update(
         raise ConflictError(
             "취소된 정정은 고칠 수 없습니다.", code="attendance_correction_canceled"
         )
-    if correction.status is not CorrectionStatus.PENDING and (
-        request is not None or histories is not None
-    ):
+    if correction.status is not CorrectionStatus.PENDING:
         raise _not_editable()
     updated = correction
     if request is not None:
@@ -248,18 +227,12 @@ def update(
                 "attendance_correction_evidence_mixed",
             )
         updated = dataclasses.replace(updated, history_ids=tuple(sorted({h.id for h in histories})))
-    if memo_set:
-        updated = dataclasses.replace(updated, memo=_memo(memo))
     return updated
 
 
 def matches(request: CorrectionRequest, hrd: HrdDayValues | None) -> bool:
-    """다시 받은 HRD 값이 요청과 같은지 (코드, 적었으면 입실·퇴실 시각도)."""
-    if hrd is None or hrd.status_code != request.code:
-        return False
-    if request.entry_minute is not None and hrd.entry_minute != request.entry_minute:
-        return False
-    return request.exit_minute is None or hrd.exit_minute == request.exit_minute
+    """다시 받은 HRD 출결 코드가 요청한 출결 중 하나인지 (T71)."""
+    return hrd is not None and hrd.status_code in request.codes
 
 
 def reflect(correction: Correction, hrd: HrdDayValues, now: datetime) -> Correction:

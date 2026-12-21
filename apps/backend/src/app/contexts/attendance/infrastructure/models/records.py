@@ -13,6 +13,7 @@
 from typing import Any
 
 from tortoise import fields, models
+from tortoise.contrib.postgres.fields import ArrayField
 
 from app.contexts.attendance.domain.correction import CorrectionStatus
 from app.contexts.attendance.domain.enums import (
@@ -164,12 +165,9 @@ class AttendanceCorrectionModel(models.Model):
     )
     attend_date = fields.DateField()  # 한국 날짜
     status = fields.CharEnumField(CorrectionStatus, max_length=20)
-    # 요청 내용: HRD 출결 코드 01·02·03·04·05, 입실·퇴실 시각(자정부터 분, 선택), 사유
-    requested_code = fields.CharField(max_length=2)
-    requested_entry_minute = fields.SmallIntField(null=True)
-    requested_exit_minute = fields.SmallIntField(null=True)
+    # 요청 내용: HRD 출결 코드(01·02·03·04·05, 코드 순, 출석·결석은 혼자만)와 사유 (T71)
+    requested_codes = ArrayField(element_type="varchar(2)")
     reason = fields.TextField()
-    memo = fields.TextField(null=True)
     requested_by: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
         "models.UserModel", related_name=False, null=True, on_delete=fields.SET_NULL
     )

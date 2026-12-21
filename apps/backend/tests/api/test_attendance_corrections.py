@@ -107,7 +107,7 @@ async def _histories(student: Student, day: date = DAY) -> dict[HistoryType, uui
 def _body(*history_ids: uuid.UUID, **values: object) -> dict[str, object]:
     body: dict[str, object] = {
         "history_ids": [str(i) for i in history_ids],
-        "requested_code": "05",
+        "requested_codes": ["05"],
         "reason": "병원 진료로 조퇴",
     }
     body.update(values)
@@ -139,7 +139,7 @@ async def test_create_binds_evidence_and_blocks_second_pending(
     res = await client.post(
         url(cohort),
         headers=admin,
-        json=_body(ids[HistoryType.EARLY_EXIT], requested_exit_minute=960, memo=" 증빙 받음 "),
+        json=_body(ids[HistoryType.EARLY_EXIT], requested_codes=["05", "03"]),
     )
     assert res.status_code == 201, res.text
     body = res.json()
@@ -148,12 +148,9 @@ async def test_create_binds_evidence_and_blocks_second_pending(
         str(kim.id),
         DAY.isoformat(),
     )
-    assert (body["student_name"], body["hrd_linked"], body["memo"]) == (
-        "김수강",
-        False,
-        "증빙 받음",
-    )
-    assert (body["requested_code"], body["requested_exit_minute"]) == ("05", 960)
+    assert (body["student_name"], body["hrd_linked"]) == ("김수강", False)
+    assert body["requested_codes"] == ["03", "05"]  # 코드 순
+    assert "memo" not in body
     assert body["requested_by_name"] is not None
     assert body["hrd"] == {
         "status_code": "01",
@@ -196,13 +193,9 @@ async def test_create_validation(client: AsyncClient, admin: dict[str, str]) -> 
         ),
         (_body(uuid.uuid4()), 404, "attendance_history_not_found"),
         (
-            _body(
-                kim_ids[HistoryType.EARLY_EXIT],
-                requested_entry_minute=900,
-                requested_exit_minute=600,
-            ),
+            _body(kim_ids[HistoryType.EARLY_EXIT], requested_codes=["01", "03"]),
             422,
-            "attendance_correction_time_invalid",
+            "attendance_correction_code_combination",
         ),
         (
             _body(kim_ids[HistoryType.EARLY_EXIT], reason="   "),
@@ -215,9 +208,15 @@ async def test_create_validation(client: AsyncClient, admin: dict[str, str]) -> 
         assert res.status_code == status, (code, res.text)
         assert res.json()["error"]["code"] == code
     bad_code = await client.post(
-        url(cohort), headers=admin, json=_body(kim_ids[HistoryType.EARLY_EXIT], requested_code="99")
+        url(cohort),
+        headers=admin,
+        json=_body(kim_ids[HistoryType.EARLY_EXIT], requested_codes=["99"]),
     )
     assert bad_code.status_code == 422  # 요청 검증
+    no_code = await client.post(
+        url(cohort), headers=admin, json=_body(kim_ids[HistoryType.EARLY_EXIT], requested_codes=[])
+    )
+    assert no_code.status_code == 422
     future = await _student(cohort, "박수강")
     tomorrow = datetime.now(KST).date().replace(year=datetime.now(KST).year + 1)
     future_ids = await _histories(future, tomorrow)
@@ -227,14 +226,14 @@ async def test_create_validation(client: AsyncClient, admin: dict[str, str]) -> 
     assert res.json()["error"]["code"] == "attendance_correction_future_date"
 
 
-async def test_update_evidence_request_and_memo(client: AsyncClient, admin: dict[str, str]) -> None:
+async def test_update_evidence_and_request(client: AsyncClient, admin: dict[str, str]) -> None:
     cohort = await create_cohort("AE", cohort_number=7)
     kim = await _student(cohort, hrd_trainee_id="HRD0001")
     ids = await _histories(kim)
     created = await client.post(
         url(cohort),
         headers=admin,
-        json=_body(ids[HistoryType.EARLY_EXIT], requested_entry_minute=600),
+        json=_body(ids[HistoryType.EARLY_EXIT]),
     )
     correction_id = created.json()["id"]
     assert created.json()["hrd_linked"] is True
@@ -244,18 +243,12 @@ async def test_update_evidence_request_and_memo(client: AsyncClient, admin: dict
         headers=admin,
         json={
             "history_ids": [str(ids[HistoryType.NO_CHECKOUT])],
-            "requested_code": "01",
-            "requested_entry_minute": None,
-            "memo": "다시 확인",
+            "requested_codes": ["01"],
         },
     )
     assert res.status_code == 200, res.text
     body = res.json()
-    assert (body["requested_code"], body["requested_entry_minute"], body["memo"]) == (
-        "01",
-        None,
-        "다시 확인",
-    )
+    assert body["requested_codes"] == ["01"]
     assert body["reason"] == "병원 진료로 조퇴"  # 보내지 않은 칸은 그대로
     assert body["history_ids"] == [str(ids[HistoryType.NO_CHECKOUT])]
     early = (
@@ -339,10 +332,12 @@ async def test_permissions(client: AsyncClient, settings: Settings) -> None:
     assert not_manager.json()["error"]["code"] == "attendance_correction_manager_only"
     res = await client.post(url(cohort), headers=manager, json=_body(ids[HistoryType.EARLY_EXIT]))
     assert res.status_code == 201
-    patch = await client.patch(url(cohort, res.json()["id"]), headers=assistant, json={"memo": "x"})
+    patch = await client.patch(
+        url(cohort, res.json()["id"]), headers=assistant, json={"reason": "x"}
+    )
     assert patch.status_code == 403
     assert (
-        await client.patch(url(cohort, res.json()["id"]), headers=manager, json={"memo": "x"})
+        await client.patch(url(cohort, res.json()["id"]), headers=manager, json={"reason": "x"})
     ).status_code == 200
     other = await create_cohort("AK", cohort_number=7)
     assert (await client.get(url(other), headers=manager)).status_code == 403
@@ -369,7 +364,7 @@ async def test_correction_enqueues_student_dms(client: AsyncClient, admin: dict[
         await client.post(
             url(cohort),
             headers=admin,
-            json=_body(ids[HistoryType.EARLY_EXIT], requested_exit_minute=960),
+            json=_body(ids[HistoryType.EARLY_EXIT], requested_codes=["05", "03"]),
         )
     ).json()
     # 사유만 바꾸면 보내지 않고, 요청 출결 코드가 바뀌면 보낸다 (T63 ⑥)
@@ -377,15 +372,15 @@ async def test_correction_enqueues_student_dms(client: AsyncClient, admin: dict[
     await client.patch(
         url(cohort, created["id"]),
         headers=admin,
-        json={"requested_code": "02", "requested_exit_minute": None},
+        json={"requested_codes": ["02"]},
     )
 
     first = await AttendanceDeliveryModel.filter(kind=DeliveryKind.STUDENT_DM).first()
     assert first is not None
     assert first.message["correction_id"] == created["id"]
     assert await _dms(kim) == [
-        ("CORRECTION_CREATED", {"요청 출결": "조퇴 (퇴실 16:00)"}),
-        ("CORRECTION_CHANGED", {"이전 요청 출결": "조퇴 (퇴실 16:00)", "요청 출결": "결석"}),
+        ("CORRECTION_CREATED", {"요청 출결": "지각·조퇴"}),
+        ("CORRECTION_CHANGED", {"이전 요청 출결": "지각·조퇴", "요청 출결": "결석"}),
     ]
 
 

@@ -1207,11 +1207,8 @@ Table attendance_corrections {
   student_id uuid [not null, ref: > students.id]
   attend_date date [not null, note: "한국 날짜"]
   status AttendanceCorrectionStatus [not null]
-  requested_code varchar(2) [not null, note: "요청 HRD 출결 코드 01 출석·02 결석·03 지각·04 외출·05 조퇴"]
-  requested_entry_minute smallint [null, note: "요청 입실 시각 (자정부터 분, 선택)"]
-  requested_exit_minute smallint [null, note: "요청 퇴실 시각 (선택)"]
+  requested_codes "varchar(2)[]" [not null, note: "요청 HRD 출결 코드(하나 이상, 코드 순) 01 출석·02 결석·03 지각·04 외출·05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 (T71)"]
   reason text [not null]
-  memo text [null]
   requested_by uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
   requested_at timestamptz [not null, note: "처음 요청한 시각 (30일 기준, 수정해도 그대로)"]
   reflected_at timestamptz [null]
@@ -1230,7 +1227,7 @@ Table attendance_corrections {
     (student_id, attend_date) [unique, name: "uid_attendance_corrections_pending", note: "raw SQL 부분 유니크: WHERE status = 'PENDING' (반영 대기는 수강생·날짜에 하나)"]
   }
   checks {
-    `status IN ('PENDING','REFLECTED','NOT_REFLECTED','CANCELED') AND requested_code IN ('01','02','03','04','05') AND (requested_entry_minute IS NULL OR requested_entry_minute BETWEEN 0 AND 1439) AND (requested_exit_minute IS NULL OR requested_exit_minute BETWEEN 0 AND 1439) AND (requested_entry_minute IS NULL OR requested_exit_minute IS NULL OR requested_entry_minute < requested_exit_minute) AND length(btrim(reason)) > 0` [name: "check_attendance_corrections_values"]
+    `status IN ('PENDING','REFLECTED','NOT_REFLECTED','CANCELED') AND cardinality(requested_codes) >= 1 AND requested_codes <@ ARRAY['01','02','03','04','05']::varchar(2)[] AND (cardinality(requested_codes) = 1 OR NOT requested_codes && ARRAY['01','02']::varchar(2)[]) AND length(btrim(reason)) > 0` [name: "check_attendance_corrections_values"]
     `(reflected_at IS NOT NULL) = (status = 'REFLECTED') AND (reflected_hrd_status_code IS NULL OR status = 'REFLECTED') AND (reflected_hrd_entry_minute IS NULL OR status = 'REFLECTED') AND (reflected_hrd_exit_minute IS NULL OR status = 'REFLECTED') AND (closed_at IS NOT NULL) = (status IN ('NOT_REFLECTED','CANCELED')) AND (canceled_by IS NULL OR status = 'CANCELED')` [name: "check_attendance_corrections_status"]
   }
 }
