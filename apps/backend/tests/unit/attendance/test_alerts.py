@@ -124,11 +124,15 @@ def test_reason_lines() -> None:
     still = history(HistoryType.BREAK_OVER_LIMIT, row(kst(13, 50), 15, open_=True, seq=2))
     assert reason(still, 25) == "12/10(목) 13:50부터 카메라 꺼짐 (회당 휴식 제한 25분)"
     away = history(HistoryType.EXIT_OVER_LIMIT, row(kst(13, 30), 20, BreakKind.ZEP_EXIT))
-    assert reason(away, 20) == "12/10(목) 13:30~13:50 ZEP 퇴장 (회당 휴식 제한 20분)"
+    assert reason(away, 20) == "12/10(목) 13:30~13:50 ZEP 퇴장 (회당 휴식 제한 20분 초과)"
+    assert render(context(away)).text == "ZEP 중도 퇴실 후 재입실 알림 | AI 개발 7기 홍길동"
     early = history(HistoryType.EARLY_EXIT, row(kst(16), 0, BreakKind.ZEP_EXIT, open_=True))
     assert reason(early, 10) == "12/10(목) 16:00 ZEP 퇴장 후 돌아오지 않음"
     assert reason(history(HistoryType.DAILY_BREAK_EXCEEDED), 10) == (
         "12/10(목) 14:05 오늘 휴식 합계가 하루 총량을 넘음"
+    )
+    assert render(context(history(HistoryType.LOW_PARTICIPATION))).text == (
+        "결석 처리 필요 대상자(100분의 50미만 출석) 알림 | AI 개발 7기 홍길동"
     )
     assert reason(history(HistoryType.LOW_PARTICIPATION), 10) == (
         "12/10(목) 14:05 미참여 시간이 소정 훈련 시간의 절반을 넘음"

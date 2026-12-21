@@ -161,8 +161,14 @@ def detail(history: HistoryRecord, break_limit_minutes: int) -> str | None:
             return None
 
 
-# 즉시 알림 제목의 유형 이름 (T75: 1회 휴식 초과는 '휴식 초과')
-ALERT_TITLES: dict[HistoryType, str] = {**TYPE_LABELS, HistoryType.BREAK_OVER_LIMIT: "휴식 초과"}
+# 즉시 알림 제목의 유형 이름 (T75: 1회 휴식 초과는 '휴식 초과', T77: ZEP 퇴실 제한 초과는
+# 'ZEP 중도 퇴실 후 재입실', 훈련 참여 시간 절반 미만은 '결석 처리 필요 대상자(…)')
+ALERT_TITLES: dict[HistoryType, str] = {
+    **TYPE_LABELS,
+    HistoryType.BREAK_OVER_LIMIT: "휴식 초과",
+    HistoryType.EXIT_OVER_LIMIT: "ZEP 중도 퇴실 후 재입실",
+    HistoryType.LOW_PARTICIPATION: "결석 처리 필요 대상자(100분의 50미만 출석)",
+}
 
 
 def _day(value: datetime) -> str:
@@ -183,7 +189,11 @@ def reason(history: HistoryRecord, break_limit_minutes: int) -> str:
     at = _hm(history.occurred_at)
     limit = f"(회당 휴식 제한 {break_limit_minutes}분)"
     match history.type:
-        case HistoryType.BREAK_OVER_LIMIT | HistoryType.EXIT_OVER_LIMIT if interval is not None:
+        case HistoryType.EXIT_OVER_LIMIT if interval is not None:
+            return (
+                f"{day} {_range(interval)} ZEP 퇴장 (회당 휴식 제한 {break_limit_minutes}분 초과)"
+            )
+        case HistoryType.BREAK_OVER_LIMIT if interval is not None:
             what = "카메라 꺼짐" if interval.kind is BreakKind.CAMERA_OFF else "ZEP 퇴장"
             return f"{day} {_range(interval)} {what} {limit}"
         case HistoryType.ZEP_LATE_ENTRY:
