@@ -4008,71 +4008,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/histories/{history_id}/check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Check History */
-        post: operations["check_history_api_v1_admin_cohorts__cohort_id__attendance_histories__history_id__check_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/corrections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Corrections
-         * @description 만든 순서 최신순, 커서는 마지막 항목 id. `status`는 여러 개.
-         */
-        get: operations["list_corrections_api_v1_admin_cohorts__cohort_id__attendance_corrections_get"];
-        put?: never;
-        /**
-         * Create Correction
-         * @description 출결 정정 완료. 근거 히스토리는 '출결 정정 완료' 확인 완료가 된다. 근거가 섞였거나 확인
-         *     필요가 아니면 422, 이미 다른 정정에 묶였거나 같은 수강생·날짜에 반영 대기가 있으면 409,
-         *     과정 운영매니저가 아니면 403.
-         */
-        post: operations["create_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/corrections/{correction_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Correction */
-        get: operations["get_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections__correction_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Update Correction
-         * @description 반영 대기면 요청 출결·사유·근거를 고친다(그 밖은 409).
-         *     근거에서 빠진 히스토리는 확인 대기로 돌아간다. null은 보내지 않은 것과 같다.
-         */
-        patch: operations["update_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections__correction_id__patch"];
-        trace?: never;
-    };
     "/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}": {
         parameters: {
             query?: never;
@@ -4082,7 +4017,7 @@ export interface paths {
         };
         /**
          * 수강생 출결 상세 (월)
-         * @description 수강생 연결 정보, 그달 달력(감시일·HRD 출결·확인 필요·정정 표시), 오늘까지 요약, 보는 사람이 할 수 있는 일. `month`가 없으면 이번 달.
+         * @description 수강생 연결 정보, 그달 달력(감시일·HRD 출결·확인 필요), 오늘까지 요약, 보는 사람이 할 수 있는 일. `month`가 없으면 이번 달.
          */
         get: operations["get_student_month_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__get"];
         put?: never;
@@ -5943,11 +5878,6 @@ export interface components {
              */
             normal_checkout_from_time: string;
             /**
-             * Checkout Deadline Time
-             * @description 퇴실 마감 (이후는 늦은 퇴실)
-             */
-            checkout_deadline_time: string;
-            /**
              * Training Minutes
              * @description 소정훈련시간(분, 점심 제외)
              */
@@ -6252,16 +6182,6 @@ export interface components {
              * @description 정규 일정 종료
              */
             exit_time: string;
-            /**
-             * Late Grace Minutes
-             * @description ZEP 미입실 유예(분): HRD 입실 QR 마감(시작 + 10분) + 유예까지 ZEP 입실 + 카메라 ON. 0이면 HRD 입실 마감과 같다(T73)
-             */
-            late_grace_minutes: number;
-            /**
-             * Checkout Deadline Minutes
-             * @description 퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)
-             */
-            checkout_deadline_minutes: number;
             /** Lunch Start Time */
             lunch_start_time: string;
             /** Lunch End Time */
@@ -6309,16 +6229,6 @@ export interface components {
              * @description 정규 일정 종료
              */
             exit_time: string;
-            /**
-             * Late Grace Minutes
-             * @description ZEP 미입실 유예(분): HRD 입실 QR 마감(시작 + 10분) + 유예까지 ZEP 입실 + 카메라 ON. 0이면 HRD 입실 마감과 같다(T73)
-             */
-            late_grace_minutes: number;
-            /**
-             * Checkout Deadline Minutes
-             * @description 퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)
-             */
-            checkout_deadline_minutes: number;
             /** Lunch Start Time */
             lunch_start_time: string;
             /** Lunch End Time */
@@ -6396,16 +6306,6 @@ export interface components {
              * @description 정규 일정 종료
              */
             exit_time: string;
-            /**
-             * Late Grace Minutes
-             * @description ZEP 미입실 유예(분): HRD 입실 QR 마감(시작 + 10분) + 유예까지 ZEP 입실 + 카메라 ON. 0이면 HRD 입실 마감과 같다(T73)
-             */
-            late_grace_minutes: number;
-            /**
-             * Checkout Deadline Minutes
-             * @description 퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)
-             */
-            checkout_deadline_minutes: number;
             /** Lunch Start Time */
             lunch_start_time: string;
             /** Lunch End Time */
@@ -6890,12 +6790,6 @@ export interface components {
          * @enum {string}
          */
         ChatThreadKind: "DIRECT" | "TEAM";
-        /**
-         * CheckAction
-         * @description 운영진이 고르는 처리 (T70 ②). 출결 정정 완료는 정정 기록 만들기로 한다.
-         * @enum {string}
-         */
-        CheckAction: "NO_ACTION" | "BREAK" | "CANCEL_WARNING";
         /**
          * CheckResult
          * @description 확인 완료 결과 (T70: 조치 없음 · 휴식으로 처리 · 경고 취소 · 출결 정정 완료).
@@ -7486,204 +7380,6 @@ export interface components {
             manager_employee_id?: string | null;
             /** Contract File Id */
             contract_file_id?: string | null;
-        };
-        /** CorrectionCounts */
-        CorrectionCounts: {
-            /**
-             * Pending
-             * @description 반영 대기
-             */
-            pending: number;
-            /**
-             * Reflected
-             * @description 반영됨
-             */
-            reflected: number;
-            /**
-             * Not Reflected
-             * @description 미반영
-             */
-            not_reflected: number;
-            /**
-             * Canceled
-             * @description 취소
-             */
-            canceled: number;
-        };
-        /** CorrectionCreateRequest */
-        CorrectionCreateRequest: {
-            /**
-             * History Ids
-             * @description 근거 히스토리 (같은 수강생·같은 날 확인 필요 히스토리). 수강생·날짜는 여기서 정한다
-             */
-            history_ids: string[];
-            /**
-             * Requested Codes
-             * @description 요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순
-             */
-            requested_codes: ("01" | "02" | "03" | "04" | "05")[];
-            /** Reason */
-            reason: string;
-        };
-        /** CorrectionDetailResponse */
-        CorrectionDetailResponse: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Student Id
-             * Format: uuid
-             */
-            student_id: string;
-            /** Student Name */
-            student_name: string;
-            /**
-             * Hrd Linked
-             * @description 수강생에게 HRD 훈련생 ID가 있는지. 없으면 반영 비교를 못 하므로 화면이 Airtable에 HRD-Net 고유 ID 입력을 안내한다(T57)
-             */
-            hrd_linked: boolean;
-            /**
-             * Attend Date
-             * Format: date
-             */
-            attend_date: string;
-            /** @description PENDING 반영 대기 · REFLECTED 반영됨 · NOT_REFLECTED 미반영 · CANCELED 취소 */
-            status: components["schemas"]["CorrectionStatus"];
-            /**
-             * Requested Codes
-             * @description 요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순
-             */
-            requested_codes: string[];
-            /** Reason */
-            reason: string;
-            /**
-             * History Ids
-             * @description 근거 히스토리
-             */
-            history_ids: string[];
-            /** Requested By Id */
-            requested_by_id: string | null;
-            /** Requested By Name */
-            requested_by_name: string | null;
-            /**
-             * Requested At
-             * Format: date-time
-             * @description 처음 요청한 시각 (30일 미반영 기준)
-             */
-            requested_at: string;
-            /** Reflected At */
-            reflected_at: string | null;
-            /** @description 반영됐을 때 HRD 값 */
-            reflected_hrd: components["schemas"]["HrdValuesResponse"] | null;
-            /**
-             * Closed At
-             * @description 미반영·취소된 시각
-             */
-            closed_at: string | null;
-            /** Canceled By Id */
-            canceled_by_id: string | null;
-            /** Canceled By Name */
-            canceled_by_name: string | null;
-            /**
-             * Histories
-             * @description 근거 히스토리 (일이 생긴 순)
-             */
-            histories: components["schemas"]["HistoryResponse"][];
-            /** @description 그날 지금 HRD 값 (받은 적 없으면 없음) */
-            hrd: components["schemas"]["HrdValuesResponse"] | null;
-        };
-        /** CorrectionPageResponse */
-        CorrectionPageResponse: {
-            /** Items */
-            items: components["schemas"]["CorrectionResponse"][];
-            /** @description 상태 조건만 빼고 같은 조건의 건수 */
-            counts: components["schemas"]["CorrectionCounts"];
-            /** Next Cursor */
-            next_cursor: string | null;
-        };
-        /** CorrectionResponse */
-        CorrectionResponse: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Student Id
-             * Format: uuid
-             */
-            student_id: string;
-            /** Student Name */
-            student_name: string;
-            /**
-             * Hrd Linked
-             * @description 수강생에게 HRD 훈련생 ID가 있는지. 없으면 반영 비교를 못 하므로 화면이 Airtable에 HRD-Net 고유 ID 입력을 안내한다(T57)
-             */
-            hrd_linked: boolean;
-            /**
-             * Attend Date
-             * Format: date
-             */
-            attend_date: string;
-            /** @description PENDING 반영 대기 · REFLECTED 반영됨 · NOT_REFLECTED 미반영 · CANCELED 취소 */
-            status: components["schemas"]["CorrectionStatus"];
-            /**
-             * Requested Codes
-             * @description 요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순
-             */
-            requested_codes: string[];
-            /** Reason */
-            reason: string;
-            /**
-             * History Ids
-             * @description 근거 히스토리
-             */
-            history_ids: string[];
-            /** Requested By Id */
-            requested_by_id: string | null;
-            /** Requested By Name */
-            requested_by_name: string | null;
-            /**
-             * Requested At
-             * Format: date-time
-             * @description 처음 요청한 시각 (30일 미반영 기준)
-             */
-            requested_at: string;
-            /** Reflected At */
-            reflected_at: string | null;
-            /** @description 반영됐을 때 HRD 값 */
-            reflected_hrd: components["schemas"]["HrdValuesResponse"] | null;
-            /**
-             * Closed At
-             * @description 미반영·취소된 시각
-             */
-            closed_at: string | null;
-            /** Canceled By Id */
-            canceled_by_id: string | null;
-            /** Canceled By Name */
-            canceled_by_name: string | null;
-        };
-        /**
-         * CorrectionStatus
-         * @enum {string}
-         */
-        CorrectionStatus: "PENDING" | "REFLECTED" | "NOT_REFLECTED" | "CANCELED";
-        /**
-         * CorrectionUpdateRequest
-         * @description 보낸 칸만 바꾼다. 반영 대기만 고칠 수 있다.
-         */
-        CorrectionUpdateRequest: {
-            /** History Ids */
-            history_ids?: string[] | null;
-            /**
-             * Requested Codes
-             * @description 요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순
-             */
-            requested_codes?: ("01" | "02" | "03" | "04" | "05")[] | null;
-            /** Reason */
-            reason?: string | null;
         };
         /** DashboardResponse */
         DashboardResponse: {
@@ -9851,10 +9547,10 @@ export interface components {
         DisplayNamePreference: "NAME" | "NICKNAME";
         /**
          * DmTemplate
-         * @description 수강생 DM 고정 문구 (사용자 확정 `docs/attendance_student_dm_templates.md`, T58 ⑧).
+         * @description 수강생 DM 고정 문구 (T58 ⑧, 새 문구는 R-3에서 `docs/출결 관리 시스템 재설계.md`로, T81).
          * @enum {string}
          */
-        DmTemplate: "NO_ENTRY" | "LATE_ENTRY" | "BREAK_RETURN" | "BREAK_OVER_FIRST" | "BREAK_OVER_REPEAT" | "DAILY_BREAK_OVER" | "LOW_PARTICIPATION" | "EARLY_LEAVE" | "EARLY_ABSENT" | "MID_EXIT" | "BREAK_TREATED" | "BREAK_WARNED" | "WARNING_CANCELED" | "NO_CORRECTION" | "CORRECTION_CREATED" | "CORRECTION_CHANGED";
+        DmTemplate: "NO_ENTRY" | "LATE_ENTRY" | "BREAK_RETURN" | "BREAK_OVER_FIRST" | "BREAK_OVER_REPEAT" | "DAILY_BREAK_OVER" | "LOW_PARTICIPATION" | "EARLY_LEAVE" | "EARLY_ABSENT" | "MID_EXIT";
         /** EmailCodeRequest */
         EmailCodeRequest: {
             /** Email */
@@ -10149,22 +9845,6 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** HistoryCheckRequest */
-        HistoryCheckRequest: {
-            /** @description NO_ACTION 조치 없음(ZEP 퇴실 구간은 휴식에 넣지 않음, 1회 휴식 초과는 경고 유지) · BREAK 휴식으로 처리(ZEP 퇴실 구간이 있고 돌아온 뒤만) · CANCEL_WARNING 경고 취소(1회 휴식 초과만) */
-            action: components["schemas"]["CheckAction"];
-            /**
-             * Warning
-             * @description 휴식으로 처리 + 경고 1회 (BREAK만)
-             * @default false
-             */
-            warning: boolean;
-            /**
-             * Memo
-             * @description 처리 사유 (필수, T58 ⑤)
-             */
-            memo: string;
-        };
         /** HistoryCounts */
         HistoryCounts: {
             /**
@@ -10182,63 +9862,6 @@ export interface components {
              * @description 참고 (확인 필요 아님)
              */
             reference: number;
-        };
-        /** HistoryDetailResponse */
-        HistoryDetailResponse: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Student Id
-             * Format: uuid
-             */
-            student_id: string;
-            /** Student Name */
-            student_name: string;
-            /**
-             * Attend Date
-             * Format: date
-             */
-            attend_date: string;
-            type: components["schemas"]["HistoryType"];
-            /**
-             * Occurred At
-             * Format: date-time
-             * @description 일이 생긴 시각 (이벤트·제한에 닿은 시각 등)
-             */
-            occurred_at: string;
-            /**
-             * Message Text
-             * @description 근거 ZEP 로그 메시지
-             */
-            message_text: string | null;
-            /** @description 근거 구간 */
-            interval: components["schemas"]["HistoryIntervalResponse"] | null;
-            /** Needs Check */
-            needs_check: boolean;
-            check_status: components["schemas"]["CheckStatus"] | null;
-            /** @description NO_CORRECTION 조치 없음 · BREAK_TREATED 휴식으로 처리 · WARNING_CANCELED 경고 취소 · CORRECTION_REQUESTED 출결 정정 완료 · EARLY_EXIT_FOLLOWED 조기 퇴실로 이어짐 */
-            check_result: components["schemas"]["CheckResult"] | null;
-            /** Checked By Id */
-            checked_by_id: string | null;
-            /** Checked By Name */
-            checked_by_name: string | null;
-            /** Checked At */
-            checked_at: string | null;
-            /** Memo */
-            memo: string | null;
-            /**
-             * Correction Id
-             * @description 묶인 출결 정정 기록 (출결 정정 완료일 때)
-             */
-            correction_id: string | null;
-            /**
-             * Process
-             * @description 처리 이력, 최신순
-             */
-            process: components["schemas"]["ProcessEntryResponse"][];
         };
         /** HistoryIntervalResponse */
         HistoryIntervalResponse: {
@@ -10322,7 +9945,7 @@ export interface components {
             /** Needs Check */
             needs_check: boolean;
             check_status: components["schemas"]["CheckStatus"] | null;
-            /** @description NO_CORRECTION 조치 없음 · BREAK_TREATED 휴식으로 처리 · WARNING_CANCELED 경고 취소 · CORRECTION_REQUESTED 출결 정정 완료 · EARLY_EXIT_FOLLOWED 조기 퇴실로 이어짐 */
+            /** @description 예전 처리 결과 (처리 기능은 T82로 없앰, R-2에서 칸 정리): NO_CORRECTION 조치 없음 · BREAK_TREATED 휴식으로 처리 · WARNING_CANCELED 경고 취소 · EARLY_EXIT_FOLLOWED 조기 퇴실로 이어짐 */
             check_result: components["schemas"]["CheckResult"] | null;
             /** Checked By Id */
             checked_by_id: string | null;
@@ -10332,11 +9955,6 @@ export interface components {
             checked_at: string | null;
             /** Memo */
             memo: string | null;
-            /**
-             * Correction Id
-             * @description 묶인 출결 정정 기록 (출결 정정 완료일 때)
-             */
-            correction_id: string | null;
         };
         /**
          * HistoryType
@@ -10717,34 +10335,6 @@ export interface components {
              * @description 수강생과 연결되지 않아 저장하지 않은 HRD 행
              */
             unlinked: number;
-            /**
-             * Reflected
-             * @description '반영됨'이 된 출결 정정 (지난 날만, AT-12b)
-             */
-            reflected: number;
-        };
-        /** HrdValuesResponse */
-        HrdValuesResponse: {
-            /**
-             * Status Code
-             * @description HRD 출결 코드 (휴가는 없음)
-             */
-            status_code: string | null;
-            /**
-             * Status Name
-             * @description HRD 출결 이름 (반영 기록에는 없음)
-             */
-            status_name: string | null;
-            /**
-             * Entry Minute
-             * @description HRD 입실 시각 (자정부터 분)
-             */
-            entry_minute: number | null;
-            /**
-             * Exit Minute
-             * @description HRD 퇴실 시각
-             */
-            exit_minute: number | null;
         };
         /** ImageUploadRequest */
         ImageUploadRequest: {
@@ -11053,11 +10643,6 @@ export interface components {
              * @description 정상 퇴실 시작: 이 시각부터 퇴실 QR이 정상 (종료 10분 전)
              */
             normal_checkout_from: string;
-            /**
-             * Checkout Deadline
-             * @description 퇴실 마감
-             */
-            checkout_deadline: string;
         };
         /**
          * LiveStatus
@@ -11894,8 +11479,6 @@ export interface components {
              * @description 확인 필요 히스토리 수
              */
             pending_checks: number;
-            /** @description 출결 정정 표시: PENDING 반영 대기 · REFLECTED 반영됨 · NOT_REFLECTED 미반영 */
-            correction: components["schemas"]["CorrectionStatus"] | null;
         };
         /** MonthSummaryResponse */
         MonthSummaryResponse: {
@@ -11944,16 +11527,6 @@ export interface components {
              * @description 하루 휴식 제한 (정상 입실 기준)
              */
             break_limit_minutes: number;
-            /**
-             * Corrections Pending
-             * @description 그달 출결 정정 반영 대기
-             */
-            corrections_pending: number;
-            /**
-             * Corrections Reflected
-             * @description 그달 출결 정정 반영됨
-             */
-            corrections_reflected: number;
         };
         /** MyAssignmentResponse */
         MyAssignmentResponse: {
@@ -12466,34 +12039,6 @@ export interface components {
          * @enum {string}
          */
         PriceUnit: "HOURLY" | "PER_SESSION" | "DAILY" | "MONTHLY" | "PER_ITEM";
-        /** ProcessEntryResponse */
-        ProcessEntryResponse: {
-            /**
-             * Kind
-             * @description CHECK 히스토리 처리 · CORRECTION_CREATE 출결 정정 완료 · CORRECTION_UPDATE 출결 정정 수정
-             * @enum {string}
-             */
-            kind: "CHECK" | "CORRECTION_CREATE" | "CORRECTION_UPDATE";
-            /**
-             * At
-             * Format: date-time
-             */
-            at: string;
-            /** Actor Name */
-            actor_name: string | null;
-            /** @description 히스토리 처리 결과 (CHECK만) */
-            result: components["schemas"]["CheckResult"] | null;
-            /**
-             * Warning
-             * @description 휴식으로 처리 + 경고 1회
-             */
-            warning: boolean;
-            /**
-             * Memo
-             * @description 처리 사유 (정정은 정정 사유)
-             */
-            memo: string | null;
-        };
         /**
          * ProfileUpdate
          * @description 보낸 필드만 바꾼다. 닉네임·한 줄 소개·소개·전문 분야는 null(또는 빈 값)로 비운다.
@@ -13853,14 +13398,9 @@ export interface components {
         StudentAttendanceViewerResponse: {
             /**
              * Can Check
-             * @description 조치 없음·휴식으로 처리·경고 취소를 할 수 있음
+             * @description 출결 감시 관리 권한이 있음
              */
             can_check: boolean;
-            /**
-             * Can Correct
-             * @description 출결 정정 완료·정정 기록 만들기·고치기를 할 수 있음 (과정 운영매니저)
-             */
-            can_correct: boolean;
         };
         /** StudentCandidateResponse */
         StudentCandidateResponse: {
@@ -22884,184 +22424,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HistoryDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    check_history_api_v1_admin_cohorts__cohort_id__attendance_histories__history_id__check_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cohort_id: string;
-                history_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["HistoryCheckRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HistoryDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_corrections_api_v1_admin_cohorts__cohort_id__attendance_corrections_get: {
-        parameters: {
-            query?: {
-                from?: string | null;
-                to?: string | null;
-                student_id?: string | null;
-                status?: components["schemas"]["CorrectionStatus"][] | null;
-                cursor?: string | null;
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                cohort_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorrectionPageResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cohort_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CorrectionCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorrectionDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections__correction_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cohort_id: string;
-                correction_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorrectionDetailResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections__correction_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cohort_id: string;
-                correction_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CorrectionUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CorrectionDetailResponse"];
+                    "application/json": components["schemas"]["HistoryResponse"];
                 };
             };
             /** @description Validation Error */

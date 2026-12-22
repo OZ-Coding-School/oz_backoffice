@@ -157,15 +157,6 @@ class AttendanceSettingsFields(BaseModel):
     class_days: list[int] = Field(min_length=1, max_length=7, description="수업 요일 ISO 1~7")
     entry_time: str = Field(pattern=TIME_PATTERN, description="정규 일정 시작")
     exit_time: str = Field(pattern=TIME_PATTERN, description="정규 일정 종료")
-    late_grace_minutes: int = Field(
-        ge=0,
-        le=600,
-        description="ZEP 미입실 유예(분): HRD 입실 QR 마감(시작 + 10분) + 유예까지 "
-        "ZEP 입실 + 카메라 ON. 0이면 HRD 입실 마감과 같다(T73)",
-    )
-    checkout_deadline_minutes: int = Field(
-        ge=0, le=1440, description="퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)"
-    )
     lunch_start_time: str = Field(pattern=TIME_PATTERN)
     lunch_end_time: str = Field(pattern=TIME_PATTERN)
     closed_days: list[date] = Field(max_length=366, description="출결 휴강일 (T7)")
@@ -179,8 +170,6 @@ class AttendanceSettingsFields(BaseModel):
             "class_days": tuple(self.class_days),
             "entry_minute": _minute(self.entry_time),
             "exit_minute": _minute(self.exit_time),
-            "late_grace_minutes": self.late_grace_minutes,
-            "checkout_deadline_minutes": self.checkout_deadline_minutes,
             "lunch_start_minute": _minute(self.lunch_start_time),
             "lunch_end_minute": _minute(self.lunch_end_time),
             "closed_days": tuple(self.closed_days),
@@ -217,7 +206,6 @@ class AttendanceDayGuideResponse(BaseModel):
     late_entry_from_time: str = Field(description="이 시각부터 지각 (시작 + 11분)")
     late_cutoff_time: str = Field(description="지각 처리 마감 (이후 입실은 결석)")
     normal_checkout_from_time: str = Field(description="이 시각부터 정상 퇴실 (종료 10분 전)")
-    checkout_deadline_time: str = Field(description="퇴실 마감 (이후는 늦은 퇴실)")
     training_minutes: int = Field(description="소정훈련시간(분, 점심 제외)")
     daily_break_limit_minutes: int = Field(description="1일 휴식 제한(분, 정상 입실 기준)")
 
@@ -229,7 +217,6 @@ class AttendanceDayGuideResponse(BaseModel):
             late_entry_from_time=_label(guide.late_entry_from_minute),
             late_cutoff_time=_label(guide.late_cutoff_minute),
             normal_checkout_from_time=_label(guide.normal_checkout_from_minute),
-            checkout_deadline_time=_label(guide.checkout_deadline_minute),
             training_minutes=guide.training_minutes,
             daily_break_limit_minutes=guide.daily_break_limit_minutes,
         )
@@ -278,8 +265,6 @@ class AttendanceSettingsResponse(AttendanceSettingsFields):
             class_days=list(s.class_days),
             entry_time=_label(s.entry_minute),
             exit_time=_label(s.exit_minute),
-            late_grace_minutes=s.late_grace_minutes,
-            checkout_deadline_minutes=s.checkout_deadline_minutes,
             lunch_start_time=_label(s.lunch_start_minute),
             lunch_end_time=_label(s.lunch_end_minute),
             closed_days=list(s.closed_days),

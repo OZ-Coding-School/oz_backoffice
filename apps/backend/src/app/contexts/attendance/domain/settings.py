@@ -15,11 +15,9 @@ from typing import Any
 
 from app.contexts.attendance.domain.enums import (
     DEFAULT_BREAK_LIMIT_MINUTES,
-    DEFAULT_CHECKOUT_DEADLINE_MINUTES,
     DEFAULT_CLASS_DAYS,
     DEFAULT_ENTRY_MINUTE,
     DEFAULT_EXIT_MINUTE,
-    DEFAULT_LATE_GRACE_MINUTES,
     DEFAULT_LUNCH_END_MINUTE,
     DEFAULT_LUNCH_START_MINUTE,
     MAX_BREAK_LIMIT_MINUTES,
@@ -41,11 +39,9 @@ EDITABLE_FIELDS = frozenset(
         "class_days",
         "entry_minute",
         "exit_minute",
-        "late_grace_minutes",
         "lunch_start_minute",
         "lunch_end_minute",
         "closed_days",
-        "checkout_deadline_minutes",
         "break_limit_minutes",
     }
 )
@@ -67,8 +63,6 @@ class AttendanceSettings(AggregateRoot):
     class_days: tuple[int, ...] = DEFAULT_CLASS_DAYS
     entry_minute: int = DEFAULT_ENTRY_MINUTE  # 정규 일정 시작 (T37)
     exit_minute: int = DEFAULT_EXIT_MINUTE  # 정규 일정 종료
-    late_grace_minutes: int = DEFAULT_LATE_GRACE_MINUTES  # ZEP 미입실 유예
-    checkout_deadline_minutes: int = DEFAULT_CHECKOUT_DEADLINE_MINUTES  # 퇴실 마감 = 종료 + 이 분
     lunch_start_minute: int = DEFAULT_LUNCH_START_MINUTE
     lunch_end_minute: int = DEFAULT_LUNCH_END_MINUTE
     closed_days: tuple[date, ...] = ()
@@ -95,15 +89,9 @@ class AttendanceSettings(AggregateRoot):
         )
         for name in ("entry_minute", "exit_minute", "lunch_start_minute", "lunch_end_minute"):
             _rule(0 <= getattr(self, name) <= MINUTES_PER_DAY, "시각은 00:00~24:00입니다.")
-        _rule(self.late_grace_minutes >= 0, "ZEP 미입실 유예는 0분 이상입니다.")
         _rule(
-            self.entry_minute + QR_GRACE_MINUTES + self.late_grace_minutes < self.exit_minute,
-            "일정 종료는 HRD 입실 마감(시작 + 10분) + ZEP 미입실 유예보다 늦어야 합니다.",
-        )
-        _rule(
-            self.checkout_deadline_minutes >= 0
-            and self.exit_minute + self.checkout_deadline_minutes <= MINUTES_PER_DAY,
-            "퇴실 마감은 일정 종료 이후 24:00 안이어야 합니다.",
+            self.entry_minute + QR_GRACE_MINUTES < self.exit_minute,
+            "일정 종료는 정상 입실 마감(시작 + 10분)보다 늦어야 합니다.",
         )
         _rule(
             self.lunch_start_minute < self.lunch_end_minute,

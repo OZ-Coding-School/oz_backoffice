@@ -4,14 +4,12 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime
 
-from app.contexts.attendance.domain.correction import CorrectionStatus
 from app.contexts.attendance.domain.enums import CheckStatus, HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import IntervalRow
 from app.contexts.attendance.domain.student_detail import DayRecords, HistoryRef, MonthRecords
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
-    AttendanceCorrectionModel,
     AttendanceDayModel,
     AttendanceHistoryModel,
 )
@@ -57,19 +55,12 @@ class TortoiseStudentAttendanceStore:
         for row in await AttendanceBreakModel.filter(**scope, **in_month).order_by("started_at"):
             breaks[row.attend_date].append(interval_of(row))
 
-        corrections: dict[date, list[CorrectionStatus]] = defaultdict(list)
-        for attend_date, status in await AttendanceCorrectionModel.filter(
-            **scope, **in_month
-        ).values_list("attend_date", "status"):
-            corrections[attend_date].append(CorrectionStatus(status))
-
         return MonthRecords(
             hrd=hrd,
             pending=dict(pending),
             pending_total=pending_total,
             ready_at=ready,
             breaks=dict(breaks),
-            corrections=dict(corrections),
         )
 
     async def warnings(

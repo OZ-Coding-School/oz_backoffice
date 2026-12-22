@@ -19,7 +19,6 @@ from app.contexts.attendance.domain.enums import (
     HistoryType,
 )
 from app.contexts.attendance.domain.student_dm import DmTrigger
-from app.contexts.attendance.domain.summary import summary_delivery_id
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.models import (
     AttendanceDeliveryModel,
@@ -231,45 +230,6 @@ async def test_console_messages_are_not_updated() -> None:
     assert await STORE.claim_update(NOW) is None
 
 
-async def test_enqueue_and_claim_summary() -> None:
-    cohort_id, _ = await _owner()
-    no_settings = (await create_cohort()).id
-    yesterday = DAY - timedelta(days=1)
-    targets = [(cohort_id, yesterday), (no_settings, yesterday)]
-
-    assert await STORE.enqueue_summaries(targets, NOW) == 1  # 설정이 없는 기수는 건너뜀
-    assert await STORE.enqueue_summaries(targets, NOW) == 0  # 이미 있으면 건너뜀
-    assert await STORE.enqueue_summaries([], NOW) == 0
-    row = await AttendanceDeliveryModel.get(id=summary_delivery_id(cohort_id, yesterday))
-    assert (row.kind, row.status, row.message) == (
-        DeliveryKind.DAILY_SUMMARY,
-        DeliveryStatus.PENDING,
-        {"date": "2026-12-09"},
-    )
-    assert row.history_id is None  # type: ignore[attr-defined]
-
-    assert await STORE.claim_alert(NOW) is None  # 즉시 알림 잡기는 요약을 잡지 않는다
-    job = await STORE.claim_summary(NOW)
-    assert job is not None
-    assert (job.cohort_id, job.day, job.attempts, job.claimed_at) == (
-        cohort_id,
-        yesterday,
-        1,
-        NOW,
-    )
-    assert await STORE.claim_summary(NOW) is None
-    await STORE.finish_alert(
-        job, SendOutcome(DeliveryStatus.SENT), channel_id="C1", ts="1.2", now=NOW
-    )
-    row = await AttendanceDeliveryModel.get(id=job.id)
-    assert (row.status, row.provider_channel_id, row.provider_message_id) == (
-        DeliveryStatus.SENT,
-        "C1",
-        "1.2",
-    )
-
-
-# ---------------------------------------------------------------- 수강생 DM (AT-13c-2a)
 async def test_enqueue_and_claim_student_dms() -> None:
     owner = await _owner()
     history = await _history(owner, HistoryType.ZEP_LATE_ENTRY)
@@ -327,37 +287,20 @@ async def test_student_dm_requires_student_and_discord() -> None:
     for kind, channel, student in [
         ("STUDENT_DM", "DISCORD", None),  # 수강생 없음
         ("STUDENT_DM", "SLACK", owner[1]),  # Slack으로는 안 됨
-        ("DAILY_SUMMARY", "SLACK", owner[1]),  # 다른 종류는 수강생을 두지 않음
+        ("HISTORY_ALERT", "SLACK", owner[1]),  # 다른 종류는 수강생을 두지 않음
     ]:
         with pytest.raises(IntegrityError):
             await db.execute_query(base, [uuid.uuid4().hex, owner[0], kind, channel, student])
 
 
-async def test_record_and_find_predicted_dms() -> None:
+async def test_record_dm_template() -> None:
     owner = await _owner()
     late = await _history(owner, HistoryType.ZEP_LATE_ENTRY)
-    mid = await _history(owner, HistoryType.MID_EXIT, needs_check=False)
-    triggers = [
-        DmTrigger(DmKind.LATE_ENTRY, NOW, history_id=late),
-        DmTrigger(DmKind.MID_EXIT, NOW, history_id=mid),
-        DmTrigger(
-            DmKind.WARNING_CANCELED, NOW, history_id=late, values=(("외출 예정 취소 안내", ""),)
-        ),
-    ]
-    await STORE.enqueue_dms(*owner, triggers, revision=0, now=NOW)
-    jobs = {j.kind: j for j in [await STORE.claim_dm(NOW) for _ in range(3)] if j is not None}
-    assert jobs[DmKind.WARNING_CANCELED].values == (("외출 예정 취소 안내", ""),)
-    for job, template, predicted in [
-        (jobs[DmKind.LATE_ENTRY], "LATE_ENTRY", "지각"),
-        (jobs[DmKind.MID_EXIT], "MID_EXIT", None),
-    ]:
-        await STORE.record_dm(job.id, template, predicted)
-        await STORE.finish_alert(
-            job, SendOutcome(DeliveryStatus.SENT), channel_id=None, ts=None, now=NOW
-        )
-    await STORE.record_dm(jobs[DmKind.WARNING_CANCELED].id, "WARNING_CANCELED", None)
-
-    assert await STORE.predicted_dms([late, mid]) == {late: "지각"}
-    row = await AttendanceDeliveryModel.get(id=jobs[DmKind.LATE_ENTRY].id)
+    await STORE.enqueue_dms(
+        *owner, [DmTrigger(DmKind.LATE_ENTRY, NOW, history_id=late)], revision=0, now=NOW
+    )
+    job = await STORE.claim_dm(NOW)
+    assert job is not None
+    await STORE.record_dm(job.id, "LATE_ENTRY")
+    row = await AttendanceDeliveryModel.get(id=job.id)
     assert (row.message["template"], row.message["kind"]) == ("LATE_ENTRY", "LATE_ENTRY")
-    assert await STORE.predicted_dms([]) == {}

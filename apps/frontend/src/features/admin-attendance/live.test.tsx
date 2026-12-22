@@ -82,7 +82,6 @@ const LIVE: AttendanceLive = {
       lunch_end: "12:50",
       end: "18:50",
       normal_checkout_from: "18:40",
-      checkout_deadline: "19:50",
     },
     last_zep_event_at: "2026-12-18T05:32:00Z",
     hrd_fetched_at: "2026-12-18T05:30:00Z",
@@ -167,11 +166,11 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
     expect(within(today).getByText("지금 수업 중")).toBeInTheDocument();
     expect(within(today).getByText("14:32 · 종료까지 4시간 18분")).toBeInTheDocument();
     const marks = within(today).getByRole("list", { name: "오늘 기준 시각" });
-    // ZEP 미입실 유예 0분이면 HRD 입실 마감과 같아 하나로 (T73)
+    // ZEP 미입실 유예가 없어 HRD 입실 마감과 같아 하나로 (T80)
     expect(marks).toHaveTextContent("HRD·ZEP 입실 마감 10:10");
     expect(marks).not.toHaveTextContent("HRD 지각");
     expect(marks).toHaveTextContent("퇴실 시작 18:40");
-    expect(marks).toHaveTextContent("퇴실 마감 19:50");
+    expect(marks).not.toHaveTextContent("퇴실 마감"); // 그날 끝까지 퇴실 QR 정상 (T80)
 
     const summary = screen.getByRole("region", { name: "요약" });
     expect(summary).toHaveTextContent("카메라 OFF 1 · ZEP 중도 퇴실 0");

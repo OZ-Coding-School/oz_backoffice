@@ -14622,405 +14622,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HistoryDetailResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/histories/{history_id}/check": {
-      "post": {
-        "tags": [
-          "admin-attendance"
-        ],
-        "summary": "Check History",
-        "operationId": "check_history_api_v1_admin_cohorts__cohort_id__attendance_histories__history_id__check_post",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "cohort_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Cohort Id"
-            }
-          },
-          {
-            "name": "history_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "History Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HistoryCheckRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HistoryDetailResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/corrections": {
-      "get": {
-        "tags": [
-          "admin-attendance"
-        ],
-        "summary": "List Corrections",
-        "description": "만든 순서 최신순, 커서는 마지막 항목 id. `status`는 여러 개.",
-        "operationId": "list_corrections_api_v1_admin_cohorts__cohort_id__attendance_corrections_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "cohort_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Cohort Id"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "From"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "To"
-            }
-          },
-          {
-            "name": "student_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Student Id"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CorrectionStatus"
-                  }
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Cursor"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 50,
-              "title": "Limit"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorrectionPageResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "admin-attendance"
-        ],
-        "summary": "Create Correction",
-        "description": "출결 정정 완료. 근거 히스토리는 '출결 정정 완료' 확인 완료가 된다. 근거가 섞였거나 확인\n필요가 아니면 422, 이미 다른 정정에 묶였거나 같은 수강생·날짜에 반영 대기가 있으면 409,\n과정 운영매니저가 아니면 403.",
-        "operationId": "create_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections_post",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "cohort_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Cohort Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CorrectionCreateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorrectionDetailResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/corrections/{correction_id}": {
-      "get": {
-        "tags": [
-          "admin-attendance"
-        ],
-        "summary": "Get Correction",
-        "operationId": "get_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections__correction_id__get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "cohort_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Cohort Id"
-            }
-          },
-          {
-            "name": "correction_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Correction Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorrectionDetailResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "admin-attendance"
-        ],
-        "summary": "Update Correction",
-        "description": "반영 대기면 요청 출결·사유·근거를 고친다(그 밖은 409).\n근거에서 빠진 히스토리는 확인 대기로 돌아간다. null은 보내지 않은 것과 같다.",
-        "operationId": "update_correction_api_v1_admin_cohorts__cohort_id__attendance_corrections__correction_id__patch",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "cohort_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Cohort Id"
-            }
-          },
-          {
-            "name": "correction_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Correction Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CorrectionUpdateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CorrectionDetailResponse"
+                  "$ref": "#/components/schemas/HistoryResponse"
                 }
               }
             }
@@ -15044,7 +14646,7 @@
           "admin-attendance"
         ],
         "summary": "수강생 출결 상세 (월)",
-        "description": "수강생 연결 정보, 그달 달력(감시일·HRD 출결·확인 필요·정정 표시), 오늘까지 요약, 보는 사람이 할 수 있는 일. `month`가 없으면 이번 달.",
+        "description": "수강생 연결 정보, 그달 달력(감시일·HRD 출결·확인 필요), 오늘까지 요약, 보는 사람이 할 수 있는 일. `month`가 없으면 이번 달.",
         "operationId": "get_student_month_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__get",
         "security": [
           {
@@ -21362,11 +20964,6 @@
             "title": "Normal Checkout From Time",
             "description": "이 시각부터 정상 퇴실 (종료 10분 전)"
           },
-          "checkout_deadline_time": {
-            "type": "string",
-            "title": "Checkout Deadline Time",
-            "description": "퇴실 마감 (이후는 늦은 퇴실)"
-          },
           "training_minutes": {
             "type": "integer",
             "title": "Training Minutes",
@@ -21385,7 +20982,6 @@
           "late_entry_from_time",
           "late_cutoff_time",
           "normal_checkout_from_time",
-          "checkout_deadline_time",
           "training_minutes",
           "daily_break_limit_minutes"
         ],
@@ -22074,20 +21670,6 @@
             "title": "Exit Time",
             "description": "정규 일정 종료"
           },
-          "late_grace_minutes": {
-            "type": "integer",
-            "maximum": 600.0,
-            "minimum": 0.0,
-            "title": "Late Grace Minutes",
-            "description": "ZEP 미입실 유예(분): HRD 입실 QR 마감(시작 + 10분) + 유예까지 ZEP 입실 + 카메라 ON. 0이면 HRD 입실 마감과 같다(T73)"
-          },
-          "checkout_deadline_minutes": {
-            "type": "integer",
-            "maximum": 1440.0,
-            "minimum": 0.0,
-            "title": "Checkout Deadline Minutes",
-            "description": "퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)"
-          },
           "lunch_start_time": {
             "type": "string",
             "pattern": "^\\d{2}:\\d{2}$",
@@ -22124,8 +21706,6 @@
           "class_days",
           "entry_time",
           "exit_time",
-          "late_grace_minutes",
-          "checkout_deadline_minutes",
           "lunch_start_time",
           "lunch_end_time",
           "closed_days",
@@ -22180,20 +21760,6 @@
             "pattern": "^\\d{2}:\\d{2}$",
             "title": "Exit Time",
             "description": "정규 일정 종료"
-          },
-          "late_grace_minutes": {
-            "type": "integer",
-            "maximum": 600.0,
-            "minimum": 0.0,
-            "title": "Late Grace Minutes",
-            "description": "ZEP 미입실 유예(분): HRD 입실 QR 마감(시작 + 10분) + 유예까지 ZEP 입실 + 카메라 ON. 0이면 HRD 입실 마감과 같다(T73)"
-          },
-          "checkout_deadline_minutes": {
-            "type": "integer",
-            "maximum": 1440.0,
-            "minimum": 0.0,
-            "title": "Checkout Deadline Minutes",
-            "description": "퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)"
           },
           "lunch_start_time": {
             "type": "string",
@@ -22286,8 +21852,6 @@
           "class_days",
           "entry_time",
           "exit_time",
-          "late_grace_minutes",
-          "checkout_deadline_minutes",
           "lunch_start_time",
           "lunch_end_time",
           "closed_days",
@@ -22351,20 +21915,6 @@
             "title": "Exit Time",
             "description": "정규 일정 종료"
           },
-          "late_grace_minutes": {
-            "type": "integer",
-            "maximum": 600.0,
-            "minimum": 0.0,
-            "title": "Late Grace Minutes",
-            "description": "ZEP 미입실 유예(분): HRD 입실 QR 마감(시작 + 10분) + 유예까지 ZEP 입실 + 카메라 ON. 0이면 HRD 입실 마감과 같다(T73)"
-          },
-          "checkout_deadline_minutes": {
-            "type": "integer",
-            "maximum": 1440.0,
-            "minimum": 0.0,
-            "title": "Checkout Deadline Minutes",
-            "description": "퇴실 마감 = 일정 종료 + 이 분 (뒤 체크아웃은 늦은 퇴실)"
-          },
           "lunch_start_time": {
             "type": "string",
             "pattern": "^\\d{2}:\\d{2}$",
@@ -22407,8 +21957,6 @@
           "class_days",
           "entry_time",
           "exit_time",
-          "late_grace_minutes",
-          "checkout_deadline_minutes",
           "lunch_start_time",
           "lunch_end_time",
           "closed_days",
@@ -23506,16 +23054,6 @@
           "TEAM"
         ],
         "title": "ChatThreadKind"
-      },
-      "CheckAction": {
-        "type": "string",
-        "enum": [
-          "NO_ACTION",
-          "BREAK",
-          "CANCEL_WARNING"
-        ],
-        "title": "CheckAction",
-        "description": "운영진이 고르는 처리 (T70 ②). 출결 정정 완료는 정정 기록 만들기로 한다."
       },
       "CheckResult": {
         "type": "string",
@@ -25244,529 +24782,6 @@
         "type": "object",
         "title": "ContractUpdate",
         "description": "보낸 필드만 바꾼다. 서명 전(DRAFT·IN_PROGRESS)은 모든 항목, 서명 후는 담당 직원만."
-      },
-      "CorrectionCounts": {
-        "properties": {
-          "pending": {
-            "type": "integer",
-            "title": "Pending",
-            "description": "반영 대기"
-          },
-          "reflected": {
-            "type": "integer",
-            "title": "Reflected",
-            "description": "반영됨"
-          },
-          "not_reflected": {
-            "type": "integer",
-            "title": "Not Reflected",
-            "description": "미반영"
-          },
-          "canceled": {
-            "type": "integer",
-            "title": "Canceled",
-            "description": "취소"
-          }
-        },
-        "type": "object",
-        "required": [
-          "pending",
-          "reflected",
-          "not_reflected",
-          "canceled"
-        ],
-        "title": "CorrectionCounts"
-      },
-      "CorrectionCreateRequest": {
-        "properties": {
-          "history_ids": {
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "type": "array",
-            "minItems": 1,
-            "title": "History Ids",
-            "description": "근거 히스토리 (같은 수강생·같은 날 확인 필요 히스토리). 수강생·날짜는 여기서 정한다"
-          },
-          "requested_codes": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "01",
-                "02",
-                "03",
-                "04",
-                "05"
-              ]
-            },
-            "type": "array",
-            "minItems": 1,
-            "title": "Requested Codes",
-            "description": "요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순"
-          },
-          "reason": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Reason"
-          }
-        },
-        "type": "object",
-        "required": [
-          "history_ids",
-          "requested_codes",
-          "reason"
-        ],
-        "title": "CorrectionCreateRequest"
-      },
-      "CorrectionDetailResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "student_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Student Id"
-          },
-          "student_name": {
-            "type": "string",
-            "title": "Student Name"
-          },
-          "hrd_linked": {
-            "type": "boolean",
-            "title": "Hrd Linked",
-            "description": "수강생에게 HRD 훈련생 ID가 있는지. 없으면 반영 비교를 못 하므로 화면이 Airtable에 HRD-Net 고유 ID 입력을 안내한다(T57)"
-          },
-          "attend_date": {
-            "type": "string",
-            "format": "date",
-            "title": "Attend Date"
-          },
-          "status": {
-            "$ref": "#/components/schemas/CorrectionStatus",
-            "description": "PENDING 반영 대기 · REFLECTED 반영됨 · NOT_REFLECTED 미반영 · CANCELED 취소"
-          },
-          "requested_codes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Requested Codes",
-            "description": "요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순"
-          },
-          "reason": {
-            "type": "string",
-            "title": "Reason"
-          },
-          "history_ids": {
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "type": "array",
-            "title": "History Ids",
-            "description": "근거 히스토리"
-          },
-          "requested_by_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Requested By Id"
-          },
-          "requested_by_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Requested By Name"
-          },
-          "requested_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Requested At",
-            "description": "처음 요청한 시각 (30일 미반영 기준)"
-          },
-          "reflected_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reflected At"
-          },
-          "reflected_hrd": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HrdValuesResponse"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "반영됐을 때 HRD 값"
-          },
-          "closed_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Closed At",
-            "description": "미반영·취소된 시각"
-          },
-          "canceled_by_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Canceled By Id"
-          },
-          "canceled_by_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Canceled By Name"
-          },
-          "histories": {
-            "items": {
-              "$ref": "#/components/schemas/HistoryResponse"
-            },
-            "type": "array",
-            "title": "Histories",
-            "description": "근거 히스토리 (일이 생긴 순)"
-          },
-          "hrd": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HrdValuesResponse"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "그날 지금 HRD 값 (받은 적 없으면 없음)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "student_id",
-          "student_name",
-          "hrd_linked",
-          "attend_date",
-          "status",
-          "requested_codes",
-          "reason",
-          "history_ids",
-          "requested_by_id",
-          "requested_by_name",
-          "requested_at",
-          "reflected_at",
-          "reflected_hrd",
-          "closed_at",
-          "canceled_by_id",
-          "canceled_by_name",
-          "histories",
-          "hrd"
-        ],
-        "title": "CorrectionDetailResponse"
-      },
-      "CorrectionPageResponse": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/CorrectionResponse"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "counts": {
-            "$ref": "#/components/schemas/CorrectionCounts",
-            "description": "상태 조건만 빼고 같은 조건의 건수"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "counts",
-          "next_cursor"
-        ],
-        "title": "CorrectionPageResponse"
-      },
-      "CorrectionResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "student_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Student Id"
-          },
-          "student_name": {
-            "type": "string",
-            "title": "Student Name"
-          },
-          "hrd_linked": {
-            "type": "boolean",
-            "title": "Hrd Linked",
-            "description": "수강생에게 HRD 훈련생 ID가 있는지. 없으면 반영 비교를 못 하므로 화면이 Airtable에 HRD-Net 고유 ID 입력을 안내한다(T57)"
-          },
-          "attend_date": {
-            "type": "string",
-            "format": "date",
-            "title": "Attend Date"
-          },
-          "status": {
-            "$ref": "#/components/schemas/CorrectionStatus",
-            "description": "PENDING 반영 대기 · REFLECTED 반영됨 · NOT_REFLECTED 미반영 · CANCELED 취소"
-          },
-          "requested_codes": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Requested Codes",
-            "description": "요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순"
-          },
-          "reason": {
-            "type": "string",
-            "title": "Reason"
-          },
-          "history_ids": {
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "type": "array",
-            "title": "History Ids",
-            "description": "근거 히스토리"
-          },
-          "requested_by_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Requested By Id"
-          },
-          "requested_by_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Requested By Name"
-          },
-          "requested_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Requested At",
-            "description": "처음 요청한 시각 (30일 미반영 기준)"
-          },
-          "reflected_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reflected At"
-          },
-          "reflected_hrd": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HrdValuesResponse"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "반영됐을 때 HRD 값"
-          },
-          "closed_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Closed At",
-            "description": "미반영·취소된 시각"
-          },
-          "canceled_by_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Canceled By Id"
-          },
-          "canceled_by_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Canceled By Name"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "student_id",
-          "student_name",
-          "hrd_linked",
-          "attend_date",
-          "status",
-          "requested_codes",
-          "reason",
-          "history_ids",
-          "requested_by_id",
-          "requested_by_name",
-          "requested_at",
-          "reflected_at",
-          "reflected_hrd",
-          "closed_at",
-          "canceled_by_id",
-          "canceled_by_name"
-        ],
-        "title": "CorrectionResponse"
-      },
-      "CorrectionStatus": {
-        "type": "string",
-        "enum": [
-          "PENDING",
-          "REFLECTED",
-          "NOT_REFLECTED",
-          "CANCELED"
-        ],
-        "title": "CorrectionStatus"
-      },
-      "CorrectionUpdateRequest": {
-        "properties": {
-          "history_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "type": "array",
-                "minItems": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "History Ids"
-          },
-          "requested_codes": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "enum": [
-                    "01",
-                    "02",
-                    "03",
-                    "04",
-                    "05"
-                  ]
-                },
-                "type": "array",
-                "minItems": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Requested Codes",
-            "description": "요청 HRD 출결 코드(하나 이상): 01 출석 · 02 결석 · 03 지각 · 04 외출 · 05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 고를 수 있다(T71). 응답은 코드 순"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 1000,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
-          }
-        },
-        "type": "object",
-        "title": "CorrectionUpdateRequest",
-        "description": "보낸 칸만 바꾼다. 반영 대기만 고칠 수 있다."
       },
       "DashboardResponse": {
         "properties": {
@@ -31822,16 +30837,10 @@
           "LOW_PARTICIPATION",
           "EARLY_LEAVE",
           "EARLY_ABSENT",
-          "MID_EXIT",
-          "BREAK_TREATED",
-          "BREAK_WARNED",
-          "WARNING_CANCELED",
-          "NO_CORRECTION",
-          "CORRECTION_CREATED",
-          "CORRECTION_CHANGED"
+          "MID_EXIT"
         ],
         "title": "DmTemplate",
-        "description": "수강생 DM 고정 문구 (사용자 확정 `docs/attendance_student_dm_templates.md`, T58 ⑧)."
+        "description": "수강생 DM 고정 문구 (T58 ⑧, 새 문구는 R-3에서 `docs/출결 관리 시스템 재설계.md`로, T81)."
       },
       "EmailCodeRequest": {
         "properties": {
@@ -32532,33 +31541,6 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
-      "HistoryCheckRequest": {
-        "properties": {
-          "action": {
-            "$ref": "#/components/schemas/CheckAction",
-            "description": "NO_ACTION 조치 없음(ZEP 퇴실 구간은 휴식에 넣지 않음, 1회 휴식 초과는 경고 유지) · BREAK 휴식으로 처리(ZEP 퇴실 구간이 있고 돌아온 뒤만) · CANCEL_WARNING 경고 취소(1회 휴식 초과만)"
-          },
-          "warning": {
-            "type": "boolean",
-            "title": "Warning",
-            "description": "휴식으로 처리 + 경고 1회 (BREAK만)",
-            "default": false
-          },
-          "memo": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Memo",
-            "description": "처리 사유 (필수, T58 ⑤)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "action",
-          "memo"
-        ],
-        "title": "HistoryCheckRequest"
-      },
       "HistoryCounts": {
         "properties": {
           "pending": {
@@ -32584,174 +31566,6 @@
           "reference"
         ],
         "title": "HistoryCounts"
-      },
-      "HistoryDetailResponse": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "student_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Student Id"
-          },
-          "student_name": {
-            "type": "string",
-            "title": "Student Name"
-          },
-          "attend_date": {
-            "type": "string",
-            "format": "date",
-            "title": "Attend Date"
-          },
-          "type": {
-            "$ref": "#/components/schemas/HistoryType"
-          },
-          "occurred_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Occurred At",
-            "description": "일이 생긴 시각 (이벤트·제한에 닿은 시각 등)"
-          },
-          "message_text": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message Text",
-            "description": "근거 ZEP 로그 메시지"
-          },
-          "interval": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/HistoryIntervalResponse"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "근거 구간"
-          },
-          "needs_check": {
-            "type": "boolean",
-            "title": "Needs Check"
-          },
-          "check_status": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CheckStatus"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "check_result": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CheckResult"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "NO_CORRECTION 조치 없음 · BREAK_TREATED 휴식으로 처리 · WARNING_CANCELED 경고 취소 · CORRECTION_REQUESTED 출결 정정 완료 · EARLY_EXIT_FOLLOWED 조기 퇴실로 이어짐"
-          },
-          "checked_by_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Checked By Id"
-          },
-          "checked_by_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Checked By Name"
-          },
-          "checked_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Checked At"
-          },
-          "memo": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Memo"
-          },
-          "correction_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Correction Id",
-            "description": "묶인 출결 정정 기록 (출결 정정 완료일 때)"
-          },
-          "process": {
-            "items": {
-              "$ref": "#/components/schemas/ProcessEntryResponse"
-            },
-            "type": "array",
-            "title": "Process",
-            "description": "처리 이력, 최신순"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "student_id",
-          "student_name",
-          "attend_date",
-          "type",
-          "occurred_at",
-          "message_text",
-          "interval",
-          "needs_check",
-          "check_status",
-          "check_result",
-          "checked_by_id",
-          "checked_by_name",
-          "checked_at",
-          "memo",
-          "correction_id",
-          "process"
-        ],
-        "title": "HistoryDetailResponse"
       },
       "HistoryIntervalResponse": {
         "properties": {
@@ -32932,7 +31746,7 @@
                 "type": "null"
               }
             ],
-            "description": "NO_CORRECTION 조치 없음 · BREAK_TREATED 휴식으로 처리 · WARNING_CANCELED 경고 취소 · CORRECTION_REQUESTED 출결 정정 완료 · EARLY_EXIT_FOLLOWED 조기 퇴실로 이어짐"
+            "description": "예전 처리 결과 (처리 기능은 T82로 없앰, R-2에서 칸 정리): NO_CORRECTION 조치 없음 · BREAK_TREATED 휴식으로 처리 · WARNING_CANCELED 경고 취소 · EARLY_EXIT_FOLLOWED 조기 퇴실로 이어짐"
           },
           "checked_by_id": {
             "anyOf": [
@@ -32979,19 +31793,6 @@
               }
             ],
             "title": "Memo"
-          },
-          "correction_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Correction Id",
-            "description": "묶인 출결 정정 기록 (출결 정정 완료일 때)"
           }
         },
         "type": "object",
@@ -33010,8 +31811,7 @@
           "checked_by_id",
           "checked_by_name",
           "checked_at",
-          "memo",
-          "correction_id"
+          "memo"
         ],
         "title": "HistoryResponse"
       },
@@ -34072,11 +32872,6 @@
             "type": "integer",
             "title": "Unlinked",
             "description": "수강생과 연결되지 않아 저장하지 않은 HRD 행"
-          },
-          "reflected": {
-            "type": "integer",
-            "title": "Reflected",
-            "description": "'반영됨'이 된 출결 정정 (지난 날만, AT-12b)"
           }
         },
         "type": "object",
@@ -34085,70 +32880,9 @@
           "hrd_rows",
           "created",
           "updated",
-          "unlinked",
-          "reflected"
+          "unlinked"
         ],
         "title": "HrdSyncResultResponse"
-      },
-      "HrdValuesResponse": {
-        "properties": {
-          "status_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status Code",
-            "description": "HRD 출결 코드 (휴가는 없음)"
-          },
-          "status_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status Name",
-            "description": "HRD 출결 이름 (반영 기록에는 없음)"
-          },
-          "entry_minute": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entry Minute",
-            "description": "HRD 입실 시각 (자정부터 분)"
-          },
-          "exit_minute": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Exit Minute",
-            "description": "HRD 퇴실 시각"
-          }
-        },
-        "type": "object",
-        "required": [
-          "status_code",
-          "status_name",
-          "entry_minute",
-          "exit_minute"
-        ],
-        "title": "HrdValuesResponse"
       },
       "ImageUploadRequest": {
         "properties": {
@@ -34731,11 +33465,6 @@
             "type": "string",
             "title": "Normal Checkout From",
             "description": "정상 퇴실 시작: 이 시각부터 퇴실 QR이 정상 (종료 10분 전)"
-          },
-          "checkout_deadline": {
-            "type": "string",
-            "title": "Checkout Deadline",
-            "description": "퇴실 마감"
           }
         },
         "type": "object",
@@ -34747,8 +33476,7 @@
           "lunch_start",
           "lunch_end",
           "end",
-          "normal_checkout_from",
-          "checkout_deadline"
+          "normal_checkout_from"
         ],
         "title": "LiveScheduleResponse",
         "description": "오늘 기준 시각 (\"HH:MM\", 24:00까지)."
@@ -36643,17 +35371,6 @@
             "type": "integer",
             "title": "Pending Checks",
             "description": "확인 필요 히스토리 수"
-          },
-          "correction": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CorrectionStatus"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "출결 정정 표시: PENDING 반영 대기 · REFLECTED 반영됨 · NOT_REFLECTED 미반영"
           }
         },
         "type": "object",
@@ -36663,8 +35380,7 @@
           "no_class_reason",
           "holiday_name",
           "hrd",
-          "pending_checks",
-          "correction"
+          "pending_checks"
         ],
         "title": "MonthDayResponse"
       },
@@ -36731,16 +35447,6 @@
             "type": "integer",
             "title": "Break Limit Minutes",
             "description": "하루 휴식 제한 (정상 입실 기준)"
-          },
-          "corrections_pending": {
-            "type": "integer",
-            "title": "Corrections Pending",
-            "description": "그달 출결 정정 반영 대기"
-          },
-          "corrections_reflected": {
-            "type": "integer",
-            "title": "Corrections Reflected",
-            "description": "그달 출결 정정 반영됨"
           }
         },
         "type": "object",
@@ -36753,9 +35459,7 @@
           "break_warnings",
           "break_average_minutes",
           "break_max_minutes",
-          "break_limit_minutes",
-          "corrections_pending",
-          "corrections_reflected"
+          "break_limit_minutes"
         ],
         "title": "MonthSummaryResponse"
       },
@@ -38063,74 +36767,6 @@
         ],
         "title": "PriceUnit",
         "description": "단가 기준 (A109④)."
-      },
-      "ProcessEntryResponse": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "CHECK",
-              "CORRECTION_CREATE",
-              "CORRECTION_UPDATE"
-            ],
-            "title": "Kind",
-            "description": "CHECK 히스토리 처리 · CORRECTION_CREATE 출결 정정 완료 · CORRECTION_UPDATE 출결 정정 수정"
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "At"
-          },
-          "actor_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Actor Name"
-          },
-          "result": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CheckResult"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "히스토리 처리 결과 (CHECK만)"
-          },
-          "warning": {
-            "type": "boolean",
-            "title": "Warning",
-            "description": "휴식으로 처리 + 경고 1회"
-          },
-          "memo": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Memo",
-            "description": "처리 사유 (정정은 정정 사유)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "kind",
-          "at",
-          "actor_name",
-          "result",
-          "warning",
-          "memo"
-        ],
-        "title": "ProcessEntryResponse"
       },
       "ProfileUpdate": {
         "properties": {
@@ -41398,18 +40034,12 @@
           "can_check": {
             "type": "boolean",
             "title": "Can Check",
-            "description": "조치 없음·휴식으로 처리·경고 취소를 할 수 있음"
-          },
-          "can_correct": {
-            "type": "boolean",
-            "title": "Can Correct",
-            "description": "출결 정정 완료·정정 기록 만들기·고치기를 할 수 있음 (과정 운영매니저)"
+            "description": "출결 감시 관리 권한이 있음"
           }
         },
         "type": "object",
         "required": [
-          "can_check",
-          "can_correct"
+          "can_check"
         ],
         "title": "StudentAttendanceViewerResponse"
       },

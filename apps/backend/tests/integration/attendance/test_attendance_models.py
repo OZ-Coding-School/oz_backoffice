@@ -45,9 +45,9 @@ async def test_settings_defaults() -> None:
     await row.refresh_from_db()
     assert row.slack_alerts_enabled is False
     assert row.class_days == [1, 2, 3, 4, 5]
-    assert (row.entry_minute, row.exit_minute, row.late_grace_minutes) == (600, 1130, 0)
+    assert (row.entry_minute, row.exit_minute) == (600, 1130)
     assert (row.lunch_start_minute, row.lunch_end_minute) == (710, 770)
-    assert (row.break_limit_minutes, row.checkout_deadline_minutes) == (20, 60)
+    assert row.break_limit_minutes == 20
     assert row.zep_log_channel_id is None
     assert row.closed_days == []
     assert row.student_dm_enabled is False
@@ -67,14 +67,11 @@ async def test_settings_one_per_cohort_and_shared_zep_channel() -> None:
         {"class_days": [1, 8]},
         {"class_days": []},
         {"entry_minute": 1120, "exit_minute": 610},
-        {"entry_minute": 1100, "late_grace_minutes": 20, "exit_minute": 1120},
+        {"entry_minute": 1110, "exit_minute": 1120},  # 정상 입실 마감(시작 + 10분)이 종료
         {"exit_minute": 1441},
-        {"late_grace_minutes": -1},
         {"lunch_start_minute": 770, "lunch_end_minute": 770},
         {"break_limit_minutes": 9},
         {"break_limit_minutes": 31},
-        {"checkout_deadline_minutes": -1},
-        {"exit_minute": 1400, "checkout_deadline_minutes": 41},
         {"closed_days": [date(2026, 1, 1)] * 367},
         {"revision": -1},
     ],
@@ -367,15 +364,27 @@ async def test_record_enum_checks(table: str, column: str, value: str) -> None:
 
 
 async def _delivery(**overrides: Any) -> AttendanceDeliveryModel:
+    kind = overrides.pop("kind", DeliveryKind.STUDENT_DM)
+    cohort_id = overrides.pop("cohort_id", None)
     values: dict[str, Any] = {
         "id": "a" * 64,
-        "cohort_id": overrides.pop("cohort_id", None) or (await create_cohort()).id,
-        "kind": DeliveryKind.DAILY_SUMMARY,
-        "channel": DeliveryChannel.SLACK,
+        "kind": kind,
         "delivery_revision": 1,
         "message": {"text": "알림"},
         "due_at": NOW,
     }
+    if kind is DeliveryKind.STUDENT_DM:
+        owner = (cohort_id, overrides.pop("student_id")) if cohort_id else await _student()
+        values |= {
+            "cohort_id": owner[0],
+            "student_id": owner[1],
+            "channel": DeliveryChannel.DISCORD,
+        }
+    else:
+        values |= {
+            "cohort_id": cohort_id or (await create_cohort()).id,
+            "channel": DeliveryChannel.SLACK,
+        }
     values.update(overrides)
     return await AttendanceDeliveryModel.create(**values)
 
@@ -387,7 +396,7 @@ async def test_delivery_defaults_and_idempotent_key() -> None:
     assert (row.attempts, row.manual_retries, row.transitions) == (0, 0, [])
     assert (row.update_due_at, row.update_attempts, row.history_id) == (None, 0, None)  # type: ignore[attr-defined]
     with pytest.raises(IntegrityError):
-        await _delivery(cohort_id=row.cohort_id)  # type: ignore[attr-defined]
+        await _delivery(cohort_id=row.cohort_id, student_id=row.student_id)  # type: ignore[attr-defined]
 
 
 async def test_history_alert_needs_history_and_follows_its_deletion() -> None:
@@ -406,6 +415,7 @@ async def test_history_alert_needs_history_and_follows_its_deletion() -> None:
         ("status", "RETRY"),
         ("kind", "ALERT"),  # 원본 구분은 없앴다
         ("kind", "LOG_ALERT"),  # T58에서 HISTORY_ALERT로
+        ("kind", "DAILY_SUMMARY"),  # T81에서 아침 요약을 없앴다
         ("update_attempts", -1),
         ("channel", "EMAIL"),
         ("review_decision", "MAYBE"),
@@ -431,6 +441,8 @@ async def test_removed_tables_are_gone() -> None:
                 "attendance_daily_reports",
                 "zep_daily_logs",  # T43
                 "attendance_issues",  # T54
+                "attendance_corrections",  # T82
+                "attendance_correction_histories",  # T82
             ]
         ],
     )

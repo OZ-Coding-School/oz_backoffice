@@ -14,7 +14,6 @@ from app.contexts.attendance.domain.enums import DeliveryChannel, DeliveryKind, 
 
 class AttendanceDeliveryModel(models.Model):
     # 즉시 알림 sha256(HISTORY_ALERT:{history_id}:SLACK),
-    # 요약 sha256(DAILY_SUMMARY:기수:날짜:SLACK),
     # 수강생 DM sha256(STUDENT_DM:{히스토리·구간 id 또는 NO_ENTRY:수강생:날짜}:DISCORD)
     id = fields.CharField(max_length=64, primary_key=True)
     cohort: fields.ForeignKeyRelation[Any] = fields.ForeignKeyField(

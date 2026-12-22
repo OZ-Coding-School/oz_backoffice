@@ -526,7 +526,7 @@ def _next_due(run: _Run, now: datetime) -> datetime | None:
 
 # ---------------------------------------------------------------- 이벤트
 def _in_watch(run: _Run, at: datetime) -> bool:
-    return run.schedule.watch_start <= at <= run.schedule.checkout_deadline
+    return run.schedule.watch_start <= at <= run.schedule.day_end
 
 
 def _enter(run: _Run, event: ZepEvent) -> None:

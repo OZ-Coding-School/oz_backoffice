@@ -8,7 +8,7 @@ import pytest
 from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.judgement import DayFacts, closing_histories, is_dropped
-from app.contexts.attendance.domain.schedule import DaySchedule, at_minute
+from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.settings import AttendanceSettings
 
 pytestmark = pytest.mark.unit
@@ -54,12 +54,10 @@ def test_checkout() -> None:
     (missing,) = closing_histories(facts(hrd(exit=None)), SCHEDULE)
     assert (missing.type, missing.at, missing.needs_check) == (
         T.NO_CHECKOUT,
-        SCHEDULE.checkout_deadline,
+        SCHEDULE.day_end,
         True,
     )
-    assert types(facts(hrd(exit=hm(19, 50)))) == []  # 퇴실 마감 그 시각까지
-    (late,) = closing_histories(facts(hrd(exit=hm(19, 51))), SCHEDULE)
-    assert (late.type, late.at) == (T.LATE_CHECKOUT, at_minute(DAY, hm(19, 51)))
+    assert types(facts(hrd(exit=hm(23, 59)))) == []  # 그날 안 QR 퇴실은 모두 정상 (T80)
 
 
 def test_no_participation() -> None:

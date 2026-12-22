@@ -7,8 +7,6 @@
 - 하루 흐름: ZEP 접속은 최초 입실·재입실 히스토리에서 시작해 퇴실·중도 퇴실 히스토리에서 끝난다.
   카메라 ON은 수강 준비 완료부터 휴식·ZEP 퇴실 구간을 뺀 나머지이고, 마지막 ZEP 접속이 끝난
   때 끝난다. 끝을 모르면(진행 중이거나 기록이 없음) `end`가 None이다.
-- 달력 정정 표시: 그날 정정 기록 중 반영 대기가 있으면 PENDING, 없고 반영됨이 있으면 REFLECTED,
-  미반영만 있으면 NOT_REFLECTED (취소된 예전 기록은 보지 않는다).
 """
 
 import uuid
@@ -18,7 +16,6 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 
-from app.contexts.attendance.domain.correction import CorrectionStatus
 from app.contexts.attendance.domain.enums import BreakKind, HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import IntervalRow
@@ -112,18 +109,6 @@ def break_segments(rows: Sequence[IntervalRow]) -> list[Segment]:
     ]
 
 
-def correction_mark(statuses: Iterable[CorrectionStatus]) -> CorrectionStatus | None:
-    found = set(statuses)
-    for status in (
-        CorrectionStatus.PENDING,
-        CorrectionStatus.REFLECTED,
-        CorrectionStatus.NOT_REFLECTED,
-    ):
-        if status in found:
-            return status
-    return None
-
-
 @dataclass(frozen=True, slots=True)
 class HrdCount:
     code: str | None
@@ -163,7 +148,6 @@ class MonthRecords:
     pending_total: int  # 날짜 무관 확인 대기 수
     ready_at: dict[date, datetime]
     breaks: dict[date, list[IntervalRow]]
-    corrections: dict[date, list[CorrectionStatus]]
 
 
 @dataclass(frozen=True, slots=True)

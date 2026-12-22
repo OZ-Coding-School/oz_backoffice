@@ -2,17 +2,7 @@ import type { BadgeProps } from "@/components/ui/badge";
 import { formatKst } from "@/lib/datetime";
 
 import { toMinute } from "./live";
-import type {
-  CheckAction,
-  CheckResult,
-  CorrectionCode,
-  CorrectionStatus,
-  DaySegment,
-  History,
-  HistoryType,
-  MonthDay,
-  StudentDay,
-} from "./student-api";
+import type { CheckResult, DaySegment, History, HistoryType, MonthDay, StudentDay } from "./student-api";
 
 type Variant = NonNullable<BadgeProps["variant"]>;
 
@@ -42,48 +32,6 @@ export const CHECK_RESULT: Record<CheckResult, string> = {
   CORRECTION_REQUESTED: "출결 정정 완료",
   EARLY_EXIT_FOLLOWED: "조기 퇴실로 이어짐",
 };
-
-export const CORRECTION_STATUS: Record<CorrectionStatus, { label: string; variant: Variant }> = {
-  PENDING: { label: "반영 대기", variant: "warning" },
-  REFLECTED: { label: "반영됨", variant: "success" },
-  NOT_REFLECTED: { label: "미반영", variant: "destructive" },
-  CANCELED: { label: "취소", variant: "secondary" },
-};
-
-/** 요청 출결 (HRD 코드) */
-/** HRD-Net 출결 코드 (백엔드 `CODE_NAMES`와 같다) */
-export const CORRECTION_CODES: { value: CorrectionCode; label: string }[] = [
-  { value: "01", label: "출석" },
-  { value: "02", label: "결석" },
-  { value: "03", label: "지각" },
-  { value: "04", label: "외출" },
-  { value: "05", label: "조퇴" },
-];
-
-/** 다른 출결과 함께 고를 수 없는 코드: 출석·결석 (T71) */
-const SOLE_CODES: readonly string[] = ["01", "02"];
-
-export function codeLabel(code: string): string {
-  return CORRECTION_CODES.find((c) => c.value === code)?.label ?? code;
-}
-
-/** 요청 출결 이름: '지각·조퇴' */
-export function codesLabel(codes: readonly string[]): string {
-  return codes.map(codeLabel).join("·");
-}
-
-/** 요청 출결 배지 색: 하나면 그 출결 색, 여럿(지각·외출·조퇴)이면 경고 */
-export function codesVariant(codes: readonly string[]): Variant {
-  return codes.length === 1 ? hrdVariant(codeLabel(codes[0] ?? "")) : "warning";
-}
-
-/** 요청 출결 고르기: 출석·결석은 그것만, 지각·외출·조퇴는 켜고 끄며 함께 (코드 순) */
-export function toggleCode(codes: readonly CorrectionCode[], code: CorrectionCode): CorrectionCode[] {
-  if (SOLE_CODES.includes(code)) return [code];
-  const rest = codes.filter((c) => !SOLE_CODES.includes(c));
-  const next = rest.includes(code) ? rest.filter((c) => c !== code) : [...rest, code];
-  return next.sort();
-}
 
 /** HRD 출결 이름 배지 색 */
 export function hrdVariant(name: string | null | undefined): Variant {
@@ -159,21 +107,6 @@ export function checkBadge(h: History): { label: string; variant: Variant } | nu
   return null;
 }
 
-/** 처리 가능한 선택지 (T70 ②). 출결 정정 완료는 따로 */
-export function checkActions(h: History): CheckAction[] {
-  const i = h.interval;
-  if ((h.type === "EXIT_OVER_LIMIT" || h.type === "REENTRY") && i?.kind === "ZEP_EXIT") {
-    return i.ended_at ? ["NO_ACTION", "BREAK"] : ["NO_ACTION"];
-  }
-  if (h.type === "BREAK_OVER_LIMIT" && i) return ["NO_ACTION", "CANCEL_WARNING"];
-  return ["NO_ACTION"];
-}
-
-/** 처리할 수 있는 히스토리인지 (정정 기록·조기 퇴실로 이어진 것은 아님) */
-export function checkable(h: History): boolean {
-  return h.needs_check && h.check_result !== "CORRECTION_REQUESTED" && h.check_result !== "EARLY_EXIT_FOLLOWED";
-}
-
 // ------------------------------------------------------------ 달력
 
 /** 일요일 시작 달력 칸 (앞뒤 빈칸은 null) */
@@ -221,16 +154,16 @@ export interface Bar {
   label?: string;
 }
 
-/** 하루 흐름 막대 범위: 감시 시작 시(時) ~ 퇴실 마감 다음 시(時) */
+/** 하루 흐름 막대 범위: 감시 시작 시(時) ~ 종료 다음 시(時) + 1시간 */
 export function timelineRange(day: StudentDay): { from: number; to: number; hours: number[] } {
   const from = Math.floor(toMinute(day.schedule.watch_start) / 60) * 60;
-  const to = Math.min(1440, Math.ceil(toMinute(day.schedule.checkout_deadline) / 60) * 60 + 60);
+  const to = Math.min(1440, Math.ceil(toMinute(day.schedule.end) / 60) * 60 + 60);
   const hours: number[] = [];
   for (let m = from; m <= to; m += 60) hours.push(m);
   return { from, to, hours };
 }
 
-/** 일정 줄: 수업 전 · 수업 · 점심 · 수업 · 퇴실(정상 퇴실 시작부터) */
+/** 일정 줄: 수업 전 · 수업 · 점심 · 수업 · 퇴실(정상 퇴실 시작 ~ 종료) */
 export function scheduleBars(day: StudentDay): (Bar & { kind: "before" | "class" | "lunch" | "checkout" })[] {
   const s = day.schedule;
   const m = (t: string) => toMinute(t);
@@ -240,19 +173,18 @@ export function scheduleBars(day: StudentDay): (Bar & { kind: "before" | "class"
     { kind: "lunch" as const, from: m(s.lunch_start), to: m(s.lunch_end), label: "점심" },
     // 퇴실 QR은 종료 10분 전부터 정상이라 퇴실 구간은 그때부터
     { kind: "class" as const, from: m(s.lunch_end), to: m(s.normal_checkout_from), label: "수업" },
-    { kind: "checkout" as const, from: m(s.normal_checkout_from), to: m(s.checkout_deadline), label: "퇴실" },
+    { kind: "checkout" as const, from: m(s.normal_checkout_from), to: m(s.end), label: "퇴실" },
   ].filter((b) => b.to > b.from);
 }
 
-/** 구간 → 막대 (끝을 모르면 오늘은 지금까지, 지난 날은 퇴실 마감까지) */
+/** 구간 → 막대 (끝을 모르면 오늘은 지금까지, 지난 날은 그날 끝까지) */
 export function segmentBars(
   segments: DaySegment[],
   kinds: DaySegment["kind"][],
   day: StudentDay,
   now: string,
 ): (Bar & { kind: DaySegment["kind"] })[] {
-  const open =
-    formatKst(now, "yyyy-MM-dd") === day.date ? dayMinute(now, day.date) : toMinute(day.schedule.checkout_deadline);
+  const open = formatKst(now, "yyyy-MM-dd") === day.date ? dayMinute(now, day.date) : 1440;
   return segments
     .filter((s) => kinds.includes(s.kind))
     .map((s) => ({

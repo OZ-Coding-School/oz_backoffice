@@ -21,7 +21,6 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
     lunchEnd: toMinute(s.lunch_end),
     end: toMinute(s.end),
     checkout: toMinute(s.normal_checkout_from),
-    deadline: toMinute(s.checkout_deadline),
   };
   const phase = PHASE[today.phase];
   const toEnd = m.end - now;
@@ -32,8 +31,8 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
     { from: m.lunchStart, to: m.lunchEnd, label: "점심", tone: "lunch" },
     // 퇴실 QR은 종료 10분 전부터 정상이라 퇴실 구간은 그때부터 (수업은 종료까지)
     { from: m.lunchEnd, to: m.checkout, label: "수업", tone: "class" },
-    { from: m.checkout, to: m.deadline, label: "퇴실", tone: "checkout" },
-    { from: m.deadline, to: DAY, label: "일정 외 시간", tone: "off" },
+    // 퇴실 마감이 없어 그날 끝까지 퇴실 QR이 정상 (T80)
+    { from: m.checkout, to: DAY, label: "퇴실", tone: "checkout" },
   ].filter((g) => g.to > g.from);
   // 입실 마감은 '마감'이라 지각·지연이 시작되는 분의 1분 전까지 (10:11부터 지각이면 10:10:59까지 → 10:10)
   // ZEP 미입실 유예는 HRD 입실 마감에서 세므로(T73) 유예가 0분이면 두 마감이 같아 하나로 합친다
@@ -56,8 +55,7 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
   const markers = [
     ...entryMarkers,
     ...(today.monitoring_day ? [{ at: now, label: `지금 ${hhmm(today.now)}`, tone: "now", align: "center" }] : []),
-    { at: m.checkout, label: `퇴실 시작 ${s.normal_checkout_from}`, tone: "warning", align: "end" },
-    { at: m.deadline, label: `퇴실 마감 ${s.checkout_deadline}`, tone: "warning", align: "center" },
+    { at: m.checkout, label: `퇴실 시작 ${s.normal_checkout_from}`, tone: "warning", align: "center" },
   ];
 
   const placed = placePills(markers);
@@ -80,7 +78,7 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
         </span>
         <span className="flex-1" />
         <span className="text-caption text-muted-foreground">
-          감시 {s.watch_start}~{s.checkout_deadline} · 수업 {s.start}~{s.end} · 점심 {s.lunch_start}~{s.lunch_end}
+          감시 {s.watch_start}~24:00 · 수업 {s.start}~{s.end} · 점심 {s.lunch_start}~{s.lunch_end}
         </span>
       </div>
       <div

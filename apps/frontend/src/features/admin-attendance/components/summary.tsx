@@ -97,7 +97,6 @@ export function DayFlowCard({
   exit,
   lunchStart,
   lunchEnd,
-  lateGrace,
   breakLimit,
   stale,
 }: {
@@ -107,7 +106,6 @@ export function DayFlowCard({
   exit: string;
   lunchStart: string;
   lunchEnd: string;
-  lateGrace: number;
   breakLimit: number;
   /** 미리 계산이 실패했거나 기다리는 중 */
   stale: boolean;
@@ -120,8 +118,7 @@ export function DayFlowCard({
         [lunchStart, "점심", `~ ${lunchEnd} · 계산에서 빠짐`, "rest"],
         [guide.late_cutoff_time, "지각 처리 마감", "이후 입실은 결석", "edge"],
         [guide.normal_checkout_from_time, "정상 퇴실 시작", "종료 10분 전", "ok"],
-        [exit, "수업 종료", "", "class"],
-        [guide.checkout_deadline_time, "퇴실 마감", "이후는 늦은 퇴실", "edge"],
+        [exit, "수업 종료", "그날 안 퇴실 QR은 정상", "class"],
       ]
     : [];
   return (
@@ -154,11 +151,10 @@ export function DayFlowCard({
           <Spinner />
         </div>
       )}
-      <dl className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
+      <dl className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
         {[
           ["1회 휴식", `${breakLimit}분`],
           ["1일 휴식", guide ? `${guide.daily_break_limit_minutes}분` : "-"],
-          ["ZEP 유예", `${lateGrace}분`],
         ].map(([k, v]) => (
           <div key={k} className="flex flex-col">
             <dt className="text-caption text-muted-foreground">{k}</dt>

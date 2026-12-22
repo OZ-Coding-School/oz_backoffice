@@ -353,17 +353,9 @@ async def test_followed_exit_auto_checks_pending_exit_over_limit() -> None:
     assert sent.update_due_at == end  # 알림 고치기 예약
 
 
-async def test_history_store_warnings() -> None:
+async def test_history_by_break() -> None:
     student = await _student()
     store = TortoiseHistoryStore()
-    earlier = camera_off(
-        started_at=T0 - timedelta(days=3), ended_at=T0 - timedelta(days=3), over_limit_seq=1
-    )
-    last_month = camera_off(
-        started_at=T0 - timedelta(days=20), ended_at=T0 - timedelta(days=20), over_limit_seq=1
-    )
-    await _save(student, DAY - timedelta(days=3), breaks=[earlier])
-    await _save(student, date(2026, 11, 24), breaks=[last_month])
     rest = zep_exit(T0, 30, counted_as_break=True)
     await _save(
         student,
@@ -371,22 +363,8 @@ async def test_history_store_warnings() -> None:
         histories=[HistoryDraft(HistoryType.BREAK_OVER_LIMIT, T0, True, rest.id)],
     )
 
-    await store.set_warning(rest.id, True)
-    warnings = await store.month_warnings(student.id, DAY)
-    assert sorted(r.id for r in warnings) == sorted([earlier.id, rest.id])  # 지난달 제외
-    await store.set_seqs({rest.id: 2})
-    assert (await AttendanceBreakModel.get(id=rest.id)).over_limit_seq == 2
-    await store.set_warning(rest.id, True)  # 이미 순번이 있으면 그대로
-    assert (await AttendanceBreakModel.get(id=rest.id)).over_limit_seq == 2
-
     over = await store.history_by_break(rest.id, HistoryType.BREAK_OVER_LIMIT)
     assert over is not None
     assert over.interval is not None
-    assert over.interval.over_limit_seq == 2
+    assert over.interval.id == rest.id
     assert await store.history_by_break(rest.id, HistoryType.EXIT_OVER_LIMIT) is None
-    assert await store.break_over_history_ids([rest.id, earlier.id]) == [over.id]
-    assert await store.break_over_history_ids([]) == []
-
-    await store.set_warning(rest.id, False)
-    saved = await AttendanceBreakModel.get(id=rest.id)
-    assert (saved.over_limit_seq, saved.warning_canceled) == (None, True)

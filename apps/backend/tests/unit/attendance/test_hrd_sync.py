@@ -3,7 +3,6 @@
 조회할 날짜·바뀐 칸·재조회·하루 마감·출결 정정 반영.
 """
 
-import dataclasses
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -13,11 +12,6 @@ import pytest
 
 from app.contexts.attendance.application.hrd_sync import HrdAttendanceSyncService, HrdSyncResult
 from app.contexts.attendance.application.roster import RosterLink, RosterStudent
-from app.contexts.attendance.domain.correction import (
-    Correction,
-    CorrectionRequest,
-    CorrectionStatus,
-)
 from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues, poll_dates
 from app.contexts.attendance.domain.settings import AttendanceSettings
@@ -192,62 +186,6 @@ class FakeHistories:
         return added
 
 
-@dataclass
-class FakeCorrections:
-    items: list[Correction] = field(default_factory=list)
-
-    def request(
-        self,
-        student_id: uuid.UUID,
-        day: date,
-        code: str = "01",
-        *,
-        also: tuple[str, ...] = (),
-        requested_at: datetime | None = None,
-    ) -> Correction:
-        correction = Correction(
-            id=uuid.uuid4(),
-            cohort_id=COHORT,
-            student_id=student_id,
-            attend_date=day,
-            request=CorrectionRequest((code, *also), "사유"),  # type: ignore[arg-type]
-            status=CorrectionStatus.PENDING,
-            requested_by=ACTOR,
-            requested_at=requested_at or kst(day, 20),
-            history_ids=(uuid.uuid4(),),
-        )
-        self.items.append(correction)
-        return correction
-
-    def status(self, correction: Correction) -> CorrectionStatus:
-        return next(c.status for c in self.items if c.id == correction.id)
-
-    async def save_correction(self, correction: Correction) -> None:
-        self.items = [correction if c.id == correction.id else c for c in self.items]
-
-    async def pending_on(self, cohort_id: uuid.UUID, day: date) -> list[Correction]:
-        return [
-            c for c in self.items if c.attend_date == day and c.status is CorrectionStatus.PENDING
-        ]
-
-    async def pending_dates(self, before: date) -> dict[uuid.UUID, set[date]]:
-        found: dict[uuid.UUID, set[date]] = {}
-        for c in self.items:
-            if c.status is CorrectionStatus.PENDING and c.attend_date < before:
-                found.setdefault(c.cohort_id, set()).add(c.attend_date)
-        return found
-
-    async def expire(self, requested_before: datetime, now: datetime) -> int:
-        expired = 0
-        for i, c in enumerate(self.items):
-            if c.status is CorrectionStatus.PENDING and c.requested_at < requested_before:
-                self.items[i] = dataclasses.replace(
-                    c, status=CorrectionStatus.NOT_REFLECTED, closed_at=now
-                )
-                expired += 1
-        return expired
-
-
 class FakeUow:
     async def __aenter__(self) -> "FakeUow":
         return self
@@ -276,14 +214,12 @@ def service(
     directory: FakeDirectory | None = None,
     audit: FakeAudit | None = None,
     histories: FakeHistories | None = None,
-    corrections: FakeCorrections | None = None,
 ) -> HrdAttendanceSyncService:
     return HrdAttendanceSyncService(
         directory=directory or FakeDirectory(),
         settings=FakeSettings(),
         store=store,
         histories=histories or FakeHistories(),
-        corrections=corrections or FakeCorrections(),  # type: ignore[arg-type]  # 쓰는 것만 구현
         source=source,
         audit=audit or FakeAudit(),  # type: ignore[arg-type]  # 기록만 확인하는 가짜
         clock=FixedClock(now.astimezone(UTC)),
@@ -367,7 +303,6 @@ async def test_resync_button() -> None:
 
 
 # ---------------------------------------------------------------- 하루 마감 (AT-11, T55)
-DEADLINE = 19 * 60 + 50  # 퇴실 마감 = 종료 18:50 + 60분
 
 
 async def test_poll_during_day_does_not_close() -> None:
@@ -395,10 +330,9 @@ async def test_recheck_adds_only_new_closing_histories() -> None:
     histories.has(KIM, MON, HistoryType.FIRST_ENTRY, HistoryType.READY)
     source = FakeSource([row("1", MON, "01", 600)])
     await service(kst(TUE, 0, 0), store, source, histories=histories).poll()
-    source.rows = [row("1", MON, "01", 600, DEADLINE + 1)]  # 다음 날 퇴실 QR이 늦게 반영됨
     (result,) = only(await service(kst(TUE, 6), store, source, histories=histories).recheck_daily())
-    assert result.closed == 1
-    assert histories.types(KIM, MON)[2:] == [HistoryType.NO_CHECKOUT, HistoryType.LATE_CHECKOUT]
+    assert result.closed == 0  # 이미 있는 미퇴실은 다시 만들지 않는다
+    assert histories.types(KIM, MON)[2:] == [HistoryType.NO_CHECKOUT]
 
 
 async def test_closing_no_participation_needs_ready() -> None:
@@ -443,70 +377,3 @@ async def test_resync_closes_past_day_only() -> None:
 
 
 # ---------------------------------------------------------------- 출결 정정 반영 (AT-12b)
-async def test_reflects_only_after_the_day() -> None:
-    corrections = FakeCorrections()
-    early = corrections.request(KIM, TUE, "01")
-    source = FakeSource([row("1", TUE, "01", 600, 1130)])
-    # 당일 조회는 비교하지 않는다 (당일 코드는 퇴실 전까지 02, T57)
-    (today,) = only(
-        await service(kst(TUE, 20), FakeStore(), source, corrections=corrections).poll()
-    )
-    assert today.reflected == 0
-    assert corrections.status(early) is CorrectionStatus.PENDING
-    # 0시 ~ 0시 10분 전날 조회에서 비교한다
-    wed = TUE + timedelta(days=1)
-    (after,) = only(
-        await service(kst(wed, 0, 5), FakeStore(), source, corrections=corrections).poll()
-    )
-    assert after.reflected == 1
-    reflected = corrections.items[0]
-    assert reflected.status is CorrectionStatus.REFLECTED
-    assert reflected.reflected_hrd == HrdDayValues(600, 1130, "01", "출석")
-
-
-async def test_reflect_compares_codes_only() -> None:
-    corrections = FakeCorrections()
-    wrong_code = corrections.request(KIM, MON, "03")
-    one_of = corrections.request(LEE, MON, "03", also=("05",))  # 지각·조퇴 중 조퇴로 반영
-    source = FakeSource([row("1", MON, "01", 600), row("2", MON, "05", 610)])
-    (result,) = only(
-        await service(kst(TUE, 6), FakeStore(), source, corrections=corrections).recheck_daily()
-    )
-    assert result.reflected == 1
-    assert corrections.status(wrong_code) is CorrectionStatus.PENDING
-    assert corrections.status(one_of) is CorrectionStatus.REFLECTED
-
-
-async def test_reflect_uses_stored_values_when_hrd_row_is_unchanged() -> None:
-    store = FakeStore()
-    store.days[(KIM, MON)] = HrdDayValues(600, 1130, "05", "출석")
-    corrections = FakeCorrections()
-    corrections.request(KIM, MON, "05")
-    (result,) = only(
-        await service(kst(TUE, 6), store, FakeSource([]), corrections=corrections).recheck_daily()
-    )
-    assert result.reflected == 1
-
-
-async def test_recheck_also_fetches_pending_correction_dates() -> None:
-    corrections = FakeCorrections()
-    old = MON - timedelta(days=7)
-    corrections.request(KIM, old, "01")
-    corrections.request(LEE, TUE, "01")  # 오늘 날짜는 아직 다시 받지 않는다
-    source = FakeSource([row("1", old, "01", 600)])
-    results = only(
-        await service(kst(TUE, 6), FakeStore(), source, corrections=corrections).recheck_daily()
-    )
-    assert [r.day for r in results] == [old, MON]
-    assert results[0].reflected == 1
-
-
-async def test_expire_corrections_after_thirty_days() -> None:
-    corrections = FakeCorrections()
-    now = kst(TUE, 6)
-    stale = corrections.request(KIM, MON, requested_at=now - timedelta(days=30, seconds=1))
-    fresh = corrections.request(LEE, MON, requested_at=now - timedelta(days=30))
-    sync = service(now, FakeStore(), None, corrections=corrections)
-    assert await sync.expire_corrections() == 1
-    assert corrections.status(stale) is CorrectionStatus.NOT_REFLECTED
-    assert corrections.status(fresh) is CorrectionStatus.PENDING

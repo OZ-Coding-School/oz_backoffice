@@ -97,8 +97,7 @@ def test_summarize_first_save_compares_with_defaults() -> None:
             "exit_minute": 24 * 60,
             "class_days": (1, 3, 5),
             "closed_days": (date(2026, 12, 25), date(2026, 12, 24)),
-            "checkout_deadline_minutes": 0,
-            "late_grace_minutes": 5,
+            "break_limit_minutes": 30,
             "student_dm_enabled": True,
         }
     )
@@ -108,14 +107,8 @@ def test_summarize_first_save_compares_with_defaults() -> None:
     assert changes["exit_minute"].after == "24:00"
     assert changes["class_days"].after == "월, 수, 금"
     assert changes["closed_days"].after == "2026-12-24, 2026-12-25"
-    assert (
-        changes["checkout_deadline_minutes"].label,
-        changes["checkout_deadline_minutes"].after,
-    ) == (
-        "퇴실 마감(종료 후)",
-        "0분",
-    )
-    assert changes["late_grace_minutes"].after == "5분"
+    limit = changes["break_limit_minutes"]
+    assert (limit.label, limit.before, limit.after) == ("1회 휴식 제한", "20분", "30분")
     assert (changes["zep_log_channel_id"].before, changes["zep_log_channel_id"].after) == (
         None,
         "C0ZEPLOG01",

@@ -5,12 +5,10 @@ from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Protocol
 
-from app.contexts.attendance.domain.correction import Correction, CorrectionQuery, CorrectionStatus
 from app.contexts.attendance.domain.delivery import (
     AlertJob,
     DmJob,
     SendOutcome,
-    SummaryJob,
     UpdateJob,
 )
 from app.contexts.attendance.domain.enums import HistoryType
@@ -72,7 +70,7 @@ class DayHistoryStore(Protocol):
 
 
 class HistoryStore(Protocol):
-    """히스토리 확인 (AT-12a, T56)."""
+    """히스토리 조회와 알림·DM이 쓰는 근거 구간 (AT-12a, T56)."""
 
     async def list_histories(
         self, cohort_id: uuid.UUID, query: HistoryQuery
@@ -88,72 +86,14 @@ class HistoryStore(Protocol):
         self, cohort_id: uuid.UUID, history_id: uuid.UUID, *, lock: bool = False
     ) -> HistoryRecord | None: ...
 
-    async def save_check(self, record: HistoryRecord) -> None:
-        """확인 칸(상태·결과·확인한 사람·시각·메모)만 고친다."""
-        ...
-
-    async def set_counted_as_break(self, break_id: uuid.UUID, value: bool) -> None: ...
-
-    async def set_warning(self, break_id: uuid.UUID, warned: bool) -> None:
-        """경고 매기기(순번은 `set_seqs`로)·취소(순번 없음, 취소 표시) (T61 ⑤)."""
-        ...
-
-    async def month_warnings(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
-        """그 날짜가 든 달의 경고 순번이 있는 구간."""
-        ...
-
-    async def set_seqs(self, seqs: Mapping[uuid.UUID, int]) -> None: ...
-
     async def history_by_break(
         self, break_id: uuid.UUID, type: HistoryType
     ) -> HistoryRecord | None: ...
-
-    async def break_over_history_ids(self, break_ids: Sequence[uuid.UUID]) -> list[uuid.UUID]:
-        """구간들의 '1회 휴식 초과' 히스토리 id."""
-        ...
 
     async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]: ...
 
     async def ready_at(self, student_id: uuid.UUID, day: date) -> datetime | None:
         """그날 '수강 준비 완료' 시각."""
-        ...
-
-
-class CorrectionStore(Protocol):
-    """출결 정정 기록 (AT-12b, T56·T57)."""
-
-    async def list_corrections(
-        self, cohort_id: uuid.UUID, query: CorrectionQuery
-    ) -> list[Correction]: ...
-
-    async def count_corrections(
-        self, cohort_id: uuid.UUID, query: CorrectionQuery
-    ) -> dict[CorrectionStatus, int]:
-        """상태(커서·상태 조건 빼고)별 건수."""
-        ...
-
-    async def get_correction(
-        self, cohort_id: uuid.UUID, correction_id: uuid.UUID, *, lock: bool = False
-    ) -> Correction | None: ...
-
-    async def add_correction(self, correction: Correction) -> None:
-        """행과 근거 연결을 만든다. 같은 수강생·날짜에 반영 대기가 있으면 ConflictError."""
-        ...
-
-    async def save_correction(self, correction: Correction) -> None:
-        """칸을 고치고 근거 연결을 `history_ids`에 맞춘다."""
-        ...
-
-    async def pending_on(self, cohort_id: uuid.UUID, day: date) -> list[Correction]:
-        """그날 반영 대기 정정 (행 잠금)."""
-        ...
-
-    async def pending_dates(self, before: date) -> dict[uuid.UUID, set[date]]:
-        """`before` 이전 날짜의 반영 대기 정정이 있는 기수별 날짜."""
-        ...
-
-    async def expire(self, requested_before: datetime, now: datetime) -> int:
-        """이 시각 이전에 요청한 반영 대기 정정을 '미반영'으로. 바꾼 수."""
         ...
 
 
@@ -187,19 +127,9 @@ class DeliveryStore(DmQueue, Protocol):
         """보낼 때가 된 즉시 알림 한 건을 잡는다 (SENDING, 시도 + 1, lease)."""
         ...
 
-    async def enqueue_summaries(
-        self, targets: Sequence[tuple[uuid.UUID, date]], now: datetime
-    ) -> int:
-        """(기수, 요약할 날) 아침 요약을 큐에 넣는다 (이미 있으면 건너뜀). 새로 넣은 수."""
-        ...
-
-    async def claim_summary(self, now: datetime) -> SummaryJob | None:
-        """보낼 때가 된 아침 요약 한 건을 잡는다 (SENDING, 시도 + 1, lease)."""
-        ...
-
     async def finish_alert(
         self,
-        job: AlertJob | SummaryJob | DmJob,
+        job: AlertJob | DmJob,
         outcome: SendOutcome,
         *,
         channel_id: str | None,
@@ -211,12 +141,8 @@ class DeliveryStore(DmQueue, Protocol):
 
     async def claim_dm(self, now: datetime) -> DmJob | None: ...
 
-    async def record_dm(self, delivery_id: str, template: str, predicted: str | None) -> None:
-        """보낸 수강생 DM의 문구와 알린 예정 출결을 남긴다 (정정 불필요 DM 대상, T63)."""
-        ...
-
-    async def predicted_dms(self, history_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
-        """히스토리별로 보낸 수강생 DM이 알린 예정 출결(가장 최근)."""
+    async def record_dm(self, delivery_id: str, template: str) -> None:
+        """보낸 수강생 DM의 문구를 남긴다."""
         ...
 
     async def request_updates(self, history_ids: Sequence[uuid.UUID], now: datetime) -> None:
