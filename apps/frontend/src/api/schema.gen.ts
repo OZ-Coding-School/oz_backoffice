@@ -6161,6 +6161,16 @@ export interface components {
              */
             student_dm_enabled: boolean;
             /**
+             * Slack Alert Kinds Off
+             * @description 종류별로 끈 Slack 운영진 알림 (T87 ①). 보내지 않으면 지금 값 그대로
+             */
+            slack_alert_kinds_off?: components["schemas"]["SlackAlertKind"][] | null;
+            /**
+             * Dm Kinds Off
+             * @description 종류별로 끈 수강생 DM (T87 ①). 보내지 않으면 지금 값 그대로
+             */
+            dm_kinds_off?: components["schemas"]["DmKind"][] | null;
+            /**
              * Zep Log Channel Id
              * @description ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)
              */
@@ -6207,6 +6217,16 @@ export interface components {
              * @description 수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)
              */
             student_dm_enabled: boolean;
+            /**
+             * Slack Alert Kinds Off
+             * @description 종류별로 끈 Slack 운영진 알림 (T87 ①)
+             */
+            slack_alert_kinds_off: components["schemas"]["SlackAlertKind"][];
+            /**
+             * Dm Kinds Off
+             * @description 종류별로 끈 수강생 DM (T87 ①)
+             */
+            dm_kinds_off: components["schemas"]["DmKind"][];
             /**
              * Zep Log Channel Id
              * @description ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)
@@ -6284,6 +6304,16 @@ export interface components {
              * @description 수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)
              */
             student_dm_enabled: boolean;
+            /**
+             * Slack Alert Kinds Off
+             * @description 종류별로 끈 Slack 운영진 알림 (T87 ①). 보내지 않으면 지금 값 그대로
+             */
+            slack_alert_kinds_off?: components["schemas"]["SlackAlertKind"][] | null;
+            /**
+             * Dm Kinds Off
+             * @description 종류별로 끈 수강생 DM (T87 ①). 보내지 않으면 지금 값 그대로
+             */
+            dm_kinds_off?: components["schemas"]["DmKind"][] | null;
             /**
              * Zep Log Channel Id
              * @description ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)
@@ -9535,6 +9565,12 @@ export interface components {
          * @enum {string}
          */
         DisplayNamePreference: "NAME" | "NICKNAME";
+        /**
+         * DmKind
+         * @description 수강생 Discord DM 종류 (재설계 문서 7·8·15~18번, T87 ①). 기수 설정에서 종류별로 끈다.
+         * @enum {string}
+         */
+        DmKind: "QR_MISSING" | "ZEP_ABSENT" | "CAMERA_OFF" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "BREAK_REMAINING" | "BREAK_OVERUSE" | "ABSENCE_TARGET";
         /** EmailCodeRequest */
         EmailCodeRequest: {
             /** Email */
@@ -12989,6 +13025,12 @@ export interface components {
              */
             expires_in: number;
         };
+        /**
+         * SlackAlertKind
+         * @description 운영진 Slack 즉시 알림 종류 (재설계 문서 15~18번, T87 ①). 기수 설정에서 종류별로 끈다.
+         * @enum {string}
+         */
+        SlackAlertKind: "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "NON_PARTICIPATION" | "ABSENCE_TARGET";
         /** SlackEventAck */
         SlackEventAck: {
             /**

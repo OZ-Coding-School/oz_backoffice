@@ -43,6 +43,8 @@ const SETTINGS: AttendanceSettings = {
   updated_at: "2026-12-16T05:10:00Z",
   slack_alerts_enabled: true,
   student_dm_enabled: false,
+  slack_alert_kinds_off: [],
+  dm_kinds_off: [],
   zep_log_channel_id: "CZEP",
   bootcamp_slack_channel_id: "CALERT",
   class_days: [1, 2, 3, 4, 5],

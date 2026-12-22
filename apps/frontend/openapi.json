@@ -21623,6 +21623,38 @@
             "title": "Student Dm Enabled",
             "description": "수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)"
           },
+          "slack_alert_kinds_off": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SlackAlertKind"
+                },
+                "type": "array",
+                "maxItems": 4
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slack Alert Kinds Off",
+            "description": "종류별로 끈 Slack 운영진 알림 (T87 ①). 보내지 않으면 지금 값 그대로"
+          },
+          "dm_kinds_off": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DmKind"
+                },
+                "type": "array",
+                "maxItems": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dm Kinds Off",
+            "description": "종류별로 끈 수강생 DM (T87 ①). 보내지 않으면 지금 값 그대로"
+          },
           "zep_log_channel_id": {
             "anyOf": [
               {
@@ -21713,6 +21745,22 @@
             "type": "boolean",
             "title": "Student Dm Enabled",
             "description": "수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)"
+          },
+          "slack_alert_kinds_off": {
+            "items": {
+              "$ref": "#/components/schemas/SlackAlertKind"
+            },
+            "type": "array",
+            "title": "Slack Alert Kinds Off",
+            "description": "종류별로 끈 Slack 운영진 알림 (T87 ①)"
+          },
+          "dm_kinds_off": {
+            "items": {
+              "$ref": "#/components/schemas/DmKind"
+            },
+            "type": "array",
+            "title": "Dm Kinds Off",
+            "description": "종류별로 끈 수강생 DM (T87 ①)"
           },
           "zep_log_channel_id": {
             "anyOf": [
@@ -21836,6 +21884,8 @@
         "required": [
           "slack_alerts_enabled",
           "student_dm_enabled",
+          "slack_alert_kinds_off",
+          "dm_kinds_off",
           "zep_log_channel_id",
           "class_days",
           "entry_time",
@@ -21867,6 +21917,38 @@
             "type": "boolean",
             "title": "Student Dm Enabled",
             "description": "수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)"
+          },
+          "slack_alert_kinds_off": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SlackAlertKind"
+                },
+                "type": "array",
+                "maxItems": 4
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slack Alert Kinds Off",
+            "description": "종류별로 끈 Slack 운영진 알림 (T87 ①). 보내지 않으면 지금 값 그대로"
+          },
+          "dm_kinds_off": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DmKind"
+                },
+                "type": "array",
+                "maxItems": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dm Kinds Off",
+            "description": "종류별로 끈 수강생 DM (T87 ①). 보내지 않으면 지금 값 그대로"
           },
           "zep_log_channel_id": {
             "anyOf": [
@@ -30809,6 +30891,21 @@
         "title": "DisplayNamePreference",
         "description": "수강생에게 보일 이름 (A22). NICKNAME은 닉네임이 있을 때만 고를 수 있다."
       },
+      "DmKind": {
+        "type": "string",
+        "enum": [
+          "QR_MISSING",
+          "ZEP_ABSENT",
+          "CAMERA_OFF",
+          "BREAK_OVER_LIMIT",
+          "DAILY_BREAK_OVER",
+          "BREAK_REMAINING",
+          "BREAK_OVERUSE",
+          "ABSENCE_TARGET"
+        ],
+        "title": "DmKind",
+        "description": "수강생 Discord DM 종류 (재설계 문서 7·8·15~18번, T87 ①). 기수 설정에서 종류별로 끈다."
+      },
       "EmailCodeRequest": {
         "properties": {
           "email": {
@@ -39037,6 +39134,17 @@
           "expires_in"
         ],
         "title": "SignupTokenResponse"
+      },
+      "SlackAlertKind": {
+        "type": "string",
+        "enum": [
+          "BREAK_OVER_LIMIT",
+          "DAILY_BREAK_OVER",
+          "NON_PARTICIPATION",
+          "ABSENCE_TARGET"
+        ],
+        "title": "SlackAlertKind",
+        "description": "운영진 Slack 즉시 알림 종류 (재설계 문서 15~18번, T87 ①). 기수 설정에서 종류별로 끈다."
       },
       "SlackEventAck": {
         "properties": {

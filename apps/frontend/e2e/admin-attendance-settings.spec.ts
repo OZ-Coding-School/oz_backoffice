@@ -48,6 +48,8 @@ const SETTINGS = {
   updated_at: null,
   slack_alerts_enabled: false,
   student_dm_enabled: false,
+  slack_alert_kinds_off: [],
+  dm_kinds_off: [],
   zep_log_channel_id: null,
   bootcamp_slack_channel_id: null,
   class_days: [1, 2, 3, 4, 5],
