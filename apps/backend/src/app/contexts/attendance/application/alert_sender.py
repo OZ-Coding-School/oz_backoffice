@@ -1,13 +1,13 @@
-"""출결 Slack 운영진 즉시 알림 발송 (decisions T21·T58, 계획 AT-13a).
+"""출결 Slack 운영진 즉시 알림 발송 (decisions T21·T58·T86·T87, 계획 AT-13a·R-3a).
 
 매분 작업과 ZEP 로그 수신 직후에 돈다. 여러 곳에서 함께 돌아도 한 건은 한 곳만 잡는다.
 1. lease가 지난 보내는 중 행 → UNCERTAIN (전달 여부 모름, 자동으로 다시 보내지 않음)
-2. 오늘 즉시 알릴 유형의 히스토리를 큐에 넣기 (Slack 운영진 알림을 켠 기수만, 유형은 R-3)
-3. 보낼 때가 된 알림을 한 건씩 잡아 보낸다. 그사이 알림을 껐으면 취소, 날이 지났으면 취소,
-   과정 알림 채널이 없으면 실패.
-4. 고치기 예약이 있는 보낸 메시지를 한 건씩 잡아 지금 상태로 다시 그린다 (T58 ④).
+2. 오늘 히스토리 중 알림 종류가 있는 것을 큐에 넣기 (Slack 운영진 알림과 그 종류를 켠 기수만)
+3. 보낼 때가 된 알림을 한 건씩 잡아 보낸다. 그사이 알림(그 종류)을 껐으면 취소, 날이 지났으면
+   취소, 과정 알림 채널이 없으면 실패.
+4. 고치기 예약이 있는 보낸 메시지를 한 건씩 잡아 지금 상태로 다시 그린다 (T58 ④, R-3b 버튼).
 
-08:00 아침 요약은 없앴다(T81 ⑧, R-1). 수강생 DM은 R-3에서 새 문구로 다시 만든다(T84 ③).
+08:00 아침 요약은 없앴다(T81 ⑧, R-1). 수강생 DM은 `dm_sender.StudentDmSender`.
 """
 
 import logging
@@ -15,11 +15,13 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from app.contexts.attendance.application.notice_loader import load_values
 from app.contexts.attendance.application.roster import RosterStudent
 from app.contexts.attendance.application.settings_service import AlertStaff, AttendanceCohort
 from app.contexts.attendance.domain.alerts import (
     AlertContext,
     SlackMessage,
+    alert_tags,
     history_url,
     render,
 )
@@ -31,9 +33,10 @@ from app.contexts.attendance.domain.delivery import (
     failure_outcome,
     update_retry,
 )
-from app.contexts.attendance.domain.enums import DeliveryStatus
+from app.contexts.attendance.domain.enums import DeliveryStatus, SlackAlertKind
 from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.messaging import MessagingError, SlackPoster
+from app.contexts.attendance.domain.notices import slack_alert_kind
 from app.contexts.attendance.domain.repositories import (
     AttendanceSettingsRepository,
     DeliveryStore,
@@ -147,34 +150,46 @@ class AlertSender:
             )
         return cache[cohort_id]
 
-    async def _message(self, history: HistoryRecord, info: _CohortInfo) -> SlackMessage:
-        settings = info.settings
+    async def _message(
+        self, history: HistoryRecord, kind: SlackAlertKind, info: _CohortInfo
+    ) -> SlackMessage:
+        settings = info.settings or AttendanceSettings(cohort_id=history.cohort_id)
+        values = await load_values(
+            self._histories,
+            history,
+            settings,
+            with_warnings=kind is SlackAlertKind.BREAK_OVER_LIMIT,
+        )
+        name = info.names.get(history.student_id, "(이름 없음)")
         return render(
             AlertContext(
+                kind=kind,
                 history=history,
-                student_name=info.names.get(history.student_id, "(이름 없음)"),
-                cohort_label=cohort_label(info.cohort),
-                break_limit_minutes=settings.break_limit_minutes if settings else 0,
-                assistant_slack_ids=info.assistant_slack_ids,
+                values=values,
+                target=f"{cohort_label(info.cohort)} {name}".strip(),
+                tags=alert_tags(kind, info.assistant_slack_ids, info.manager_slack_ids),
                 detail_url=history_url(self._frontend, history),
             )
         )
 
     async def _target(
         self, job: AlertJob, info: _CohortInfo
-    ) -> tuple[HistoryRecord, str] | SendOutcome:
-        """보낼 히스토리와 채널, 보내지 않으면 그 결과."""
+    ) -> tuple[HistoryRecord, SlackAlertKind, str] | SendOutcome:
+        """보낼 히스토리·종류·채널, 보내지 않으면 그 결과."""
         history = await self._histories.get_history(job.cohort_id, job.history_id)
         if history is None:
             return SendOutcome(DeliveryStatus.CANCELLED, "history_missing")
-        if info.settings is None or not info.settings.slack_alerts_enabled:
+        kind = slack_alert_kind(history)
+        if kind is None:
+            return SendOutcome(DeliveryStatus.CANCELLED, "not_alert")
+        if info.settings is None or not info.settings.slack_alert_on(kind):
             return SendOutcome(DeliveryStatus.CANCELLED, "alerts_off")
         if history.attend_date < business_date(self._clock.now()):
             return SendOutcome(DeliveryStatus.CANCELLED, "day_passed")
         channel_id = info.cohort.slack_channel_id if info.cohort else None
         if not channel_id:
             return SendOutcome(DeliveryStatus.FAILED, "no_channel")
-        return history, channel_id
+        return history, kind, channel_id
 
     async def _send(self, job: AlertJob, cache: dict[uuid.UUID, _CohortInfo]) -> DeliveryStatus:
         info = await self._info(job.cohort_id, cache)
@@ -184,8 +199,8 @@ class AlertSender:
                 job, target, channel_id=None, ts=None, now=self._clock.now()
             )
             return target.status
-        history, channel_id = target
-        return await self._post(job, channel_id, await self._message(history, info))
+        history, kind, channel_id = target
+        return await self._post(job, channel_id, await self._message(history, kind, info))
 
     async def _post(self, job: AlertJob, channel_id: str, message: SlackMessage) -> DeliveryStatus:
         try:
@@ -211,10 +226,11 @@ class AlertSender:
 
     async def _update(self, job: UpdateJob, cache: dict[uuid.UUID, _CohortInfo]) -> bool:
         history = await self._histories.get_history(job.cohort_id, job.history_id)
-        if history is None:
+        kind = slack_alert_kind(history) if history is not None else None
+        if history is None or kind is None:
             await self._deliveries.finish_update(job, error="history_missing", retry_at=None)
             return False
-        message = await self._message(history, await self._info(job.cohort_id, cache))
+        message = await self._message(history, kind, await self._info(job.cohort_id, cache))
         try:
             await self._poster.update(
                 job.channel_id, job.ts, message.text, message.blocks, message.color

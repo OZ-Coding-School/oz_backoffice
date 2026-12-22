@@ -1,0 +1,149 @@
+"""수강생 Discord DM 발송 (재설계 문서 7·8·15~18번, decisions T58·T86·T87, 계획 R-3a).
+
+매분 발송 작업과 ZEP 로그 수신 직후에 돈다. 여러 곳에서 함께 돌아도 한 건은 한 곳만 잡는다.
+1. 오늘 히스토리 중 DM 종류가 있는 것을 큐에 넣기 (수강생 DM과 그 종류를 켠 기수만)
+2. 보낼 때가 된 DM을 한 건씩 잡아 그날 기록으로 고정 문구의 값을 채워 보낸다.
+   보내지 않는 경우: DM(그 종류)을 껐음·날이 지남·근거 히스토리가 없음 → 취소,
+   수강생 Discord ID가 없음 → 실패(기록만, T58 ⑩).
+3. Discord가 console이면 보내지 않고 로그만 남기고 보낸 것으로 기록한다. 보낸 DM은 문구를 남긴다.
+
+lease가 지난 보내는 중 행은 `AlertSender`가 UNCERTAIN으로 바꾼다(같은 큐).
+"""
+
+import logging
+import uuid
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from app.contexts.attendance.application.notice_loader import load_values
+from app.contexts.attendance.application.roster import RosterStudent
+from app.contexts.attendance.domain.delivery import (
+    BATCH_SIZE,
+    DmJob,
+    SendOutcome,
+    failure_outcome,
+)
+from app.contexts.attendance.domain.enums import DeliveryStatus
+from app.contexts.attendance.domain.messaging import DiscordDirectory, MessagingError
+from app.contexts.attendance.domain.notices import dm_kind, render_dm
+from app.contexts.attendance.domain.repositories import (
+    AttendanceSettingsRepository,
+    DeliveryStore,
+    HistoryStore,
+)
+from app.core.clock import Clock
+from app.shared.time import business_date
+
+logger = logging.getLogger(__name__)
+
+CONSOLE_MESSAGE_ID = "console"
+
+
+class DmDirectory(Protocol):
+    """`app.composition.attendance_cohorts`가 구현한다."""
+
+    async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]: ...
+
+
+@dataclass
+class DmSendSummary:
+    enqueued: int = 0
+    results: dict[str, int] = field(default_factory=dict)  # 상태별 결과
+
+    def count(self, status: DeliveryStatus) -> None:
+        self.results[status.value] = self.results.get(status.value, 0) + 1
+
+
+class StudentDmSender:
+    def __init__(
+        self,
+        *,
+        deliveries: DeliveryStore,
+        histories: HistoryStore,
+        settings: AttendanceSettingsRepository,
+        directory: DmDirectory,
+        discord: DiscordDirectory | None,
+        clock: Clock,
+    ) -> None:
+        """`discord`가 None이면 console(보내지 않고 로그만)."""
+        self._deliveries = deliveries
+        self._histories = histories
+        self._settings = settings
+        self._directory = directory
+        self._discord = discord
+        self._clock = clock
+
+    async def run(self) -> DmSendSummary:
+        summary = DmSendSummary()
+        now = self._clock.now()
+        summary.enqueued = await self._deliveries.enqueue_dms(business_date(now), now)
+        rosters: dict[uuid.UUID, dict[uuid.UUID, RosterStudent]] = {}
+        for _ in range(BATCH_SIZE):
+            job = await self._deliveries.claim_dm(self._clock.now())
+            if job is None:
+                break
+            summary.count(await self._send(job, rosters))
+        return summary
+
+    async def _send(
+        self, job: DmJob, rosters: dict[uuid.UUID, dict[uuid.UUID, RosterStudent]]
+    ) -> DeliveryStatus:
+        if job.cohort_id not in rosters:
+            students = await self._directory.roster(job.cohort_id)
+            rosters[job.cohort_id] = {s.student_id: s for s in students}
+        target = await self._target(job, rosters[job.cohort_id])
+        if isinstance(target, SendOutcome):
+            return await self._finish(job, target)
+        user_id, content = target
+        if self._discord is None:
+            logger.info("출결 수강생 DM (console, 발송 %s)", job.id)
+            await self._deliveries.record_dm(job, content)
+            return await self._finish(
+                job, SendOutcome(DeliveryStatus.SENT), message_id=CONSOLE_MESSAGE_ID
+            )
+        try:
+            await self._discord.send_direct_message(user_id, content)
+        except MessagingError as e:
+            outcome = failure_outcome(e.reason, attempts=job.attempts, now=self._clock.now())
+            logger.warning(
+                "출결 수강생 DM 실패 (발송 %s, 이유 %s → %s)", job.id, e.reason, outcome.status
+            )
+            return await self._finish(job, outcome)
+        await self._deliveries.record_dm(job, content)
+        return await self._finish(job, SendOutcome(DeliveryStatus.SENT))
+
+    async def _finish(
+        self, job: DmJob, outcome: SendOutcome, *, message_id: str | None = None
+    ) -> DeliveryStatus:
+        await self._deliveries.finish_alert(
+            job, outcome, channel_id=None, ts=message_id, now=self._clock.now()
+        )
+        return outcome.status
+
+    async def _target(
+        self, job: DmJob, students: dict[uuid.UUID, RosterStudent]
+    ) -> tuple[str, str] | SendOutcome:
+        """보낼 (Discord ID, 문구), 보내지 않으면 그 결과."""
+        history = await self._histories.get_history(job.cohort_id, job.history_id)
+        if history is None:
+            return _cancel("history_missing")
+        kind = dm_kind(history)
+        if kind is None:
+            return _cancel("not_dm")
+        settings = await self._settings.get_by_cohort(job.cohort_id)
+        if settings is None or not settings.dm_on(kind):
+            return _cancel("dm_off")
+        if history.attend_date < business_date(self._clock.now()):
+            return _cancel("day_passed")
+        student = students.get(job.student_id)
+        if student is None:
+            return _cancel("student_missing")
+        user_id = student.link.discord_user_id
+        if not user_id:
+            return SendOutcome(DeliveryStatus.FAILED, "no_discord_id")
+        values = await load_values(self._histories, history, settings)
+        return user_id, render_dm(kind, student.name, values)
+
+
+def _cancel(reason: str) -> SendOutcome:
+    return SendOutcome(DeliveryStatus.CANCELLED, reason)

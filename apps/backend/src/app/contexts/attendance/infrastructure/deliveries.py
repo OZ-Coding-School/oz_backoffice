@@ -14,34 +14,78 @@ from typing import Any
 from tortoise import connections
 from tortoise.expressions import Q
 
-from app.contexts.attendance.domain.alerts import IN_CLASS_ALERT_TYPES
 from app.contexts.attendance.domain.delivery import (
     EDIT_LEASE,
     SEND_LEASE,
     AlertJob,
+    DmJob,
+    SendJob,
     SendOutcome,
     UpdateJob,
 )
-from app.contexts.attendance.domain.enums import DeliveryKind, DeliveryStatus
+from app.contexts.attendance.domain.enums import (
+    DeliveryKind,
+    DeliveryStatus,
+    DmKind,
+    HistoryType,
+    SlackAlertKind,
+)
+from app.contexts.attendance.domain.notices import DM_TYPES, NOTICE_END_REASONS, SLACK_ALERT_TYPES
 from app.contexts.attendance.infrastructure.messaging import CONSOLE_TS
 from app.contexts.attendance.infrastructure.models import AttendanceDeliveryModel
 
-_ENQUEUE = """
+# 히스토리 → 종류 (`notices.slack_alert_kind`·`dm_kind`와 같은 규칙).
+# $4: 유형 이름이 곧 종류인 유형, 휴식 종료는 끝난 이유($5)와 불참 분으로 가른다.
+_NOTICES = """
+SELECT h.id, h.cohort_id, h.student_id,
+       CASE WHEN h.type = ANY($4::text[]) THEN h.type::text
+            WHEN h.type = 'BREAK_END' AND b.end_reason = ANY($5::text[])
+                THEN CASE WHEN b.overflow_minutes > 0 THEN $6::text ELSE $7::text END
+       END AS notice
+FROM attendance_histories h
+LEFT JOIN attendance_breaks b ON b.id = h.attendance_break_id
+WHERE h.attend_date = $1 AND (h.type = ANY($4::text[]) OR h.type = 'BREAK_END')
+"""
+
+_ENQUEUE_ALERTS = """
 INSERT INTO attendance_deliveries
     (id, cohort_id, kind, channel, history_id, delivery_revision, message, status, due_at,
      attempts, transitions, update_attempts, manual_retries, created_at)
-SELECT encode(sha256(convert_to('HISTORY_ALERT:' || h.id::text || ':SLACK', 'UTF8')), 'hex'),
-       h.cohort_id, 'HISTORY_ALERT', 'SLACK', h.id, s.delivery_revision, '{}'::jsonb, 'PENDING',
+SELECT encode(sha256(convert_to('HISTORY_ALERT:' || x.id::text || ':SLACK', 'UTF8')), 'hex'),
+       x.cohort_id, 'HISTORY_ALERT', 'SLACK', x.id, s.delivery_revision,
+       jsonb_build_object('notice', x.notice), 'PENDING',
        $2, 0, jsonb_build_array(jsonb_build_object('at', $3::text, 'status', 'PENDING')),
        0, 0, $2
-FROM attendance_histories h
-JOIN attendance_settings s ON s.cohort_id = h.cohort_id AND s.slack_alerts_enabled
-WHERE h.attend_date = $1
-  AND h.type = ANY($4::text[])
-  AND NOT EXISTS (SELECT 1 FROM attendance_deliveries d WHERE d.history_id = h.id)
+FROM (NOTICES) x
+JOIN attendance_settings s ON s.cohort_id = x.cohort_id AND s.slack_alerts_enabled
+    AND NOT (x.notice = ANY(s.slack_alert_kinds_off::text[]))
+WHERE x.notice IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM attendance_deliveries d WHERE d.history_id = x.id AND d.kind = 'HISTORY_ALERT')
 ON CONFLICT (id) DO NOTHING
 RETURNING id
 """
+
+_ENQUEUE_DMS = """
+INSERT INTO attendance_deliveries
+    (id, cohort_id, kind, channel, history_id, student_id, delivery_revision, message, status,
+     due_at, attempts, transitions, update_attempts, manual_retries, created_at)
+SELECT encode(sha256(convert_to('STUDENT_DM:' || x.id::text || ':DISCORD', 'UTF8')), 'hex'),
+       x.cohort_id, 'STUDENT_DM', 'DISCORD', x.id, x.student_id, s.delivery_revision,
+       jsonb_build_object('notice', x.notice), 'PENDING',
+       $2, 0, jsonb_build_array(jsonb_build_object('at', $3::text, 'status', 'PENDING')),
+       0, 0, $2
+FROM (NOTICES) x
+JOIN attendance_settings s ON s.cohort_id = x.cohort_id AND s.student_dm_enabled
+    AND NOT (x.notice = ANY(s.dm_kinds_off::text[]))
+WHERE x.notice IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM attendance_deliveries d WHERE d.history_id = x.id AND d.kind = 'STUDENT_DM')
+ON CONFLICT (id) DO NOTHING
+RETURNING id
+"""
+_ENQUEUE_ALERTS = _ENQUEUE_ALERTS.replace("NOTICES", _NOTICES)
+_ENQUEUE_DMS = _ENQUEUE_DMS.replace("NOTICES", _NOTICES)
 
 _EXPIRE = """
 UPDATE attendance_deliveries
@@ -65,6 +109,16 @@ WHERE d.id = (
     FOR UPDATE SKIP LOCKED
 )
 RETURNING d.id, d.cohort_id, d.history_id, d.attempts, d.sending_at
+"""
+
+_CLAIM_DM = _CLAIM_ALERT.replace("kind = 'HISTORY_ALERT'", "kind = 'STUDENT_DM'").replace(
+    "d.history_id, d.attempts", "d.history_id, d.student_id, d.attempts"
+)
+
+_RECORD_DM = """
+UPDATE attendance_deliveries
+SET message = message || jsonb_build_object('content', $2::text)
+WHERE id = $1 AND kind = 'STUDENT_DM' AND sending_at = $3
 """
 
 
@@ -106,10 +160,55 @@ async def _query(sql: str, params: list[Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _notice_params(
+    day: date,
+    now: datetime,
+    types: frozenset[HistoryType],
+    overflow: str,
+    no_overflow: str | None,
+) -> list[Any]:
+    return [
+        day,
+        now,
+        now.isoformat(),
+        sorted(t.value for t in types),
+        sorted(r.value for r in NOTICE_END_REASONS),
+        str(overflow),
+        None if no_overflow is None else str(no_overflow),
+    ]
+
+
 class TortoiseDeliveryStore:
     async def enqueue_alerts(self, day: date, now: datetime) -> int:
-        types = sorted(t.value for t in IN_CLASS_ALERT_TYPES)
-        return len(await _query(_ENQUEUE, [day, now, now.isoformat(), types]))
+        params = _notice_params(
+            day,
+            now,
+            SLACK_ALERT_TYPES,
+            SlackAlertKind.NON_PARTICIPATION,
+            None,
+        )
+        return len(await _query(_ENQUEUE_ALERTS, params))
+
+    async def enqueue_dms(self, day: date, now: datetime) -> int:
+        params = _notice_params(day, now, DM_TYPES, DmKind.BREAK_OVERUSE, DmKind.BREAK_REMAINING)
+        return len(await _query(_ENQUEUE_DMS, params))
+
+    async def claim_dm(self, now: datetime) -> DmJob | None:
+        rows = await _query(_CLAIM_DM, [now, now + SEND_LEASE, now.isoformat()])
+        if not rows:
+            return None
+        row = rows[0]
+        return DmJob(
+            id=row["id"],
+            cohort_id=row["cohort_id"],
+            student_id=row["student_id"],
+            history_id=row["history_id"],
+            attempts=row["attempts"],
+            claimed_at=row["sending_at"],
+        )
+
+    async def record_dm(self, job: DmJob, content: str) -> None:
+        await _query(_RECORD_DM, [job.id, content, job.claimed_at])
 
     async def expire_leases(self, now: datetime) -> int:
         return len(await _query(_EXPIRE, [now, now.isoformat()]))
@@ -129,7 +228,7 @@ class TortoiseDeliveryStore:
 
     async def finish_alert(
         self,
-        job: AlertJob,
+        job: SendJob,
         outcome: SendOutcome,
         *,
         channel_id: str | None,

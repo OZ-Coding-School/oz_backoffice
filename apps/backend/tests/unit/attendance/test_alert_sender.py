@@ -1,4 +1,4 @@
-"""출결 Slack 알림 발송 서비스 (AT-13a·재설계 R-2, decisions T21·T58·T84 ③)."""
+"""출결 Slack 알림 발송 서비스 (AT-13a·재설계 R-3a, decisions T21·T58·T86·T87)."""
 
 import uuid
 from dataclasses import dataclass, field
@@ -22,10 +22,16 @@ from app.contexts.attendance.domain.delivery import (
     SendOutcome,
     UpdateJob,
 )
-from app.contexts.attendance.domain.enums import DeliveryStatus, HistoryType
+from app.contexts.attendance.domain.enums import (
+    BreakKind,
+    DeliveryStatus,
+    HistoryType,
+    SlackAlertKind,
+)
 from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.messaging import MessagingError, PostedMessage
 from app.contexts.attendance.domain.settings import AttendanceSettings
+from app.contexts.attendance.domain.state import IntervalRow
 from app.core.clock import FixedClock
 from app.shared.time import KST
 from tests.fakes.attendance import FakeDeliveries
@@ -41,11 +47,24 @@ NOW = datetime(2026, 12, 10, 14, 0, tzinfo=KST)
 @dataclass
 class FakeHistories:
     rows: dict[uuid.UUID, HistoryRecord] = field(default_factory=dict)
+    limit: int | None = 70
+    warnings: int = 2
+    asked: list[tuple[date, date]] = field(default_factory=list)
 
     async def get_history(
         self, cohort_id: uuid.UUID, history_id: uuid.UUID, *, lock: bool = False
     ) -> HistoryRecord | None:
         return self.rows.get(history_id)
+
+    async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
+        return [r.interval for r in self.rows.values() if r.interval is not None]
+
+    async def daily_break_limit(self, student_id: uuid.UUID, day: date) -> int | None:
+        return self.limit
+
+    async def warning_count(self, student_id: uuid.UUID, start: date, end: date) -> int:
+        self.asked.append((start, end))
+        return self.warnings
 
 
 @dataclass
@@ -175,23 +194,65 @@ async def test_sends_to_bootcamp_channel_with_assistant_tags_and_link() -> None:
     ((channel, text, blocks),) = world.poster.posts
     assert channel == "C-ALERT"
     assert text == "1일 휴식 제한 초과 알림 | AI 개발 7기 홍길동"
-    head, target, _ = blocks[0]["text"]["text"].split("\n")
-    assert head == "⚠️ *1일 휴식 제한 초과 알림*  <@U1>"  # 매니저는 태그 안 함
-    assert target == "*AI 개발 7기 홍길동*"
+    head, target, total = blocks[0]["text"]["text"].split("\n")
+    assert head == "⚠️ *1일 휴식 제한 초과 알림*  <@U1>"  # 휴식 알림은 조교만 (T86 ②)
+    assert target == "• 대상: AI 개발 7기 홍길동"
+    assert total == "• 금일 휴식 시간 누계: 0분 (일일 휴식 제한 기준 - 70분)"  # 일자 행 제한
     assert world.poster.colors == [PENDING_COLOR]
-    assert blocks[-1]["elements"][-1]["url"] == (
+    assert blocks[1]["elements"][-1]["url"] == (
         f"https://bo.example/admin/attendance/students/{record.student_id}"
         f"?cohort={COHORT}&date={record.attend_date.isoformat()}&history={record.id}"
     )
     assert world.deliveries.finished == [
         (job.id, SendOutcome(DeliveryStatus.SENT), "C-ALERT", "1765.1")
     ]
+    assert world.histories.asked == []  # 경고 수는 1회 초과 알림만 센다
+
+
+async def test_absence_target_tags_managers_too() -> None:
+    world = World()
+    world.queue(history(type=HistoryType.ABSENCE_TARGET))
+    await world.sender().run()
+    ((_, _, blocks),) = world.poster.posts
+    assert blocks[0]["text"]["text"].split("\n")[0] == (
+        "⚠️ *훈련 불참 누적으로 인한 결석 처리 대상자 알림*  <@U1> <@U9>"
+    )
+
+
+async def test_over_limit_counts_month_warnings() -> None:
+    world = World()
+    interval = IntervalRow(
+        id=uuid.uuid4(),
+        kind=BreakKind.CAMERA_OFF,
+        started_at=NOW - timedelta(minutes=20),
+        start=None,
+    )
+    world.queue(history(type=HistoryType.BREAK_OVER_LIMIT, interval=interval, occurred_at=NOW))
+    await world.sender().run()
+    ((_, _, blocks),) = world.poster.posts
+    assert blocks[0]["text"]["text"].split("\n")[2:] == [
+        "• 휴식 시작: 13:40",
+        "• 경과 시간: 20분 (휴식 제한 기준 - 20분)",
+        "• 12월 누적 경고 횟수: 2회",
+    ]
+    assert world.histories.asked == [(date(2026, 12, 1), date(2026, 12, 31))]
+
+
+async def test_no_day_row_uses_on_time_daily_limit() -> None:
+    world = World()
+    world.histories.limit = None
+    world.queue(history())
+    await world.sender().run()
+    ((_, _, blocks),) = world.poster.posts
+    assert "(일일 휴식 제한 기준 - 80분)" in blocks[0]["text"]["text"]
 
 
 @pytest.mark.parametrize(
     ("setup", "expected"),
     [
         ("off", SendOutcome(DeliveryStatus.CANCELLED, "alerts_off")),
+        ("kind_off", SendOutcome(DeliveryStatus.CANCELLED, "alerts_off")),
+        ("not_alert", SendOutcome(DeliveryStatus.CANCELLED, "not_alert")),
         ("no_settings", SendOutcome(DeliveryStatus.CANCELLED, "alerts_off")),
         ("next_day", SendOutcome(DeliveryStatus.CANCELLED, "day_passed")),
         ("no_channel", SendOutcome(DeliveryStatus.FAILED, "no_channel")),
@@ -203,6 +264,16 @@ async def test_not_sent(setup: str, expected: SendOutcome) -> None:
     world.queue(history())
     if setup == "off":
         world.settings.value = AttendanceSettings(cohort_id=COHORT)
+    elif setup == "kind_off":
+        world.settings.value = AttendanceSettings(
+            cohort_id=COHORT,
+            slack_alerts_enabled=True,
+            slack_alert_kinds_off=(SlackAlertKind.DAILY_BREAK_OVER,),
+        )
+    elif setup == "not_alert":
+        world.histories.rows.clear()
+        world.queue(history(type=HistoryType.ZEP_ENTER))
+        world.deliveries.alerts.pop(0)
     elif setup == "no_settings":
         world.settings.value = None
     elif setup == "next_day":

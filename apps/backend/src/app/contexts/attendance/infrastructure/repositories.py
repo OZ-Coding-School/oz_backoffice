@@ -3,7 +3,7 @@
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
-from typing import Any
+from typing import Any, cast
 
 from tortoise import connections
 from tortoise.exceptions import IntegrityError
@@ -52,6 +52,8 @@ class TortoiseAttendanceSettingsRepository(
         "cohort_id",
         "slack_alerts_enabled",
         "student_dm_enabled",
+        "slack_alert_kinds_off",
+        "dm_kinds_off",
         "zep_log_channel_id",
         "class_days",
         "entry_minute",
@@ -74,6 +76,8 @@ class TortoiseAttendanceSettingsRepository(
         values = super().to_values(entity)
         values["class_days"] = list(entity.class_days)
         values["closed_days"] = list(entity.closed_days)
+        values["slack_alert_kinds_off"] = [k.value for k in entity.slack_alert_kinds_off]
+        values["dm_kinds_off"] = [k.value for k in entity.dm_kinds_off]
         return values
 
     async def get_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None:
@@ -548,3 +552,19 @@ class TortoiseHistoryStore:
     async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
         rows = await AttendanceBreakModel.filter(student_id=student_id, attend_date=day)
         return [_interval(r) for r in rows]
+
+    async def daily_break_limit(self, student_id: uuid.UUID, day: date) -> int | None:
+        value = (
+            await AttendanceDayModel.filter(student_id=student_id, attend_date=day)
+            .first()
+            .values_list("daily_break_limit_minutes", flat=True)
+        )
+        return cast(int | None, value)
+
+    async def warning_count(self, student_id: uuid.UUID, start: date, end: date) -> int:
+        return await AttendanceBreakModel.filter(
+            student_id=student_id,
+            attend_date__gte=start,
+            attend_date__lte=end,
+            warning_decision=WarningDecision.WARNED,
+        ).count()

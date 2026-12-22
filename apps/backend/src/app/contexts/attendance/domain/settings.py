@@ -24,6 +24,8 @@ from app.contexts.attendance.domain.enums import (
     MAX_CLOSED_DAYS,
     MIN_BREAK_LIMIT_MINUTES,
     QR_GRACE_MINUTES,
+    DmKind,
+    SlackAlertKind,
 )
 from app.shared.domain import AggregateRoot
 from app.shared.errors import BusinessRuleViolation, ConflictError
@@ -35,6 +37,8 @@ EDITABLE_FIELDS = frozenset(
     {
         "slack_alerts_enabled",
         "student_dm_enabled",
+        "slack_alert_kinds_off",
+        "dm_kinds_off",
         "zep_log_channel_id",
         "class_days",
         "entry_minute",
@@ -59,6 +63,9 @@ class AttendanceSettings(AggregateRoot):
     cohort_id: uuid.UUID
     slack_alerts_enabled: bool = False  # 과정 Slack 알림 채널로 운영진 알림 (T58 ⑨)
     student_dm_enabled: bool = False  # 수강생 Discord DM (고정 문구, T58 ⑧⑨·T62 ⑥)
+    # 종류별로 끈 알림·DM (전체 스위치를 켜도 여기 있는 종류는 보내지 않는다, T87 ①)
+    slack_alert_kinds_off: tuple[SlackAlertKind, ...] = ()
+    dm_kinds_off: tuple[DmKind, ...] = ()
     zep_log_channel_id: str | None = None
     class_days: tuple[int, ...] = DEFAULT_CLASS_DAYS
     entry_minute: int = DEFAULT_ENTRY_MINUTE  # 정규 일정 시작 (T37)
@@ -76,11 +83,21 @@ class AttendanceSettings(AggregateRoot):
         self.zep_log_channel_id = (self.zep_log_channel_id or "").strip() or None
         self.class_days = tuple(sorted(set(self.class_days)))
         self.closed_days = tuple(sorted(set(self.closed_days)))
+        self.slack_alert_kinds_off = tuple(
+            sorted({SlackAlertKind(k) for k in self.slack_alert_kinds_off})
+        )
+        self.dm_kinds_off = tuple(sorted({DmKind(k) for k in self.dm_kinds_off}))
         self._validate()
 
     @property
     def is_persisted(self) -> bool:
         return self.created_at is not None
+
+    def slack_alert_on(self, kind: SlackAlertKind) -> bool:
+        return self.slack_alerts_enabled and kind not in self.slack_alert_kinds_off
+
+    def dm_on(self, kind: DmKind) -> bool:
+        return self.student_dm_enabled and kind not in self.dm_kinds_off
 
     def _validate(self) -> None:
         _rule(

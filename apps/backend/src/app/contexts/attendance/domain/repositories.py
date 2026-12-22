@@ -5,7 +5,13 @@ from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Protocol
 
-from app.contexts.attendance.domain.delivery import AlertJob, SendOutcome, UpdateJob
+from app.contexts.attendance.domain.delivery import (
+    AlertJob,
+    DmJob,
+    SendJob,
+    SendOutcome,
+    UpdateJob,
+)
 from app.contexts.attendance.domain.enums import HistoryGroup, HistoryType
 from app.contexts.attendance.domain.history_record import HistoryQuery, HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
@@ -93,13 +99,34 @@ class HistoryStore(Protocol):
 
     async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]: ...
 
+    async def daily_break_limit(self, student_id: uuid.UUID, day: date) -> int | None:
+        """그날 일자 행의 1일 휴식 제한(분). 행이나 값이 없으면 None."""
+        ...
+
+    async def warning_count(self, student_id: uuid.UUID, start: date, end: date) -> int:
+        """기간(양끝 포함) 안 휴식 중 경고 처리된 수 (T82)."""
+        ...
+
 
 class DeliveryStore(Protocol):
     """발송 큐 (AT-13a, T21·T58). 여러 워커가 함께 돌아도 한 건은 한 곳만 잡는다."""
 
     async def enqueue_alerts(self, day: date, now: datetime) -> int:
-        """Slack 운영진 알림을 켠 기수의 그날 수업 중 확인 필요 히스토리를 큐에 넣는다
-        (이미 있으면 건너뜀). 새로 넣은 수."""
+        """Slack 운영진 알림을 켠 기수의 그날 히스토리 중 켜진 알림 종류가 있는 것을 큐에 넣는다
+        (`notices.slack_alert_kind`와 같은 규칙, 이미 있으면 건너뜀). 새로 넣은 수."""
+        ...
+
+    async def enqueue_dms(self, day: date, now: datetime) -> int:
+        """수강생 DM을 켠 기수의 그날 히스토리 중 켜진 DM 종류가 있는 것을 큐에 넣는다
+        (`notices.dm_kind`와 같은 규칙, 이미 있으면 건너뜀). 새로 넣은 수."""
+        ...
+
+    async def claim_dm(self, now: datetime) -> DmJob | None:
+        """보낼 때가 된 수강생 DM 한 건을 잡는다 (SENDING, 시도 + 1, lease)."""
+        ...
+
+    async def record_dm(self, job: DmJob, content: str) -> None:
+        """보낸 DM 문구를 남긴다."""
         ...
 
     async def expire_leases(self, now: datetime) -> int:
@@ -112,7 +139,7 @@ class DeliveryStore(Protocol):
 
     async def finish_alert(
         self,
-        job: AlertJob,
+        job: SendJob,
         outcome: SendOutcome,
         *,
         channel_id: str | None,

@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from app.contexts.attendance.domain.enums import DmKind, SlackAlertKind
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.shared.errors import BusinessRuleViolation, ConflictError
 
@@ -92,3 +93,24 @@ def test_slack_alerts_switch_bumps_delivery_revision() -> None:
     sending = make().changed({"slack_alerts_enabled": True})
     assert sending.slack_alerts_enabled
     assert sending.delivery_revision == 1
+
+
+def test_kind_switches() -> None:
+    """T87 ①: 전체 스위치를 켜도 끈 종류는 보내지 않는다. 목록은 중복 없이 정렬."""
+    s = make(
+        slack_alerts_enabled=True,
+        student_dm_enabled=True,
+        slack_alert_kinds_off=("NON_PARTICIPATION", SlackAlertKind.NON_PARTICIPATION),
+        dm_kinds_off=(DmKind.ZEP_ABSENT, DmKind.CAMERA_OFF),
+    )
+    assert s.slack_alert_kinds_off == (SlackAlertKind.NON_PARTICIPATION,)
+    assert s.dm_kinds_off == (DmKind.CAMERA_OFF, DmKind.ZEP_ABSENT)
+    assert not s.slack_alert_on(SlackAlertKind.NON_PARTICIPATION)
+    assert s.slack_alert_on(SlackAlertKind.ABSENCE_TARGET)
+    assert not s.dm_on(DmKind.ZEP_ABSENT)
+    assert s.dm_on(DmKind.QR_MISSING)
+    off = make(dm_kinds_off=())
+    assert not off.dm_on(DmKind.QR_MISSING)
+    assert not off.slack_alert_on(SlackAlertKind.ABSENCE_TARGET)
+    changed = make().changed({"dm_kinds_off": (DmKind.QR_MISSING,)})
+    assert changed.delivery_revision == 1

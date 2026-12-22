@@ -7,6 +7,8 @@ from datetime import date, datetime
 
 from app.contexts.attendance.domain.delivery import (
     AlertJob,
+    DmJob,
+    SendJob,
     SendOutcome,
     UpdateJob,
 )
@@ -35,6 +37,9 @@ class RecordingAlertKicker:
 @dataclass
 class FakeDeliveries:
     alerts: list[AlertJob] = field(default_factory=list)
+    dms: list[DmJob] = field(default_factory=list)
+    dm_contents: list[tuple[str, str]] = field(default_factory=list)
+    dms_enqueued_for: list[date] = field(default_factory=list)
     updates: list[UpdateJob] = field(default_factory=list)
     finished: list[tuple[str, SendOutcome, str | None, str | None]] = field(default_factory=list)
     update_results: list[tuple[str, str | None, datetime | None]] = field(default_factory=list)
@@ -45,6 +50,16 @@ class FakeDeliveries:
         self.enqueued_for.append(day)
         return len(self.alerts)
 
+    async def enqueue_dms(self, day: date, now: datetime) -> int:
+        self.dms_enqueued_for.append(day)
+        return len(self.dms)
+
+    async def claim_dm(self, now: datetime) -> DmJob | None:
+        return self.dms.pop(0) if self.dms else None
+
+    async def record_dm(self, job: DmJob, content: str) -> None:
+        self.dm_contents.append((job.id, content))
+
     async def expire_leases(self, now: datetime) -> int:
         return 0
 
@@ -53,7 +68,7 @@ class FakeDeliveries:
 
     async def finish_alert(
         self,
-        job: AlertJob,
+        job: SendJob,
         outcome: SendOutcome,
         *,
         channel_id: str | None,

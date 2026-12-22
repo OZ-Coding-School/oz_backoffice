@@ -48,6 +48,7 @@ from app.contexts.attendance.application.setup_check import (
     CheckKey,
     CheckState,
 )
+from app.contexts.attendance.domain.enums import DmKind, SlackAlertKind
 from app.contexts.attendance.domain.schedule import DayGuide
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
@@ -151,6 +152,16 @@ class AttendanceSettingsFields(BaseModel):
     student_dm_enabled: bool = Field(
         description="수강생 Discord DM (고정 문구, 즉시 판정·휴식 복귀 등, T58·T62)"
     )
+    slack_alert_kinds_off: list[SlackAlertKind] | None = Field(
+        default=None,
+        max_length=len(SlackAlertKind),
+        description="종류별로 끈 Slack 운영진 알림 (T87 ①). 보내지 않으면 지금 값 그대로",
+    )
+    dm_kinds_off: list[DmKind] | None = Field(
+        default=None,
+        max_length=len(DmKind),
+        description="종류별로 끈 수강생 DM (T87 ①). 보내지 않으면 지금 값 그대로",
+    )
     zep_log_channel_id: str | None = Field(
         pattern=CHANNEL_PATTERN, description="ZEP 로그 Slack 채널 ID (여러 기수가 같은 채널 가능)"
     )
@@ -163,7 +174,12 @@ class AttendanceSettingsFields(BaseModel):
     break_limit_minutes: int = Field(ge=10, le=30, description="1회 휴식 제한(분, 10~30)")
 
     def to_values(self) -> dict[str, object]:
-        return {
+        kinds: dict[str, object] = {}
+        if self.slack_alert_kinds_off is not None:
+            kinds["slack_alert_kinds_off"] = tuple(self.slack_alert_kinds_off)
+        if self.dm_kinds_off is not None:
+            kinds["dm_kinds_off"] = tuple(self.dm_kinds_off)
+        return kinds | {
             "slack_alerts_enabled": self.slack_alerts_enabled,
             "student_dm_enabled": self.student_dm_enabled,
             "zep_log_channel_id": self.zep_log_channel_id,
@@ -230,6 +246,10 @@ class AttendanceChannelSuggestionsResponse(BaseModel):
 
 
 class AttendanceSettingsResponse(AttendanceSettingsFields):
+    slack_alert_kinds_off: list[SlackAlertKind] = Field(
+        description="종류별로 끈 Slack 운영진 알림 (T87 ①)"
+    )  # 응답에는 항상 있다 (요청에서만 생략 가능)
+    dm_kinds_off: list[DmKind] = Field(description="종류별로 끈 수강생 DM (T87 ①)")
     cohort_id: uuid.UUID
     configured: bool = Field(description="저장된 설정이 있는지 (없으면 기본값)")
     revision: int
@@ -261,6 +281,8 @@ class AttendanceSettingsResponse(AttendanceSettingsFields):
             configured=view.configured,
             slack_alerts_enabled=s.slack_alerts_enabled,
             student_dm_enabled=s.student_dm_enabled,
+            slack_alert_kinds_off=list(s.slack_alert_kinds_off),
+            dm_kinds_off=list(s.dm_kinds_off),
             zep_log_channel_id=s.zep_log_channel_id,
             class_days=list(s.class_days),
             entry_time=_label(s.entry_minute),

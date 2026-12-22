@@ -51,6 +51,7 @@ async def test_settings_defaults() -> None:
     assert row.zep_log_channel_id is None
     assert row.closed_days == []
     assert row.student_dm_enabled is False
+    assert (row.slack_alert_kinds_off, row.dm_kinds_off) == ([], [])
     assert (row.revision, row.delivery_revision) == (0, 0)
 
 
@@ -74,6 +75,9 @@ async def test_settings_one_per_cohort_and_shared_zep_channel() -> None:
         {"break_limit_minutes": 31},
         {"closed_days": [date(2026, 1, 1)] * 367},
         {"revision": -1},
+        {"slack_alert_kinds_off": ["QR_MISSING"]},  # DM 종류 (T87 ①)
+        {"dm_kinds_off": ["NON_PARTICIPATION"]},  # Slack 종류
+        {"dm_kinds_off": ["NOPE"]},
     ],
 )
 async def test_settings_checks(overrides: dict[str, Any]) -> None:

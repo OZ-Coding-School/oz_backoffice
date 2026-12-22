@@ -1,8 +1,6 @@
-"""발송 큐 저장소 (AT-13a, decisions T21·T58·T84 ③).
+"""발송 큐 저장소 (AT-13a·재설계 R-3a, decisions T21·T58·T86·T87)."""
 
-즉시 알리는 유형은 R-3에서 정하므로(R-2에서는 비어 있음) 테스트가 유형을 넣어 큐 동작을 본다.
-"""
-
+import hashlib
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
@@ -11,10 +9,16 @@ import pytest
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.attendance.domain.alerts import alert_delivery_id
 from app.contexts.attendance.domain.delivery import RETRY_AFTER, SEND_LEASE, SendOutcome
-from app.contexts.attendance.domain.enums import DeliveryKind, DeliveryStatus, HistoryType
-from app.contexts.attendance.infrastructure import deliveries
+from app.contexts.attendance.domain.enums import (
+    BreakEndReason,
+    BreakKind,
+    DeliveryKind,
+    DeliveryStatus,
+    HistoryType,
+)
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.models import (
+    AttendanceBreakModel,
     AttendanceDeliveryModel,
     AttendanceHistoryModel,
     AttendanceSettingsModel,
@@ -26,18 +30,24 @@ pytestmark = pytest.mark.integration
 DAY = date(2026, 12, 10)
 NOW = datetime(2026, 12, 10, 5, 0, tzinfo=UTC)  # 14:00 KST
 STORE = TortoiseDeliveryStore()
-ALERT = HistoryType.BREAK_OVER_LIMIT  # 휴식마다 하나라 휴식 없이 여러 개 만들 수 있다
+ALERT = HistoryType.BREAK_OVER_LIMIT  # 휴식 없이도 여러 개 만들 수 있다
 
 
-@pytest.fixture(autouse=True)
-def _alert_types(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(deliveries, "IN_CLASS_ALERT_TYPES", frozenset({ALERT}))
-
-
-async def _owner(*, alerts: bool = True) -> tuple[uuid.UUID, uuid.UUID]:
+async def _owner(
+    *,
+    alerts: bool = True,
+    dms: bool = True,
+    alerts_off: tuple[str, ...] = (),
+    dms_off: tuple[str, ...] = (),
+) -> tuple[uuid.UUID, uuid.UUID]:
     cohort_id = (await create_cohort()).id
     await AttendanceSettingsModel.create(
-        cohort_id=cohort_id, slack_alerts_enabled=alerts, delivery_revision=3
+        cohort_id=cohort_id,
+        slack_alerts_enabled=alerts,
+        student_dm_enabled=dms,
+        slack_alert_kinds_off=list(alerts_off),
+        dm_kinds_off=list(dms_off),
+        delivery_revision=3,
     )
     student = make_student(cohort_id=cohort_id)
     await TortoiseStudentRepository().add(student)
@@ -49,6 +59,7 @@ async def _history(
     type_: HistoryType = ALERT,
     *,
     day: date = DAY,
+    break_id: uuid.UUID | None = None,
 ) -> uuid.UUID:
     row = await AttendanceHistoryModel.create(
         cohort_id=owner[0],
@@ -56,37 +67,130 @@ async def _history(
         attend_date=day,
         type=type_,
         occurred_at=NOW,
+        attendance_break_id=break_id,
     )
     return row.id
 
 
-async def test_enqueue_nothing_until_alert_types_are_set(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(deliveries, "IN_CLASS_ALERT_TYPES", frozenset())
-    await _history(await _owner())
-    assert await STORE.enqueue_alerts(DAY, NOW) == 0
+async def _break_end(
+    owner: tuple[uuid.UUID, uuid.UUID], *, overflow: int, reason: BreakEndReason
+) -> uuid.UUID:
+    earlier = await AttendanceBreakModel.filter(student_id=owner[1]).count()
+    start = NOW - timedelta(hours=earlier + 1)
+    row = await AttendanceBreakModel.create(
+        cohort_id=owner[0],
+        student_id=owner[1],
+        attend_date=DAY,
+        kind=BreakKind.CAMERA_OFF,
+        started_at=start,
+        ended_at=start + timedelta(minutes=30),
+        end_reason=reason,
+        minutes=30,
+        overflow_minutes=overflow,
+    )
+    return await _history(owner, HistoryType.BREAK_END, break_id=row.id)
 
 
-async def test_enqueue_only_alert_types_of_enabled_cohorts_today() -> None:
+async def _notices(kind: DeliveryKind) -> dict[uuid.UUID, str]:
+    rows = await AttendanceDeliveryModel.filter(kind=kind)
+    return {r.history_id: r.message["notice"] for r in rows}  # type: ignore[attr-defined]
+
+
+async def test_enqueue_alert_kinds_of_enabled_cohorts_today() -> None:
     owner = await _owner()
-    alert = await _history(owner)
-    await _history(owner, HistoryType.NO_CHECKOUT)  # 즉시 알리는 유형이 아님
+    over = await _history(owner)
+    daily = await _history(owner, HistoryType.DAILY_BREAK_OVER)
+    absence = await _history(owner, HistoryType.ABSENCE_TARGET)
+    overflow = await _break_end(owner, overflow=5, reason=BreakEndReason.RETURNED)
+    class_end = await _break_end(owner, overflow=5, reason=BreakEndReason.CLASS_END)
+    await _break_end(owner, overflow=0, reason=BreakEndReason.RETURNED)  # 불참 없음
+    await _break_end(owner, overflow=5, reason=BreakEndReason.EXCLUDED)  # 감시 제외
+    await _history(owner, HistoryType.QR_MISSING)  # DM만
     await _history(owner, HistoryType.ZEP_EXIT)  # 기록 히스토리
     await _history(owner, day=DAY - timedelta(days=1))  # 지난 날
     off = await _owner(alerts=False)
     await _history(off)
 
-    assert await STORE.enqueue_alerts(DAY, NOW) == 1
+    assert await STORE.enqueue_alerts(DAY, NOW) == 5
     assert await STORE.enqueue_alerts(DAY, NOW) == 0  # 이미 있으면 건너뜀
-    row = await AttendanceDeliveryModel.get(id=alert_delivery_id(alert))
-    assert row.history_id == alert  # type: ignore[attr-defined]
-    assert (row.kind, row.status, row.delivery_revision) == (
+    assert await _notices(DeliveryKind.HISTORY_ALERT) == {
+        over: "BREAK_OVER_LIMIT",
+        daily: "DAILY_BREAK_OVER",
+        absence: "ABSENCE_TARGET",
+        overflow: "NON_PARTICIPATION",
+        class_end: "NON_PARTICIPATION",
+    }
+    row = await AttendanceDeliveryModel.get(id=alert_delivery_id(over))
+    assert (row.kind, row.status, row.delivery_revision, row.student_id) == (  # type: ignore[attr-defined]
         DeliveryKind.HISTORY_ALERT,
         DeliveryStatus.PENDING,
         3,
+        None,
     )
     assert row.transitions == [{"at": NOW.isoformat(), "status": "PENDING"}]
+
+
+async def test_enqueue_skips_switched_off_alert_kinds() -> None:
+    owner = await _owner(alerts_off=("BREAK_OVER_LIMIT", "NON_PARTICIPATION"))
+    await _history(owner)
+    await _break_end(owner, overflow=5, reason=BreakEndReason.RETURNED)
+    daily = await _history(owner, HistoryType.DAILY_BREAK_OVER)
+    assert await STORE.enqueue_alerts(DAY, NOW) == 1
+    assert list(await _notices(DeliveryKind.HISTORY_ALERT)) == [daily]
+
+
+async def test_enqueue_dm_kinds_with_student() -> None:
+    owner = await _owner(alerts=False, dms_off=("CAMERA_OFF",))
+    qr = await _history(owner, HistoryType.QR_MISSING)
+    zep = await _history(owner, HistoryType.ZEP_ABSENT)
+    await _history(owner, HistoryType.CAMERA_OFF)  # 꺼진 종류
+    over = await _history(owner)
+    remaining = await _break_end(owner, overflow=0, reason=BreakEndReason.CLASS_END)
+    overuse = await _break_end(owner, overflow=5, reason=BreakEndReason.RETURNED)
+    await _break_end(owner, overflow=0, reason=BreakEndReason.EXCLUDED)
+    await _history(owner, HistoryType.NO_CHECKOUT)  # R-4
+    await _history(await _owner(dms=False), HistoryType.QR_MISSING)
+
+    assert await STORE.enqueue_dms(DAY, NOW) == 5
+    assert await STORE.enqueue_dms(DAY, NOW) == 0
+    assert await STORE.enqueue_alerts(DAY, NOW) == 0  # Slack은 꺼져 있다
+    assert await _notices(DeliveryKind.STUDENT_DM) == {
+        qr: "QR_MISSING",
+        zep: "ZEP_ABSENT",
+        over: "BREAK_OVER_LIMIT",
+        remaining: "BREAK_REMAINING",
+        overuse: "BREAK_OVERUSE",
+    }
+    key = f"STUDENT_DM:{qr}:DISCORD"
+    row = await AttendanceDeliveryModel.get(id=hashlib.sha256(key.encode()).hexdigest())
+    assert row.student_id == owner[1]  # type: ignore[attr-defined]
+    assert row.channel.value == "DISCORD"
+
+
+async def test_alert_and_dm_of_same_history_are_separate() -> None:
+    owner = await _owner()
+    history_id = await _history(owner)
+    assert await STORE.enqueue_alerts(DAY, NOW) == 1
+    assert await STORE.enqueue_dms(DAY, NOW) == 1
+    assert await AttendanceDeliveryModel.filter(history_id=history_id).count() == 2
+
+
+async def test_claim_dm_and_record_content() -> None:
+    owner = await _owner(alerts=False)
+    history_id = await _history(owner, HistoryType.QR_MISSING)
+    await STORE.enqueue_dms(DAY, NOW)
+    assert await STORE.claim_alert(NOW) is None  # 알림과 따로 잡는다
+    job = await STORE.claim_dm(NOW)
+    assert job is not None
+    assert (job.history_id, job.student_id, job.attempts) == (history_id, owner[1], 1)
+    assert await STORE.claim_dm(NOW) is None
+    await STORE.record_dm(job, "본문")
+    await STORE.finish_alert(
+        job, SendOutcome(DeliveryStatus.SENT), channel_id=None, ts=None, now=NOW
+    )
+    row = await AttendanceDeliveryModel.get(id=job.id)
+    assert row.status == DeliveryStatus.SENT
+    assert row.message == {"notice": "QR_MISSING", "content": "본문"}
 
 
 async def test_claim_one_at_a_time_and_finish_sent() -> None:

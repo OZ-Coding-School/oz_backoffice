@@ -172,6 +172,11 @@ class HrdAttendanceSyncService:
             )
         return result
 
+    async def sync_today(self, cohort_id: uuid.UUID) -> HrdSyncResult:
+        """오늘을 바로 받는다 (QR 점검 직전, T81 ①). 실패는 그대로 던진다."""
+        (result,) = await self._sync(cohort_id, [business_date(self._clock.now())], recheck=False)
+        return result
+
     async def _run(
         self, plan: dict[uuid.UUID, list[date]], *, recheck: bool
     ) -> dict[uuid.UUID, list[HrdSyncResult] | str]:
