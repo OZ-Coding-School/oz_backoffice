@@ -1,6 +1,6 @@
 # 217. 출결 재설계 R-2: 휴식 통합·1일 제한·불참·결석 대상 판정
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #367
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §2 판정·§4·§5·§6 R-2, `attendance_backend.md` AT-15
 - 이전 기록: [216 출결 재설계 R-1: 정정·확인 처리·아침 요약·퇴실 마감 걷어내기](216_attendance_redesign_r1_remove.md)
