@@ -56,7 +56,7 @@ function monthDays(): MonthDay[] {
               exit_time: "18:52",
             }
           : null,
-      pending_checks: date === "2026-12-17" ? 1 : 0,
+      pending_warnings: date === "2026-12-17" ? 1 : 0,
     };
   });
 }
@@ -136,11 +136,11 @@ const DAY: StudentDay = {
       started_at: "2026-12-17T05:00:00Z",
       ended_at: "2026-12-17T05:30:00Z",
       minutes: 30,
-      counted: false,
+      end_reason: "RETURNED",
+      overflow_minutes: 0,
       over_minutes: 10,
-      warning_seq: null,
-      warning_canceled: false,
-      histories: [{ id: H1, type: "EXIT_OVER_LIMIT", occurred_at: "2026-12-17T05:21:00Z" }],
+      warning_decision: "PENDING",
+      histories: [{ id: H1, type: "BREAK_OVER_LIMIT", occurred_at: "2026-12-17T05:21:00Z" }],
     },
   ],
 };
@@ -151,7 +151,8 @@ function history(extra: Partial<History> = {}): History {
     student_id: SID,
     student_name: "이도윤",
     attend_date: "2026-12-17",
-    type: "EXIT_OVER_LIMIT",
+    type: "BREAK_OVER_LIMIT",
+    group: "ALERT",
     occurred_at: "2026-12-17T05:21:00Z",
     message_text: null,
     interval: {
@@ -159,18 +160,12 @@ function history(extra: Partial<History> = {}): History {
       kind: "ZEP_EXIT",
       started_at: "2026-12-17T05:00:00Z",
       ended_at: "2026-12-17T05:30:00Z",
+      end_reason: "RETURNED",
       minutes: 30,
-      over_limit_seq: null,
-      counted_as_break: false,
-      warning_canceled: false,
+      overflow_minutes: 0,
+      over_limit_at: "2026-12-17T05:21:00Z",
+      warning_decision: "PENDING",
     },
-    needs_check: true,
-    check_status: "PENDING",
-    check_result: null,
-    checked_by_id: null,
-    checked_by_name: null,
-    checked_at: null,
-    memo: null,
     ...extra,
   };
 }
@@ -178,11 +173,10 @@ function history(extra: Partial<History> = {}): History {
 const HISTORIES: History[] = [
   history({
     id: H2,
-    type: "FIRST_ENTRY",
+    type: "ZEP_ENTER",
+    group: "RECORD",
     occurred_at: "2026-12-17T00:58:00Z",
     interval: null,
-    needs_check: false,
-    check_status: null,
   }),
   history(),
 ];
@@ -199,7 +193,7 @@ function mockApi({ viewer, failMonth = false }: { viewer?: StudentMonth["viewer"
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/histories"), () =>
       HttpResponse.json({
         items: [...HISTORIES].reverse(),
-        counts: { pending: 1, done: 0, reference: 1 },
+        counts: { record: 1, entry_check: 0, alert: 1, correction: 0 },
         next_cursor: null,
       }),
     ),
@@ -232,7 +226,7 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
     const calendar = screen.getByRole("region", { name: "달력" });
     expect(within(calendar).getByRole("link", { name: "12월 17일" })).toHaveAttribute("aria-current", "date");
     expect(within(calendar).getByText("기독탄신일")).toBeInTheDocument();
-    expect(within(calendar).getByText("확인 1")).toBeInTheDocument();
+    expect(within(calendar).getByText("경고 결정 1")).toBeInTheDocument();
 
     const summary = screen.getByRole("region", { name: "이달 요약" });
     expect(summary).toHaveTextContent("14 / 22일");
@@ -244,30 +238,33 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
     expect(day).toHaveTextContent("65 / 80분 · 2회");
     const rows = await within(day).findAllByRole("row");
     expect(rows).toHaveLength(3);
-    expect(rows[1]).toHaveTextContent("최초 입실");
-    expect(rows[2]).toHaveTextContent("ZEP 퇴실 제한 초과");
-    expect(rows[2]).toHaveTextContent("확인 필요");
+    expect(rows[1]).toHaveTextContent("ZEP 입장");
+    expect(rows[1]).toHaveTextContent("기록");
+    expect(rows[2]).toHaveTextContent("1회 휴식 제한 초과");
+    expect(rows[2]).toHaveTextContent("경고 결정 대기");
+    expect(rows[2]).toHaveTextContent("알림");
   });
 
-  it("확인 필요만 거르고 휴식 기록 탭을 본다", async () => {
+  it("기록을 빼고 보고 휴식 기록 탭을 본다", async () => {
     mockApi();
     const user = userEvent.setup();
     renderRoute(URL);
     const day = await screen.findByRole("region", { name: "고른 날" });
-    await within(day).findByText("최초 입실");
+    expect(await within(day).findAllByRole("row")).toHaveLength(3);
 
-    await user.click(within(day).getByRole("radio", { name: "확인 필요" }));
-    await waitFor(() => expect(within(day).queryByText("최초 입실")).not.toBeInTheDocument());
+    await user.click(within(day).getByRole("radio", { name: "기록 제외" }));
+    await waitFor(() => expect(within(day).getAllByRole("row")).toHaveLength(2));
+    expect(within(day).queryByText("ZEP 입장")).not.toBeInTheDocument();
 
     await user.click(within(day).getByRole("tab", { name: /휴식 기록/ }));
-    expect(await within(day).findByText("휴식에 넣지 않음 · 1회 제한 10분 초과")).toBeInTheDocument();
+    expect(await within(day).findByText("1회 제한 10분 초과 · 경고 결정 대기")).toBeInTheDocument();
   });
 
   it("히스토리 패널은 보기만 한다 (처리 버튼 없음, T82)", async () => {
     mockApi();
     renderRoute(`${URL}&history=${H1}`);
     const panel = await screen.findByRole("dialog");
-    expect(await within(panel).findByText("ZEP 퇴실 구간")).toBeInTheDocument();
+    expect(await within(panel).findByText("휴식 (ZEP 퇴장)")).toBeInTheDocument();
     expect(within(panel).queryByRole("radio")).not.toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: "처리하기" })).not.toBeInTheDocument();
   });

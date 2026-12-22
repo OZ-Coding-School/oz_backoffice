@@ -160,7 +160,7 @@ class FakeHistories:
 
     def has(self, student_id: uuid.UUID, day: date, *types: HistoryType) -> None:
         for t in types:
-            self.items.append((student_id, day, HistoryDraft(t, kst(day, 10), needs_check=False)))
+            self.items.append((student_id, day, HistoryDraft(t, kst(day, 10))))
 
     def types(self, student_id: uuid.UUID, day: date) -> list[HistoryType]:
         return [h.type for sid, d, h in self.items if (sid, d) == (student_id, day)]
@@ -184,6 +184,16 @@ class FakeHistories:
                     self.items.append((sid, day, h))
                     added += 1
         return added
+
+
+@dataclass
+class FakeWake:
+    woken: list[tuple[uuid.UUID, uuid.UUID, datetime | None]] = field(default_factory=list)
+
+    async def set_due(
+        self, cohort_id: uuid.UUID, student_id: uuid.UUID, due: datetime | None
+    ) -> None:
+        self.woken.append((cohort_id, student_id, due))
 
 
 class FakeUow:
@@ -214,6 +224,7 @@ def service(
     directory: FakeDirectory | None = None,
     audit: FakeAudit | None = None,
     histories: FakeHistories | None = None,
+    wake: "FakeWake | None" = None,
 ) -> HrdAttendanceSyncService:
     return HrdAttendanceSyncService(
         directory=directory or FakeDirectory(),
@@ -224,6 +235,7 @@ def service(
         audit=audit or FakeAudit(),  # type: ignore[arg-type]  # 기록만 확인하는 가짜
         clock=FixedClock(now.astimezone(UTC)),
         uow=FakeUow(),  # type: ignore[arg-type]
+        wake=wake,
     )
 
 
@@ -315,7 +327,7 @@ async def test_poll_during_day_does_not_close() -> None:
 
 async def test_poll_after_midnight_closes_yesterday_once() -> None:
     store, histories = FakeStore(), FakeHistories()
-    histories.has(KIM, MON, HistoryType.FIRST_ENTRY, HistoryType.READY)
+    histories.has(KIM, MON, HistoryType.ZEP_ENTER, HistoryType.READY)
     source = FakeSource([row("1", MON, "01", 600), row("2", MON, "02")])  # 이오즈는 입실 QR 없음
     (result,) = only(await service(kst(TUE, 0, 0), store, source, histories=histories).poll())
     assert result.closed == 1
@@ -327,23 +339,12 @@ async def test_poll_after_midnight_closes_yesterday_once() -> None:
 
 async def test_recheck_adds_only_new_closing_histories() -> None:
     store, histories = FakeStore(), FakeHistories()
-    histories.has(KIM, MON, HistoryType.FIRST_ENTRY, HistoryType.READY)
+    histories.has(KIM, MON, HistoryType.ZEP_ENTER, HistoryType.READY)
     source = FakeSource([row("1", MON, "01", 600)])
     await service(kst(TUE, 0, 0), store, source, histories=histories).poll()
     (result,) = only(await service(kst(TUE, 6), store, source, histories=histories).recheck_daily())
     assert result.closed == 0  # 이미 있는 미퇴실은 다시 만들지 않는다
     assert histories.types(KIM, MON)[2:] == [HistoryType.NO_CHECKOUT]
-
-
-async def test_closing_no_participation_needs_ready() -> None:
-    histories = FakeHistories()
-    histories.has(KIM, MON, HistoryType.FIRST_ENTRY)  # 들어왔지만 카메라를 켜지 않음
-    source = FakeSource([row("1", MON, "01", 600, 1130), row("2", MON, "01", 600, 1130)])
-    await service(kst(TUE, 6), FakeStore(), source, histories=histories).recheck_daily()
-    assert histories.types(KIM, MON)[1:] == [HistoryType.NO_PARTICIPATION]
-    assert histories.types(LEE, MON) == [HistoryType.NO_PARTICIPATION]
-    (no_participation,) = [h for sid, _, h in histories.items if sid == LEE]
-    assert (no_participation.at, no_participation.needs_check) == (kst(MON, 18, 50), True)
 
 
 async def test_closing_only_monitored_and_not_dropped() -> None:
@@ -373,7 +374,30 @@ async def test_resync_closes_past_day_only() -> None:
     past = await service(kst(TUE, 23), store, source, histories=histories).resync(
         COHORT, MON, actor_id=ACTOR
     )
-    assert past.closed == 2  # 미퇴실 + 종일 미참여
+    assert past.closed == 1  # 미퇴실 (종일 미참여는 없앰, T80)
 
 
 # ---------------------------------------------------------------- 출결 정정 반영 (AT-12b)
+
+
+# ---------------------------------------------------------------- 휴식 계산 깨우기 (T84 ②)
+
+
+async def test_poll_wakes_students_when_today_entry_arrives() -> None:
+    """오늘 HRD 입실 QR이 새로 오거나 바뀐 수강생만 휴식 계산을 깨운다 (QR 입실부터 계산)."""
+    store, wake = FakeStore(), FakeWake()
+    source = FakeSource([row("1", TUE, "01", 600), row("2", TUE)])  # 이오즈는 입실 QR 없음
+    await service(kst(TUE, 10, 5), store, source, wake=wake).poll()
+    assert wake.woken == [(COHORT, KIM, kst(TUE, 10, 5))]
+    await service(kst(TUE, 10, 10), store, source, wake=wake).poll()
+    assert len(wake.woken) == 1  # 같은 입실이면 다시 깨우지 않는다
+    source.rows = [row("1", TUE, "01", 600), row("2", TUE, "01", 610)]
+    await service(kst(TUE, 10, 15), store, source, wake=wake).poll()
+    assert wake.woken[1:] == [(COHORT, LEE, kst(TUE, 10, 15))]
+
+
+async def test_poll_does_not_wake_for_past_days() -> None:
+    store, wake = FakeStore(), FakeWake()
+    source = FakeSource([row("1", MON, "01", 600)])
+    await service(kst(TUE, 0, 0), store, source, wake=wake).poll()
+    assert wake.woken == []

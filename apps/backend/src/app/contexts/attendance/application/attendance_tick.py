@@ -1,14 +1,16 @@
-"""출결 1분 작업 (계획 AT-11, decisions T51·T53 ⑥·T55).
+"""출결 1분 작업 (계획 AT-11, decisions T51·T53 ⑥·T55·T84).
 
 매분 한 번만(Redis 잠금) 실행한다. 못 잡으면 그 회차는 건너뛴다.
 
 1. **감시 제외 정리**: 현재 상태 행이 있는 수강생 중 감시 조건(진행 중 기수, 수강 중이고 일시 감시
-   제외가 아님)에 맞지 않는 수강생은 진행 중 구간을 지금 닫고 현재 상태 행과 다음 확인 시각을
+   제외가 아님)에 맞지 않는 수강생은 진행 중 휴식을 지금 닫고 현재 상태 행과 다음 확인 시각을
    지운다(T53 ⑥). 앞선 날의 확인 시각이 남아 있으면 그날을 먼저 마저 처리한다.
-2. **다음 확인 시각 처리**: Redis `due`가 지난 수강생마다 그 확인 시각의 날 일정으로 지금까지의
-   시간 기준 처리(1회 제한·하루 총량 도달, 진행 중 구간 행, 수업 종료, 밤을 넘긴 준비)를 하고
-   다음 확인 시각을 다시 쓴다. 감시일이 아닌 날은 처리하지 않고, 카메라를 켠 채면 다음 날 0시로
-   미룬다. 수강생 DM을 켠 기수면 새 히스토리의 DM을 발송 큐에 넣는다(T62).
+2. **휴식 계산 시작**(T80 ④·T84 ②): 감시일에 정상 입실 마감 ~ 종료 사이 처음 도는 회차에 그
+   기수의 감시 대상 수강생 모두의 다음 확인 시각을 지금으로 당긴다. ZEP에 한 번도 들어오지 않은
+   수강생도 휴식(계산 시작부터)을 센다. HRD 입실 QR이 늦게 오면 HRD 조회가 깨운다.
+3. **다음 확인 시각 처리**: Redis `due`가 지난 수강생마다 그 확인 시각의 날 일정으로 지금까지의
+   시간 기준 처리(휴식 행·1회·1일 제한·결석 처리 대상, 수업 종료, 밤을 넘긴 준비)를 하고
+   다음 확인 시각을 다시 쓴다. 감시일이 아닌 날은 휴식을 계산하지 않는다.
 
 수강생마다 ZEP 수신과 같은 수강생 잠금 안에서 처리한다. 한 수강생이 실패해도 나머지는 계속한다.
 """
@@ -17,15 +19,14 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Protocol
 
 from app.contexts.attendance.application.roster import RosterStudent, build_entries
 from app.contexts.attendance.application.zep_ingest import ZepCoordinator
-from app.contexts.attendance.domain.enums import BreakKind
-from app.contexts.attendance.domain.repositories import DmQueue, ZepRecordStore
-from app.contexts.attendance.domain.schedule import DaySchedule, at_minute, is_monitoring_day
+from app.contexts.attendance.domain.repositories import ZepRecordStore
+from app.contexts.attendance.domain.schedule import DaySchedule, is_monitoring_day
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import (
     DayRecord,
@@ -33,9 +34,7 @@ from app.contexts.attendance.domain.state import (
     Presence,
     advance,
     close_now,
-    open_since,
 )
-from app.contexts.attendance.domain.student_dm import history_triggers
 from app.core.clock import Clock
 from app.core.uow import UnitOfWork
 from app.shared.errors import AppError
@@ -52,6 +51,10 @@ class TickCoordinator(ZepCoordinator, Protocol):
     async def due_of(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> datetime | None: ...
 
     def tick(self) -> AbstractAsyncContextManager[bool]: ...
+
+    async def start_day(self, cohort_id: uuid.UUID, day: date) -> bool: ...
+
+    async def clear_day(self, cohort_id: uuid.UUID, day: date) -> None: ...
 
 
 class TickSettings(Protocol):
@@ -72,16 +75,16 @@ class TickDirectory(Protocol):
 class TickResult:
     skipped: bool = False  # 다른 실행이 잠금을 잡고 있음
     advanced: int = 0  # 시간 기준 처리한 수강생
-    deferred: int = 0  # 감시일이 아니라 미룬 수강생
+    seeded: int = 0  # 휴식 계산을 시작한 기수
     left: int = 0  # 감시 제외로 정리한 수강생
     failed: int = 0
-    needs_check: list[str] = field(default_factory=list)  # 새 확인 필요 히스토리 유형
 
 
 @dataclass(frozen=True, slots=True)
 class _Watch:
     settings: AttendanceSettings
     monitored: frozenset[uuid.UUID]
+    linked: frozenset[uuid.UUID]  # HRD 훈련생 ID가 있는 수강생
 
 
 class AttendanceTickService:
@@ -91,7 +94,6 @@ class AttendanceTickService:
         settings: TickSettings,
         directory: TickDirectory,
         records: ZepRecordStore,
-        dms: DmQueue,
         coordinator: TickCoordinator,
         clock: Clock,
         uow: UnitOfWork,
@@ -99,7 +101,6 @@ class AttendanceTickService:
         self._settings = settings
         self._directory = directory
         self._records = records
-        self._dms = dms
         self._coordinator = coordinator
         self._clock = clock
         self._uow = uow
@@ -113,27 +114,69 @@ class AttendanceTickService:
     async def _run(self, now: datetime) -> TickResult:
         result = TickResult()
         owners = await self._records.presence_owners()
-        dues = await self._coordinator.due_until(now)
-        cohorts = {c for c, _ in owners} | {c for c, _, _ in dues}
+        early = await self._coordinator.due_until(now)
+        cohorts = (
+            {c for c, _ in owners}
+            | {c for c, _, _ in early}
+            | set(await self._directory.ongoing_cohort_ids())
+        )
         watched = await self._watched(cohorts, business_date(now))
         settings_of = {c: w.settings for c, w in watched.items()}
         for cohort_id, student_id in owners:
             if _is_watched(watched, cohort_id, student_id):
                 continue
             settings = settings_of.get(cohort_id) or await self._settings.get_by_cohort(cohort_id)
-            if await self._guard(result, self._leave(cohort_id, student_id, settings, now)):
+            linked = cohort_id in watched and student_id in watched[cohort_id].linked
+            work = self._leave(cohort_id, student_id, settings, now, linked=linked)
+            if await self._guard(result, work):
                 result.left += 1
         monitoring: dict[tuple[uuid.UUID, date], bool] = {}
-        for cohort_id, student_id, _ in dues:
+        for watching in watched.values():
+            if await self._start_day(watching, now, monitoring):
+                result.seeded += 1
+        for cohort_id, student_id, _ in await self._coordinator.due_until(now):
             watch = watched.get(cohort_id)
             if watch is None or student_id not in watch.monitored:
-                # 현재 상태 행이 없거나 위에서 정리함: 확인 시각만 지운다
+                # 감시 대상이 아니거나 위에서 정리함: 확인 시각만 지운다
                 await self._coordinator.set_due(cohort_id, student_id, None)
                 continue
-            await self._guard(
-                result, self._advance(result, watch.settings, student_id, now, monitoring)
-            )
+            await self._guard(result, self._advance(result, watch, student_id, now, monitoring))
         return result
+
+    async def _start_day(
+        self, watch: _Watch, now: datetime, monitoring: dict[tuple[uuid.UUID, date], bool]
+    ) -> bool:
+        """정상 입실 마감 ~ 종료 사이 처음이면 감시 대상 모두의 확인 시각을 지금으로."""
+        settings = watch.settings
+        today = business_date(now)
+        schedule = DaySchedule.of(settings, today)
+        if not schedule.entry_deadline <= now < schedule.end:
+            return False
+        if not await self._monitoring(settings, today, monitoring):
+            return False
+        if not await self._coordinator.start_day(settings.cohort_id, today):
+            return False
+        try:
+            for student_id in watch.monitored:
+                due = await self._coordinator.due_of(settings.cohort_id, student_id)
+                if due is None or due > now:
+                    await self._coordinator.set_due(settings.cohort_id, student_id, now)
+        except Exception:
+            await self._coordinator.clear_day(settings.cohort_id, today)
+            raise
+        return True
+
+    async def _monitoring(
+        self,
+        settings: AttendanceSettings,
+        day: date,
+        cache: dict[tuple[uuid.UUID, date], bool],
+    ) -> bool:
+        key = (settings.cohort_id, day)
+        if key not in cache:
+            holidays = await self._directory.public_holidays(day, day)
+            cache[key] = is_monitoring_day(settings, day, holidays)
+        return cache[key]
 
     @staticmethod
     async def _guard(result: TickResult, work: Awaitable[None]) -> bool:
@@ -158,55 +201,44 @@ class AttendanceTickService:
                 continue
             entries = build_entries(await self._directory.roster(cohort_id), today)
             monitored = frozenset(e.student.student_id for e in entries if e.monitored)
-            found[cohort_id] = _Watch(settings, monitored)
+            linked = frozenset(e.student.student_id for e in entries if e.student.hrd_trainee_id)
+            found[cohort_id] = _Watch(settings, monitored, linked)
         return found
-
-    async def _is_monitoring_day(self, settings: AttendanceSettings, day: date) -> bool:
-        holidays = await self._directory.public_holidays(day, day)
-        return is_monitoring_day(settings, day, holidays)
 
     async def _advance(
         self,
         result: TickResult,
-        settings: AttendanceSettings,
+        watch: _Watch,
         student_id: uuid.UUID,
         now: datetime,
         monitoring: dict[tuple[uuid.UUID, date], bool],
     ) -> None:
+        settings = watch.settings
         cohort_id = settings.cohort_id
         async with self._coordinator.lock(cohort_id, student_id):
             due = await self._coordinator.due_of(cohort_id, student_id)
             if due is None or due > now:
                 return  # 그사이 ZEP 수신이 처리했다
-            day = business_date(due)
-            key = (cohort_id, day)
-            if key not in monitoring:
-                monitoring[key] = await self._is_monitoring_day(settings, day)
+            schedule = DaySchedule.of(settings, business_date(due))
+            watching = await self._monitoring(settings, schedule.day, monitoring)
             async with self._uow:
-                presence = await self._records.presence(student_id)
-                if presence is None:
-                    next_due = None
-                elif not monitoring[key]:
-                    next_due = _next_midnight(presence, day)
-                    result.deferred += 1
-                else:
-                    schedule = DaySchedule.of(settings, day)
-                    out = await self._step(cohort_id, student_id, presence, now, schedule, advance)
-                    inserted = await self._save(
-                        cohort_id, student_id, schedule.day, out, out.presence
-                    )
-                    if settings.student_dm_enabled:
-                        await self._dms.enqueue_dms(
-                            cohort_id,
-                            student_id,
-                            history_triggers(out.histories, inserted, out.returned, now),
-                            revision=settings.delivery_revision,
-                            now=now,
-                        )
-                    next_due = out.due
-                    result.advanced += 1
-                    result.needs_check += [h.type.value for h in out.histories if h.needs_check]
-            await self._coordinator.set_due(cohort_id, student_id, next_due)
+                before = await self._records.presence(student_id)
+                out = await self._step(
+                    student_id,
+                    before or Presence(),
+                    now,
+                    schedule,
+                    advance,
+                    linked=student_id in watch.linked,
+                    monitoring=watching,
+                )
+                # 한 번도 들어오지 않은 수강생은 현재 상태 행을 만들지 않는다
+                keep = before is not None or out.presence != Presence()
+                await self._save(
+                    cohort_id, student_id, schedule.day, out, out.presence if keep else None
+                )
+                result.advanced += 1
+            await self._coordinator.set_due(cohort_id, student_id, out.due)
 
     async def _leave(
         self,
@@ -214,24 +246,41 @@ class AttendanceTickService:
         student_id: uuid.UUID,
         settings: AttendanceSettings | None,
         now: datetime,
+        *,
+        linked: bool,
     ) -> None:
-        """감시 제외: 진행 중 구간을 지금 닫고 현재 상태 행·확인 시각을 지운다 (T53 ⑥)."""
+        """감시 제외: 진행 중 휴식을 지금 닫고 현재 상태 행·확인 시각을 지운다 (T53 ⑥)."""
         today = business_date(now)
         async with self._coordinator.lock(cohort_id, student_id):
             async with self._uow:
                 presence = await self._records.presence(student_id)
                 if presence is not None and settings is not None:
+                    cache: dict[tuple[uuid.UUID, date], bool] = {}
                     due = await self._coordinator.due_of(cohort_id, student_id)
                     if due is not None and business_date(due) < today:
                         schedule = DaySchedule.of(settings, business_date(due))
+                        watching = await self._monitoring(settings, schedule.day, cache)
                         out = await self._step(
-                            cohort_id, student_id, presence, now, schedule, advance
+                            student_id,
+                            presence,
+                            now,
+                            schedule,
+                            advance,
+                            linked=linked,
+                            monitoring=watching,
                         )
                         await self._save(cohort_id, student_id, schedule.day, out, out.presence)
                         presence = out.presence
                     schedule = DaySchedule.of(settings, today)
+                    watching = await self._monitoring(settings, today, cache)
                     out = await self._step(
-                        cohort_id, student_id, presence, now, schedule, close_now
+                        student_id,
+                        presence,
+                        now,
+                        schedule,
+                        close_now,
+                        linked=linked,
+                        monitoring=watching,
                     )
                     await self._save(cohort_id, student_id, today, out, None)
                 elif presence is not None:
@@ -240,18 +289,17 @@ class AttendanceTickService:
 
     async def _step(
         self,
-        cohort_id: uuid.UUID,
         student_id: uuid.UUID,
         presence: Presence,
         now: datetime,
         schedule: DaySchedule,
         step: Step,
+        *,
+        linked: bool,
+        monitoring: bool,
     ) -> Outcome:
         record = await self._records.day_record(
-            student_id,
-            schedule.day,
-            break_since=open_since(presence, BreakKind.CAMERA_OFF, schedule),
-            exit_since=open_since(presence, BreakKind.ZEP_EXIT, schedule),
+            student_id, schedule, linked=linked, monitoring=monitoring
         )
         return step(presence, record, now, schedule)
 
@@ -270,7 +318,7 @@ class AttendanceTickService:
             presence=presence,
             breaks=out.breaks,
             histories=out.histories,
-            followed_exit=out.followed_exit,
+            totals=out.totals,
         )
 
 
@@ -279,10 +327,3 @@ def _is_watched(
 ) -> bool:
     watch = watched.get(cohort_id)
     return watch is not None and student_id in watch.monitored
-
-
-def _next_midnight(presence: Presence, day: date) -> datetime | None:
-    """감시일이 아닌 날: 카메라를 켠 채면 다음 날 0시에 다시 본다."""
-    if presence.online and presence.camera_on:
-        return at_minute(day + timedelta(days=1), 0)
-    return None

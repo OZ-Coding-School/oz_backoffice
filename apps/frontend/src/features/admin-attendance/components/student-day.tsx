@@ -15,9 +15,11 @@ import { cn } from "@/lib/utils";
 
 import { NO_CLASS_REASON, hhmm, minuteLabel } from "../live";
 import {
+  BREAK_END_REASON,
   HISTORY_TYPE,
+  WARNING_DECISION,
   barStyle,
-  checkBadge,
+  historyBadge,
   historyLines,
   hrdVariant,
   markStyle,
@@ -106,13 +108,13 @@ export function StudentDayCard({
           <span className="flex-1" />
           {tab === "histories" ? (
             <Segmented
-              label="확인 상태"
+              label="히스토리 구분"
               className="w-56"
               value={search.check ?? "all"}
               onChange={(v) => go({ check: v === "pending" ? "pending" : undefined })}
               options={[
                 { value: "all", label: "전체" },
-                { value: "pending", label: "확인 필요" },
+                { value: "pending", label: "기록 제외" },
               ]}
             />
           ) : null}
@@ -121,7 +123,7 @@ export function StudentDayCard({
           <Loaded query={histories}>
             {(items) => (
               <HistoryTable
-                items={search.check === "pending" ? items.filter((h) => h.check_status === "PENDING") : items}
+                items={search.check === "pending" ? items.filter((h) => h.group !== "RECORD") : items}
                 onOpen={(id) => go({ history: id })}
               />
             )}
@@ -423,10 +425,10 @@ function RowOpen({ label, onClick, children }: { label: string; onClick: () => v
 function HistoryTable({ items, onOpen }: { items: History[]; onOpen: (id: string) => void }) {
   if (!items.length) return <Empty title="히스토리가 없어요" />;
   return (
-    <Table head={["시각", "유형", "내용", "확인 상태"]}>
+    <Table head={["시각", "유형", "내용", "구분"]}>
       {items.map((h) => {
         const lines = historyLines(h);
-        const badge = checkBadge(h);
+        const badge = historyBadge(h);
         return (
           <tr key={h.id} className="relative transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50">
             <td className={cn(TD, "w-20 text-body-sm text-foreground tabular-nums")}>{hhmm(h.occurred_at)}</td>
@@ -442,11 +444,7 @@ function HistoryTable({ items, onOpen }: { items: History[]; onOpen: (id: string
               </span>
             </td>
             <td className={cn(TD, "w-36")}>
-              {badge ? (
-                <Badge variant={badge.variant}>{badge.label}</Badge>
-              ) : (
-                <span className="text-caption text-muted-foreground">참고</span>
-              )}
+              <Badge variant={badge.variant}>{badge.label}</Badge>
             </td>
           </tr>
         );
@@ -455,14 +453,14 @@ function HistoryTable({ items, onOpen }: { items: History[]; onOpen: (id: string
   );
 }
 
-const BREAK_KIND: Record<DayBreak["kind"], string> = { CAMERA_OFF: "카메라 OFF", ZEP_EXIT: "ZEP 퇴실" };
+const BREAK_KIND: Record<DayBreak["kind"], string> = { CAMERA_OFF: "카메라 OFF", ZEP_EXIT: "ZEP 퇴장" };
 
 function breakNote(b: DayBreak): string {
   const notes: string[] = [];
-  if (b.kind === "ZEP_EXIT") notes.push(b.counted ? "휴식으로 처리" : "휴식에 넣지 않음");
   if (b.over_minutes > 0) notes.push(`1회 제한 ${b.over_minutes}분 초과`);
-  if (b.warning_seq)
-    notes.push(b.warning_canceled ? `경고 ${b.warning_seq}번째 (취소)` : `이달 경고 ${b.warning_seq}번째`);
+  if (b.warning_decision) notes.push(WARNING_DECISION[b.warning_decision]);
+  if (b.overflow_minutes > 0) notes.push(`훈련 불참 ${b.overflow_minutes}분`);
+  if (b.end_reason && b.end_reason !== "RETURNED") notes.push(BREAK_END_REASON[b.end_reason]);
   return notes.join(" · ") || "—";
 }
 

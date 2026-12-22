@@ -10,7 +10,12 @@ from httpx import AsyncClient
 from app.cli import create_super_admin
 from app.contexts.academy.domain.entities import Cohort, Student
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
-from app.contexts.attendance.domain.enums import BreakKind, HistoryType
+from app.contexts.attendance.domain.enums import (
+    BreakEndReason,
+    BreakKind,
+    HistoryType,
+    WarningDecision,
+)
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow
 from app.contexts.attendance.infrastructure.repositories import (
@@ -55,7 +60,11 @@ async def _reader(settings: Settings, cohort: Cohort) -> dict[str, str]:
 
 
 def _interval(
-    kind: BreakKind, start: datetime, minutes: int, *, seq: int | None = None, counted: bool = False
+    kind: BreakKind,
+    start: datetime,
+    minutes: int,
+    *,
+    decision: WarningDecision | None = None,
 ) -> IntervalRow:
     return IntervalRow(
         id=uuid.uuid4(),
@@ -63,9 +72,10 @@ def _interval(
         started_at=start,
         start=None,
         ended_at=start + timedelta(minutes=minutes),
+        end_reason=BreakEndReason.RETURNED,
         minutes=minutes,
-        over_limit_seq=seq,
-        counted_as_break=counted,
+        over_limit_at=start + timedelta(minutes=20) if decision else None,
+        warning_decision=decision,
     )
 
 
@@ -95,12 +105,13 @@ async def _setup(cohort: Cohort) -> tuple[Student, IntervalRow, IntervalRow]:
         presence=None,
         breaks=[_interval(BreakKind.CAMERA_OFF, kst(11, 0, wed), 20)],
         histories=[
-            HistoryDraft(HistoryType.FIRST_ENTRY, kst(9, 50, wed), False),
-            HistoryDraft(HistoryType.READY, kst(9, 55, wed), False),
+            HistoryDraft(HistoryType.ZEP_ENTER, kst(9, 50, wed)),
+            HistoryDraft(HistoryType.READY, kst(9, 55, wed)),
         ],
     )
-    camera = _interval(BreakKind.CAMERA_OFF, kst(14, 20), 28, seq=1)
-    away = _interval(BreakKind.ZEP_EXIT, kst(15, 5), 37, counted=True)
+    camera = _interval(BreakKind.CAMERA_OFF, kst(14, 20), 28, decision=WarningDecision.WARNED)
+    away = _interval(BreakKind.ZEP_EXIT, kst(15, 5), 37, decision=WarningDecision.PENDING)
+    draft = HistoryDraft
     await zep.save_zep(
         cohort.id,
         kim.id,
@@ -108,22 +119,29 @@ async def _setup(cohort: Cohort) -> tuple[Student, IntervalRow, IntervalRow]:
         presence=None,
         breaks=[camera, away],
         histories=[
-            HistoryDraft(HistoryType.FIRST_ENTRY, kst(9, 52), False),
-            HistoryDraft(HistoryType.READY, kst(9, 58), False),
-            HistoryDraft(HistoryType.BREAK_OVER_LIMIT, kst(14, 30), True, break_id=camera.id),
-            HistoryDraft(HistoryType.MID_EXIT, kst(15, 5), False),
-            HistoryDraft(HistoryType.EXIT_OVER_LIMIT, kst(15, 15), True, break_id=away.id),
-            HistoryDraft(HistoryType.REENTRY, kst(15, 40), False, break_id=away.id),
+            draft(HistoryType.ZEP_ENTER, kst(9, 52)),
+            draft(HistoryType.READY, kst(9, 58)),
+            draft(HistoryType.BREAK_START, kst(14, 20), camera.id),
+            draft(HistoryType.BREAK_OVER_LIMIT, kst(14, 40), camera.id),
+            draft(HistoryType.BREAK_END, kst(14, 48), camera.id),
+            draft(HistoryType.ZEP_EXIT, kst(15, 5)),
+            draft(HistoryType.BREAK_START, kst(15, 5), away.id),
+            draft(HistoryType.BREAK_OVER_LIMIT, kst(15, 25), away.id),
+            draft(HistoryType.ZEP_ENTER, kst(15, 40)),
+            draft(HistoryType.BREAK_END, kst(15, 42), away.id),
         ],
     )
-    # 지난달 확인 대기도 날짜 무관 건수에 든다
+    # 지난달 경고 결정 대기도 날짜 무관 건수에 든다
+    nov = date(2026, 11, 30)
     await zep.save_zep(
         cohort.id,
         kim.id,
-        date(2026, 11, 30),
+        nov,
         presence=None,
-        breaks=[],
-        histories=[HistoryDraft(HistoryType.NO_CHECKOUT, kst(23, 59, date(2026, 11, 30)), True)],
+        breaks=[
+            _interval(BreakKind.CAMERA_OFF, kst(11, 0, nov), 25, decision=WarningDecision.PENDING)
+        ],
+        histories=[],
     )
     await _hrd(cohort, kim, date(2026, 12, 15), HrdDayValues(615, 1130, "02", "지각"))
     await _hrd(cohort, kim, wed, HrdDayValues(596, 1130, "01", "출석"))
@@ -158,7 +176,7 @@ async def test_student_month(app: FastAPI, client: AsyncClient, settings: Settin
         "entry_time": "10:15",
         "exit_time": "18:50",
     }
-    assert days["2026-12-17"]["pending_checks"] == 2
+    assert days["2026-12-17"]["pending_warnings"] == 1
     assert days["2026-12-18"]["hrd"] is None
     assert body["summary"] == {
         "class_days": 22,
@@ -167,8 +185,8 @@ async def test_student_month(app: FastAPI, client: AsyncClient, settings: Settin
             {"code": "01", "name": "출석", "count": 2},
             {"code": "02", "name": "지각", "count": 1},
         ],
-        "pending_total": 3,
-        "pending_today": 2,
+        "pending_total": 2,
+        "pending_today": 1,
         "break_warnings": 1,
         "break_average_minutes": 43,  # (20 + 65) / 2 반올림
         "break_max_minutes": 65,
@@ -185,8 +203,8 @@ async def test_student_month(app: FastAPI, client: AsyncClient, settings: Settin
     assert len(nov["days"]) == 30
     assert nov["student"]["month_break_warnings"] == 1  # 이번 달 기준
     assert nov["summary"]["break_warnings"] == 0
-    assert nov["summary"]["pending_total"] == 3
-    assert nov["days"][29]["pending_checks"] == 1
+    assert nov["summary"]["pending_total"] == 2
+    assert nov["days"][29]["pending_warnings"] == 1
 
     bad = await client.get(url(cohort, kim.id), headers=reader, params={"month": "2026-13"})
     assert bad.json()["error"]["code"] == "invalid_attendance_month"
@@ -225,15 +243,23 @@ async def test_student_day(app: FastAPI, client: AsyncClient, settings: Settings
         ("ZEP_EXIT", "06:05", "06:42"),
     ]
     first, second = body["breaks"]
-    assert (first["id"], first["over_minutes"], first["warning_seq"], first["counted"]) == (
+    assert (first["id"], first["over_minutes"], first["warning_decision"]) == (
         str(camera.id),
         8,  # 1회 제한 20분
-        1,
-        True,
+        "WARNED",
     )
-    assert [h["type"] for h in first["histories"]] == ["BREAK_OVER_LIMIT"]
-    assert (second["id"], second["over_minutes"], second["counted"]) == (str(away.id), 17, True)
-    assert [h["type"] for h in second["histories"]] == ["EXIT_OVER_LIMIT", "REENTRY"]
+    assert (first["end_reason"], first["overflow_minutes"]) == ("RETURNED", 0)
+    assert [h["type"] for h in first["histories"]] == [
+        "BREAK_START",
+        "BREAK_OVER_LIMIT",
+        "BREAK_END",
+    ]
+    assert (second["id"], second["over_minutes"], second["warning_decision"]) == (
+        str(away.id),
+        17,
+        "PENDING",
+    )
+    assert second["kind"] == "ZEP_EXIT"
 
     holiday = (await client.get(url(cohort, kim.id, "/days/2026-12-25"), headers=reader)).json()
     assert (holiday["class_day"], holiday["holiday_name"]) == (False, "성탄절")

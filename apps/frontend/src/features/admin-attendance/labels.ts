@@ -1,20 +1,4 @@
-import type { DmTemplate } from "./api";
-
 export const WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"] as const;
-
-/** 시험 DM 문구 (T62 ⑥, 출결 재설계 R-3에서 새 문구로 바꾼다) */
-export const DM_TEMPLATES: { value: DmTemplate; label: string }[] = [
-  { value: "NO_ENTRY", label: "미입실" },
-  { value: "LATE_ENTRY", label: "지각" },
-  { value: "BREAK_RETURN", label: "휴식 복귀" },
-  { value: "BREAK_OVER_FIRST", label: "1회 휴식 초과 (첫 번째)" },
-  { value: "BREAK_OVER_REPEAT", label: "1회 휴식 초과 (두 번째부터)" },
-  { value: "DAILY_BREAK_OVER", label: "1일 휴식 초과" },
-  { value: "LOW_PARTICIPATION", label: "참여 시간 절반 미만" },
-  { value: "EARLY_LEAVE", label: "조퇴 예정" },
-  { value: "EARLY_ABSENT", label: "결석 예정" },
-  { value: "MID_EXIT", label: "중도 퇴실" },
-];
 
 export const CHANGE_KIND: Record<string, string> = {
   update: "설정 저장",

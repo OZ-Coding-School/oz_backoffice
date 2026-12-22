@@ -1,11 +1,11 @@
-"""수강생 출결 상세 계산 (AT-14d, decisions T70)."""
+"""수강생 출결 상세 계산 (AT-14d·재설계 R-2, decisions T70·T80·T84)."""
 
 import uuid
 from datetime import datetime, timedelta
 
 import pytest
 
-from app.contexts.attendance.domain.enums import BreakKind, HistoryType
+from app.contexts.attendance.domain.enums import BreakKind, HistoryType, WarningDecision
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import IntervalRow
 from app.contexts.attendance.domain.student_detail import (
@@ -35,9 +35,7 @@ def row(
     minutes: int,
     *,
     open_: bool = False,
-    counted: bool = False,
-    seq: int | None = None,
-    canceled: bool = False,
+    decision: WarningDecision | None = None,
 ) -> IntervalRow:
     return IntervalRow(
         id=uuid.uuid4(),
@@ -46,9 +44,7 @@ def row(
         start=None,
         ended_at=None if open_ else start + timedelta(minutes=minutes),
         minutes=minutes,
-        counted_as_break=counted,
-        over_limit_seq=seq,
-        warning_canceled=canceled,
+        warning_decision=decision,
     )
 
 
@@ -56,22 +52,25 @@ def ref(kind: HistoryType, when: datetime) -> HistoryRef:
     return HistoryRef(id=uuid.uuid4(), type=kind, occurred_at=when)
 
 
-def test_break_totals_count_camera_off_and_counted_exits() -> None:
+def test_break_totals_count_every_break() -> None:
+    """퇴장·카메라 OFF 구분 없이 모두 휴식 (T80 ③). 센 시간이 없는 행은 횟수에서 뺀다."""
     rows = [
         row(BreakKind.CAMERA_OFF, at(11), 20),
-        row(BreakKind.ZEP_EXIT, at(14), 8, counted=True),
-        row(BreakKind.ZEP_EXIT, at(15), 37),  # 휴식에 넣지 않음
+        row(BreakKind.ZEP_EXIT, at(14), 8),
+        row(BreakKind.ZEP_EXIT, at(15), 37),
+        row(BreakKind.CAMERA_OFF, at(16), 0, open_=True),
     ]
-    assert day_break_minutes(rows) == 28
-    assert day_break_count(rows) == 2
+    assert day_break_minutes(rows) == 65
+    assert day_break_count(rows) == 3
 
 
-def test_warning_count_skips_canceled() -> None:
+def test_warning_count_only_warned() -> None:
     rows = [
-        row(BreakKind.CAMERA_OFF, at(11), 18, seq=1),
-        row(BreakKind.CAMERA_OFF, at(13), 15, seq=None, canceled=True),
-        row(BreakKind.ZEP_EXIT, at(15), 30, seq=2),
-        row(BreakKind.CAMERA_OFF, at(16), 5),
+        row(BreakKind.CAMERA_OFF, at(11), 28, decision=WarningDecision.WARNED),
+        row(BreakKind.CAMERA_OFF, at(13), 25, decision=WarningDecision.NO_SANCTION),
+        row(BreakKind.ZEP_EXIT, at(15), 30, decision=WarningDecision.PENDING),
+        row(BreakKind.ZEP_EXIT, at(16), 40, decision=WarningDecision.WARNED),
+        row(BreakKind.CAMERA_OFF, at(17), 5),
     ]
     assert warning_count(rows) == 2
 
@@ -79,17 +78,17 @@ def test_warning_count_skips_canceled() -> None:
 def test_zep_sessions_pair_entries_and_exits() -> None:
     histories = [
         ref(HistoryType.READY, at(9, 58)),
-        ref(HistoryType.MID_EXIT, at(15, 5)),
-        ref(HistoryType.FIRST_ENTRY, at(9, 52)),
-        ref(HistoryType.REENTRY, at(15, 40)),
+        ref(HistoryType.ZEP_EXIT, at(15, 5)),
+        ref(HistoryType.ZEP_ENTER, at(9, 52)),
+        ref(HistoryType.ZEP_ENTER, at(15, 40)),
     ]
     assert zep_sessions(histories) == [
         Segment(SegmentKind.ZEP_ONLINE, at(9, 52), at(15, 5)),
         Segment(SegmentKind.ZEP_ONLINE, at(15, 40), None),
     ]
-    closed = [ref(HistoryType.FIRST_ENTRY, at(9)), ref(HistoryType.EXIT, at(19))]
+    closed = [ref(HistoryType.ZEP_ENTER, at(9)), ref(HistoryType.ZEP_EXIT, at(19))]
     assert zep_sessions(closed) == [Segment(SegmentKind.ZEP_ONLINE, at(9), at(19))]
-    assert zep_sessions([ref(HistoryType.EXIT, at(9))]) == []
+    assert zep_sessions([ref(HistoryType.ZEP_EXIT, at(9))]) == []
 
 
 def test_camera_segments_skip_breaks_and_end_with_last_session() -> None:

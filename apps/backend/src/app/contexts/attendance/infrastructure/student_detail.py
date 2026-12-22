@@ -4,7 +4,7 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime
 
-from app.contexts.attendance.domain.enums import CheckStatus, HistoryType
+from app.contexts.attendance.domain.enums import HistoryType, WarningDecision
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import IntervalRow
 from app.contexts.attendance.domain.student_detail import DayRecords, HistoryRef, MonthRecords
@@ -29,7 +29,7 @@ class TortoiseStudentAttendanceStore:
     async def month(
         self, cohort_id: uuid.UUID, student_id: uuid.UUID, first: date, end: date
     ) -> MonthRecords:
-        """[first, end) 날짜의 값과 날짜 무관 확인 대기 수."""
+        """[first, end) 날짜의 값과 날짜 무관 경고 결정 대기 수."""
         scope = {"cohort_id": cohort_id, "student_id": student_id}
         in_month = {"attend_date__gte": first, "attend_date__lt": end}
 
@@ -37,8 +37,8 @@ class TortoiseStudentAttendanceStore:
 
         pending: dict[date, int] = defaultdict(int)
         pending_total = 0
-        for (attend_date,) in await AttendanceHistoryModel.filter(
-            **scope, check_status=CheckStatus.PENDING
+        for (attend_date,) in await AttendanceBreakModel.filter(
+            **scope, warning_decision=WarningDecision.PENDING
         ).values_list("attend_date"):
             pending_total += 1
             if first <= attend_date < end:
@@ -66,14 +66,13 @@ class TortoiseStudentAttendanceStore:
     async def warnings(
         self, cohort_id: uuid.UUID, student_id: uuid.UUID, first: date, end: date
     ) -> int:
-        """[first, end)의 휴식 경고 수 (취소 제외)."""
+        """[first, end)의 휴식 경고 수 (경고 처리한 1회 초과)."""
         return await AttendanceBreakModel.filter(
             cohort_id=cohort_id,
             student_id=student_id,
             attend_date__gte=first,
             attend_date__lt=end,
-            over_limit_seq__isnull=False,
-            warning_canceled=False,
+            warning_decision=WarningDecision.WARNED,
         ).count()
 
     async def day(self, cohort_id: uuid.UUID, student_id: uuid.UUID, day: date) -> DayRecords:

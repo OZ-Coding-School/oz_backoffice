@@ -26,7 +26,12 @@ from app.contexts.attendance.application.student_detail import (
     StudentDetailDirectory,
     StudentMonthView,
 )
-from app.contexts.attendance.domain.enums import BreakKind, HistoryType
+from app.contexts.attendance.domain.enums import (
+    BreakEndReason,
+    BreakKind,
+    HistoryType,
+    WarningDecision,
+)
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.student_detail import SegmentKind
 from app.contexts.attendance.infrastructure.repositories import (
@@ -106,7 +111,7 @@ class MonthDayResponse(BaseModel):
     )
     holiday_name: str | None = Field(description="법정공휴일 이름")
     hrd: StudentHrdValuesResponse | None
-    pending_checks: int = Field(description="확인 필요 히스토리 수")
+    pending_warnings: int = Field(description="경고 결정 대기 휴식 수 (1회 휴식 초과)")
 
     @classmethod
     def of(cls, d: MonthDay) -> "MonthDayResponse":
@@ -116,7 +121,7 @@ class MonthDayResponse(BaseModel):
             no_class_reason=d.no_class_reason,
             holiday_name=d.holiday_name,
             hrd=StudentHrdValuesResponse.of(d.hrd),
-            pending_checks=d.pending_checks,
+            pending_warnings=d.pending_warnings,
         )
 
 
@@ -130,12 +135,12 @@ class MonthSummaryResponse(BaseModel):
     class_days: int = Field(description="그달 수업일")
     class_days_elapsed: int = Field(description="오늘까지 수업일")
     hrd: list[HrdCountResponse] = Field(description="오늘까지 HRD 출결 이름별 일수")
-    pending_total: int = Field(description="확인 필요 (날짜 무관)")
-    pending_today: int = Field(description="확인 필요 (오늘)")
-    break_warnings: int = Field(description="그달 휴식 경고 (취소 제외)")
+    pending_total: int = Field(description="경고 결정 대기 (날짜 무관)")
+    pending_today: int = Field(description="경고 결정 대기 (오늘)")
+    break_warnings: int = Field(description="그달 휴식 경고 (경고 처리한 1회 초과)")
     break_average_minutes: int | None = Field(description="입실 완료한 수업일 하루 휴식 평균")
     break_max_minutes: int | None = Field(description="입실 완료한 수업일 하루 휴식 최대")
-    break_limit_minutes: int = Field(description="하루 휴식 제한 (정상 입실 기준)")
+    break_limit_minutes: int = Field(description="1일 휴식 제한 (정상 입실 기준)")
 
 
 class StudentAttendanceViewerResponse(BaseModel):
@@ -195,14 +200,16 @@ class BreakHistoryRefResponse(BaseModel):
 
 class DayBreakResponse(BaseModel):
     id: uuid.UUID
-    kind: BreakKind
+    kind: BreakKind = Field(description="시작 원인 (카메라 OFF·ZEP 퇴장)")
     started_at: datetime
     ended_at: datetime | None = Field(description="진행 중이면 null")
     minutes: int = Field(description="수업 시간 안(점심 제외) 분, 올림")
-    counted: bool = Field(description="하루 휴식에 넣음 (카메라 OFF·휴식으로 본 ZEP 퇴실)")
+    end_reason: BreakEndReason | None = Field(description="끝난 이유 (진행 중이면 null)")
+    overflow_minutes: int = Field(description="1일 휴식 제한을 넘어 훈련 불참으로 보는 분")
     over_minutes: int = Field(description="1회 제한을 넘은 분")
-    warning_seq: int | None = Field(description="그달 경고 순번")
-    warning_canceled: bool
+    warning_decision: WarningDecision | None = Field(
+        description="1회 휴식 초과 경고 결정 (대기·제재 없음·경고 처리, 넘지 않았으면 null)"
+    )
     histories: list[BreakHistoryRefResponse] = Field(description="이 구간을 근거로 한 히스토리")
 
     @classmethod
@@ -214,10 +221,10 @@ class DayBreakResponse(BaseModel):
             started_at=r.started_at,
             ended_at=r.ended_at,
             minutes=r.minutes,
-            counted=b.counted,
+            end_reason=r.end_reason,
+            overflow_minutes=r.overflow_minutes,
             over_minutes=b.over_minutes,
-            warning_seq=r.over_limit_seq,
-            warning_canceled=r.warning_canceled,
+            warning_decision=r.warning_decision,
             histories=[
                 BreakHistoryRefResponse(id=h.id, type=h.type, occurred_at=h.occurred_at)
                 for h in b.histories
@@ -236,7 +243,7 @@ class StudentAttendanceDayResponse(BaseModel):
     zep_entered_at: datetime | None = Field(description="최초 입실 (ZEP)")
     ready_at: datetime | None = Field(description="수강 준비 완료 (ZEP 입실 + 카메라 ON 처음)")
     break_minutes: int = Field(description="하루 휴식 분")
-    break_limit_minutes: int = Field(description="하루 휴식 제한 (입실 완료 시각 기준)")
+    break_limit_minutes: int = Field(description="1일 휴식 제한 (HRD QR 입실 기준)")
     break_count: int = Field(description="휴식 횟수")
     segments: list[DaySegmentResponse] = Field(description="하루 흐름 막대 구간")
     breaks: list[DayBreakResponse] = Field(description="휴식 기록 (카메라 OFF·ZEP 퇴실 구간)")

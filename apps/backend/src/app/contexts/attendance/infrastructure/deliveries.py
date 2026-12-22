@@ -6,7 +6,6 @@
 - 상태 이력은 행의 `transitions` 배열에 덧붙인다.
 """
 
-import json
 import uuid
 from collections.abc import Sequence
 from datetime import date, datetime
@@ -20,12 +19,10 @@ from app.contexts.attendance.domain.delivery import (
     EDIT_LEASE,
     SEND_LEASE,
     AlertJob,
-    DmJob,
     SendOutcome,
     UpdateJob,
 )
-from app.contexts.attendance.domain.enums import DeliveryKind, DeliveryStatus, DmKind
-from app.contexts.attendance.domain.student_dm import DmTrigger
+from app.contexts.attendance.domain.enums import DeliveryKind, DeliveryStatus
 from app.contexts.attendance.infrastructure.messaging import CONSOLE_TS
 from app.contexts.attendance.infrastructure.models import AttendanceDeliveryModel
 
@@ -40,44 +37,9 @@ SELECT encode(sha256(convert_to('HISTORY_ALERT:' || h.id::text || ':SLACK', 'UTF
 FROM attendance_histories h
 JOIN attendance_settings s ON s.cohort_id = h.cohort_id AND s.slack_alerts_enabled
 WHERE h.attend_date = $1
-  AND h.needs_check
   AND h.type = ANY($4::text[])
   AND NOT EXISTS (SELECT 1 FROM attendance_deliveries d WHERE d.history_id = h.id)
 ON CONFLICT (id) DO NOTHING
-RETURNING id
-"""
-
-_ENQUEUE_DMS = """
-INSERT INTO attendance_deliveries
-    (id, cohort_id, kind, channel, history_id, student_id, delivery_revision, message, status,
-     due_at, attempts, transitions, update_attempts, manual_retries, created_at)
-SELECT t.id, $1, 'STUDENT_DM', 'DISCORD', t.history_id, $2, $3, t.message, 'PENDING',
-       $4, 0, jsonb_build_array(jsonb_build_object('at', $5::text, 'status', 'PENDING')),
-       0, 0, $4
-FROM unnest($6::varchar[], $7::uuid[], $8::jsonb[]) AS t(id, history_id, message)
-ON CONFLICT (id) DO NOTHING
-RETURNING id
-"""
-
-_CLAIM_DM = """
-UPDATE attendance_deliveries d
-SET status = 'SENDING', attempts = d.attempts + 1, sending_at = $1, lease_until = $2,
-    transitions = d.transitions || jsonb_build_array(
-        jsonb_build_object('at', $3::text, 'status', 'SENDING'))
-WHERE d.id = (
-    SELECT id FROM attendance_deliveries
-    WHERE status = 'PENDING' AND kind = 'STUDENT_DM' AND due_at <= $1
-    ORDER BY due_at, id
-    LIMIT 1
-    FOR UPDATE SKIP LOCKED
-)
-RETURNING d.id, d.cohort_id, d.student_id, d.history_id, d.message, d.attempts, d.sending_at
-"""
-
-_RECORD_DM = """
-UPDATE attendance_deliveries
-SET message = message || jsonb_build_object('template', $2::text)
-WHERE id = $1 AND kind = 'STUDENT_DM'
 RETURNING id
 """
 
@@ -139,15 +101,6 @@ WHERE id = $1 AND update_due_at = $2
 """
 
 
-def _dm_message(t: DmTrigger) -> dict[str, Any]:
-    message: dict[str, Any] = {"kind": t.kind.value, "at": t.at.isoformat()}
-    if t.break_id is not None:
-        message["break_id"] = str(t.break_id)
-    if t.expires_at is not None:
-        message["expires_at"] = t.expires_at.isoformat()
-    return message
-
-
 async def _query(sql: str, params: list[Any]) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = await connections.get("default").execute_query_dict(sql, params)
     return rows
@@ -157,49 +110,6 @@ class TortoiseDeliveryStore:
     async def enqueue_alerts(self, day: date, now: datetime) -> int:
         types = sorted(t.value for t in IN_CLASS_ALERT_TYPES)
         return len(await _query(_ENQUEUE, [day, now, now.isoformat(), types]))
-
-    async def enqueue_dms(
-        self,
-        cohort_id: uuid.UUID,
-        student_id: uuid.UUID,
-        triggers: Sequence[DmTrigger],
-        *,
-        revision: int,
-        now: datetime,
-    ) -> int:
-        if not triggers:
-            return 0
-        ids = [t.delivery_id for t in triggers]
-        histories = [t.history_id for t in triggers]
-        messages = [json.dumps(_dm_message(t)) for t in triggers]
-        params = [cohort_id, student_id, revision, now, now.isoformat(), ids, histories, messages]
-        return len(await _query(_ENQUEUE_DMS, params))
-
-    async def claim_dm(self, now: datetime) -> DmJob | None:
-        rows = await _query(_CLAIM_DM, [now, now + SEND_LEASE, now.isoformat()])
-        if not rows:
-            return None
-        row = rows[0]
-        message = row["message"]
-        if isinstance(message, str):
-            message = json.loads(message)
-        return DmJob(
-            id=row["id"],
-            cohort_id=row["cohort_id"],
-            student_id=row["student_id"],
-            kind=DmKind(message["kind"]),
-            at=datetime.fromisoformat(message["at"]),
-            history_id=row["history_id"],
-            break_id=uuid.UUID(message["break_id"]) if message.get("break_id") else None,
-            expires_at=(
-                datetime.fromisoformat(message["expires_at"]) if message.get("expires_at") else None
-            ),
-            attempts=row["attempts"],
-            claimed_at=row["sending_at"],
-        )
-
-    async def record_dm(self, delivery_id: str, template: str) -> None:
-        await _query(_RECORD_DM, [delivery_id, template])
 
     async def expire_leases(self, now: datetime) -> int:
         return len(await _query(_EXPIRE, [now, now.isoformat()]))
@@ -219,7 +129,7 @@ class TortoiseDeliveryStore:
 
     async def finish_alert(
         self,
-        job: AlertJob | DmJob,
+        job: AlertJob,
         outcome: SendOutcome,
         *,
         channel_id: str | None,

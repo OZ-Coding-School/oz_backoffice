@@ -4,7 +4,7 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime
 
-from app.contexts.attendance.domain.enums import CheckStatus, HistoryType
+from app.contexts.attendance.domain.enums import HistoryType, WarningDecision
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.live_status import LiveDayData
 from app.contexts.attendance.domain.state import IntervalRow
@@ -33,25 +33,18 @@ class TortoiseLiveStatusStore:
         for sid, kind, at in await AttendanceHistoryModel.filter(
             cohort_id=cohort_id,
             attend_date=day,
-            type__in=[HistoryType.FIRST_ENTRY, HistoryType.READY],
+            type__in=[HistoryType.ZEP_ENTER, HistoryType.READY],
         ).values_list("student_id", "type", "occurred_at"):
-            target = first_entry if kind == HistoryType.FIRST_ENTRY else ready
+            target = first_entry if kind == HistoryType.ZEP_ENTER else ready
             if sid not in target or at < target[sid]:
                 target[sid] = at
-
-        pending_today: dict[uuid.UUID, int] = defaultdict(int)
-        pending_past: dict[uuid.UUID, int] = defaultdict(int)
-        for sid, attend_date in await AttendanceHistoryModel.filter(
-            cohort_id=cohort_id, check_status=CheckStatus.PENDING
-        ).values_list("student_id", "attend_date"):
-            if attend_date == day:
-                pending_today[sid] += 1
-            else:
-                pending_past[sid] += 1
 
         first = day.replace(day=1)
         day_breaks: dict[uuid.UUID, list[IntervalRow]] = defaultdict(list)
         month_breaks: dict[uuid.UUID, list[IntervalRow]] = defaultdict(list)
+        # 경고 결정 대기 (1회 초과, 오늘 / 지난 날)
+        pending_today: dict[uuid.UUID, int] = defaultdict(int)
+        pending_past: dict[uuid.UUID, int] = defaultdict(int)
         for row in await AttendanceBreakModel.filter(
             cohort_id=cohort_id, attend_date__gte=first, attend_date__lt=_next_month(first)
         ).order_by("started_at"):
@@ -59,8 +52,11 @@ class TortoiseLiveStatusStore:
             interval = interval_of(row)
             if row.attend_date == day:
                 day_breaks[sid].append(interval)
-            if row.attend_date <= day and row.over_limit_seq is not None:
+            if row.attend_date <= day and row.warning_decision is not None:
                 month_breaks[sid].append(interval)
+                if row.warning_decision == WarningDecision.PENDING:
+                    counts = pending_today if row.attend_date == day else pending_past
+                    counts[sid] += 1
 
         hrd: dict[uuid.UUID, HrdDayValues] = {}
         fetched: list[datetime] = []

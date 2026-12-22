@@ -26,7 +26,7 @@ from app.contexts.attendance.domain.live_status import (
     ongoing_break_since,
     student_status,
 )
-from app.contexts.attendance.domain.schedule import DaySchedule
+from app.contexts.attendance.domain.schedule import DaySchedule, at_minute
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import Presence
 from app.core.clock import Clock
@@ -276,7 +276,11 @@ class AttendanceLiveService:
             paused=paused,
         )
         rows = data.breaks.get(sid, [])
-        open_since = presence.camera_at if status is LiveStatus.ON_BREAK and presence else None
+        qr_entry = (
+            at_minute(schedule.day, hrd.entry_minute)
+            if hrd is not None and hrd.entry_minute is not None
+            else None
+        )
         return LiveStudent(
             student=student,
             duplicate_name=duplicate_name,
@@ -288,9 +292,9 @@ class AttendanceLiveService:
             hrd_exit_minute=hrd.exit_minute if hrd else None,
             zep_entered_at=data.first_entry_at.get(sid),
             ready_at=ready_at,
-            break_minutes=break_minutes(schedule, rows, now, open_since),
-            break_limit_minutes=daily_break_limit(schedule, ready_at),
-            break_since=ongoing_break_since(rows, open_since),
+            break_minutes=break_minutes(schedule, rows, now),
+            break_limit_minutes=daily_break_limit(schedule, qr_entry),
+            break_since=ongoing_break_since(rows),
             month_warnings=month_warning_count(data.month_warning_breaks.get(sid, [])),
             pending_today=data.pending_today.get(sid, 0),
             pending_past=data.pending_past.get(sid, 0),

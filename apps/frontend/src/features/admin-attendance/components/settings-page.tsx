@@ -28,7 +28,6 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { HelpTip } from "@/components/ui/help-tip";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { DiscardDialog } from "@/features/admin-org/components/shared";
@@ -46,10 +45,9 @@ import {
   useSendTestDm,
   type AttendanceSettings,
   type AttendanceSettingsFields,
-  type DmTemplate,
 } from "../api";
 import { settingsFields, settingsForm, settingsSchema, timesValid, type SettingsForm } from "../form";
-import { DM_TEMPLATES, WEEKDAYS, errorMessage } from "../labels";
+import { WEEKDAYS, errorMessage } from "../labels";
 import { ChangesSheet } from "./changes-sheet";
 import { ChannelPicker } from "./channel-picker";
 import { ClosedDayChips, ClosedDaysAdd } from "./closed-days";
@@ -64,7 +62,7 @@ const HELP = {
   dailyBreak: "소정 훈련 시간에 맞춰 규정대로 계산돼요. 지각한 날은 입실 완료 뒤 시간으로 다시 계산해요.",
   closedDays: "수업 요일이어도 휴강일에는 출결을 기록하거나 알리지 않아요.",
   staff: "담당 배정에서 정해져요. Slack 멤버 ID가 없는 사람은 알림에서 태그하지 못해요.",
-  testDm: "고른 문구를 예시 값으로 채워 내 디스코드 DM으로 보내요.",
+  testDm: "디스코드 DM 연결을 확인하는 문구를 내 디스코드 DM으로 보내요.",
 };
 
 /** 출결 설정 (FA-1, Figma `출결 설정 (FA-1 2차 초안)`, T19·T45·T58·T65·F169) */
@@ -489,27 +487,14 @@ function AlertsCard({
 
 function TestDmRow({ cohortId }: { cohortId: string }) {
   const send = useSendTestDm(cohortId);
-  const [template, setTemplate] = useState<DmTemplate>("NO_ENTRY");
   return (
     <Row title="시험 DM" help={HELP.testDm}>
-      <Select value={template} onValueChange={(v) => setTemplate(v as DmTemplate)}>
-        <SelectTrigger aria-label="시험 DM 문구" className="w-56">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {DM_TEMPLATES.map((t) => (
-            <SelectItem key={t.value} value={t.value}>
-              {t.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
       <Button
         type="button"
         variant="outline"
         disabled={send.isPending}
         onClick={() =>
-          send.mutate(template, {
+          send.mutate(undefined, {
             onSuccess: (r) =>
               r.sent
                 ? toast.success("내 디스코드 DM으로 보냈어요")

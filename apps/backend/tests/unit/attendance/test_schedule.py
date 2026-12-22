@@ -64,7 +64,8 @@ def test_day_schedule_defaults() -> None:
     day = DaySchedule.of(settings(), DAY)  # 10:00~18:50, 점심 11:50~12:50
     assert (day.start, day.end) == (kst(10), kst(18, 50))
     assert day.watch_start == kst(9)
-    assert day.zep_grace_deadline == kst(10, 10)
+    assert day.entry_deadline == kst(10, 10)
+    assert day.zep_check_at == kst(10, 11)
     assert day.late_entry_from == kst(10, 11)
     assert day.normal_checkout_from == kst(18, 40)
     assert day.day_end == datetime(2026, 12, 11, tzinfo=KST)  # 23:59:59까지 QR 퇴실 정상
@@ -178,7 +179,7 @@ def test_day_guide_defaults() -> None:
     """기본 10:00~18:50, 점심 11:50~12:50."""
     g = DayGuide.of(settings())
     assert g.watch_start_minute == 9 * 60
-    assert g.zep_late_from_minute == 10 * 60 + 11
+    assert g.zep_check_minute == 10 * 60 + 11
     assert g.late_entry_from_minute == 10 * 60 + 11
     assert g.late_cutoff_minute == 14 * 60 + 55
     assert g.normal_checkout_from_minute == 18 * 60 + 40
@@ -196,8 +197,8 @@ def test_day_guide_lunch_pulls_cutoff_and_edges() -> None:
         )
     )
     assert g.late_cutoff_minute == 13 * 60  # 딱 맞으면 점심 시작 앞으로 당김
-    # ZEP 입실 마감은 HRD 입실 QR 마감과 같다 (T80)
-    assert g.zep_late_from_minute == g.late_entry_from_minute == 9 * 60 + 11
+    # ZEP 입실 점검은 HRD 입실 QR 마감 뒤 분 (T80)
+    assert g.zep_check_minute == g.late_entry_from_minute == 9 * 60 + 11
     assert g.training_minutes == 480
     assert g.daily_break_limit_minutes == 80
 
@@ -205,7 +206,16 @@ def test_day_guide_lunch_pulls_cutoff_and_edges() -> None:
     assert late.watch_start_minute == 0  # 그날 0시보다 이르지 않음
 
 
-def test_zep_late_is_hrd_entry_deadline() -> None:
-    """T80: ZEP 유예 없이 HRD 입실 QR 마감(시작 + 10분) 뒤 분부터."""
+def test_zep_check_is_after_hrd_entry_deadline() -> None:
+    """T80: ZEP 입실 점검은 HRD 입실 QR 마감(시작 + 10분) 뒤 분."""
     g = DayGuide.of(settings(entry_minute=10 * 60))
-    assert g.late_entry_from_minute == g.zep_late_from_minute == 10 * 60 + 11
+    assert g.late_entry_from_minute == g.zep_check_minute == 10 * 60 + 11
+
+
+def test_break_start() -> None:
+    """휴식 계산 시작 (T80 ④·T84 ②): 미연결은 정상 입실 마감, 연결은 QR 입실을 받은 뒤."""
+    day = DaySchedule.of(settings(), DAY)
+    assert day.break_start(False, None) == kst(10, 10)
+    assert day.break_start(True, None) is None
+    assert day.break_start(True, kst(9, 50)) == kst(10, 10)  # 정상 입실이면 마감부터
+    assert day.break_start(True, kst(10, 30)) == kst(10, 30)  # 지각이면 QR 입실부터

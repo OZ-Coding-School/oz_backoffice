@@ -1,4 +1,4 @@
-"""출결 Slack 즉시 알림 발송 서비스 (AT-13a, decisions T21·T58)."""
+"""출결 Slack 알림 발송 서비스 (AT-13a·재설계 R-2, decisions T21·T58·T84 ③)."""
 
 import uuid
 from dataclasses import dataclass, field
@@ -14,7 +14,7 @@ from app.contexts.attendance.application.settings_service import (
     AlertStaffMember,
     AttendanceCohort,
 )
-from app.contexts.attendance.domain.alerts import DONE_COLOR, PENDING_COLOR
+from app.contexts.attendance.domain.alerts import PENDING_COLOR
 from app.contexts.attendance.domain.delivery import (
     MAX_SEND_ATTEMPTS,
     RETRY_AFTER,
@@ -22,20 +22,10 @@ from app.contexts.attendance.domain.delivery import (
     SendOutcome,
     UpdateJob,
 )
-from app.contexts.attendance.domain.enums import (
-    CheckResult,
-    CheckStatus,
-    DeliveryStatus,
-    HistoryType,
-)
-from app.contexts.attendance.domain.history_check import (
-    CheckFilter,
-    HistoryQuery,
-    HistoryRecord,
-)
+from app.contexts.attendance.domain.enums import DeliveryStatus, HistoryType
+from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.messaging import MessagingError, PostedMessage
 from app.contexts.attendance.domain.settings import AttendanceSettings
-from app.contexts.attendance.domain.state import IntervalRow
 from app.core.clock import FixedClock
 from app.shared.time import KST
 from tests.fakes.attendance import FakeDeliveries
@@ -44,7 +34,6 @@ pytestmark = pytest.mark.unit
 
 COHORT = uuid.uuid4()
 STUDENT = uuid.uuid4()
-CHECKER = uuid.uuid4()
 DAY = date(2026, 12, 10)
 NOW = datetime(2026, 12, 10, 14, 0, tzinfo=KST)
 
@@ -57,35 +46,6 @@ class FakeHistories:
         self, cohort_id: uuid.UUID, history_id: uuid.UUID, *, lock: bool = False
     ) -> HistoryRecord | None:
         return self.rows.get(history_id)
-
-    async def ready_at(self, student_id: uuid.UUID, day: date) -> datetime | None:
-        return None
-
-    async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
-        return []
-
-    def _match(self, query: HistoryQuery) -> list[HistoryRecord]:
-        return [
-            r
-            for r in self.rows.values()
-            if (query.start is None or r.attend_date >= query.start)
-            and (query.end is None or r.attend_date <= query.end)
-        ]
-
-    async def list_histories(
-        self, cohort_id: uuid.UUID, query: HistoryQuery
-    ) -> list[HistoryRecord]:
-        assert query.check == "pending"
-        return [
-            r for r in self._match(query) if r.needs_check and r.check_status is CheckStatus.PENDING
-        ]
-
-    async def count_histories(
-        self, cohort_id: uuid.UUID, query: HistoryQuery
-    ) -> dict[CheckFilter, int]:
-        found = self._match(query)
-        pending = [r for r in found if r.needs_check and r.check_status is CheckStatus.PENDING]
-        return {"pending": len(pending), "done": 0, "reference": 0}
 
 
 @dataclass
@@ -124,16 +84,6 @@ class FakeDirectory:
     async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]:
         return [RosterStudent(STUDENT, "홍길동", "IN_PROGRESS", RosterLink())]
 
-    async def user_names(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
-        return {CHECKER: "김조교"} if CHECKER in user_ids else {}
-
-    async def staff_member(self, user_id: uuid.UUID) -> AlertStaffMember | None:
-        if user_id != CHECKER:
-            return None
-        return AlertStaffMember(
-            employee_id=uuid.uuid4(), name="김조교", slack_member_id="U-CHECKER"
-        )
-
 
 @dataclass
 class FakePoster:
@@ -171,10 +121,8 @@ def history(**values: Any) -> HistoryRecord:
         "cohort_id": COHORT,
         "student_id": STUDENT,
         "attend_date": DAY,
-        "type": HistoryType.ZEP_LATE_ENTRY,
+        "type": HistoryType.DAILY_BREAK_OVER,
         "occurred_at": NOW - timedelta(hours=3),
-        "needs_check": True,
-        "check_status": CheckStatus.PENDING,
     }
     return HistoryRecord(**(base | values))
 
@@ -226,9 +174,9 @@ async def test_sends_to_bootcamp_channel_with_assistant_tags_and_link() -> None:
     assert summary.results == {"SENT": 1}
     ((channel, text, blocks),) = world.poster.posts
     assert channel == "C-ALERT"
-    assert text == "ZEP 미입실 알림 | AI 개발 7기 홍길동"
+    assert text == "1일 휴식 제한 초과 알림 | AI 개발 7기 홍길동"
     head, target, _ = blocks[0]["text"]["text"].split("\n")
-    assert head == "⚠️ *ZEP 미입실 알림*  <@U1>"  # 매니저는 태그 안 함
+    assert head == "⚠️ *1일 휴식 제한 초과 알림*  <@U1>"  # 매니저는 태그 안 함
     assert target == "*AI 개발 7기 홍길동*"
     assert world.poster.colors == [PENDING_COLOR]
     assert blocks[-1]["elements"][-1]["url"] == (
@@ -238,24 +186,6 @@ async def test_sends_to_bootcamp_channel_with_assistant_tags_and_link() -> None:
     assert world.deliveries.finished == [
         (job.id, SendOutcome(DeliveryStatus.SENT), "C-ALERT", "1765.1")
     ]
-
-
-async def test_already_processed_is_sent_with_processed_line() -> None:
-    world = World()
-    world.queue(
-        history(
-            check_status=CheckStatus.DONE,
-            check_result=CheckResult.NO_CORRECTION,
-            checked_by=CHECKER,
-            checked_at=NOW,
-        )
-    )
-    await world.sender().run()
-    ((_, _, blocks),) = world.poster.posts
-    text = blocks[0]["text"]["text"]
-    assert text.startswith("✅ *[처리완료] ZEP 미입실 알림*")
-    assert text.endswith("• 처리일시: 12/10(목) 14:00 (<@U-CHECKER>)")  # 처리자 Slack 태그
-    assert world.poster.colors == [DONE_COLOR]
 
 
 @pytest.mark.parametrize(
@@ -312,12 +242,7 @@ async def test_failures_are_classified() -> None:
 
 async def test_updates_redraw_current_state() -> None:
     world = World()
-    record = history(
-        check_status=CheckStatus.DONE,
-        check_result=CheckResult.CORRECTION_REQUESTED,
-        checked_by=CHECKER,
-        checked_at=NOW,
-    )
+    record = history()
     world.histories.rows[record.id] = record
     job = UpdateJob(
         id="d1",
@@ -333,8 +258,8 @@ async def test_updates_redraw_current_state() -> None:
     assert summary.updated == 1
     ((channel, ts, blocks),) = world.poster.edits
     assert (channel, ts) == ("C-ALERT", "1765.1")
-    assert blocks[0]["text"]["text"].startswith("✅ ")  # 처리 완료 모양으로 다시 그림
-    assert world.poster.colors == [DONE_COLOR]
+    assert blocks[0]["text"]["text"].startswith("⚠️ *1일 휴식 제한 초과 알림*")
+    assert world.poster.colors == [PENDING_COLOR]
     assert world.deliveries.update_results == [("d1", None, None)]
 
 

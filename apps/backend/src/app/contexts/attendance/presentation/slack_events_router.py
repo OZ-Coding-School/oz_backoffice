@@ -21,7 +21,6 @@ from app.contexts.attendance.application.zep_ingest import (
     ZepIngestDirectory,
     ZepIngestService,
 )
-from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
     TortoiseZepRecordStore,
@@ -53,7 +52,6 @@ def get_ingest_service(
         settings=cast("ZepChannelSettings", TortoiseAttendanceSettingsRepository()),
         directory=cast("ZepIngestDirectory", request.app.state.attendance_cohorts),
         records=TortoiseZepRecordStore(),
-        dms=TortoiseDeliveryStore(),
         coordinator=RedisZepCoordinator(redis),
         uow=UnitOfWork(),
     )

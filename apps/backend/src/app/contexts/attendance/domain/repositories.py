@@ -5,18 +5,19 @@ from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import Protocol
 
-from app.contexts.attendance.domain.delivery import (
-    AlertJob,
-    DmJob,
-    SendOutcome,
-    UpdateJob,
-)
-from app.contexts.attendance.domain.enums import HistoryType
-from app.contexts.attendance.domain.history_check import CheckFilter, HistoryQuery, HistoryRecord
+from app.contexts.attendance.domain.delivery import AlertJob, SendOutcome, UpdateJob
+from app.contexts.attendance.domain.enums import HistoryGroup, HistoryType
+from app.contexts.attendance.domain.history_record import HistoryQuery, HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
+from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.settings import AttendanceSettings
-from app.contexts.attendance.domain.state import DayRecord, HistoryDraft, IntervalRow, Presence
-from app.contexts.attendance.domain.student_dm import DmTrigger
+from app.contexts.attendance.domain.state import (
+    DayRecord,
+    DayTotals,
+    HistoryDraft,
+    IntervalRow,
+    Presence,
+)
 
 
 class AttendanceSettingsRepository(Protocol):
@@ -70,7 +71,7 @@ class DayHistoryStore(Protocol):
 
 
 class HistoryStore(Protocol):
-    """히스토리 조회와 알림·DM이 쓰는 근거 구간 (AT-12a, T56)."""
+    """히스토리 조회와 알림이 쓰는 근거 휴식 (AT-12a)."""
 
     async def list_histories(
         self, cohort_id: uuid.UUID, query: HistoryQuery
@@ -78,8 +79,8 @@ class HistoryStore(Protocol):
 
     async def count_histories(
         self, cohort_id: uuid.UUID, query: HistoryQuery
-    ) -> dict[CheckFilter, int]:
-        """확인 상태(커서·확인 조건 빼고)별 건수."""
+    ) -> dict[HistoryGroup, int]:
+        """묶음(커서·묶음 조건 빼고)별 건수."""
         ...
 
     async def get_history(
@@ -92,26 +93,8 @@ class HistoryStore(Protocol):
 
     async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]: ...
 
-    async def ready_at(self, student_id: uuid.UUID, day: date) -> datetime | None:
-        """그날 '수강 준비 완료' 시각."""
-        ...
 
-
-class DmQueue(Protocol):
-    """수강생 DM을 발송 큐에 넣는다 (같은 근거는 한 번만, T62)."""
-
-    async def enqueue_dms(
-        self,
-        cohort_id: uuid.UUID,
-        student_id: uuid.UUID,
-        triggers: Sequence[DmTrigger],
-        *,
-        revision: int,
-        now: datetime,
-    ) -> int: ...
-
-
-class DeliveryStore(DmQueue, Protocol):
+class DeliveryStore(Protocol):
     """발송 큐 (AT-13a, T21·T58). 여러 워커가 함께 돌아도 한 건은 한 곳만 잡는다."""
 
     async def enqueue_alerts(self, day: date, now: datetime) -> int:
@@ -129,7 +112,7 @@ class DeliveryStore(DmQueue, Protocol):
 
     async def finish_alert(
         self,
-        job: AlertJob | DmJob,
+        job: AlertJob,
         outcome: SendOutcome,
         *,
         channel_id: str | None,
@@ -137,12 +120,6 @@ class DeliveryStore(DmQueue, Protocol):
         now: datetime,
     ) -> None:
         """결과 기록 (상태·오류·다음 시각·보낸 메시지·상태 이력)."""
-        ...
-
-    async def claim_dm(self, now: datetime) -> DmJob | None: ...
-
-    async def record_dm(self, delivery_id: str, template: str) -> None:
-        """보낸 수강생 DM의 문구를 남긴다."""
         ...
 
     async def request_updates(self, history_ids: Sequence[uuid.UUID], now: datetime) -> None:
@@ -170,14 +147,9 @@ class ZepRecordStore(Protocol):
         ...
 
     async def day_record(
-        self,
-        student_id: uuid.UUID,
-        day: date,
-        *,
-        break_since: datetime | None,
-        exit_since: datetime | None,
+        self, student_id: uuid.UUID, schedule: DaySchedule, *, linked: bool, monitoring: bool
     ) -> DayRecord:
-        """그날 기록: 시작 시각이 같은 진행 중 구간 행, 닫힌 휴식 분, 그달 초과 수,
+        """그날 기록: 휴식 계산 기준(그날 HRD 입실 QR로), 진행 중 휴식 행, 닫힌 휴식 분,
         한 번만 만드는 히스토리."""
         ...
 
@@ -190,11 +162,9 @@ class ZepRecordStore(Protocol):
         presence: Presence | None,
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
-        followed_exit: tuple[uuid.UUID, datetime] | None = None,
+        totals: DayTotals | None = None,
     ) -> set[uuid.UUID]:
-        """현재 상태 upsert(None이면 삭제, T53 ⑥), 구간 행 upsert(id),
-        히스토리 추가(유일 제약에 걸리면 건너뜀, 새로 만든 히스토리 id를 돌려준다).
-        `followed_exit`(구간 id, 수업 종료 시각)가 있으면 그 구간의
-        'ZEP 퇴실 제한 초과'(확인 대기)를 '조기 퇴실로 이어짐'으로 확인하고
-        보낸 알림을 고치도록 예약한다(T61 ⑥)."""
+        """현재 상태 upsert(None이면 삭제, T53 ⑥), 휴식 행 upsert(id, 경고 결정은 대기로만
+        처음 넣는다), 히스토리 추가(유일 제약에 걸리면 건너뜀, 새로 만든 히스토리 id를 돌려준다),
+        `totals`가 있으면 일자 행의 휴식 값(없으면 행을 만든다)."""
         ...

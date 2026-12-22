@@ -7,8 +7,8 @@
   시작 ~ 종료(점심 제외) CLASS, 점심 LUNCH, 종료 ~ 퇴실 마감 CHECKOUT, 그 뒤 AFTER.
 - 입실 완료: 그날 '수강 준비 완료'(READY) 히스토리가 있으면.
 - 수업 전: 지금 ZEP 접속 + 카메라 ON이면 READY, 아니면 BEFORE_ENTRY.
-- 수업 중: 입실 완료 전이면 ZEP 입실 마감(`zep_late_from`)부터 ABSENT, 그 전엔 BEFORE_ENTRY.
-  입실 완료 뒤에는 ZEP 퇴실 구간이 진행 중이거나 미접속이면 ZEP_AWAY, 카메라 OFF면 ON_BREAK,
+- 수업 중: 입실 완료 전이면 ZEP 입실 점검 시각(`zep_check_at`)부터 ABSENT, 그 전엔 BEFORE_ENTRY.
+  입실 완료 뒤에는 미접속이면 ZEP_AWAY, 접속했지만 카메라 OFF면 ON_BREAK(휴식은 하나, T84 ①),
   아니면 ATTENDING. 점심에는 입실 완료면 LUNCH.
   단 HRD 값을 아는 수강생(HRD 연결 + 오늘 HRD를 받음)이 입실 완료했는데 HRD 입실이 없으면
   ZEP 상태보다 HRD_NOT_ENTERED (T72).
@@ -16,9 +16,8 @@
 - 종료 뒤: HRD 값을 아는 수강생에게 HRD 입실이 없으면 ZEP 기록과 상관없이 HRD_ABSENT(결석, T72).
   그 밖에 입실 완료·HRD 입실이 모두 없으면 NO_PARTICIPATION, 아니면 NOT_CHECKED_OUT.
 - 일시 감시 제외면 구간과 무관하게 PAUSED.
-- 오늘 휴식: 카메라 OFF 구간 분 + 휴식으로 본 ZEP 퇴실 구간 분. 진행 중 카메라 OFF는 지금까지
-  수업 시간 안 분(올림, 아직 행이 없으면 현재 상태의 카메라 OFF 시각부터).
-  하루 제한은 입실 완료 시각 기준 하루 휴식 총량.
+- 오늘 휴식: 휴식 행 분의 합. 진행 중 휴식은 지금까지 계산 구간 안 분(올림, 아직 행이 없으면
+  `open_since`부터). 1일 제한은 HRD 입실 QR 시각 기준(T80 ⑤). 화면 칸 정리는 R-5.
 """
 
 import uuid
@@ -27,7 +26,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 
-from app.contexts.attendance.domain.enums import BreakKind
+from app.contexts.attendance.domain.enums import WarningDecision
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.schedule import DaySchedule, at_minute
 from app.contexts.attendance.domain.state import IntervalRow, Presence, minutes
@@ -130,8 +129,8 @@ def student_status(
         return LiveStatus.CHECKED_OUT, at_minute(schedule.day, day.hrd_exit_minute)
     if phase in (LivePhase.CLASS, LivePhase.LUNCH):
         if day.ready_at is None:
-            if now >= schedule.zep_late_from:
-                return LiveStatus.ABSENT, schedule.zep_late_from
+            if now >= schedule.zep_check_at:
+                return LiveStatus.ABSENT, schedule.zep_check_at
             return LiveStatus.BEFORE_ENTRY, None
         if day.hrd_known and day.hrd_entry_minute is None:
             return LiveStatus.HRD_NOT_ENTERED, None
@@ -139,10 +138,8 @@ def student_status(
             return LiveStatus.LUNCH, schedule.lunch_start
         if p is None or not p.online:
             return LiveStatus.ZEP_AWAY, (p.away_since or p.online_at) if p else None
-        if p.away_since is not None:
-            return LiveStatus.ZEP_AWAY, p.away_since
         if not p.camera_on:
-            return LiveStatus.ON_BREAK, p.camera_at
+            return LiveStatus.ON_BREAK, p.away_since or p.camera_at
         return LiveStatus.ATTENDING, p.camera_at
     if day.hrd_known and day.hrd_entry_minute is None:
         return LiveStatus.HRD_ABSENT, schedule.end
@@ -157,21 +154,18 @@ def break_minutes(
     now: datetime,
     open_since: datetime | None = None,
 ) -> int:
-    """오늘 휴식 분: 카메라 OFF 구간 + 휴식으로 본 ZEP 퇴실 구간.
+    """오늘 휴식 분 (휴식 행의 합).
 
-    `open_since`는 지금 휴식 중(카메라 OFF)이면 그 시작. 1분 작업이 아직 행을 만들지 않았으면
-    지금까지 수업 시간 안 분(올림)을 더한다.
+    `open_since`는 지금 휴식 중이면 그 시작. 1분 작업이 아직 행을 만들지 않았으면 지금까지
+    계산 구간 안 분(올림)을 더한다.
     """
     total = 0
     has_open = False
     for row in rows:
-        if row.kind is BreakKind.CAMERA_OFF:
-            if row.ended_at is None:
-                has_open = True
-                total += max(row.minutes, minutes(schedule.counted(row.started_at, now)))
-            else:
-                total += row.minutes
-        elif row.counted_as_break:
+        if row.ended_at is None:
+            has_open = True
+            total += max(row.minutes, minutes(schedule.counted(row.started_at, now)))
+        else:
             total += row.minutes
     if open_since is not None and not has_open:
         total += minutes(schedule.counted(open_since, now))
@@ -181,15 +175,15 @@ def break_minutes(
 def ongoing_break_since(
     rows: Sequence[IntervalRow], open_since: datetime | None = None
 ) -> datetime | None:
-    """진행 중 카메라 OFF 구간의 시작 (없으면 None)."""
-    open_rows = [r for r in rows if r.kind is BreakKind.CAMERA_OFF and r.ended_at is None]
+    """진행 중 휴식의 시작 (없으면 None)."""
+    open_rows = [r for r in rows if r.ended_at is None]
     return min((r.started_at for r in open_rows), default=open_since)
 
 
-def daily_break_limit(schedule: DaySchedule, ready_at: datetime | None) -> int:
-    return int(schedule.daily_break_allowance(ready_at) // timedelta(minutes=1))
+def daily_break_limit(schedule: DaySchedule, qr_entry: datetime | None) -> int:
+    return int(schedule.daily_break_allowance(qr_entry) // timedelta(minutes=1))
 
 
 def month_warning_count(rows: Sequence[IntervalRow]) -> int:
-    """이번 달 휴식 경고 수 (경고 순번이 있고 취소하지 않은 구간)."""
-    return sum(r.over_limit_seq is not None and not r.warning_canceled for r in rows)
+    """이번 달 휴식 경고 수 (경고 처리한 1회 초과)."""
+    return sum(r.warning_decision is WarningDecision.WARNED for r in rows)

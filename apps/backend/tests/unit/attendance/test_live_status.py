@@ -11,7 +11,7 @@ from app.contexts.attendance.application.settings_service import (
     AlertStaffMember,
     AttendanceCohort,
 )
-from app.contexts.attendance.domain.enums import BreakKind
+from app.contexts.attendance.domain.enums import BreakKind, WarningDecision
 from app.contexts.attendance.domain.live_status import (
     LivePhase,
     LiveStatus,
@@ -29,7 +29,7 @@ from app.shared.time import KST
 
 pytestmark = pytest.mark.unit
 
-DAY = date(2026, 12, 14)  # 월요일, 기본 일정 10:00~18:50 · 점심 11:50~12:50 · 유예 10분
+DAY = date(2026, 12, 14)  # 월요일, 기본 일정 10:00~18:50 · 점심 11:50~12:50
 SETTINGS = AttendanceSettings(cohort_id=uuid.uuid4())
 SCHEDULE = DaySchedule.of(SETTINGS, DAY)
 
@@ -44,9 +44,7 @@ def row(
     minutes: int,
     *,
     ended: bool = True,
-    counted: bool = False,
-    seq: int | None = None,
-    canceled: bool = False,
+    decision: WarningDecision | None = None,
 ) -> IntervalRow:
     return IntervalRow(
         id=uuid.uuid4(),
@@ -55,9 +53,7 @@ def row(
         start=None,
         ended_at=start + timedelta(minutes=minutes) if ended else None,
         minutes=minutes,
-        over_limit_seq=seq,
-        counted_as_break=counted,
-        warning_canceled=canceled,
+        warning_decision=decision,
     )
 
 
@@ -133,9 +129,9 @@ def test_in_class_states() -> None:
     assert status_at(kst(14), off, ready) == (LiveStatus.ON_BREAK, kst(13, 30))
     gone = Presence(online=False, online_at=kst(13, 40), away_since=kst(13, 40))
     assert status_at(kst(14), gone, ready) == (LiveStatus.ZEP_AWAY, kst(13, 40))
-    # 재입실했지만 아직 카메라를 켜지 않아 ZEP 퇴실 구간이 진행 중
+    # 재입실했지만 아직 카메라를 켜지 않음: 퇴장부터 이어진 같은 휴식 (T84 ①)
     back = Presence(online=True, online_at=kst(13, 50), away_since=kst(13, 40))
-    assert status_at(kst(14), back, ready) == (LiveStatus.ZEP_AWAY, kst(13, 40))
+    assert status_at(kst(14), back, ready) == (LiveStatus.ON_BREAK, kst(13, 40))
     assert status_at(kst(14), None, ready) == (LiveStatus.ZEP_AWAY, None)
     assert status_at(kst(12), on, ready) == (LiveStatus.LUNCH, kst(11, 50))
 
@@ -154,16 +150,20 @@ def test_after_class() -> None:
 
 def test_break_minutes_and_warnings() -> None:
     rows = [
-        row(BreakKind.CAMERA_OFF, kst(10, 30), 12, seq=1),
-        row(BreakKind.ZEP_EXIT, kst(11), 5, counted=True),
+        row(BreakKind.CAMERA_OFF, kst(10, 30), 12, decision=WarningDecision.WARNED),
+        row(BreakKind.ZEP_EXIT, kst(11), 5),
         row(BreakKind.ZEP_EXIT, kst(11, 20), 7),
         row(BreakKind.CAMERA_OFF, kst(14), 1, ended=False),
     ]
-    # 진행 중 카메라 OFF는 지금까지 분(올림): 14:00 ~ 14:04:30 → 5분
-    assert break_minutes(SCHEDULE, rows, kst(14, 4) + timedelta(seconds=30)) == 12 + 5 + 5
+    # 퇴장·카메라 OFF 구분 없이 모두 휴식 (T80). 진행 중은 지금까지 분(올림): 14:00 ~ 14:04:30 → 5분
+    assert break_minutes(SCHEDULE, rows, kst(14, 4) + timedelta(seconds=30)) == 12 + 5 + 7 + 5
     assert ongoing_break_since(rows) == kst(14)
     assert ongoing_break_since(rows[:3]) is None
-    month = [rows[0], row(BreakKind.CAMERA_OFF, kst(15), 11, seq=2, canceled=True)]
+    month = [
+        rows[0],
+        row(BreakKind.CAMERA_OFF, kst(15), 11, decision=WarningDecision.NO_SANCTION),
+        row(BreakKind.CAMERA_OFF, kst(16), 11, decision=WarningDecision.PENDING),
+    ]
     assert month_warning_count(month) == 1
 
 

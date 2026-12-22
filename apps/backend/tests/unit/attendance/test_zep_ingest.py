@@ -1,7 +1,6 @@
-"""ZEP 이벤트 수신 서비스 (AT-10·AT-10c, decisions T17·T18·T52·T53·T54)."""
+"""ZEP 이벤트 수신 서비스 (AT-10·AT-10c·재설계 R-2, decisions T17·T18·T52·T53·T80·T84)."""
 
 import uuid
-from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -14,18 +13,13 @@ from app.contexts.attendance.application.zep_ingest import (
     IngestOutcome,
     ZepIngestService,
 )
-from app.contexts.attendance.domain.enums import BreakKind, DmKind, HistoryType
+from app.contexts.attendance.domain.enums import BreakEndReason, BreakKind, HistoryType
 from app.contexts.attendance.domain.settings import AttendanceSettings
-from app.contexts.attendance.domain.state import (
-    DayRecord,
-    HistoryDraft,
-    IntervalRow,
-    Presence,
-)
+from app.contexts.attendance.domain.state import DayTotals, Presence
 from app.contexts.attendance.infrastructure.zep_state import DUE_KEY, RedisZepCoordinator
 from app.shared.errors import ServiceUnavailableError
 from app.shared.time import KST
-from tests.fakes.attendance import RecordingDmQueue
+from tests.fakes.attendance import ZepStore
 
 pytestmark = pytest.mark.unit
 
@@ -65,13 +59,14 @@ def student(
     *,
     status: str = "ENROLLED",
     paused: bool = False,
+    hrd: str | None = None,
 ) -> RosterStudent:
     link = RosterLink(
         zep_nickname=nickname,
         paused_from=DAY if paused else None,
         paused_until=DAY if paused else None,
     )
-    return RosterStudent(student_id, "김오즈", status, link)
+    return RosterStudent(student_id, "김오즈", status, link, hrd_trainee_id=hrd)
 
 
 @dataclass
@@ -101,64 +96,6 @@ class FakeDirectory:
 
 
 @dataclass
-class Saved:
-    cohort_id: uuid.UUID
-    student_id: uuid.UUID
-    day: date
-    presence: Presence | None
-    breaks: tuple[IntervalRow, ...]
-    histories: tuple[HistoryDraft, ...]
-
-
-@dataclass
-class FakeRecords:
-    presences: dict[uuid.UUID, Presence] = field(default_factory=dict)
-    asked: list[tuple[datetime | None, datetime | None]] = field(default_factory=list)
-    saved: list[Saved] = field(default_factory=list)
-
-    async def presence(self, student_id: uuid.UUID) -> Presence | None:
-        return self.presences.get(student_id)
-
-    async def presence_owners(self) -> list[tuple[uuid.UUID, uuid.UUID]]:
-        return [(s.cohort_id, s.student_id) for s in self.saved if s.presence is not None]
-
-    async def day_record(
-        self,
-        student_id: uuid.UUID,
-        day: date,
-        *,
-        break_since: datetime | None,
-        exit_since: datetime | None,
-    ) -> DayRecord:
-        self.asked.append((break_since, exit_since))
-        recorded = {h.type for s in self.saved if s.day == day for h in s.histories}
-        return DayRecord(recorded=frozenset(recorded))
-
-    async def save_zep(
-        self,
-        cohort_id: uuid.UUID,
-        student_id: uuid.UUID,
-        day: date,
-        *,
-        presence: Presence | None,
-        breaks: Sequence[IntervalRow],
-        histories: Sequence[HistoryDraft],
-        followed_exit: tuple[uuid.UUID, datetime] | None = None,
-    ) -> set[uuid.UUID]:
-        if presence is None:
-            self.presences.pop(student_id, None)
-        else:
-            self.presences[student_id] = presence
-        self.saved.append(
-            Saved(cohort_id, student_id, day, presence, tuple(breaks), tuple(histories))
-        )
-        return {h.id for h in histories}
-
-    def types(self) -> list[HistoryType]:
-        return [h.type for s in self.saved for h in s.histories]
-
-
-@dataclass
 class FakeCoordinator:
     dues: dict[tuple[uuid.UUID, uuid.UUID], datetime | None] = field(default_factory=dict)
 
@@ -184,9 +121,8 @@ class FakeUow:
 class Env:
     settings: FakeSettings = field(default_factory=FakeSettings)
     directory: FakeDirectory = field(default_factory=FakeDirectory)
-    records: FakeRecords = field(default_factory=FakeRecords)
+    records: ZepStore = field(default_factory=ZepStore)
     coordinator: FakeCoordinator = field(default_factory=FakeCoordinator)
-    dms: RecordingDmQueue = field(default_factory=RecordingDmQueue)
 
     @property
     def service(self) -> ZepIngestService:
@@ -195,7 +131,6 @@ class Env:
             directory=self.directory,
             records=self.records,
             coordinator=self.coordinator,
-            dms=self.dms,
             uow=FakeUow(),  # type: ignore[arg-type]  # 트랜잭션 없는 가짜
         )
 
@@ -205,26 +140,33 @@ class Env:
 
 
 # ---------------------------------------------------------------- 수신
+OFF = ":camera: *OZ_01_김오즈* 님의 카메라가 off 되었습니다"
+EXIT = ":wave: *OZ_01_김오즈* 님이 교실에서 나갔습니다"
+H = HistoryType
+
+
 async def test_applies_event_and_stores_state() -> None:
     env = Env()
     assert await env.send(enter(), kst(9, 50)) is IngestOutcome.APPLIED
-    assert await env.send(on("oz_01_김오즈"), kst(10, 20)) is IngestOutcome.APPLIED  # 대소문자 무시
-    first, late = env.records.saved
-    assert [h.type for h in first.histories] == [HistoryType.FIRST_ENTRY]
-    assert [h.type for h in late.histories] == [HistoryType.READY, HistoryType.ZEP_LATE_ENTRY]
-    assert (late.cohort_id, late.student_id, late.day) == (COHORT, KIM, DAY)
-    presence = env.records.presences[KIM]
+    assert await env.send(on("oz_01_김오즈"), kst(9, 55)) is IngestOutcome.APPLIED  # 대소문자 무시
+    assert env.records.types(DAY) == [H.ZEP_ENTER, H.READY]
+    presence = env.records.presences[KIM][1]
     assert presence.online
     assert presence.camera_on
-    assert presence.ready_at == kst(10, 20)
-    assert presence.last_event_at == kst(10, 20)
-    assert env.coordinator.dues[(COHORT, KIM)] == kst(18, 50)
+    assert presence.ready_at == kst(9, 55)
+    assert presence.last_event_at == kst(9, 55)
+    assert env.records.presences[KIM][0] == COHORT
+    assert env.records.totals[(KIM, DAY)] == DayTotals(80, 0, 0)
+    assert env.coordinator.dues[(COHORT, KIM)] == kst(0, day=date(2026, 12, 11))
 
 
-async def test_events_before_watch_start_are_received() -> None:
+async def test_events_any_time_are_recorded() -> None:
+    """24시간 기록 (T80 ⑦): 그날 0시부터·수업 뒤에도."""
     env = Env()
-    assert await env.send(on(), kst(0, 5)) is IngestOutcome.APPLIED  # 그날 0시부터 (T52 ①)
-    assert env.records.types() == [HistoryType.FIRST_ENTRY, HistoryType.READY]
+    assert await env.send(on(), kst(0, 5)) is IngestOutcome.APPLIED
+    assert await env.send(EXIT, kst(22)) is IngestOutcome.APPLIED
+    assert env.records.types(DAY) == [H.ZEP_ENTER, H.READY, H.ZEP_EXIT]
+    assert env.records.rows == {}  # 수업 시간 밖이라 휴식이 아니다
 
 
 @pytest.mark.parametrize(
@@ -238,7 +180,7 @@ async def test_events_before_watch_start_are_received() -> None:
 async def test_ignored_messages(text: str, channel: str, expected: IngestOutcome) -> None:
     env = Env()
     assert await env.send(text, kst(10), channel) is expected
-    assert env.records.saved == []
+    assert env.records.histories == []
 
 
 async def test_bad_ts_is_unparsed() -> None:
@@ -251,17 +193,29 @@ async def test_bad_ts_is_unparsed() -> None:
     [
         Env(settings=FakeSettings([])),  # 이 채널을 쓰는 기수가 없음
         Env(directory=FakeDirectory(ongoing=set())),  # 진행 중이 아닌 기수 (T53)
-        Env(directory=FakeDirectory(holidays={DAY})),
-        Env(settings=FakeSettings([settings(closed_days=(DAY,))])),
     ],
-    ids=["no-cohort", "not-ongoing", "holiday", "closed-day"],
+    ids=["no-cohort", "not-ongoing"],
 )
-async def test_not_watched_day(env: Env) -> None:
+async def test_not_watched(env: Env) -> None:
     assert await env.send(on(), kst(10)) is IngestOutcome.NOT_WATCHED
 
 
-async def test_weekend_is_not_watched() -> None:
-    assert await Env().send(on(), kst(10, day=date(2026, 12, 12))) is IngestOutcome.NOT_WATCHED
+@pytest.mark.parametrize(
+    ("env", "day"),
+    [
+        (Env(directory=FakeDirectory(holidays={DAY})), DAY),
+        (Env(settings=FakeSettings([settings(closed_days=(DAY,))])), DAY),
+        (Env(), date(2026, 12, 12)),  # 토요일
+    ],
+    ids=["holiday", "closed-day", "weekend"],
+)
+async def test_non_monitoring_day_records_without_breaks(env: Env, day: date) -> None:
+    """감시일이 아닌 날도 기록은 남기고 휴식은 계산하지 않는다 (T80 ⑦)."""
+    assert await env.send(enter(), kst(10, day=day)) is IngestOutcome.APPLIED
+    assert await env.send(OFF, kst(10, 5, day=day)) is IngestOutcome.APPLIED
+    assert env.records.types(day) == [H.ZEP_ENTER]
+    assert env.records.rows == {}
+    assert (KIM, day) not in env.records.totals
 
 
 @pytest.mark.parametrize(
@@ -303,46 +257,73 @@ async def test_out_of_order_event_is_not_saved() -> None:
     env = Env()
     await env.send(on(), kst(10))
     assert await env.send(enter(), kst(10)) is IngestOutcome.OUT_OF_ORDER
-    assert len(env.records.saved) == 1
+    assert env.records.types(DAY) == [H.ZEP_ENTER, H.READY]
 
 
-# ---------------------------------------------------------------- 현재 상태
-async def test_presence_carries_between_events() -> None:
-    """현재 상태는 DB에 두고 이벤트마다 읽는다 (T53 ⑥)."""
+# ---------------------------------------------------------------- 현재 상태·휴식
+async def test_break_from_camera_off_until_on() -> None:
+    """현재 상태는 DB에 두고 이벤트마다 읽는다 (T53 ⑥). 진행 중 휴식은 그날 기록에서 찾는다."""
     env = Env()
     await env.send(enter(), kst(9, 50))
     await env.send(on(), kst(9, 55))
-    await env.send(":camera: *OZ_01_김오즈* 님의 카메라가 off 되었습니다", kst(10, 30))
+    await env.send(OFF, kst(10, 30))
     await env.send(on(), kst(10, 40))
-    # 카메라를 끄기 전에는 진행 중 구간이 없고, 켤 때는 진행 중 휴식의 시작 시각으로 찾는다
-    assert env.records.asked[-2:] == [(None, None), (kst(10, 30), None)]
-    (row,) = env.records.saved[-1].breaks
-    assert (row.kind, row.started_at, row.ended_at, row.minutes) == (
+    (row,) = env.records.intervals()
+    assert (row.kind, row.started_at, row.ended_at, row.end_reason, row.minutes) == (
         BreakKind.CAMERA_OFF,
         kst(10, 30),
         kst(10, 40),
+        BreakEndReason.RETURNED,
         10,
     )
-    assert env.records.types() == [HistoryType.FIRST_ENTRY, HistoryType.READY]
+    assert env.records.types(DAY)[2:] == [H.BREAK_START, H.BREAK_END]
+    assert env.records.totals[(KIM, DAY)] == DayTotals(80, 10, 0)
+
+
+async def test_late_ready_counts_break_from_entry_deadline() -> None:
+    """HRD 미연결이면 정상 입실 마감(10:10)부터 켜기 전까지 휴식."""
+    env = Env()
+    await env.send(enter(), kst(9, 50))
+    await env.send(on(), kst(10, 20))
+    (row,) = env.records.intervals()
+    assert (row.started_at, row.ended_at, row.minutes) == (kst(10, 10), kst(10, 20), 10)
+
+
+async def test_linked_student_counts_from_qr_entry() -> None:
+    """HRD 연결이면 입실 QR을 받은 뒤 QR 입실(정상 입실 마감보다 늦으면)부터 (T84 ②)."""
+    env = Env(directory=FakeDirectory(rosters={COHORT: [student(hrd="1")]}))
+    await env.send(enter(), kst(9, 50))
+    await env.send(on(), kst(10, 20))
+    assert env.records.rows == {}  # QR을 아직 받지 않음
+    env.records.qr_entry[(KIM, DAY)] = kst(10, 25)
+    await env.send(OFF, kst(10, 30))
+    await env.send(on(), kst(10, 33))
+    (row,) = env.records.intervals()
+    assert (row.started_at, row.minutes) == (kst(10, 30), 3)
 
 
 async def test_previous_day_presence_starts_new_day() -> None:
     yesterday = date(2026, 12, 9)
     env = Env()
-    env.records.presences[KIM] = Presence(
-        online=True,
-        online_at=kst(9, day=yesterday),
-        camera_on=False,
-        camera_at=kst(19, day=yesterday),
-        ready_at=kst(9, 5, day=yesterday),
-        last_event_at=kst(19, day=yesterday),
+    env.records.presences[KIM] = (
+        COHORT,
+        Presence(
+            online=True,
+            online_at=kst(9, day=yesterday),
+            camera_on=False,
+            camera_at=kst(19, day=yesterday),
+            ready_at=kst(9, 5, day=yesterday),
+            last_event_at=kst(19, day=yesterday),
+            away_since=kst(19, day=yesterday),
+            away_kind=BreakKind.CAMERA_OFF,
+        ),
     )
     await env.send(on(), kst(10, 20))
-    assert env.records.types() == [
-        HistoryType.READY,
-        HistoryType.ZEP_LATE_ENTRY,
-    ]  # 오늘은 아직 준비 전이었음
-    assert env.records.presences[KIM].ready_at == kst(10, 20)
+    assert env.records.types(DAY)[-1] == H.READY  # 오늘은 아직 준비 전이었음
+    presence = env.records.presences[KIM][1]
+    assert (presence.ready_at, presence.away_since) == (kst(10, 20), None)
+    (row,) = env.records.intervals()  # 어제부터 꺼져 있었으므로 오늘 계산 시작부터
+    assert (row.kind, row.started_at, row.minutes) == (BreakKind.CAMERA_OFF, kst(10, 10), 10)
 
 
 # ---------------------------------------------------------------- Redis
@@ -365,27 +346,3 @@ async def test_redis_lock_is_exclusive(
                 pass
     async with coordinator.lock(COHORT, KIM):  # 놓은 뒤에는 다시 잡힌다
         pass
-
-
-# ---------------------------------------------------------------- 수강생 DM (T62)
-async def test_enqueues_student_dm_when_enabled() -> None:
-    env = Env()
-    env.settings.items = [settings(student_dm_enabled=True)]
-    await env.send(enter(), kst(9, 50))
-    result = await env.service.receive(channel_id=CHANNEL, ts=ts(kst(10, 20)), text=on())
-    assert result.alert  # 발송 작업을 깨운다
-    (trigger,) = env.dms.triggers
-    late = next(h for h in env.records.saved[-1].histories if h.type is HistoryType.ZEP_LATE_ENTRY)
-    assert (trigger.kind, trigger.history_id, trigger.at) == (
-        DmKind.LATE_ENTRY,
-        late.id,
-        kst(10, 20),
-    )
-
-
-async def test_no_student_dm_when_disabled() -> None:
-    env = Env()
-    await env.send(enter(), kst(9, 50))
-    result = await env.service.receive(channel_id=CHANNEL, ts=ts(kst(10, 20)), text=on())
-    assert not result.alert
-    assert env.dms.triggers == []

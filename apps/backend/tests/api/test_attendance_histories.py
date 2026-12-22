@@ -1,4 +1,4 @@
-"""출결 히스토리 조회·확인 API (AT-12a·AT-13c-1, decisions T53·T54 ④·T56·T61)."""
+"""출결 히스토리 조회 API (AT-12a·재설계 R-2, decisions T53·T80·T82·T84)."""
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -10,8 +10,10 @@ from app.cli import create_super_admin
 from app.contexts.academy.domain.entities import Cohort, Student
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.attendance.domain.enums import (
+    BreakEndReason,
     BreakKind,
     HistoryType,
+    WarningDecision,
 )
 from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow, Presence, SlackRef
 from app.contexts.attendance.infrastructure.models import (
@@ -30,9 +32,6 @@ from tests.factories.staff_review import create_applicant
 pytestmark = pytest.mark.api
 
 DAY = date(2026, 12, 10)  # 목요일, 기본 일정 · 하루 휴식 80분
-
-
-NO_ACTION = {"memo": "확인", "action": "NO_ACTION"}
 
 
 def kst(hour: int, minute: int = 0, day: date = DAY) -> datetime:
@@ -63,7 +62,7 @@ async def _student(cohort: Cohort, name: str = "김수강") -> Student:
     return student
 
 
-def _interval(kind: BreakKind, start: datetime, minutes: int) -> IntervalRow:
+def _interval(kind: BreakKind, start: datetime, minutes: int, **values: object) -> IntervalRow:
     return IntervalRow(
         id=uuid.uuid4(),
         kind=kind,
@@ -71,14 +70,24 @@ def _interval(kind: BreakKind, start: datetime, minutes: int) -> IntervalRow:
         start=SlackRef("1.1", "시작"),
         ended_at=start + timedelta(minutes=minutes),
         end=SlackRef("2.2", "끝"),
+        end_reason=BreakEndReason.RETURNED,
         minutes=minutes,
+        **values,  # type: ignore[arg-type]  # 테스트용 키워드
     )
 
 
 async def _day(student: Student) -> tuple[IntervalRow, IntervalRow]:
-    """그날: 09:55 준비, 10:30~11:30 카메라 OFF 60분, 14:00~14:30 ZEP 퇴실(제한 초과) 후 재입실."""
-    camera = _interval(BreakKind.CAMERA_OFF, kst(10, 30), 60)
-    exit_ = _interval(BreakKind.ZEP_EXIT, kst(14), 30)
+    """그날: 09:55 준비, 10:30~11:30 카메라 OFF 60분(1회 초과), 13:59 퇴장 ~ 14:30 복귀 31분
+    (14:20부터 1일 80분 초과 → 11분 불참)."""
+    camera = _interval(
+        BreakKind.CAMERA_OFF,
+        kst(10, 30),
+        60,
+        over_limit_at=kst(10, 50),
+        warning_decision=WarningDecision.PENDING,
+    )
+    exit_ = _interval(BreakKind.ZEP_EXIT, kst(13, 59), 31, overflow_minutes=11)
+    draft = HistoryDraft
     await TortoiseZepRecordStore().save_zep(
         student.cohort_id,
         student.id,
@@ -86,22 +95,23 @@ async def _day(student: Student) -> tuple[IntervalRow, IntervalRow]:
         presence=Presence(online=True, online_at=kst(14, 30), ready_at=kst(9, 55)),
         breaks=[camera, exit_],
         histories=[
-            HistoryDraft(
-                HistoryType.FIRST_ENTRY, kst(9, 54), False, message=SlackRef("0.1", "입장")
-            ),
-            HistoryDraft(HistoryType.READY, kst(9, 55), False),
-            HistoryDraft(HistoryType.BREAK_OVER_LIMIT, kst(10, 50), False, camera.id),
-            HistoryDraft(HistoryType.EXIT_OVER_LIMIT, kst(14, 20), True, exit_.id),
-            HistoryDraft(
-                HistoryType.REENTRY, kst(14, 30), False, exit_.id, SlackRef("3.3", "재입장")
-            ),
+            draft(HistoryType.ZEP_ENTER, kst(9, 54), message=SlackRef("0.1", "입장")),
+            draft(HistoryType.READY, kst(9, 55)),
+            draft(HistoryType.BREAK_START, kst(10, 30), camera.id),
+            draft(HistoryType.BREAK_OVER_LIMIT, kst(10, 50), camera.id),
+            draft(HistoryType.BREAK_END, kst(11, 30), camera.id),
+            draft(HistoryType.BREAK_START, kst(13, 59), exit_.id, SlackRef("3.3", "퇴장")),
+            draft(HistoryType.DAILY_BREAK_OVER, kst(14, 20), exit_.id),
+            draft(HistoryType.BREAK_END, kst(14, 30), exit_.id, SlackRef("4.4", "카메라 ON")),
         ],
     )
     return camera, exit_
 
 
 async def _history(student: Student, type_: HistoryType) -> AttendanceHistoryModel:
-    return await AttendanceHistoryModel.get(student_id=student.id, type=type_)
+    row = await AttendanceHistoryModel.filter(student_id=student.id, type=type_).first()
+    assert row is not None
+    return row
 
 
 @pytest.fixture
@@ -120,39 +130,51 @@ async def test_list_counts_filters_and_cursor(client: AsyncClient, settings: Set
     assert res.status_code == 200
     body = res.json()
     assert [i["type"] for i in body["items"]] == [
-        "REENTRY",
-        "EXIT_OVER_LIMIT",
+        "BREAK_END",
+        "DAILY_BREAK_OVER",
+        "BREAK_START",
+        "BREAK_END",
         "BREAK_OVER_LIMIT",
+        "BREAK_START",
         "READY",
-        "FIRST_ENTRY",
+        "ZEP_ENTER",
     ]
-    assert body["counts"] == {"pending": 1, "done": 0, "reference": 4}
+    assert body["counts"] == {"record": 6, "entry_check": 0, "alert": 2, "correction": 0}
     assert body["next_cursor"] is None
-    reentry = body["items"][0]
-    assert (reentry["student_name"], reentry["needs_check"], reentry["message_text"]) == (
+    end = body["items"][0]
+    assert (end["student_name"], end["group"], end["message_text"]) == (
         "김수강",
-        False,
-        "재입장",
+        "RECORD",
+        "카메라 ON",
     )
-    assert reentry["interval"]["kind"] == "ZEP_EXIT"
-    assert reentry["interval"]["minutes"] == 30
+    assert end["interval"] == {
+        "id": end["interval"]["id"],
+        "kind": "ZEP_EXIT",
+        "started_at": "2026-12-10T04:59:00Z",
+        "ended_at": "2026-12-10T05:30:00Z",
+        "end_reason": "RETURNED",
+        "minutes": 31,
+        "overflow_minutes": 11,
+        "over_limit_at": None,
+        "warning_decision": None,
+    }
 
-    pending = await client.get(url(cohort), params={"check": "pending"}, headers=reader)
-    assert [i["type"] for i in pending.json()["items"]] == ["EXIT_OVER_LIMIT"]
-    assert pending.json()["counts"]["reference"] == 4  # 건수는 확인 조건을 빼고
+    alerts = await client.get(url(cohort), params={"group": "ALERT"}, headers=reader)
+    assert [i["type"] for i in alerts.json()["items"]] == ["DAILY_BREAK_OVER", "BREAK_OVER_LIMIT"]
+    assert alerts.json()["counts"]["record"] == 6  # 건수는 묶음 조건을 빼고
 
     typed = await client.get(
-        url(cohort), params=[("type", "READY"), ("type", "FIRST_ENTRY")], headers=reader
+        url(cohort), params=[("type", "READY"), ("type", "ZEP_ENTER")], headers=reader
     )
-    assert [i["type"] for i in typed.json()["items"]] == ["READY", "FIRST_ENTRY"]
+    assert [i["type"] for i in typed.json()["items"]] == ["READY", "ZEP_ENTER"]
     other_day = await client.get(url(cohort), params={"from": "2026-12-11"}, headers=reader)
     assert other_day.json()["items"] == []
 
-    first = await client.get(url(cohort), params={"limit": 3}, headers=reader)
+    first = await client.get(url(cohort), params={"limit": 5}, headers=reader)
     cursor = first.json()["next_cursor"]
     assert cursor == first.json()["items"][-1]["id"]
-    rest = await client.get(url(cohort), params={"limit": 3, "cursor": cursor}, headers=reader)
-    assert [i["type"] for i in rest.json()["items"]] == ["READY", "FIRST_ENTRY"]
+    rest = await client.get(url(cohort), params={"limit": 5, "cursor": cursor}, headers=reader)
+    assert [i["type"] for i in rest.json()["items"]] == ["BREAK_START", "READY", "ZEP_ENTER"]
     assert rest.json()["next_cursor"] is None
 
 
@@ -168,6 +190,7 @@ async def test_detail_and_not_found(client: AsyncClient, admin: dict[str, str]) 
     assert res.status_code == 200
     assert res.json()["interval"]["id"] == str(camera.id)
     assert res.json()["interval"]["kind"] == "CAMERA_OFF"
+    assert res.json()["interval"]["warning_decision"] == "PENDING"
     missing = await client.get(url(other, over.id), headers=admin)
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "attendance_history_not_found"
@@ -180,7 +203,7 @@ async def test_permissions(client: AsyncClient, settings: Settings) -> None:
     )
     kim = await _student(cohort)
     await _day(kim)
-    reentry = await _history(kim, HistoryType.EXIT_OVER_LIMIT)
+    reentry = await _history(kim, HistoryType.BREAK_OVER_LIMIT)
     assert (await client.get(url(cohort))).status_code == 401
     reader = await _staff(settings, {"attendance.monitor.read"}, cohort)
     assert (await client.get(url(cohort, reentry.id), headers=reader)).status_code == 200
@@ -193,6 +216,6 @@ async def test_check_api_is_gone(client: AsyncClient, admin: dict[str, str]) -> 
     cohort = await create_cohort("AH", cohort_number=7)
     kim = await _student(cohort)
     await _day(kim)
-    reentry = await _history(kim, HistoryType.EXIT_OVER_LIMIT)
+    reentry = await _history(kim, HistoryType.BREAK_OVER_LIMIT)
     res = await client.post(url(cohort, reentry.id, "/check"), json={}, headers=admin)
     assert res.status_code in (404, 405)

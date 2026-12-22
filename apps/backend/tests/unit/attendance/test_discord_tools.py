@@ -12,7 +12,6 @@ from app.contexts.attendance.application.settings_service import (
     AlertStaffMember,
     AttendanceCohort,
 )
-from app.contexts.attendance.domain.enums import DmTemplate
 from app.contexts.attendance.domain.messaging import (
     DirectoryChannel,
     DirectoryMember,
@@ -167,7 +166,7 @@ async def test_members_errors() -> None:
     assert await build(Directory(row), None).members(row.cohort_id) == []  # console
 
 
-async def test_send_test_renders_template_with_sample_values() -> None:
+async def test_send_test_sends_connection_text_to_staff() -> None:
     row = cohort()
     target = RosterStudent(
         student_id=uuid.uuid4(), name="홍길동", status="ENROLLED", link=RosterLink()
@@ -176,50 +175,22 @@ async def test_send_test_renders_template_with_sample_values() -> None:
     service = build(Directory(row, [target], staff()), discord)
 
     result = await service.send_test(
-        row.cohort_id,
-        template=DmTemplate.LATE_ENTRY,
-        student_id=target.student_id,
-        actor_id=uuid.uuid4(),
-        today=TODAY,
+        row.cohort_id, student_id=target.student_id, actor_id=uuid.uuid4()
     )
     assert result.sent is True
     ((to, content),) = discord.sent
     assert to == STAFF_DISCORD
-    assert content.startswith("[시험] ## [오즈코딩스쿨 2026.12.16 (수) 출결 안내]")
-    assert "홍길동 님, 2026.12.16 (수) 지각 입실로" in content
-    assert "{" not in content  # 모든 변수가 채워짐
+    assert content == "[시험] 홍길동님, 출결 알림 디스코드 DM 연결을 확인하는 메시지입니다."
 
-    # 수강생을 고르지 않으면 운영진 이름, 미입실 시각은 시작 + 지각 유예
+    # 수강생을 고르지 않으면 운영진 이름
     plain = build(Directory(row, [], staff()), FakeDiscord())
-    result = await plain.send_test(
-        row.cohort_id,
-        template=DmTemplate.NO_ENTRY,
-        student_id=None,
-        actor_id=uuid.uuid4(),
-        today=TODAY,
-    )
-    assert "김운영 님, 정규 일정 시작 이후 10:10까지" in result.content
+    result = await plain.send_test(row.cohort_id, student_id=None, actor_id=uuid.uuid4())
+    assert result.content.startswith("[시험] 김운영님,")
 
     # console이면 보내지 않고 문구만
     console = build(Directory(row, [], staff()), None)
-    result = await console.send_test(
-        row.cohort_id,
-        template=DmTemplate.NO_ENTRY,
-        student_id=None,
-        actor_id=uuid.uuid4(),
-        today=TODAY,
-    )
+    result = await console.send_test(row.cohort_id, student_id=None, actor_id=uuid.uuid4())
     assert result.sent is False
-
-
-@pytest.mark.parametrize("template", list(DmTemplate))
-async def test_send_test_fills_every_template(template: DmTemplate) -> None:
-    row = cohort()
-    result = await build(Directory(row, [], staff()), None).send_test(
-        row.cohort_id, template=template, student_id=None, actor_id=uuid.uuid4(), today=TODAY
-    )
-    assert result.content.startswith("[시험] ")
-    assert "{" not in result.content
 
 
 @pytest.mark.parametrize(
@@ -239,10 +210,8 @@ async def test_send_test_errors(directory_staff: str | None, fail: str | None, c
     with pytest.raises((BusinessRuleViolation, ServiceUnavailableError)) as e:
         await service.send_test(
             row.cohort_id,
-            template=DmTemplate.LATE_ENTRY,
             student_id=None,
             actor_id=uuid.uuid4(),
-            today=TODAY,
         )
     assert getattr(e.value, "code", None) == code
 
@@ -253,8 +222,6 @@ async def test_send_test_other_cohort_student_404() -> None:
     with pytest.raises(NotFoundError):
         await service.send_test(
             row.cohort_id,
-            template=DmTemplate.LATE_ENTRY,
             student_id=uuid.uuid4(),
             actor_id=uuid.uuid4(),
-            today=TODAY,
         )

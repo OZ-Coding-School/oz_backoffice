@@ -13,7 +13,9 @@ export type DayBreak = components["schemas"]["DayBreakResponse"];
 export type DaySegment = components["schemas"]["DaySegmentResponse"];
 export type History = components["schemas"]["HistoryResponse"];
 export type HistoryType = History["type"];
-export type CheckResult = NonNullable<History["check_result"]>;
+export type HistoryGroup = History["group"];
+export type WarningDecision = NonNullable<DayBreak["warning_decision"]>;
+export type BreakEndReason = NonNullable<DayBreak["end_reason"]>;
 export type RosterLinkBody = components["schemas"]["AttendanceRosterLinkFields"];
 export type DiscordMember = components["schemas"]["AttendanceDiscordMemberResponse"];
 

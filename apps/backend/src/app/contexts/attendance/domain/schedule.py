@@ -2,13 +2,15 @@
 
 - 감시일: 수업 요일(ISO 1=월~7=일)이고 공휴일·휴강일이 아닌 날.
 - 수강생 감시 제외: 수강 중이 아니거나 일시 제외 기간(시작일~끝날, 끝날이 없으면 계속) 안.
-- 감시 시작: 일정 시작 1시간 전(T36). 이때부터 HRD 조회·ZEP 상태 반영.
-- 휴식 구간: 일정 시작 ~ 종료에서 점심을 뺀 시간(T39). 소정훈련시간도 이 길이다.
+- 감시 시작: 일정 시작 1시간 전(T36). 이때부터 HRD 조회. ZEP 상태는 24시간 반영한다(T80 ⑦).
+- 소정훈련시간: 일정 시작 ~ 종료에서 점심을 뺀 시간(T39).
+- 휴식 계산(T80 ③④·T84 ②): 정상 입실 마감(시작 + 10분) ~ 종료(점심 제외). 시작은 마감과
+  HRD 입실 QR 중 늦은 때, HRD 미연결이면 마감. HRD 연결인데 QR이 없으면 계산하지 않는다.
 - HRD QR 기준(T36): 시작 후 10분 59초까지 정상 입실, 지각 처리 마감 전까지 지각 입실,
   마감부터 입실 불가(결석). 퇴실은 종료 10분 전부터 그날 24:00까지 정상(퇴실 마감 없음, T80 ②).
 - 지각 처리 마감: 점심을 뺀 남은 훈련시간이 소정훈련시간의 50% 이하가 되는 첫 시각.
-- 하루 휴식 총량(T39): 정상 입실은 소정훈련시간을 시간 단위로 반올림 × 10분, 지각 입실은
-  입실 완료 시각부터 남은 훈련시간을 시간 단위로 버림 × 10분.
+- 1일 휴식 제한(T39·T45·T80 ⑤): 정상 입실은 소정훈련시간을 시간 단위로 반올림 × 10분, 지각
+  입실은 HRD 입실 QR 시각부터 남은 훈련시간을 시간 단위로 버림 × 10분.
 
 하루 중 시각은 한국 시각의 '자정부터 지난 분'으로 설정에 있고, 여기서 그날의 UTC 시각으로 바꾼다.
 """
@@ -61,7 +63,7 @@ class DaySchedule:
     lunch_start: datetime
     lunch_end: datetime
     # 정상 입실 마감 = HRD 입실 QR 마감(시작 + 10분). ZEP 유예는 없앴다(T80 ②)
-    zep_grace_deadline: datetime
+    entry_deadline: datetime
     day_end: datetime  # 그날 끝(다음 날 0시). 이때까지 HRD 퇴실 QR이면 정상 퇴실 (T80 ②)
     break_limit: timedelta  # 1회 휴식 제한
 
@@ -73,7 +75,7 @@ class DaySchedule:
             end=at_minute(day, settings.exit_minute),
             lunch_start=at_minute(day, settings.lunch_start_minute),
             lunch_end=at_minute(day, settings.lunch_end_minute),
-            zep_grace_deadline=at_minute(day, settings.entry_minute) + QR_GRACE,
+            entry_deadline=at_minute(day, settings.entry_minute) + QR_GRACE,
             day_end=at_minute(day, MINUTES_PER_DAY),
             break_limit=timedelta(minutes=settings.break_limit_minutes),
         )
@@ -85,13 +87,17 @@ class DaySchedule:
         return max(self.start - WATCH_LEAD, at_minute(self.day, 0))
 
     @property
-    def zep_late_from(self) -> datetime:
-        """이 시각부터 ZEP 입실(+ 카메라 ON)이 늦음 (HRD처럼 분 단위, T60 ②).
+    def zep_check_at(self) -> datetime:
+        """ZEP 입실 점검 시각 = 정상 입실 마감 1분 뒤 (T81 ①, 점검은 R-3)."""
+        return self.entry_deadline + timedelta(minutes=1)
 
-        기준은 HRD 입실 QR 마감(시작 + 10분, T73·T80 ②). 09:00 시작이면 HRD와 같이
-        09:10:59까지 정시, 09:11:00부터 'ZEP 입실 지연'.
-        """
-        return self.zep_grace_deadline + timedelta(minutes=1)
+    def break_start(self, linked: bool, qr_entry: datetime | None) -> datetime | None:
+        """휴식 계산 시작 (T80 ④·T84 ②). HRD 연결인데 입실 QR이 없으면 None(계산 안 함)."""
+        if not linked:
+            return self.entry_deadline
+        if qr_entry is None:
+            return None
+        return max(self.entry_deadline, qr_entry)
 
     @property
     def late_entry_from(self) -> datetime:
@@ -175,7 +181,7 @@ class DaySchedule:
         return entered_at >= self.late_entry_from
 
     def daily_break_allowance(self, entered_at: datetime | None) -> timedelta:
-        """하루 휴식 총량. 입실 완료 시각이 없거나 정상 입실이면 소정훈련시간 기준(반올림),
+        """1일 휴식 제한. HRD 입실 QR이 없거나 정상 입실이면 소정훈련시간 기준(반올림),
         지각 입실이면 그 시각부터 남은 훈련시간 기준(버림)."""
         if entered_at is None or not self.is_late_entry(entered_at):
             hours = (self.training_time + HALF_HOUR) // HOUR
@@ -196,7 +202,7 @@ class DayGuide:
     """
 
     watch_start_minute: int  # 감시 시작
-    zep_late_from_minute: int  # 이 시각부터 ZEP 입실 지연
+    zep_check_minute: int  # ZEP 입실 점검 (정상 입실 마감 1분 뒤)
     late_entry_from_minute: int  # 이 시각부터 지각
     late_cutoff_minute: int  # 지각 처리 마감 (이후 입실은 결석)
     normal_checkout_from_minute: int  # 이 시각부터 정상 퇴실
@@ -213,7 +219,7 @@ class DayGuide:
 
         return cls(
             watch_start_minute=minute(s.watch_start),
-            zep_late_from_minute=minute(s.zep_late_from),
+            zep_check_minute=minute(s.zep_check_at),
             late_entry_from_minute=minute(s.late_entry_from),
             late_cutoff_minute=minute(s.late_cutoff),
             normal_checkout_from_minute=minute(s.normal_checkout_from),

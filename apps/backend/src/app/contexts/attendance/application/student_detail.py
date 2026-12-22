@@ -1,7 +1,8 @@
 """수강생 출결 상세 조회 (decisions T70, 계획 AT-14d, 화면 FA-4).
 
-- 월: 수강생 연결 정보, 날마다 감시일 여부·HRD 출결·확인 대기, 오늘까지의 요약.
-- 하루: 기준 시각, HRD 입실·퇴실, ZEP 입실·수강 준비 완료, 휴식 합계, 하루 흐름 구간, 휴식 기록.
+- 월: 수강생 연결 정보, 날마다 감시일 여부·HRD 출결·경고 결정 대기, 오늘까지의 요약.
+- 하루: 기준 시각, HRD 입실·퇴실, ZEP 입실·수강 준비 완료, 휴식 합계(1일 제한은 HRD QR 입실 기준),
+  하루 흐름 구간, 휴식 기록.
 - 히스토리 목록은 기존 목록 API(`student_id`·날짜 필터)를 쓴다.
 - 보는 사람이 할 수 있는 일(`can_check`)은 라우터가 채운다.
 """
@@ -17,7 +18,7 @@ from app.contexts.attendance.application.settings_service import AttendanceCohor
 from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.live_status import daily_break_limit
-from app.contexts.attendance.domain.schedule import DaySchedule
+from app.contexts.attendance.domain.schedule import DaySchedule, at_minute
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import IntervalRow
 from app.contexts.attendance.domain.student_detail import (
@@ -30,7 +31,6 @@ from app.contexts.attendance.domain.student_detail import (
     break_segments,
     break_stats,
     camera_segments,
-    counts_as_break,
     day_break_count,
     day_break_minutes,
     hrd_counts,
@@ -85,7 +85,7 @@ class MonthDay:
     no_class_reason: NoClassReason | None
     holiday_name: str | None
     hrd: HrdDayValues | None
-    pending_checks: int
+    pending_warnings: int  # 경고 결정 대기 휴식 수
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +93,7 @@ class MonthSummary:
     class_days: int
     class_days_elapsed: int  # 오늘까지
     hrd: list[HrdCount]  # 오늘까지 HRD 출결 이름별 일수
-    pending_total: int  # 확인 필요 (날짜 무관)
+    pending_total: int  # 경고 결정 대기 (날짜 무관)
     pending_today: int
     warnings: int  # 그달 휴식 경고
     breaks: BreakStats  # 입실 완료한 수업일의 하루 휴식
@@ -112,7 +112,6 @@ class StudentMonthView:
 @dataclass(frozen=True, slots=True)
 class BreakEntry:
     row: IntervalRow
-    counted: bool  # 하루 휴식에 넣음
     over_minutes: int  # 1회 제한을 넘은 분
     histories: list[HistoryRef]  # 이 구간을 근거로 한 히스토리
 
@@ -187,7 +186,7 @@ class StudentAttendanceService:
                     no_class_reason=no_class_reason(settings, day, holidays),
                     holiday_name=holidays.get(day),
                     hrd=records.hrd.get(day),
-                    pending_checks=records.pending.get(day, 0),
+                    pending_warnings=records.pending.get(day, 0),
                 )
             )
             day += timedelta(days=1)
@@ -224,8 +223,10 @@ class StudentAttendanceService:
         schedule = DaySchedule.of(settings, day)
         records = await self._store.day(cohort_id, student_id, day)
         first_entry = next(
-            (h.occurred_at for h in records.histories if h.type is HistoryType.FIRST_ENTRY), None
+            (h.occurred_at for h in records.histories if h.type is HistoryType.ZEP_ENTER), None
         )
+        entry_minute = records.hrd.entry_minute if records.hrd is not None else None
+        qr_entry = at_minute(day, entry_minute) if entry_minute is not None else None
         ready_at = next(
             (h.occurred_at for h in records.histories if h.type is HistoryType.READY), None
         )
@@ -245,7 +246,7 @@ class StudentAttendanceService:
             zep_entered_at=first_entry,
             ready_at=ready_at,
             break_minutes=day_break_minutes(records.breaks),
-            break_limit_minutes=daily_break_limit(schedule, ready_at),
+            break_limit_minutes=daily_break_limit(schedule, qr_entry),
             break_count=day_break_count(records.breaks),
             segments=[
                 *sessions,
@@ -255,7 +256,6 @@ class StudentAttendanceService:
             breaks=[
                 BreakEntry(
                     row=r,
-                    counted=counts_as_break(r),
                     over_minutes=max(0, r.minutes - limit),
                     histories=by_break.get(r.id, []),
                 )

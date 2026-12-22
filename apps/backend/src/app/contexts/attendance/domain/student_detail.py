@@ -2,9 +2,9 @@
 
 화면(FA-4)이 판정하지 않도록 저장된 값만으로 서버가 계산한다.
 
-- 하루 휴식: 카메라 OFF 구간 분 + 휴식으로 본 ZEP 퇴실 구간 분(수업 시간 안, 올림 — 행의 `minutes`).
-  횟수도 같은 구간 수다. 하루 제한은 그날 입실 완료 시각 기준 하루 휴식 총량.
-- 하루 흐름: ZEP 접속은 최초 입실·재입실 히스토리에서 시작해 퇴실·중도 퇴실 히스토리에서 끝난다.
+- 하루 휴식: 휴식 구간(퇴장·카메라 OFF 하나, T84) 분의 합(수업 시간 안, 올림 — 행의 `minutes`).
+  횟수도 같은 구간 수다. 하루 제한은 HRD QR 입실 기준 1일 휴식 제한.
+- 하루 흐름: ZEP 접속은 ZEP 입장 히스토리에서 시작해 ZEP 퇴장 히스토리에서 끝난다.
   카메라 ON은 수강 준비 완료부터 휴식·ZEP 퇴실 구간을 뺀 나머지이고, 마지막 ZEP 접속이 끝난
   때 끝난다. 끝을 모르면(진행 중이거나 기록이 없음) `end`가 None이다.
 """
@@ -16,12 +16,12 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 
-from app.contexts.attendance.domain.enums import BreakKind, HistoryType
+from app.contexts.attendance.domain.enums import HistoryType, WarningDecision
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import IntervalRow
 
-ZEP_STARTS = frozenset({HistoryType.FIRST_ENTRY, HistoryType.REENTRY})
-ZEP_ENDS = frozenset({HistoryType.EXIT, HistoryType.MID_EXIT})
+ZEP_STARTS = frozenset({HistoryType.ZEP_ENTER})
+ZEP_ENDS = frozenset({HistoryType.ZEP_EXIT})
 
 
 class SegmentKind(StrEnum):
@@ -46,21 +46,17 @@ class HistoryRef:
     break_id: uuid.UUID | None = None
 
 
-def counts_as_break(row: IntervalRow) -> bool:
-    return row.kind is BreakKind.CAMERA_OFF or row.counted_as_break
-
-
 def day_break_minutes(rows: Iterable[IntervalRow]) -> int:
-    return sum(r.minutes for r in rows if counts_as_break(r))
+    return sum(r.minutes for r in rows)
 
 
 def day_break_count(rows: Iterable[IntervalRow]) -> int:
-    return sum(counts_as_break(r) for r in rows)
+    return sum(1 for r in rows if r.minutes > 0)
 
 
 def warning_count(rows: Iterable[IntervalRow]) -> int:
-    """경고 수 (경고 순번이 있고 취소하지 않은 구간)."""
-    return sum(r.over_limit_seq is not None and not r.warning_canceled for r in rows)
+    """경고 수 (1회 휴식 초과 중 경고 처리한 휴식)."""
+    return sum(r.warning_decision is WarningDecision.WARNED for r in rows)
 
 
 def zep_sessions(histories: Sequence[HistoryRef]) -> list[Segment]:
@@ -144,8 +140,8 @@ class MonthRecords:
     """수강생 한 명의 그달 저장 값 (날짜별)."""
 
     hrd: dict[date, HrdDayValues]
-    pending: dict[date, int]  # 확인 대기 히스토리 수
-    pending_total: int  # 날짜 무관 확인 대기 수
+    pending: dict[date, int]  # 경고 결정 대기 휴식 수
+    pending_total: int  # 날짜 무관 경고 결정 대기 수
     ready_at: dict[date, datetime]
     breaks: dict[date, list[IntervalRow]]
 

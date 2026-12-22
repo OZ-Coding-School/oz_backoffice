@@ -38,7 +38,6 @@ from app.contexts.attendance.application.roster import (
     RosterEntry,
     RosterLink,
 )
-from app.contexts.attendance.domain.enums import DmTemplate
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseAttendanceSettingsRepository,
@@ -52,7 +51,6 @@ from app.core.config import Settings
 from app.core.dependencies import get_app_settings, get_clock, get_http_client
 from app.core.hrd import build_hrd_client
 from app.core.uow import UnitOfWork
-from app.shared.time import business_date
 
 router = APIRouter(prefix="/admin", tags=["admin-attendance"])
 
@@ -278,11 +276,6 @@ async def get_discord_members(
 
 
 class AttendanceDiscordTestRequest(BaseModel):
-    template: DmTemplate = Field(
-        description="고정 문구 (즉시 DM 10종: 미입실·지각·휴식 복귀·1회 초과 첫 번째/두 번째부터·"
-        "하루 초과·참여 시간 절반 미만·조퇴 예정·결석 예정·중도 퇴실, 처리 결과 4종: 휴식 처리·"
-        "휴식 + 경고·경고 취소·정정 불필요, 정정 3종: 정정 처리·변경·취소, T62 ⑥·T63 ⑧)"
-    )
     student_id: uuid.UUID | None = Field(
         default=None, description="문구의 `{이름}`에 넣을 수강생 (없으면 운영진 이름)"
     )
@@ -302,17 +295,14 @@ async def send_discord_test(
     body: AttendanceDiscordTestRequest,
     admin: RosterManager,
     service: DiscordDep,
-    clock: Annotated[Clock, Depends(get_clock)],
 ) -> AttendanceDiscordTestResponse:
-    """고른 고정 문구에 그 기수 설정 기준 예시 값을 넣어 **요청한 운영진 본인**에게 `[시험]` DM을
-    보낸다(T31·T62 ⑥). 직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`, DM이 막혔으면
-    422 `discord_dm_blocked`."""
+    """연결 확인 문구를 **요청한 운영진 본인**에게 `[시험]` DM으로 보낸다(T31, 출결 DM 문구는
+    재설계 R-3에서 다시 만든다). 직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`,
+    DM이 막혔으면 422 `discord_dm_blocked`."""
     result = await service.send_test(
         cohort_id,
-        template=body.template,
         student_id=body.student_id,
         actor_id=admin.id,
-        today=business_date(clock.now()),
     )
     return AttendanceDiscordTestResponse(sent=result.sent, content=result.content)
 

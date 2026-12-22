@@ -10,21 +10,26 @@ from tortoise.exceptions import IntegrityError
 from tortoise.expressions import Q
 
 from app.contexts.attendance.domain.enums import (
+    HISTORY_GROUPS,
     ONCE_PER_DAY,
+    BreakEndReason,
     BreakKind,
-    CheckResult,
-    CheckStatus,
+    HistoryGroup,
     HistoryType,
+    WarningDecision,
 )
-from app.contexts.attendance.domain.history_check import CheckFilter, HistoryQuery, HistoryRecord
+from app.contexts.attendance.domain.history_record import HistoryQuery, HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
+from app.contexts.attendance.domain.schedule import DaySchedule, at_minute
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import (
     DayRecord,
+    DayTotals,
     HistoryDraft,
     IntervalRow,
     Presence,
     SlackRef,
+    break_calc,
 )
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
@@ -185,10 +190,11 @@ def _interval(row: AttendanceBreakModel) -> IntervalRow:
         start=_ref(row.start_message_ts, row.start_message_text),
         ended_at=row.ended_at,
         end=_ref(row.end_message_ts, row.end_message_text),
+        end_reason=BreakEndReason(row.end_reason) if row.end_reason else None,
         minutes=row.minutes,
-        over_limit_seq=row.over_limit_seq,
-        counted_as_break=row.counted_as_break,
-        warning_canceled=row.warning_canceled,
+        overflow_minutes=row.overflow_minutes,
+        over_limit_at=row.over_limit_at,
+        warning_decision=WarningDecision(row.warning_decision) if row.warning_decision else None,
     )
 
 
@@ -208,6 +214,7 @@ def presence_of(row: AttendancePresenceModel) -> Presence:
         last_event_at=row.last_event_at,
         away_since=row.away_since,
         away_message=_ref(row.away_message_ts, row.away_message_text),
+        away_kind=BreakKind(row.away_kind) if row.away_kind else None,
     )
 
 
@@ -216,8 +223,8 @@ INSERT INTO "attendance_presences" (
     "id", "cohort_id", "student_id", "online", "online_changed_at", "online_message_ts",
     "online_message_text", "camera_on", "camera_changed_at", "camera_message_ts",
     "camera_message_text", "ready_at", "last_event_at", "away_since", "away_message_ts",
-    "away_message_text", "created_at", "updated_at")
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now(), now())
+    "away_message_text", "away_kind", "created_at", "updated_at")
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, now(), now())
 ON CONFLICT ("student_id") DO UPDATE SET
     "cohort_id" = EXCLUDED."cohort_id",
     "online" = EXCLUDED."online",
@@ -233,50 +240,52 @@ ON CONFLICT ("student_id") DO UPDATE SET
     "away_since" = EXCLUDED."away_since",
     "away_message_ts" = EXCLUDED."away_message_ts",
     "away_message_text" = EXCLUDED."away_message_text",
+    "away_kind" = EXCLUDED."away_kind",
     "updated_at" = now()
 """
 
 _UPSERT_BREAK = """
 INSERT INTO "attendance_breaks" (
-    "id", "cohort_id", "student_id", "attend_date", "kind", "started_at", "ended_at", "minutes",
+    "id", "cohort_id", "student_id", "attend_date", "kind", "started_at", "ended_at",
+    "end_reason", "minutes", "overflow_minutes", "over_limit_at", "warning_decision",
     "start_message_ts", "start_message_text", "end_message_ts", "end_message_text",
-    "over_limit_seq", "counted_as_break", "created_at", "updated_at")
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), now())
+    "created_at", "updated_at")
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now(), now())
 ON CONFLICT ("id") DO UPDATE SET
     "ended_at" = EXCLUDED."ended_at",
+    "end_reason" = EXCLUDED."end_reason",
     "minutes" = EXCLUDED."minutes",
+    "overflow_minutes" = EXCLUDED."overflow_minutes",
+    "over_limit_at" = COALESCE("attendance_breaks"."over_limit_at", EXCLUDED."over_limit_at"),
+    -- 경고 결정은 처음 대기로만 넣고, 그 뒤는 운영진만 바꾼다
+    "warning_decision" = COALESCE(
+        "attendance_breaks"."warning_decision", EXCLUDED."warning_decision"),
     "end_message_ts" = EXCLUDED."end_message_ts",
     "end_message_text" = EXCLUDED."end_message_text",
-    -- 한 번 매긴 경고 순번은 운영진만 바꾼다(취소·다시 매기기, T61 ⑤)
-    "over_limit_seq" = CASE WHEN "attendance_breaks"."warning_canceled" THEN NULL
-        ELSE COALESCE("attendance_breaks"."over_limit_seq", EXCLUDED."over_limit_seq") END,
-    "counted_as_break" = "attendance_breaks"."counted_as_break" OR EXCLUDED."counted_as_break",
     "updated_at" = now()
 """
 
-# 조기 퇴실로 이어진 ZEP 퇴실 구간의 '제한 초과'(확인 대기)를 자동 확인하고 알림 고치기 예약 (T61 ⑥)
-_FOLLOW_EARLY_EXIT = """
-WITH done AS (
-    UPDATE "attendance_histories" SET
-        "check_status" = 'DONE',
-        "check_result" = 'EARLY_EXIT_FOLLOWED',
-        "checked_by_id" = NULL,
-        "checked_at" = $2,
-        "updated_at" = now()
-    WHERE "attendance_break_id" = $1 AND "type" = 'EXIT_OVER_LIMIT' AND "check_status" = 'PENDING'
-    RETURNING "id"
-)
-UPDATE "attendance_deliveries" SET
-    "update_due_at" = $2, "update_attempts" = 0, "update_error" = NULL
-WHERE "kind" = 'HISTORY_ALERT' AND "history_id" IN (SELECT "id" FROM done)
+_UPSERT_DAY_TOTALS = """
+INSERT INTO "attendance_days" (
+    "id", "cohort_id", "student_id", "attend_date", "daily_break_limit_minutes",
+    "break_minutes", "non_participation_minutes", "created_at", "updated_at")
+VALUES ($1, $2, $3, $4, $5, $6, $7, now(), now())
+ON CONFLICT ("student_id", "attend_date") DO UPDATE SET
+    "daily_break_limit_minutes" = EXCLUDED."daily_break_limit_minutes",
+    "break_minutes" = EXCLUDED."break_minutes",
+    "non_participation_minutes" = EXCLUDED."non_participation_minutes",
+    "updated_at" = now()
+WHERE ("attendance_days"."daily_break_limit_minutes", "attendance_days"."break_minutes",
+       "attendance_days"."non_participation_minutes")
+    IS DISTINCT FROM (EXCLUDED."daily_break_limit_minutes", EXCLUDED."break_minutes",
+       EXCLUDED."non_participation_minutes")
 """
 
 _INSERT_HISTORY = """
 INSERT INTO "attendance_histories" (
     "id", "cohort_id", "student_id", "attend_date", "type", "occurred_at",
-    "attendance_break_id", "message_ts", "message_text", "needs_check", "check_status",
-    "created_at", "updated_at")
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())
+    "attendance_break_id", "message_ts", "message_text", "created_at", "updated_at")
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), now())
 ON CONFLICT DO NOTHING
 RETURNING "id"
 """
@@ -304,8 +313,6 @@ async def _insert_history(
             h.break_id,
             h.message.ts if h.message else None,
             h.message.text if h.message else None,
-            h.needs_check,
-            CheckStatus.PENDING.value if h.needs_check else None,
         ],
     )
     return len(rows)
@@ -347,50 +354,24 @@ class TortoiseZepRecordStore:
         return [(c, s) for c, s in rows]
 
     async def day_record(
-        self,
-        student_id: uuid.UUID,
-        day: date,
-        *,
-        break_since: datetime | None,
-        exit_since: datetime | None,
+        self, student_id: uuid.UUID, schedule: DaySchedule, *, linked: bool, monitoring: bool
     ) -> DayRecord:
+        day = schedule.day
         rows = await AttendanceBreakModel.filter(student_id=student_id, attend_date=day)
-        closed = sum(
-            r.minutes
-            for r in rows
-            if r.ended_at is not None and (r.kind == BreakKind.CAMERA_OFF or r.counted_as_break)
-        )
-        absent = sum(r.minutes for r in rows if r.ended_at is not None)
-
-        def current(kind: BreakKind, since: datetime | None) -> IntervalRow | None:
-            if since is None:
-                return None
-            found = next((r for r in rows if r.kind == kind and r.started_at == since), None)
-            return _interval(found) if found is not None else None
-
-        month_over = await AttendanceBreakModel.filter(
-            student_id=student_id,
-            attend_date__gte=day.replace(day=1),
-            attend_date__lte=day,
-            over_limit_seq__isnull=False,
-        ).count()
+        closed = sum(r.minutes for r in rows if r.ended_at is not None)
+        open_row = next((r for r in rows if r.ended_at is None), None)
+        day_row = await AttendanceDayModel.get_or_none(student_id=student_id, attend_date=day)
+        entry_minute = day_row.hrd_entry_minute if day_row is not None else None
+        qr_entry = at_minute(day, entry_minute) if entry_minute is not None else None
         found = await AttendanceHistoryModel.filter(
-            student_id=student_id,
-            attend_date=day,
-            type__in=[*ONCE_PER_DAY, HistoryType.EXIT_OVER_LIMIT],
-        ).values_list("type", "attendance_break_id")
-        types = {str(t) for t, _ in found}
-        flagged = frozenset(
-            b for t, b in found if t == HistoryType.EXIT_OVER_LIMIT and b is not None
-        )
+            student_id=student_id, attend_date=day, type__in=list(ONCE_PER_DAY)
+        ).values_list("type", flat=True)
+        types = {str(t) for t in found}
         return DayRecord(
-            break_row=current(BreakKind.CAMERA_OFF, break_since),
-            exit_row=current(BreakKind.ZEP_EXIT, exit_since),
-            closed_break_minutes=closed,
-            closed_absent_minutes=absent,
-            month_over_count=month_over,
+            calc=break_calc(schedule, monitoring=monitoring, linked=linked, qr_entry=qr_entry),
+            open_row=_interval(open_row) if open_row is not None else None,
+            closed_minutes=closed,
             recorded=frozenset(t for t in ONCE_PER_DAY if t.value in types),
-            flagged_exits=flagged,
         )
 
     async def save_zep(
@@ -402,7 +383,7 @@ class TortoiseZepRecordStore:
         presence: Presence | None,
         breaks: Sequence[IntervalRow],
         histories: Sequence[HistoryDraft],
-        followed_exit: tuple[uuid.UUID, datetime] | None = None,
+        totals: DayTotals | None = None,
     ) -> set[uuid.UUID]:
         db = _db()
         if presence is None:
@@ -420,21 +401,34 @@ class TortoiseZepRecordStore:
                     b.kind.value,
                     b.started_at,
                     b.ended_at,
+                    b.end_reason.value if b.end_reason else None,
                     b.minutes,
+                    b.overflow_minutes,
+                    b.over_limit_at,
+                    b.warning_decision.value if b.warning_decision else None,
                     b.start.ts if b.start else None,
                     b.start.text if b.start else None,
                     b.end.ts if b.end else None,
                     b.end.text if b.end else None,
-                    b.over_limit_seq,
-                    b.counted_as_break,
+                ],
+            )
+        if totals is not None:
+            await db.execute_query(
+                _UPSERT_DAY_TOTALS,
+                [
+                    new_id(),
+                    cohort_id,
+                    student_id,
+                    day,
+                    totals.daily_break_limit_minutes,
+                    totals.break_minutes,
+                    totals.non_participation_minutes,
                 ],
             )
         inserted: set[uuid.UUID] = set()
         for h in histories:
             if await _insert_history(db, cohort_id, student_id, day, h):
                 inserted.add(h.id)
-        if followed_exit is not None:
-            await db.execute_query(_FOLLOW_EARLY_EXIT, [*followed_exit])
         return inserted
 
     @staticmethod
@@ -460,6 +454,7 @@ class TortoiseZepRecordStore:
                 p.away_since,
                 p.away_message.ts if p.away_message else None,
                 p.away_message.text if p.away_message else None,
+                p.away_kind.value if p.away_kind else None,
             ],
         )
 
@@ -474,17 +469,11 @@ def _history(row: AttendanceHistoryModel, interval: IntervalRow | None) -> Histo
         occurred_at=row.occurred_at,
         message=_ref(row.message_ts, row.message_text),
         interval=interval,
-        needs_check=row.needs_check,
-        check_status=CheckStatus(row.check_status) if row.check_status else None,
-        check_result=CheckResult(row.check_result) if row.check_result else None,
-        checked_by=row.checked_by_id,  # type: ignore[attr-defined]
-        checked_at=row.checked_at,
-        memo=row.memo,
     )
 
 
 async def _history_records(rows: Sequence[AttendanceHistoryModel]) -> list[HistoryRecord]:
-    """근거 구간을 IN 쿼리로 붙인다."""
+    """근거 휴식을 IN 쿼리로 붙인다."""
     ids = {r.attendance_break_id for r in rows if r.attendance_break_id}  # type: ignore[attr-defined]
     breaks = {b.id: _interval(b) for b in await AttendanceBreakModel.filter(id__in=ids)}
     return [
@@ -493,12 +482,8 @@ async def _history_records(rows: Sequence[AttendanceHistoryModel]) -> list[Histo
     ]
 
 
-def _check_filter(check: CheckFilter) -> Q:
-    if check == "pending":
-        return Q(check_status=CheckStatus.PENDING)
-    if check == "done":
-        return Q(check_status=CheckStatus.DONE)
-    return Q(needs_check=False)
+def _group_types(group: HistoryGroup) -> list[str]:
+    return [t.value for t, g in HISTORY_GROUPS.items() if g is group]
 
 
 class TortoiseHistoryStore:
@@ -518,8 +503,8 @@ class TortoiseHistoryStore:
         self, cohort_id: uuid.UUID, query: HistoryQuery
     ) -> list[HistoryRecord]:
         rows = self._base(cohort_id, query)
-        if query.check is not None:
-            rows = rows.filter(_check_filter(query.check))
+        if query.group is not None:
+            rows = rows.filter(type__in=_group_types(query.group))
         if query.before is not None:
             cursor = await AttendanceHistoryModel.get_or_none(id=query.before, cohort_id=cohort_id)
             if cursor is not None:
@@ -532,10 +517,12 @@ class TortoiseHistoryStore:
 
     async def count_histories(
         self, cohort_id: uuid.UUID, query: HistoryQuery
-    ) -> dict[CheckFilter, int]:
-        base = self._base(cohort_id, query)
-        checks: tuple[CheckFilter, ...] = ("pending", "done", "reference")
-        return {c: await base.filter(_check_filter(c)).count() for c in checks}
+    ) -> dict[HistoryGroup, int]:
+        rows = await self._base(cohort_id, query).values_list("type", flat=True)
+        counts = dict.fromkeys(HistoryGroup, 0)
+        for t in rows:
+            counts[HISTORY_GROUPS[HistoryType(t)]] += 1
+        return counts
 
     async def get_history(
         self, cohort_id: uuid.UUID, history_id: uuid.UUID, *, lock: bool = False
@@ -561,9 +548,3 @@ class TortoiseHistoryStore:
     async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
         rows = await AttendanceBreakModel.filter(student_id=student_id, attend_date=day)
         return [_interval(r) for r in rows]
-
-    async def ready_at(self, student_id: uuid.UUID, day: date) -> datetime | None:
-        row = await AttendanceHistoryModel.get_or_none(
-            student_id=student_id, attend_date=day, type=HistoryType.READY
-        )
-        return row.occurred_at if row is not None else None

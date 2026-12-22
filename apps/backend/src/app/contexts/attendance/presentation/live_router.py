@@ -75,7 +75,9 @@ class LiveScheduleResponse(BaseModel):
 
     watch_start: str = Field(description="감시 시작 (일정 시작 1시간 전)")
     start: str = Field(description="수업 시작")
-    zep_late_from: str = Field(description="ZEP 입실 마감: 이 시각부터 ZEP 입실 지연·미입실")
+    zep_late_from: str = Field(
+        description="ZEP 입실 점검: 이 시각부터 ZEP 미입실 (정상 입실 마감 + 1분, T80)"
+    )
     late_entry_from: str = Field(description="HRD 지각: 이 시각부터 지각")
     lunch_start: str
     lunch_end: str
@@ -90,7 +92,7 @@ class LiveScheduleResponse(BaseModel):
         return cls(
             watch_start=_label(d, s.watch_start),
             start=_label(d, s.start),
-            zep_late_from=_label(d, s.zep_late_from),
+            zep_late_from=_label(d, s.zep_check_at),
             late_entry_from=_label(d, s.late_entry_from),
             lunch_start=_label(d, s.lunch_start),
             lunch_end=_label(d, s.lunch_end),
@@ -125,18 +127,18 @@ class LiveSummaryResponse(BaseModel):
     total: int = Field(description="수강 중 수강생 (일시 감시 제외 포함)")
     monitored: int = Field(description="감시 대상 (일시 감시 제외 빼고)")
     ready: int = Field(description="오늘 수강 준비 완료")
-    on_break_camera: int = Field(description="휴식 중 (카메라 OFF)")
-    on_break_zep: int = Field(description="ZEP 중도 퇴실")
+    on_break_camera: int = Field(description="휴식 중 (ZEP 접속, 카메라 OFF)")
+    on_break_zep: int = Field(description="휴식 중 (ZEP 퇴장)")
     absent: int = Field(description="미입실 (ZEP 입실 마감 지남)")
     hrd_entered: int = Field(description="HRD-Net 입실")
     hrd_exited: int = Field(description="HRD-Net 퇴실")
-    pending_today: int = Field(description="확인 필요 (오늘)")
-    pending_past: int = Field(description="확인 필요 (지난 날)")
+    pending_today: int = Field(description="1회 휴식 초과 경고 결정 대기 (오늘)")
+    pending_past: int = Field(description="1회 휴식 초과 경고 결정 대기 (이번 달 지난 날)")
 
 
 class LiveNotesResponse(BaseModel):
-    month_break_warnings: int = Field(description="이번 달 휴식 경고 수 (취소 제외)")
-    pending_checks: int = Field(description="확인 필요 히스토리 수 (날짜 무관)")
+    month_break_warnings: int = Field(description="이번 달 휴식 경고 수 (경고 처리한 1회 초과)")
+    pending_checks: int = Field(description="경고 결정 대기 1회 휴식 초과 수 (이번 달)")
     nickname_missing: bool = Field(description="ZEP 닉네임이 없음")
     duplicate_name: bool = Field(description="동명이인이라 닉네임 확인 필요")
     discord_missing: bool = Field(description="수강생 DM을 쓰는데 Discord 사용자 ID가 없음")
@@ -164,9 +166,9 @@ class LiveStudentResponse(BaseModel):
     hrd_exit_time: str | None = Field(description="HRD-Net 퇴실 HH:MM")
     zep_entered_at: datetime | None = Field(description="오늘 처음 ZEP 입실")
     ready_at: datetime | None = Field(description="오늘 처음 ZEP 입실 + 카메라 ON")
-    break_minutes: int = Field(description="오늘 휴식 분")
-    break_limit_minutes: int = Field(description="오늘 하루 휴식 제한 분")
-    break_since: datetime | None = Field(description="진행 중 카메라 OFF 시작")
+    break_minutes: int = Field(description="오늘 휴식 분 (퇴장·카메라 OFF, 수업 시간 안)")
+    break_limit_minutes: int = Field(description="오늘 1일 휴식 제한 분 (HRD QR 입실 기준)")
+    break_since: datetime | None = Field(description="진행 중 휴식 시작")
     notes: LiveNotesResponse
     paused_from: date | None
     paused_until: date | None
