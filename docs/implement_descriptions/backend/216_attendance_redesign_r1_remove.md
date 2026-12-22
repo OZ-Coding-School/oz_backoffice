@@ -1,6 +1,6 @@
 # 216. 출결 재설계 R-1: 정정·확인 처리·아침 요약·퇴실 마감 걷어내기
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #366
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §1·§5·§6 R-1, `attendance_backend.md` AT-15
 - 이전 기록: [215 출결 아침 요약 대상 인원 이름 5명까지](215_attendance_summary_name_cap.md)
