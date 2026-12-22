@@ -1,14 +1,13 @@
 """출결 관리 작업 (decisions T49).
 
 - `attendance.hrd.poll`: 5분마다 진행 중 기수의 감시일 HRD 출결을 일자 행에 반영.
-- `attendance.hrd.recheck`: 매일 06:00 KST 전날과 반영 대기 출결 정정이 있는 날짜를 다시 받음.
-  지난 날을 받으면 이어서 하루 마감 히스토리를 만들고(AT-11, T55) 출결 정정과 비교한다.
-  끝나면 처음 요청 뒤 30일이 지난 반영 대기 정정을 '미반영'으로 둔다(AT-12b, T56·T57).
+- `attendance.hrd.recheck`: 매일 06:00 KST 전날을 다시 받고 이어서 하루 마감 히스토리를 만든다
+  (AT-11, T55). 출결 정정 비교·30일 미반영은 출결 재설계에서 없앴다(T82 ①, R-1).
 - `attendance.tick`: 매분 감시 제외 정리와 다음 확인 시각 처리(AT-11, T53 ⑥). 끝나면 발송을 깨운다.
 - `attendance.deliveries.send`: 매분(그리고 ZEP 수신·화면 처리 직후) Slack 운영진 즉시 알림
-  발송, 아침 요약 발송(AT-13b-2), 보낸 메시지 고치기(AT-13a, T58). Slack 설정이 없으면 건너뛴다.
-- `attendance.summary.enqueue`: 매일 08:00 KST 아침 요약을 큐에 넣고 발송을 깨운다(T59 ①).
-HRD 설정이 없으면 조회는 건너뛴다(30일 미반영 처리는 한다). 기수마다 따로 처리하고 실패한 기수는
+  발송, 보낸 메시지 고치기(AT-13a, T58). Slack 설정이 없으면 건너뛴다. 08:00 아침 요약은
+  없앴다(T81 ⑧, R-1).
+HRD 설정이 없으면 조회는 건너뛴다. 기수마다 따로 처리하고 실패한 기수는
 로그만 남긴다(개인정보 없이 건수).
 """
 
@@ -18,7 +17,7 @@ import uuid
 import httpx
 
 from app.composition.attendance_cohorts import AttendanceCohortsComposer
-from app.contexts.attendance.application.alert_sender import AlertSender, SummaryPlanner
+from app.contexts.attendance.application.alert_sender import AlertSender
 from app.contexts.attendance.application.attendance_tick import AttendanceTickService
 from app.contexts.attendance.application.hrd_sync import HrdAttendanceSyncService, HrdSyncResult
 from app.contexts.attendance.application.student_dm_sender import NoEntryPlanner, StudentDmSender
@@ -32,7 +31,6 @@ from app.contexts.attendance.infrastructure.messaging import (
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseAttendanceSettingsRepository,
-    TortoiseCorrectionStore,
     TortoiseDayHistoryStore,
     TortoiseHistoryStore,
     TortoiseZepRecordStore,
@@ -52,7 +50,6 @@ from app.workers.broker import broker
 logger = logging.getLogger(__name__)
 
 DAILY_0600_KST = {"cron": "0 6 * * *", "cron_offset": "Asia/Seoul"}
-DAILY_0800_KST = {"cron": "0 8 * * *", "cron_offset": "Asia/Seoul"}
 EVERY_5_MINUTES = {"cron": "*/5 * * * *"}
 EVERY_MINUTE = {"cron": "* * * * *"}
 
@@ -66,7 +63,6 @@ def _sync_service(http: httpx.AsyncClient) -> HrdAttendanceSyncService:
         settings=TortoiseAttendanceSettingsRepository(),
         store=TortoiseAttendanceRecordStore(),
         histories=TortoiseDayHistoryStore(),
-        corrections=TortoiseCorrectionStore(),
         source=source,
         audit=audit,
         clock=clock,
@@ -80,10 +76,9 @@ def _log_results(label: str, results: dict[uuid.UUID, list[HrdSyncResult] | str]
             logger.warning("HRD %s 실패 (기수 %s): %s", label, cohort_id, result)
             continue
         for r in result:
-            if r.created or r.updated or r.unlinked or r.closed or r.reflected:
+            if r.created or r.updated or r.unlinked or r.closed:
                 logger.info(
-                    "HRD %s (기수 %s, %s): 행 %d, 새로 %d, 바뀜 %d, 연결 안 됨 %d, 마감 %d, "
-                    "정정 반영 %d",
+                    "HRD %s (기수 %s, %s): 행 %d, 새로 %d, 바뀜 %d, 연결 안 됨 %d, 마감 %d",
                     label,
                     cohort_id,
                     r.day,
@@ -92,7 +87,6 @@ def _log_results(label: str, results: dict[uuid.UUID, list[HrdSyncResult] | str]
                     r.updated,
                     r.unlinked,
                     r.closed,
-                    r.reflected,
                 )
 
 
@@ -112,11 +106,10 @@ async def poll_hrd_attendance() -> None:
 async def recheck_hrd_attendance() -> None:
     async with httpx.AsyncClient() as http:
         service = _sync_service(http)
+        if not service.configured:
+            return
         results = await service.recheck_daily()
-        expired = await service.expire_corrections()
     _log_results("재조회", results)
-    if expired:
-        logger.info("출결 정정 미반영 처리: %d건", expired)
 
 
 @broker.task(task_name="attendance.tick", schedule=[EVERY_MINUTE])
@@ -193,7 +186,6 @@ async def _send_student_dms(http: httpx.AsyncClient) -> None:
         deliveries=TortoiseDeliveryStore(),
         histories=TortoiseHistoryStore(),
         day_histories=TortoiseDayHistoryStore(),
-        corrections=TortoiseCorrectionStore(),
         settings=TortoiseAttendanceSettingsRepository(),
         directory=AttendanceCohortsComposer(
             AuditRecorder(TortoiseAuditLogRepository(), clock), clock
@@ -228,39 +220,15 @@ async def send_attendance_deliveries() -> None:
             frontend_base_url=settings.frontend_base_url,
         )
         summary = await sender.run()
-    if (
-        summary.results
-        or summary.summaries
-        or summary.expired
-        or summary.updated
-        or summary.update_failed
-    ):
+    if summary.results or summary.expired or summary.updated or summary.update_failed:
         logger.info(
-            "출결 Slack 알림: 큐 %d, 결과 %s, 아침 요약 %s, 전달 불명 %d, 고침 %d, 고치기 실패 %d",
+            "출결 Slack 알림: 큐 %d, 결과 %s, 전달 불명 %d, 고침 %d, 고치기 실패 %d",
             summary.enqueued,
             summary.results,
-            summary.summaries,
             summary.expired,
             summary.updated,
             summary.update_failed,
         )
-
-
-@broker.task(task_name="attendance.summary.enqueue", schedule=[DAILY_0800_KST])
-async def enqueue_attendance_summaries() -> None:
-    clock = SystemClock()
-    planner = SummaryPlanner(
-        deliveries=TortoiseDeliveryStore(),
-        settings=TortoiseAttendanceSettingsRepository(),
-        directory=AttendanceCohortsComposer(
-            AuditRecorder(TortoiseAuditLogRepository(), clock), clock
-        ),
-        clock=clock,
-    )
-    enqueued = await planner.enqueue_daily()
-    logger.info("출결 아침 요약: 큐 %d", enqueued)
-    if enqueued:
-        await send_attendance_deliveries.kiq()
 
 
 class TaskiqAlertKicker:

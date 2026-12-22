@@ -10,7 +10,7 @@
 
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from app.contexts.attendance.domain.enums import DeliveryStatus, DmKind
 
@@ -37,17 +37,6 @@ class AlertJob:
 
 
 @dataclass(frozen=True, slots=True)
-class SummaryJob:
-    """보내려고 잡은 아침 요약 한 건 (AT-13b-2). 기록은 즉시 알림과 같이 `claimed_at`으로."""
-
-    id: str
-    cohort_id: uuid.UUID
-    day: date  # 요약할 날 (전날)
-    attempts: int
-    claimed_at: datetime
-
-
-@dataclass(frozen=True, slots=True)
 class DmJob:
     """보내려고 잡은 수강생 DM 한 건 (AT-13c-2a, T62). 기록은 즉시 알림과 같이 `claimed_at`으로."""
 
@@ -61,8 +50,6 @@ class DmJob:
     expires_at: datetime | None
     attempts: int
     claimed_at: datetime
-    values: tuple[tuple[str, str], ...] = ()  # 만들 때 정한 문구 값 (처리 결과·정정)
-    correction_id: uuid.UUID | None = None  # 출결 정정 DM
 
 
 @dataclass(frozen=True, slots=True)

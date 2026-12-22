@@ -48,15 +48,7 @@ import {
   type AttendanceSettingsFields,
   type DmTemplate,
 } from "../api";
-import {
-  addMinutes,
-  checkoutOptions,
-  settingsFields,
-  settingsForm,
-  settingsSchema,
-  timesValid,
-  type SettingsForm,
-} from "../form";
+import { settingsFields, settingsForm, settingsSchema, timesValid, type SettingsForm } from "../form";
 import { DM_TEMPLATES, WEEKDAYS, errorMessage } from "../labels";
 import { ChangesSheet } from "./changes-sheet";
 import { ChannelPicker } from "./channel-picker";
@@ -68,9 +60,6 @@ const FORM_ID = "attendance-settings-form";
 const HELP = {
   classTime: "HRD-Net 기준과 같아요. 시작 10분 뒤까지 정상 입실, 종료 10분 전부터 정상 퇴실이에요.",
   lunch: "점심시간은 휴식·훈련 시간 계산에서 빠져요.",
-  checkout: "수업 종료 뒤 이 시각까지 ZEP에서 나가지 않으면 '늦은 퇴실'로 남겨요.",
-  zepGrace:
-    "HRD 입실 마감(시작 + 10분) 뒤 이 시간 안에 ZEP 입실과 카메라 ON이 없으면 'ZEP 입실 지연'으로 남겨요. 0분이면 HRD 입실 마감과 같아요.",
   breakLimit: "카메라를 끈 한 번의 시간이 이 시간을 넘으면 '1회 휴식 초과'예요.",
   dailyBreak: "소정 훈련 시간에 맞춰 규정대로 계산돼요. 지각한 날은 입실 완료 뒤 시간으로 다시 계산해요.",
   closedDays: "수업 요일이어도 휴강일에는 출결을 기록하거나 알리지 않아요.",
@@ -248,7 +237,6 @@ function SettingsEditor({
             exit={values.exit}
             lunchStart={values.lunchStart}
             lunchEnd={values.lunchEnd}
-            lateGrace={values.lateGrace}
             breakLimit={Number(values.breakLimit)}
             stale={stale}
           />
@@ -335,7 +323,6 @@ type TimeField = "entry" | "exit" | "lunchStart" | "lunchEnd";
 function ScheduleCard({ form, previewError }: { form: UseFormReturn<SettingsForm>; previewError: string | null }) {
   const errors = form.formState.errors;
   const timeError = (a: TimeField, b: TimeField) => errors[a]?.message ?? errors[b]?.message;
-  const exit = useWatch({ control: form.control, name: "exit" });
   return (
     <SectionCard rows icon={CalendarClock} title="수업 일정" description="출결을 보는 요일과 하루 시간이에요.">
       <Row title="수업 요일" error={errors.classDays?.message}>
@@ -380,26 +367,6 @@ function ScheduleCard({ form, previewError }: { form: UseFormReturn<SettingsForm
         <span className="text-muted-foreground">~</span>
         <TimeInput form={form} name="lunchEnd" label="점심 끝" />
       </Row>
-      <Row title="퇴실 마감" help={HELP.checkout}>
-        <Controller
-          control={form.control}
-          name="checkoutDeadline"
-          render={({ field }) => (
-            <Select value={String(field.value)} onValueChange={(v) => field.onChange(Number(v))}>
-              <SelectTrigger aria-label="퇴실 마감" className="w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {checkoutOptions(field.value).map((m) => (
-                  <SelectItem key={m} value={String(m)}>
-                    종료 후 {m}분 · {/^\d\d:\d\d$/.test(exit) ? addMinutes(exit, m) : "-"}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        />
-      </Row>
     </SectionCard>
   );
 }
@@ -415,17 +382,6 @@ function BreakCard({
 }) {
   return (
     <SectionCard rows icon={Coffee} title="ZEP·휴식 기준" description="ZEP 입실과 카메라 OFF를 보는 기준이에요.">
-      <Row title="ZEP 미입실 유예" help={HELP.zepGrace} error={form.formState.errors.lateGrace?.message}>
-        <Input
-          type="number"
-          aria-label="ZEP 미입실 유예"
-          min={0}
-          max={600}
-          className="w-20 text-right tabular-nums"
-          {...form.register("lateGrace", { valueAsNumber: true })}
-        />
-        <span className="text-body-sm text-muted-foreground">분</span>
-      </Row>
       <Row title="1회 휴식 제한" help={HELP.breakLimit}>
         <Controller
           control={form.control}

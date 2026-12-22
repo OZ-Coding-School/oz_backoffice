@@ -10,11 +10,9 @@ from httpx import AsyncClient
 from app.cli import create_super_admin
 from app.contexts.academy.domain.entities import Cohort, Student
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
-from app.contexts.attendance.domain.correction import CorrectionStatus
 from app.contexts.attendance.domain.enums import BreakKind, HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow
-from app.contexts.attendance.infrastructure.models import AttendanceCorrectionModel
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseZepRecordStore,
@@ -83,20 +81,6 @@ async def _hrd(cohort: Cohort, student: Student, day: date, values: HrdDayValues
     )
 
 
-async def _correction(cohort: Cohort, student: Student, day: date, status: str) -> None:
-    await AttendanceCorrectionModel.create(
-        cohort_id=cohort.id,
-        student_id=student.id,
-        attend_date=day,
-        status=status,
-        requested_codes=["03"],
-        reason="사유",
-        requested_at=kst(9, 0, day + timedelta(days=1)),
-        reflected_at=kst(9, 0, day + timedelta(days=2)) if status == "REFLECTED" else None,
-        reflected_hrd_status_code="03" if status == "REFLECTED" else None,
-    )
-
-
 async def _setup(cohort: Cohort) -> tuple[Student, IntervalRow, IntervalRow]:
     kim = make_student(cohort_id=cohort.id, name="김수강")
     kim.hrd_trainee_id = "T1"
@@ -144,8 +128,6 @@ async def _setup(cohort: Cohort) -> tuple[Student, IntervalRow, IntervalRow]:
     await _hrd(cohort, kim, date(2026, 12, 15), HrdDayValues(615, 1130, "02", "지각"))
     await _hrd(cohort, kim, wed, HrdDayValues(596, 1130, "01", "출석"))
     await _hrd(cohort, kim, DAY, HrdDayValues(596, None, "01", "출석"))
-    await _correction(cohort, kim, date(2026, 12, 15), CorrectionStatus.PENDING)
-    await _correction(cohort, kim, date(2026, 12, 9), CorrectionStatus.REFLECTED)
     return kim, camera, away
 
 
@@ -176,8 +158,6 @@ async def test_student_month(app: FastAPI, client: AsyncClient, settings: Settin
         "entry_time": "10:15",
         "exit_time": "18:50",
     }
-    assert days["2026-12-15"]["correction"] == "PENDING"
-    assert days["2026-12-09"]["correction"] == "REFLECTED"
     assert days["2026-12-17"]["pending_checks"] == 2
     assert days["2026-12-18"]["hrd"] is None
     assert body["summary"] == {
@@ -193,14 +173,12 @@ async def test_student_month(app: FastAPI, client: AsyncClient, settings: Settin
         "break_average_minutes": 43,  # (20 + 65) / 2 반올림
         "break_max_minutes": 65,
         "break_limit_minutes": 80,
-        "corrections_pending": 1,
-        "corrections_reflected": 1,
     }
-    assert body["viewer"] == {"can_check": False, "can_correct": False}
+    assert body["viewer"] == {"can_check": False}
 
     admin = await create_super_admin("boss@nextrunners.co.kr", settings=settings)
     admin_view = await client.get(url(cohort, kim.id), headers=bearer(settings, admin.user))
-    assert admin_view.json()["viewer"] == {"can_check": True, "can_correct": True}
+    assert admin_view.json()["viewer"] == {"can_check": True}
 
     november = await client.get(url(cohort, kim.id), headers=reader, params={"month": "2026-11"})
     nov = november.json()

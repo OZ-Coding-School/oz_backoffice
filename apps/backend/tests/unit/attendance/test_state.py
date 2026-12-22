@@ -448,10 +448,11 @@ def test_exit_outside_class_is_exit() -> None:
     assert H.MID_EXIT not in d.types()
 
 
-def test_exit_after_checkout_deadline_has_no_history() -> None:
+def test_exit_until_midnight_is_recorded() -> None:
+    """T80: 퇴실 마감을 없애 그날 끝까지 퇴장을 기록한다."""
     d = Day().ready()
-    d.ev(EXIT, kst(19, 51))
-    assert H.EXIT not in d.types()
+    d.ev(EXIT, kst(23, 50))
+    assert H.EXIT in d.types()
 
 
 # ---------------------------------------------------------------- 수업 종료

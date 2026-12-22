@@ -1,11 +1,9 @@
-"""출결 히스토리 조회·확인 API (decisions T53·T54 ④·T56, 계획 AT-12a).
+"""출결 히스토리 조회 API (decisions T53·T54 ④·T56, 계획 AT-12a).
 
 GET  /admin/cohorts/{cohort_id}/attendance/histories                    목록 (monitor.read)
 GET  /admin/cohorts/{cohort_id}/attendance/histories/{history_id}       단건 (monitor.read)
-GET  …/histories/{history_id}은 처리 이력(감사 로그)을 함께 준다 (T70 ⑥).
-POST /admin/cohorts/{cohort_id}/attendance/histories/{history_id}/check
-     조치 없음 · 휴식으로 처리(+ 경고 1회) · 경고 취소 + 사유, 다시 고르기 허용
-     (monitor.manage, T60·T61·T70)
+
+히스토리 처리(`…/check`)와 처리 이력은 출결 재설계에서 없앴다(T82 ②, R-1).
 """
 
 import uuid
@@ -16,67 +14,31 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from app.contexts.access.presentation.dependencies import require_permission
-from app.contexts.attendance.application.alert_sender import AlertKicker
-from app.contexts.attendance.application.history import AuditReader
-from app.contexts.attendance.application.history_check import (
-    HistoryCheckService,
-    HistoryDetail,
+from app.contexts.attendance.application.history_query import (
     HistoryDirectory,
+    HistoryQueryService,
     HistoryView,
-    ProcessKind,
 )
-from app.contexts.attendance.domain.enums import (
-    BreakKind,
-    CheckAction,
-    CheckResult,
-    CheckStatus,
-    HistoryType,
-)
-from app.contexts.attendance.domain.history_check import (
-    MEMO_MAX_LENGTH,
-    CheckFilter,
-    HistoryQuery,
-)
-from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
-from app.contexts.attendance.infrastructure.repositories import (
-    TortoiseAttendanceSettingsRepository,
-    TortoiseDayHistoryStore,
-    TortoiseHistoryStore,
-)
-from app.contexts.audit.application.recorder import AuditRecorder
+from app.contexts.attendance.domain.enums import BreakKind, CheckResult, CheckStatus, HistoryType
+from app.contexts.attendance.domain.history_check import CheckFilter, HistoryQuery
+from app.contexts.attendance.infrastructure.repositories import TortoiseHistoryStore
 from app.contexts.identity.domain.entities import User
-from app.core.clock import Clock
-from app.core.dependencies import get_clock
-from app.core.uow import UnitOfWork
 
 router = APIRouter(prefix="/admin", tags=["admin-attendance"])
 
 MonitorReader = Annotated[
     User, Depends(require_permission("attendance.monitor.read", cohort_param="cohort_id"))
 ]
-MonitorManager = Annotated[
-    User, Depends(require_permission("attendance.monitor.manage", cohort_param="cohort_id"))
-]
 
 
-def get_history_service(
-    request: Request, clock: Annotated[Clock, Depends(get_clock)]
-) -> HistoryCheckService:
-    return HistoryCheckService(
+def get_history_service(request: Request) -> HistoryQueryService:
+    return HistoryQueryService(
         histories=TortoiseHistoryStore(),
-        day_histories=TortoiseDayHistoryStore(),
-        settings=TortoiseAttendanceSettingsRepository(),
         directory=cast("HistoryDirectory", request.app.state.attendance_cohorts),
-        deliveries=TortoiseDeliveryStore(),
-        alerts=cast("AlertKicker", request.app.state.attendance_alerts),
-        audit=cast("AuditRecorder", request.app.state.audit_recorder),
-        audit_reader=cast("AuditReader", request.app.state.audit_queries),
-        clock=clock,
-        uow=UnitOfWork(),
     )
 
 
-ServiceDep = Annotated[HistoryCheckService, Depends(get_history_service)]
+ServiceDep = Annotated[HistoryQueryService, Depends(get_history_service)]
 
 
 class HistoryIntervalResponse(BaseModel):
@@ -107,31 +69,15 @@ class HistoryResponse(BaseModel):
     check_status: CheckStatus | None
     check_result: CheckResult | None = Field(
         description=(
-            "NO_CORRECTION 조치 없음 · BREAK_TREATED 휴식으로 처리 · WARNING_CANCELED 경고 취소 · "
-            "CORRECTION_REQUESTED 출결 정정 완료 · EARLY_EXIT_FOLLOWED 조기 퇴실로 이어짐"
+            "예전 처리 결과 (처리 기능은 T82로 없앰, R-2에서 칸 정리): NO_CORRECTION 조치 없음 · "
+            "BREAK_TREATED 휴식으로 처리 · WARNING_CANCELED 경고 취소 · "
+            "EARLY_EXIT_FOLLOWED 조기 퇴실로 이어짐"
         )
     )
     checked_by_id: uuid.UUID | None
     checked_by_name: str | None
     checked_at: datetime | None
     memo: str | None
-    correction_id: uuid.UUID | None = Field(description="묶인 출결 정정 기록 (출결 정정 완료일 때)")
-
-
-class ProcessEntryResponse(BaseModel):
-    kind: ProcessKind = Field(
-        description="CHECK 히스토리 처리 · CORRECTION_CREATE 출결 정정 완료 · "
-        "CORRECTION_UPDATE 출결 정정 수정"
-    )
-    at: datetime
-    actor_name: str | None
-    result: CheckResult | None = Field(description="히스토리 처리 결과 (CHECK만)")
-    warning: bool = Field(description="휴식으로 처리 + 경고 1회")
-    memo: str | None = Field(description="처리 사유 (정정은 정정 사유)")
-
-
-class HistoryDetailResponse(HistoryResponse):
-    process: list[ProcessEntryResponse] = Field(description="처리 이력, 최신순")
 
 
 class HistoryCounts(BaseModel):
@@ -144,20 +90,6 @@ class HistoryPageResponse(BaseModel):
     items: list[HistoryResponse]
     counts: HistoryCounts = Field(description="확인 상태 조건만 빼고 같은 조건의 건수")
     next_cursor: uuid.UUID | None
-
-
-class HistoryCheckRequest(BaseModel):
-    action: CheckAction = Field(
-        description=(
-            "NO_ACTION 조치 없음(ZEP 퇴실 구간은 휴식에 넣지 않음, 1회 휴식 초과는 경고 유지) · "
-            "BREAK 휴식으로 처리(ZEP 퇴실 구간이 있고 돌아온 뒤만) · "
-            "CANCEL_WARNING 경고 취소(1회 휴식 초과만)"
-        )
-    )
-    warning: bool = Field(default=False, description="휴식으로 처리 + 경고 1회 (BREAK만)")
-    memo: str = Field(
-        min_length=1, max_length=MEMO_MAX_LENGTH, description="처리 사유 (필수, T58 ⑤)"
-    )
 
 
 def history_response(view: HistoryView) -> HistoryResponse:
@@ -190,7 +122,6 @@ def history_response(view: HistoryView) -> HistoryResponse:
         checked_by_name=view.checked_by_name,
         checked_at=r.checked_at,
         memo=r.memo,
-        correction_id=r.correction_id,
     )
 
 
@@ -226,50 +157,11 @@ async def list_histories(
     )
 
 
-def detail_response(detail: HistoryDetail) -> HistoryDetailResponse:
-    return HistoryDetailResponse(
-        **history_response(detail.view).model_dump(),
-        process=[
-            ProcessEntryResponse(
-                kind=e.kind,
-                at=e.at,
-                actor_name=e.actor_name,
-                result=e.result,
-                warning=e.warning,
-                memo=e.memo,
-            )
-            for e in detail.process
-        ],
-    )
-
-
 @router.get(
     "/cohorts/{cohort_id}/attendance/histories/{history_id}",
-    response_model=HistoryDetailResponse,
+    response_model=HistoryResponse,
 )
 async def get_history(
     cohort_id: uuid.UUID, history_id: uuid.UUID, _: MonitorReader, service: ServiceDep
-) -> HistoryDetailResponse:
-    return detail_response(await service.detail(cohort_id, history_id))
-
-
-@router.post(
-    "/cohorts/{cohort_id}/attendance/histories/{history_id}/check",
-    response_model=HistoryDetailResponse,
-)
-async def check_history(
-    cohort_id: uuid.UUID,
-    history_id: uuid.UUID,
-    body: HistoryCheckRequest,
-    admin: MonitorManager,
-    service: ServiceDep,
-) -> HistoryDetailResponse:
-    detail = await service.check(
-        cohort_id,
-        history_id,
-        memo=body.memo,
-        action=body.action,
-        warning=body.warning,
-        actor_id=admin.id,
-    )
-    return detail_response(detail)
+) -> HistoryResponse:
+    return history_response(await service.get(cohort_id, history_id))

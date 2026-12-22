@@ -37,7 +37,6 @@ const GUIDE = {
   late_entry_from_time: "10:11",
   late_cutoff_time: "14:55",
   normal_checkout_from_time: "18:40",
-  checkout_deadline_time: "19:50",
   training_minutes: 470,
   daily_break_limit_minutes: 80,
 };
@@ -54,8 +53,6 @@ const SETTINGS = {
   class_days: [1, 2, 3, 4, 5],
   entry_time: "10:00",
   exit_time: "18:50",
-  late_grace_minutes: 10,
-  checkout_deadline_minutes: 60,
   lunch_start_time: "11:50",
   lunch_end_time: "12:50",
   closed_days: [],

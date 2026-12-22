@@ -61,13 +61,13 @@ def nine_to_six(**values: object) -> DaySchedule:
 
 
 def test_day_schedule_defaults() -> None:
-    day = DaySchedule.of(settings(), DAY)  # 10:00~18:50, 점심 11:50~12:50, 유예 10분, 마감 +60
+    day = DaySchedule.of(settings(), DAY)  # 10:00~18:50, 점심 11:50~12:50
     assert (day.start, day.end) == (kst(10), kst(18, 50))
     assert day.watch_start == kst(9)
     assert day.zep_grace_deadline == kst(10, 10)
     assert day.late_entry_from == kst(10, 11)
     assert day.normal_checkout_from == kst(18, 40)
-    assert day.checkout_deadline == kst(19, 50)
+    assert day.day_end == datetime(2026, 12, 11, tzinfo=KST)  # 23:59:59까지 QR 퇴실 정상
     assert day.break_limit == m(20)
     assert day.segments() == ((kst(10), kst(11, 50)), (kst(12, 50), kst(18, 50)))
     assert day.training_time == m(470)
@@ -175,14 +175,13 @@ def test_daily_break_allowance_rounds_training_hours() -> None:
 
 # ---------------------------------------------------------------- 설정 화면 '하루 흐름'
 def test_day_guide_defaults() -> None:
-    """기본 10:00~18:50, 점심 11:50~12:50, ZEP 유예 10분, 퇴실 마감 종료 + 60분."""
+    """기본 10:00~18:50, 점심 11:50~12:50."""
     g = DayGuide.of(settings())
     assert g.watch_start_minute == 9 * 60
     assert g.zep_late_from_minute == 10 * 60 + 11
     assert g.late_entry_from_minute == 10 * 60 + 11
     assert g.late_cutoff_minute == 14 * 60 + 55
     assert g.normal_checkout_from_minute == 18 * 60 + 40
-    assert g.checkout_deadline_minute == 19 * 60 + 50
     assert g.training_minutes == 470
     assert g.daily_break_limit_minutes == 80  # 7시간 50분 → 8시간 반올림
 
@@ -194,24 +193,19 @@ def test_day_guide_lunch_pulls_cutoff_and_edges() -> None:
             exit_minute=18 * 60,
             lunch_start_minute=13 * 60 + 40,
             lunch_end_minute=14 * 60 + 40,
-            late_grace_minutes=0,
-            checkout_deadline_minutes=0,
         )
     )
     assert g.late_cutoff_minute == 13 * 60  # 딱 맞으면 점심 시작 앞으로 당김
-    # 유예 0분이면 ZEP 입실 마감은 HRD 입실 QR 마감과 같다 (T73)
+    # ZEP 입실 마감은 HRD 입실 QR 마감과 같다 (T80)
     assert g.zep_late_from_minute == g.late_entry_from_minute == 9 * 60 + 11
-    assert g.checkout_deadline_minute == 18 * 60
     assert g.training_minutes == 480
     assert g.daily_break_limit_minutes == 80
 
-    late = DayGuide.of(settings(entry_minute=30, exit_minute=24 * 60, checkout_deadline_minutes=0))
+    late = DayGuide.of(settings(entry_minute=30, exit_minute=24 * 60))
     assert late.watch_start_minute == 0  # 그날 0시보다 이르지 않음
-    assert late.checkout_deadline_minute == 24 * 60
 
 
-def test_zep_grace_counts_from_hrd_entry_deadline() -> None:
-    """T73: ZEP 미입실 유예는 HRD 입실 QR 마감(시작 + 10분) 뒤 분이다."""
-    g = DayGuide.of(settings(entry_minute=10 * 60, late_grace_minutes=5))
-    assert g.late_entry_from_minute == 10 * 60 + 11
-    assert g.zep_late_from_minute == 10 * 60 + 16
+def test_zep_late_is_hrd_entry_deadline() -> None:
+    """T80: ZEP 유예 없이 HRD 입실 QR 마감(시작 + 10분) 뒤 분부터."""
+    g = DayGuide.of(settings(entry_minute=10 * 60))
+    assert g.late_entry_from_minute == g.zep_late_from_minute == 10 * 60 + 11

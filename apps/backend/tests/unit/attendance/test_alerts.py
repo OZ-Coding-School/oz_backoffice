@@ -24,7 +24,6 @@ from app.contexts.attendance.domain.history_check import HistoryRecord
 from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import IntervalRow
-from app.contexts.attendance.domain.summary import SummaryContext, render_summary
 from app.shared.time import KST
 
 pytestmark = pytest.mark.unit
@@ -231,48 +230,6 @@ def test_render_processed_is_green_with_processed_at() -> None:
         **(done | {"check_result": CheckResult.EARLY_EXIT_FOLLOWED}),
     )
     assert lines(followed)[-1] == "• 처리일시: 12/10(목) 15:30 (조기 퇴실로 이어짐)"
-
-
-def test_summary_counts_by_type_without_names() -> None:
-    day = date(2026, 12, 9)
-    student = uuid.uuid4()
-
-    def pending(type_: HistoryType, student_id: uuid.UUID) -> HistoryRecord:
-        return HistoryRecord(
-            id=uuid.uuid4(),
-            cohort_id=uuid.uuid4(),
-            student_id=student_id,
-            attend_date=day,
-            type=type_,
-            occurred_at=datetime(2026, 12, 9, 18, 50, tzinfo=KST),
-            needs_check=True,
-            check_status=CheckStatus.PENDING,
-        )
-
-    others = [uuid.uuid4() for _ in range(30)]
-    records = [pending(HistoryType.NO_CHECKOUT, s) for s in others] + [
-        pending(HistoryType.BREAK_OVER_LIMIT, student),
-        pending(HistoryType.EARLY_EXIT, student),
-    ]
-    message = render_summary(
-        SummaryContext(
-            day=day,
-            cohort_label="AI 개발 7기",
-            pending=records,
-            student_names={student: "홍길동", **{s: f"학생{i:02d}" for i, s in enumerate(others)}},
-            past_pending=0,
-            tag_slack_ids=("U1",),
-            histories_url="https://bo.example/h",
-        )
-    )
-    assert message.color == PENDING_COLOR
-    assert len(message.blocks) == 2  # 수강생이 많아도 길어지지 않는다 (T76)
-    assert message.blocks[0]["text"]["text"].split("\n") == [
-        "📋 *12/9(수) AI 개발 7기 출결 아침 요약*  <@U1>",
-        "• 확인 대기: 32건 (휴식 시간 초과 1건 · 조기 퇴실(미복귀) 1건 · 미퇴실 30건)",
-        "• 대상 인원: 31명 (학생00, 학생01, 학생02, 학생03, 학생04 외 26명)",  # 5명까지 (T79)
-    ]
-    assert message.blocks[1]["elements"][0]["style"] == "primary"
 
 
 def test_day_facts_counts_breaks_and_absence() -> None:

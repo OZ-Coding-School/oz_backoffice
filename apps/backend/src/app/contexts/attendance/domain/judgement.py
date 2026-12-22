@@ -5,7 +5,7 @@
 확인 필요 히스토리를 만든다.
 
 - HRD 훈련생 ID가 있고 그날 HRD 입실 QR이 있는 수강생만 본다(T51 ①).
-- 퇴실 QR이 퇴실 마감 뒤면 '늦은 퇴실', 없으면 '미퇴실'.
+- 그날 24:00까지 퇴실 QR이 없으면 '미퇴실'. 퇴실 마감·'늦은 퇴실'은 없앴다(T80 ②).
 - 종일 ZEP에 들어오지 않았거나 카메라를 한 번도 켜지 않았으면 '종일 미참여'.
 - HRD 코드 99(중도탈락미출석)인 날은 보지 않는다.
 """
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
-from app.contexts.attendance.domain.schedule import DaySchedule, at_minute
+from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.state import HistoryDraft
 
 DROPPED_CODE = "99"  # 중도탈락미출석
@@ -44,11 +44,7 @@ def closing_histories(
         return []
     found: list[HistoryDraft] = []
     if hrd.exit_minute is None:
-        found.append(HistoryDraft(HistoryType.NO_CHECKOUT, schedule.checkout_deadline, True))
-    else:
-        exit_at = at_minute(schedule.day, hrd.exit_minute)
-        if exit_at > schedule.checkout_deadline:
-            found.append(HistoryDraft(HistoryType.LATE_CHECKOUT, exit_at, True))
+        found.append(HistoryDraft(HistoryType.NO_CHECKOUT, schedule.day_end, True))
     if not facts.zep_entered or not facts.ready:
         found.append(HistoryDraft(HistoryType.NO_PARTICIPATION, schedule.end, True))
     return [h for h in found if h.type not in recorded]

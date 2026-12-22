@@ -12,10 +12,8 @@ from tortoise.contrib.postgres.fields import ArrayField
 
 from app.contexts.attendance.domain.enums import (
     DEFAULT_BREAK_LIMIT_MINUTES,
-    DEFAULT_CHECKOUT_DEADLINE_MINUTES,
     DEFAULT_ENTRY_MINUTE,
     DEFAULT_EXIT_MINUTE,
-    DEFAULT_LATE_GRACE_MINUTES,
     DEFAULT_LUNCH_END_MINUTE,
     DEFAULT_LUNCH_START_MINUTE,
 )
@@ -31,13 +29,10 @@ class AttendanceSettingsModel(models.Model):
     student_dm_enabled = fields.BooleanField(default=False)  # 수강생 Discord DM (T62 ⑥)
     # ZEP 로그 Slack 채널 (여러 기수가 같은 채널을 써도 된다, T18·T19)
     zep_log_channel_id = fields.CharField(max_length=32, null=True, db_index=True)
-    # 수업 일정 (ISO 요일 1~7, 분). entry·exit는 정규 일정 시작·종료, late_grace는 ZEP 미입실 유예
+    # 수업 일정 (ISO 요일 1~7, 분). entry·exit는 정규 일정 시작·종료
     class_days = ArrayField(element_type="smallint", default=lambda: [1, 2, 3, 4, 5])
     entry_minute = fields.SmallIntField(default=DEFAULT_ENTRY_MINUTE)
     exit_minute = fields.SmallIntField(default=DEFAULT_EXIT_MINUTE)
-    late_grace_minutes = fields.SmallIntField(default=DEFAULT_LATE_GRACE_MINUTES)
-    # 퇴실 마감 = 일정 종료 + 이 분 (T36·T37)
-    checkout_deadline_minutes = fields.SmallIntField(default=DEFAULT_CHECKOUT_DEADLINE_MINUTES)
     lunch_start_minute = fields.SmallIntField(default=DEFAULT_LUNCH_START_MINUTE)
     lunch_end_minute = fields.SmallIntField(default=DEFAULT_LUNCH_END_MINUTE)
     closed_days = ArrayField(element_type="date", default=list)  # 출결 휴강일 (T7)

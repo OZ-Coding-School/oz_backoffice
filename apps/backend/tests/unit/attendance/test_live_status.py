@@ -70,8 +70,7 @@ def row(
         (kst(11, 50), LivePhase.LUNCH),
         (kst(12, 50), LivePhase.CLASS),
         (kst(18, 50), LivePhase.CHECKOUT),
-        (kst(19, 49), LivePhase.CHECKOUT),
-        (kst(19, 50), LivePhase.AFTER),
+        (kst(23, 59), LivePhase.CHECKOUT),  # 퇴실 마감 없이 그날 끝까지 (T80)
     ],
 )
 def test_phase_boundaries(at: datetime, phase: LivePhase) -> None:

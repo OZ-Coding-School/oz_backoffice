@@ -20,7 +20,7 @@ import { studentMonthQuery, type MonthDay, type StudentHeader, type StudentMonth
 import { LinkSheet } from "./link-sheet";
 import { StudentDayCard } from "./student-day";
 
-export type DayTab = "histories" | "breaks" | "corrections";
+export type DayTab = "histories" | "breaks";
 
 export interface StudentSearch {
   cohort: string;
@@ -29,7 +29,6 @@ export interface StudentSearch {
   tab?: Exclude<DayTab, "histories">;
   check?: "pending";
   history?: string;
-  correction?: string;
   panel?: "link";
 }
 
@@ -92,16 +91,9 @@ export function StudentAttendancePage({ studentId, search }: { studentId: string
       />
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6">
         <MonthCalendar data={data} studentId={studentId} search={search} selected={day} />
-        <MonthSummary data={data} studentId={studentId} search={search} />
+        <MonthSummary data={data} />
       </div>
-      <StudentDayCard
-        cohortId={cohortId}
-        studentId={studentId}
-        studentName={s.name}
-        day={day}
-        search={search}
-        viewer={data.viewer}
-      />
+      <StudentDayCard cohortId={cohortId} studentId={studentId} studentName={s.name} day={day} search={search} />
       {canEditLink ? (
         <LinkSheet
           open={search.panel === "link"}
@@ -375,11 +367,6 @@ function DayCell({
             입실
           </Badge>
         ) : null}
-        {d.correction === "PENDING" || d.correction === "REFLECTED" ? (
-          <Badge variant="secondary" className="w-fit">
-            {d.correction === "PENDING" ? "정정 반영 대기" : "정정 반영됨"}
-          </Badge>
-        ) : null}
         {d.pending_checks > 0 && !future ? (
           <Badge variant="violet" className="w-fit">
             확인 {d.pending_checks}
@@ -404,7 +391,7 @@ function SummaryRow({ label, help, children }: { label: string; help?: string; c
 
 const HRD_SLOTS = ["출석", "지각", "조퇴", "외출", "결석"];
 
-function MonthSummary({ data, studentId, search }: { data: StudentMonth; studentId: string; search: StudentSearch }) {
+function MonthSummary({ data }: { data: StudentMonth }) {
   const s = data.summary;
   const ratio = s.class_days ? s.class_days_elapsed / s.class_days : 0;
   const count = (name: string) => s.hrd.find((h) => h.name === name)?.count ?? 0;
@@ -468,16 +455,6 @@ function MonthSummary({ data, studentId, search }: { data: StudentMonth; student
               </span>
             </>
           )}
-        </SummaryRow>
-        <SummaryRow label="출결 정정">
-          <Link
-            to="/admin/attendance/students/$studentId"
-            params={{ studentId }}
-            search={{ ...search, tab: "corrections" }}
-            className="hover:underline"
-          >
-            반영 대기 {s.corrections_pending} · 반영됨 {s.corrections_reflected}
-          </Link>
         </SummaryRow>
       </div>
     </Card>

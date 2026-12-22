@@ -1052,9 +1052,7 @@ Table attendance_settings {
   zep_log_channel_id varchar(32) [null, note: "ZEP 로그 Slack 채널 (여러 기수가 같은 채널 가능, 수신 때 찾는 인덱스)"]
   class_days "smallint[]" [not null, default: '{1,2,3,4,5}', note: "수업 요일 (ISO 1~7)"]
   entry_minute smallint [not null, default: 600, note: "일정 시작 10:00 (T37·T45)"]
-  exit_minute smallint [not null, default: 1130, note: "일정 종료 18:50"]
-  late_grace_minutes smallint [not null, default: 0, note: "ZEP 미입실 유예: HRD 입실 QR 마감(시작 + 10분) + 유예까지 ZEP 입실·카메라 ON이 없으면 ZEP 입실 지연 (T73)"]
-  checkout_deadline_minutes smallint [not null, default: 60, note: "퇴실 마감 = 일정 종료 + 이 분 (T45)"]
+  exit_minute smallint [not null, default: 1130, note: "일정 종료 18:50. 정상 입실 마감(시작 + 10분)보다 늦게 (T80)"]
   lunch_start_minute smallint [not null, default: 710, note: "11:50"]
   lunch_end_minute smallint [not null, default: 770, note: "12:50"]
   closed_days "date[]" [not null, default: '{}', note: "출결 휴강일 (T7, 366개까지). 법정공휴일은 public_holidays"]
@@ -1069,10 +1067,9 @@ Table attendance_settings {
   }
   checks {
     `cardinality(class_days) BETWEEN 1 AND 7 AND class_days <@ ARRAY[1,2,3,4,5,6,7]::smallint[]` [name: "check_attendance_class_days"]
-    `entry_minute >= 0 AND late_grace_minutes >= 0 AND entry_minute + late_grace_minutes < exit_minute AND exit_minute <= 1440` [name: "check_attendance_class_time"]
+    `entry_minute >= 0 AND entry_minute + 10 < exit_minute AND exit_minute <= 1440` [name: "check_attendance_class_time"]
     `lunch_start_minute >= 0 AND lunch_start_minute < lunch_end_minute AND lunch_end_minute <= 1440` [name: "check_attendance_lunch_time"]
     `break_limit_minutes BETWEEN 10 AND 30` [name: "check_attendance_break_limit"]
-    `checkout_deadline_minutes >= 0 AND exit_minute + checkout_deadline_minutes <= 1440` [name: "check_attendance_checkout_deadline"]
     `cardinality(closed_days) <= 366` [name: "check_attendance_closed_days"]
     `revision >= 0 AND delivery_revision >= 0` [name: "check_attendance_revisions"]
   }
@@ -1199,53 +1196,6 @@ Table attendance_presences {
   }
 }
 
-Table attendance_corrections {
-  note: "출결 정정 기록 (T56·T57). 근거는 같은 수강생·같은 날 확인 필요 히스토리(attendance_correction_histories). 반영 대기 → 반영됨(그날이 지난 뒤 받은 HRD 코드·적은 시각이 같을 때, 이후 그대로) / 미반영(처음 요청 뒤 30일) / 취소. 영구 보관"
-
-  id uuid [pk, note: "default=uuid7 사용"]
-  cohort_id uuid [not null, ref: > cohorts.id]
-  student_id uuid [not null, ref: > students.id]
-  attend_date date [not null, note: "한국 날짜"]
-  status AttendanceCorrectionStatus [not null]
-  requested_codes "varchar(2)[]" [not null, note: "요청 HRD 출결 코드(하나 이상, 코드 순) 01 출석·02 결석·03 지각·04 외출·05 조퇴. 출석·결석은 혼자만, 지각·외출·조퇴는 함께 (T71)"]
-  reason text [not null]
-  requested_by uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
-  requested_at timestamptz [not null, note: "처음 요청한 시각 (30일 기준, 수정해도 그대로)"]
-  reflected_at timestamptz [null]
-  reflected_hrd_status_code varchar(2) [null, note: "반영됐을 때 HRD 값"]
-  reflected_hrd_entry_minute smallint [null]
-  reflected_hrd_exit_minute smallint [null]
-  closed_at timestamptz [null, note: "미반영·취소된 시각"]
-  canceled_by uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
-  created_at timestamptz [not null, default: `now()`]
-  updated_at timestamptz [not null, default: `now()`]
-
-  indexes {
-    (cohort_id, attend_date)
-    (cohort_id, status)
-    (student_id, attend_date)
-    (student_id, attend_date) [unique, name: "uid_attendance_corrections_pending", note: "raw SQL 부분 유니크: WHERE status = 'PENDING' (반영 대기는 수강생·날짜에 하나)"]
-  }
-  checks {
-    `status IN ('PENDING','REFLECTED','NOT_REFLECTED','CANCELED') AND cardinality(requested_codes) >= 1 AND requested_codes <@ ARRAY['01','02','03','04','05']::varchar(2)[] AND (cardinality(requested_codes) = 1 OR NOT requested_codes && ARRAY['01','02']::varchar(2)[]) AND length(btrim(reason)) > 0` [name: "check_attendance_corrections_values"]
-    `(reflected_at IS NOT NULL) = (status = 'REFLECTED') AND (reflected_hrd_status_code IS NULL OR status = 'REFLECTED') AND (reflected_hrd_entry_minute IS NULL OR status = 'REFLECTED') AND (reflected_hrd_exit_minute IS NULL OR status = 'REFLECTED') AND (closed_at IS NOT NULL) = (status IN ('NOT_REFLECTED','CANCELED')) AND (canceled_by IS NULL OR status = 'CANCELED')` [name: "check_attendance_corrections_status"]
-  }
-}
-
-Table attendance_correction_histories {
-  note: "정정 기록의 근거 히스토리 (T56). 취소된 정정의 근거도 남는다. 한 히스토리는 취소되지 않은 정정 하나에만 묶인다(서비스가 히스토리 잠금 + '정정 요청함' 상태로 막음)"
-
-  id uuid [pk, note: "default=uuid7 사용"]
-  correction_id uuid [not null, ref: > attendance_corrections.id, note: "ON DELETE CASCADE"]
-  history_id uuid [not null, ref: > attendance_histories.id]
-  created_at timestamptz [not null, default: `now()`]
-
-  indexes {
-    (correction_id, history_id) [unique]
-    history_id
-  }
-}
-
 Table attendance_deliveries {
   note: "발송 큐 겸 이력 (원본 outbox, T58). 즉시 알림은 히스토리마다 하나. PENDING → SENDING → SENT·FAILED·UNCERTAIN·CANCELLED, UNCERTAIN은 자동 재발송하지 않는다. 기수 종료 + 90일 뒤 정리 (T6)"
 
@@ -1287,7 +1237,7 @@ Table attendance_deliveries {
     update_due_at
   }
   checks {
-    `kind IN ('HISTORY_ALERT', 'DAILY_SUMMARY', 'STUDENT_DM')` [name: "check_attendance_delivery_kind"]
+    `kind IN ('HISTORY_ALERT', 'STUDENT_DM')` [name: "check_attendance_delivery_kind"]
     `(kind = 'STUDENT_DM') = (student_id IS NOT NULL) AND (kind <> 'STUDENT_DM' OR channel = 'DISCORD')` [name: "check_attendance_delivery_student"]
     `kind <> 'HISTORY_ALERT' OR history_id IS NOT NULL` [name: "check_attendance_delivery_history"]
     `update_attempts >= 0` [name: "check_attendance_delivery_update"]
@@ -1595,16 +1545,8 @@ Enum AttendanceCheckResult {
   EARLY_EXIT_FOLLOWED [note: "조기 퇴실로 이어짐 (자동, T61)"]
 }
 
-Enum AttendanceCorrectionStatus {
-  PENDING [note: "반영 대기"]
-  REFLECTED [note: "반영됨"]
-  NOT_REFLECTED [note: "미반영 (요청 뒤 30일)"]
-  CANCELED [note: "취소"]
-}
-
 Enum DeliveryKind {
   HISTORY_ALERT [note: "수업 중 확인 필요 히스토리 즉시 알림 (T58 ①)"]
-  DAILY_SUMMARY [note: "아침 요약 (AT-13b)"]
   STUDENT_DM [note: "수강생 Discord DM (AT-13c-2, message에 DM 종류·시각)"]
 }
 

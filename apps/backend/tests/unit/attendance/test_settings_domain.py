@@ -18,9 +18,9 @@ def make(**values: Any) -> AttendanceSettings:
 
 def test_defaults() -> None:
     s = make()
-    assert (s.entry_minute, s.exit_minute, s.late_grace_minutes) == (600, 1130, 0)
+    assert (s.entry_minute, s.exit_minute) == (600, 1130)
     assert (s.lunch_start_minute, s.lunch_end_minute) == (710, 770)
-    assert (s.break_limit_minutes, s.checkout_deadline_minutes) == (20, 60)
+    assert s.break_limit_minutes == 20
     assert not s.student_dm_enabled
     assert s.class_days == (1, 2, 3, 4, 5)
     assert not s.is_persisted
@@ -45,17 +45,10 @@ def test_normalizes_lists_and_channel() -> None:
         {"class_days": (8,)},
         {"exit_minute": 1441},
         {"entry_minute": -1},
-        {
-            "entry_minute": 1110,
-            "late_grace_minutes": 0,
-            "exit_minute": 1120,
-        },  # HRD 입실 마감과 같으면 안 됨
-        {"late_grace_minutes": -1},
+        {"entry_minute": 1110, "exit_minute": 1120},  # HRD 입실 마감과 같으면 안 됨
         {"lunch_start_minute": 770, "lunch_end_minute": 770},
         {"break_limit_minutes": 9},
         {"break_limit_minutes": 31},
-        {"checkout_deadline_minutes": -1},
-        {"exit_minute": 1400, "checkout_deadline_minutes": 41},  # 24:00을 넘음
         {"closed_days": tuple(date.fromordinal(738000 + i) for i in range(367))},
     ],
 )
@@ -65,11 +58,9 @@ def test_rejects(values: dict[str, Any]) -> None:
 
 
 def test_boundaries_allowed() -> None:
-    make(entry_minute=0, late_grace_minutes=0, exit_minute=11)  # HRD 입실 마감(+10분)보다 뒤
-    make(
-        exit_minute=1440, lunch_end_minute=1440, break_limit_minutes=10, checkout_deadline_minutes=0
-    )
-    make(exit_minute=1400, checkout_deadline_minutes=40, break_limit_minutes=30)
+    make(entry_minute=0, exit_minute=11)  # HRD 입실 마감(+10분)보다 뒤
+    make(exit_minute=1440, lunch_end_minute=1440, break_limit_minutes=10)
+    make(exit_minute=1400, break_limit_minutes=30)
 
 
 def test_changed_bumps_revisions() -> None:

@@ -12,16 +12,8 @@ export type StudentDay = components["schemas"]["StudentAttendanceDayResponse"];
 export type DayBreak = components["schemas"]["DayBreakResponse"];
 export type DaySegment = components["schemas"]["DaySegmentResponse"];
 export type History = components["schemas"]["HistoryResponse"];
-export type HistoryDetail = components["schemas"]["HistoryDetailResponse"];
 export type HistoryType = History["type"];
 export type CheckResult = NonNullable<History["check_result"]>;
-export type CheckAction = components["schemas"]["HistoryCheckRequest"]["action"];
-export type Correction = components["schemas"]["CorrectionResponse"];
-export type CorrectionDetail = components["schemas"]["CorrectionDetailResponse"];
-export type CorrectionStatus = Correction["status"];
-export type CorrectionCode = components["schemas"]["CorrectionCreateRequest"]["requested_codes"][number];
-export type CorrectionCreateBody = components["schemas"]["CorrectionCreateRequest"];
-export type CorrectionUpdateBody = components["schemas"]["CorrectionUpdateRequest"];
 export type RosterLinkBody = components["schemas"]["AttendanceRosterLinkFields"];
 export type DiscordMember = components["schemas"]["AttendanceDiscordMemberResponse"];
 
@@ -34,10 +26,6 @@ export const studentKeys = {
   histories: (cohortId: string, studentId: string, day: string) =>
     ["admin-attendance", "student", cohortId, studentId, "histories", day] as const,
   history: (cohortId: string, historyId: string) => ["admin-attendance", "history", cohortId, historyId] as const,
-  corrections: (cohortId: string, studentId: string, day: string) =>
-    ["admin-attendance", "student", cohortId, studentId, "corrections", day] as const,
-  correction: (cohortId: string, correctionId: string) =>
-    ["admin-attendance", "correction", cohortId, correctionId] as const,
   discordMembers: (cohortId: string) => ["admin-attendance", "discord-members", cohortId] as const,
 };
 
@@ -97,36 +85,6 @@ export function historyQuery(cohortId: string, historyId: string) {
   });
 }
 
-/** 그날 출결 정정 기록 */
-export function dayCorrectionsQuery(cohortId: string, studentId: string, day: string) {
-  return queryOptions({
-    queryKey: studentKeys.corrections(cohortId, studentId, day),
-    queryFn: async () => {
-      const page = await unwrap(
-        api.GET("/api/v1/admin/cohorts/{cohort_id}/attendance/corrections", {
-          params: {
-            path: { cohort_id: cohortId },
-            query: { student_id: studentId, from: day, to: day, limit: 100 },
-          },
-        }),
-      );
-      return page.items;
-    },
-  });
-}
-
-export function correctionQuery(cohortId: string, correctionId: string) {
-  return queryOptions({
-    queryKey: studentKeys.correction(cohortId, correctionId),
-    queryFn: () =>
-      unwrap(
-        api.GET("/api/v1/admin/cohorts/{cohort_id}/attendance/corrections/{correction_id}", {
-          params: { path: { cohort_id: cohortId, correction_id: correctionId } },
-        }),
-      ),
-  });
-}
-
 /** 기수 디스코드 서버 멤버 (연결된 수강생 함께, AT-4b). 서버가 없으면 오류 */
 export function discordMembersQuery(cohortId: string) {
   return queryOptions({
@@ -147,54 +105,8 @@ function useInvalidateStudent(cohortId: string, studentId: string) {
   return () => {
     void client.invalidateQueries({ queryKey: studentKeys.all(cohortId, studentId) });
     void client.invalidateQueries({ queryKey: ["admin-attendance", "history", cohortId] });
-    void client.invalidateQueries({ queryKey: ["admin-attendance", "correction", cohortId] });
     void client.invalidateQueries({ queryKey: ["admin-attendance", "live", cohortId] });
   };
-}
-
-/** 히스토리 처리: 조치 없음 · 휴식으로 처리(+ 경고 1회) · 경고 취소 (T70) */
-export function useCheckHistory(cohortId: string, studentId: string) {
-  const invalidate = useInvalidateStudent(cohortId, studentId);
-  return useMutation({
-    mutationFn: ({ historyId, ...body }: { historyId: string; action: CheckAction; warning: boolean; memo: string }) =>
-      unwrap(
-        api.POST("/api/v1/admin/cohorts/{cohort_id}/attendance/histories/{history_id}/check", {
-          params: { path: { cohort_id: cohortId, history_id: historyId } },
-          body,
-        }),
-      ),
-    onSuccess: invalidate,
-  });
-}
-
-/** 출결 정정 완료: 정정 기록 만들기 (과정 운영매니저만, T70 ③④) */
-export function useCreateCorrection(cohortId: string, studentId: string) {
-  const invalidate = useInvalidateStudent(cohortId, studentId);
-  return useMutation({
-    mutationFn: (body: CorrectionCreateBody) =>
-      unwrap(
-        api.POST("/api/v1/admin/cohorts/{cohort_id}/attendance/corrections", {
-          params: { path: { cohort_id: cohortId } },
-          body,
-        }),
-      ),
-    onSuccess: invalidate,
-  });
-}
-
-/** 정정 기록 고치기 (반영 대기만 내용, 반영됨·미반영은 메모만) */
-export function useUpdateCorrection(cohortId: string, studentId: string) {
-  const invalidate = useInvalidateStudent(cohortId, studentId);
-  return useMutation({
-    mutationFn: ({ correctionId, ...body }: CorrectionUpdateBody & { correctionId: string }) =>
-      unwrap(
-        api.PATCH("/api/v1/admin/cohorts/{cohort_id}/attendance/corrections/{correction_id}", {
-          params: { path: { cohort_id: cohortId, correction_id: correctionId } },
-          body,
-        }),
-      ),
-    onSuccess: invalidate,
-  });
 }
 
 /** 외부 연동 정보 저장: ZEP 닉네임·Discord·일시 감시 제외 (AT-4a) */

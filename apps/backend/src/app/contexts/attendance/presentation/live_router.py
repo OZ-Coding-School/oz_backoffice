@@ -83,7 +83,6 @@ class LiveScheduleResponse(BaseModel):
     normal_checkout_from: str = Field(
         description="정상 퇴실 시작: 이 시각부터 퇴실 QR이 정상 (종료 10분 전)"
     )
-    checkout_deadline: str = Field(description="퇴실 마감")
 
     @classmethod
     def of(cls, s: DaySchedule) -> "LiveScheduleResponse":
@@ -97,7 +96,6 @@ class LiveScheduleResponse(BaseModel):
             lunch_end=_label(d, s.lunch_end),
             end=_label(d, s.end),
             normal_checkout_from=_label(d, s.normal_checkout_from),
-            checkout_deadline=_label(d, s.checkout_deadline),
         )
 
 

@@ -15,12 +15,9 @@ import { cn } from "@/lib/utils";
 
 import { NO_CLASS_REASON, hhmm, minuteLabel } from "../live";
 import {
-  CORRECTION_STATUS,
   HISTORY_TYPE,
   barStyle,
   checkBadge,
-  codesLabel,
-  codesVariant,
   historyLines,
   hrdVariant,
   markStyle,
@@ -30,49 +27,36 @@ import {
   timelineRange,
   toMinuteOrNull,
 } from "../student";
-import {
-  dayCorrectionsQuery,
-  dayHistoriesQuery,
-  studentDayQuery,
-  type Correction,
-  type DayBreak,
-  type History,
-  type StudentDay,
-  type StudentMonth,
-} from "../student-api";
-import { CorrectionSheet } from "./correction-sheet";
+import { dayHistoriesQuery, studentDayQuery, type DayBreak, type History, type StudentDay } from "../student-api";
 import { HistorySheet } from "./history-sheet";
 import type { DayTab, StudentSearch } from "./student-page";
 
 const PATH = "/admin/attendance/students/$studentId";
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
 
-/** 고른 날 카드: 기준 시각 · HRD/ZEP/휴식 · 하루 흐름 · 히스토리/휴식 기록/출결 정정 탭 */
+/** 고른 날 카드: 기준 시각 · HRD/ZEP/휴식 · 하루 흐름 · 히스토리/휴식 기록 탭 */
 export function StudentDayCard({
   cohortId,
   studentId,
   studentName,
   day,
   search,
-  viewer,
 }: {
   cohortId: string;
   studentId: string;
   studentName: string;
   day: string;
   search: StudentSearch;
-  viewer: StudentMonth["viewer"];
 }) {
   const navigate = useNavigate();
   const detail = useQuery(studentDayQuery(cohortId, studentId, day));
   const histories = useQuery(dayHistoriesQuery(cohortId, studentId, day));
-  const corrections = useQuery(dayCorrectionsQuery(cohortId, studentId, day));
   const go = (next: Partial<StudentSearch>) =>
     void navigate({ to: PATH, params: { studentId }, search: { ...search, ...next }, replace: true });
   const tab: DayTab = search.tab ?? "histories";
   const move = (n: number) => {
     const next = shiftDay(day, n);
-    return { ...search, date: next, month: next.slice(0, 7), history: undefined, correction: undefined };
+    return { ...search, date: next, month: next.slice(0, 7), history: undefined };
   };
   const wd = WEEKDAY[new Date(`${day}T00:00:00Z`).getUTCDay()];
 
@@ -118,9 +102,6 @@ export function StudentDayCard({
             <TabButton active={tab === "breaks"} onClick={() => go({ tab: "breaks", check: undefined })}>
               휴식 기록 {detail.data?.breaks.length ?? ""}
             </TabButton>
-            <TabButton active={tab === "corrections"} onClick={() => go({ tab: "corrections", check: undefined })}>
-              출결 정정 {corrections.data?.length ?? ""}
-            </TabButton>
           </div>
           <span className="flex-1" />
           {tab === "histories" ? (
@@ -141,36 +122,20 @@ export function StudentDayCard({
             {(items) => (
               <HistoryTable
                 items={search.check === "pending" ? items.filter((h) => h.check_status === "PENDING") : items}
-                onOpen={(id) => go({ history: id, correction: undefined })}
+                onOpen={(id) => go({ history: id })}
               />
             )}
           </Loaded>
-        ) : tab === "breaks" ? (
-          <Loaded query={detail}>
-            {(d) => <BreakTable breaks={d.breaks} onOpen={(id) => go({ history: id, correction: undefined })} />}
-          </Loaded>
         ) : (
-          <Loaded query={corrections}>
-            {(items) => <CorrectionTable items={items} onOpen={(id) => go({ correction: id, history: undefined })} />}
-          </Loaded>
+          <Loaded query={detail}>{(d) => <BreakTable breaks={d.breaks} onOpen={(id) => go({ history: id })} />}</Loaded>
         )}
       </div>
       <HistorySheet
         cohortId={cohortId}
-        studentId={studentId}
         studentName={studentName}
         historyId={search.history}
         day={detail.data}
-        viewer={viewer}
         onClose={() => go({ history: undefined })}
-      />
-      <CorrectionSheet
-        cohortId={cohortId}
-        studentId={studentId}
-        studentName={studentName}
-        correctionId={search.correction}
-        canEdit={viewer.can_correct}
-        onClose={() => go({ correction: undefined })}
       />
     </section>
   );
@@ -215,7 +180,7 @@ function ScheduleLine({ day }: { day: StudentDay }) {
   return (
     <span className="ml-2 text-body-sm text-muted-foreground">
       {day.class_day
-        ? `수업 ${s.start}~${s.end} · 점심 ${s.lunch_start}~${s.lunch_end} · 감시 ${s.watch_start}~${s.checkout_deadline}`
+        ? `수업 ${s.start}~${s.end} · 점심 ${s.lunch_start}~${s.lunch_end} · 감시 ${s.watch_start}~24:00`
         : [NO_CLASS_REASON[day.no_class_reason ?? ""] ?? "수업이 없는 날", day.holiday_name]
             .filter(Boolean)
             .join(" · ")}
@@ -535,39 +500,6 @@ function BreakTable({ breaks, onOpen }: { breaks: DayBreak[]; onOpen: (historyId
           </td>
         </tr>
       ))}
-    </Table>
-  );
-}
-
-function CorrectionTable({ items, onOpen }: { items: Correction[]; onOpen: (id: string) => void }) {
-  if (!items.length) return <Empty title="출결 정정 기록이 없어요" />;
-  return (
-    <Table head={["요청 출결", "사유", "근거 히스토리", "상태", "남긴 사람"]}>
-      {items.map((c) => {
-        const status = CORRECTION_STATUS[c.status];
-        return (
-          <tr key={c.id} className="relative transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50">
-            <td className={cn(TD, "w-36")}>
-              <RowOpen label={`${codesLabel(c.requested_codes)} 정정 열기`} onClick={() => onOpen(c.id)}>
-                <Badge variant={codesVariant(c.requested_codes)}>{codesLabel(c.requested_codes)}</Badge>
-              </RowOpen>
-            </td>
-            <td className={cn(TD, "max-w-0 text-body-sm text-foreground")}>
-              <span className="block truncate" title={c.reason}>
-                {c.reason}
-              </span>
-            </td>
-            <td className={cn(TD, "w-28 text-body-sm text-foreground")}>{c.history_ids.length}건</td>
-            <td className={cn(TD, "w-28")}>
-              <Badge variant={status.variant}>{status.label}</Badge>
-            </td>
-            <td className={cn(TD, "w-44 text-body-sm text-foreground")}>
-              {c.requested_by_name ?? "—"}
-              <span className="ml-1 text-caption text-muted-foreground">{formatKst(c.requested_at, "M/d HH:mm")}</span>
-            </td>
-          </tr>
-        );
-      })}
     </Table>
   );
 }

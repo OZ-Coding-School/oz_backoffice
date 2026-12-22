@@ -8,18 +8,8 @@ import { apiUrl, errorBody } from "@/mocks/api";
 import { server } from "@/mocks/node";
 import { renderRoute } from "@/test/render";
 
-import {
-  CORRECTION_CODES,
-  calendarWeeks,
-  checkActions,
-  codesLabel,
-  codesVariant,
-  monthOf,
-  shiftDay,
-  shiftMonth,
-  toggleCode,
-} from "./student";
-import type { History, HistoryDetail, MonthDay, StudentDay, StudentMonth } from "./student-api";
+import { calendarWeeks, monthOf, shiftDay, shiftMonth } from "./student";
+import type { History, MonthDay, StudentDay, StudentMonth } from "./student-api";
 
 const ADMIN = makeMe({ name: "김운영", account_type: "STAFF", is_super_admin: false });
 const SID = "0193d5c0-0000-7000-8000-000000000001";
@@ -67,12 +57,11 @@ function monthDays(): MonthDay[] {
             }
           : null,
       pending_checks: date === "2026-12-17" ? 1 : 0,
-      correction: date === "2026-12-16" ? "PENDING" : null,
     };
   });
 }
 
-function month(viewer = { can_check: true, can_correct: false }): StudentMonth {
+function month(viewer = { can_check: true }): StudentMonth {
   return {
     student: {
       student_id: SID,
@@ -107,8 +96,6 @@ function month(viewer = { can_check: true, can_correct: false }): StudentMonth {
       break_average_minutes: 43,
       break_max_minutes: 65,
       break_limit_minutes: 80,
-      corrections_pending: 1,
-      corrections_reflected: 0,
     },
     viewer,
   };
@@ -128,7 +115,6 @@ const DAY: StudentDay = {
     lunch_end: "12:50",
     end: "18:50",
     normal_checkout_from: "18:40",
-    checkout_deadline: "19:50",
   },
   hrd: { status_code: "02", status_name: "지각", entry_time: "10:05", exit_time: "18:52" },
   hrd_fetched_at: "2026-12-17T10:00:00Z",
@@ -185,7 +171,6 @@ function history(extra: Partial<History> = {}): History {
     checked_by_name: null,
     checked_at: null,
     memo: null,
-    correction_id: null,
     ...extra,
   };
 }
@@ -203,7 +188,6 @@ const HISTORIES: History[] = [
 ];
 
 function mockApi({ viewer, failMonth = false }: { viewer?: StudentMonth["viewer"]; failMonth?: boolean } = {}) {
-  const posted: { check?: unknown; correction?: unknown } = {};
   server.use(
     http.get(apiUrl("/api/v1/me/staff-access"), () => HttpResponse.json(ACCESS)),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}"), () =>
@@ -221,27 +205,12 @@ function mockApi({ viewer, failMonth = false }: { viewer?: StudentMonth["viewer"
     ),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/histories/{history_id}"), ({ params }) => {
       const h = HISTORIES.find((x) => x.id === params.history_id)!;
-      return HttpResponse.json({ ...h, process: [] } satisfies HistoryDetail);
-    }),
-    http.post(
-      apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/histories/{history_id}/check"),
-      async ({ request }) => {
-        posted.check = await request.json();
-        return HttpResponse.json({ ...history(), check_status: "DONE", check_result: "BREAK_TREATED", process: [] });
-      },
-    ),
-    http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/corrections"), () =>
-      HttpResponse.json({ items: [], next_cursor: null }),
-    ),
-    http.post(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/corrections"), async ({ request }) => {
-      posted.correction = await request.json();
-      return HttpResponse.json(errorBody("attendance_correction_manager_only"), { status: 403 });
+      return HttpResponse.json(h);
     }),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/students/{student_id}"), () =>
       HttpResponse.json(errorBody("forbidden"), { status: 403 }),
     ),
   );
-  return posted;
 }
 
 beforeEach(() => {
@@ -263,13 +232,11 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
     const calendar = screen.getByRole("region", { name: "달력" });
     expect(within(calendar).getByRole("link", { name: "12월 17일" })).toHaveAttribute("aria-current", "date");
     expect(within(calendar).getByText("기독탄신일")).toBeInTheDocument();
-    expect(within(calendar).getByText("정정 반영 대기")).toBeInTheDocument();
     expect(within(calendar).getByText("확인 1")).toBeInTheDocument();
 
     const summary = screen.getByRole("region", { name: "이달 요약" });
     expect(summary).toHaveTextContent("14 / 22일");
     expect(summary).toHaveTextContent("평균 43분");
-    expect(summary).toHaveTextContent("반영 대기 1 · 반영됨 0");
 
     const day = screen.getByRole("region", { name: "고른 날" });
     expect(within(day).getByRole("heading", { name: "12월 17일 (목)" })).toBeInTheDocument();
@@ -296,60 +263,13 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
     expect(await within(day).findByText("휴식에 넣지 않음 · 1회 제한 10분 초과")).toBeInTheDocument();
   });
 
-  it("조교는 휴식으로 처리하고 경고 1회를 붙인다 (출결 정정 완료는 보이지 않음)", async () => {
-    const posted = mockApi();
-    const user = userEvent.setup();
+  it("히스토리 패널은 보기만 한다 (처리 버튼 없음, T82)", async () => {
+    mockApi();
     renderRoute(`${URL}&history=${H1}`);
-
     const panel = await screen.findByRole("dialog");
-    expect(await within(panel).findByRole("radio", { name: /휴식으로 처리/ })).toBeInTheDocument();
-    expect(within(panel).queryByRole("radio", { name: /출결 정정 완료/ })).not.toBeInTheDocument();
-
-    await user.click(within(panel).getByRole("radio", { name: /휴식으로 처리/ }));
-    expect(panel).toHaveTextContent("휴식으로 처리하면 95분 → 하루 휴식 초과");
-    await user.click(within(panel).getByRole("switch", { name: "경고 1회" }));
-    await user.click(within(panel).getByRole("button", { name: "처리하기" }));
-    expect(within(panel).getByRole("alert")).toHaveTextContent("사유를 적어 주세요.");
-
-    await user.type(within(panel).getByRole("textbox", { name: "사유" }), "개인 사정 통화");
-    await user.click(within(panel).getByRole("button", { name: "처리하기" }));
-    await waitFor(() => expect(posted.check).toEqual({ action: "BREAK", warning: true, memo: "개인 사정 통화" }));
-  });
-
-  it("운영매니저는 출결 정정 완료를 고르고 오류를 그대로 보여 준다", async () => {
-    const posted = mockApi({ viewer: { can_check: true, can_correct: true } });
-    const user = userEvent.setup();
-    renderRoute(`${URL}&history=${H1}`);
-
-    const panel = await screen.findByRole("dialog");
-    await user.click(await within(panel).findByRole("radio", { name: /출결 정정 완료/ }));
-    const codes = within(panel).getByRole("group", { name: "요청 출결" });
-    const pick = (name: string) => user.click(within(codes).getByRole("button", { name }));
-    const pressed = () =>
-      within(codes)
-        .getAllByRole("button", { pressed: true })
-        .map((b) => b.textContent);
-    // 지각·외출·조퇴는 함께, 출석·결석은 혼자만
-    await pick("조퇴");
-    await pick("지각");
-    expect(pressed()).toEqual(["지각", "조퇴"]);
-    await pick("출석");
-    expect(pressed()).toEqual(["출석"]);
-    await pick("지각");
-    await pick("조퇴");
-    expect(pressed()).toEqual(["지각", "조퇴"]);
-    expect(within(panel).queryByRole("textbox", { name: "요청 퇴실 시각" })).not.toBeInTheDocument();
-    expect(within(panel).queryByRole("textbox", { name: "운영진 메모" })).not.toBeInTheDocument();
-    await user.type(within(panel).getByRole("textbox", { name: "사유" }), "병원 진료");
-    expect(panel).toHaveTextContent("수강생에게 출결 정정 DM이 가요");
-    await user.click(within(panel).getByRole("button", { name: "출결 정정 남기기" }));
-
-    expect(await within(panel).findByRole("alert")).toHaveTextContent("출결 정정은 과정 운영매니저만 할 수 있어요.");
-    expect(posted.correction).toEqual({
-      history_ids: [H1],
-      requested_codes: ["03", "05"],
-      reason: "병원 진료",
-    });
+    expect(await within(panel).findByText("ZEP 퇴실 구간")).toBeInTheDocument();
+    expect(within(panel).queryByRole("radio")).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "처리하기" })).not.toBeInTheDocument();
   });
 
   it("불러오지 못하면 다시 시도를 보여 준다", async () => {
@@ -360,36 +280,6 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
 });
 
 describe("수강생 출결 상세 도우미", () => {
-  it("요청 출결은 HRD 코드대로, 출석·결석은 혼자만 고른다", () => {
-    expect(CORRECTION_CODES.map((c) => `${c.value} ${c.label}`)).toEqual([
-      "01 출석",
-      "02 결석",
-      "03 지각",
-      "04 외출",
-      "05 조퇴",
-    ]);
-    expect(toggleCode([], "05")).toEqual(["05"]);
-    expect(toggleCode(["05"], "03")).toEqual(["03", "05"]);
-    expect(toggleCode(["03", "05"], "05")).toEqual(["03"]);
-    expect(toggleCode(["03"], "03")).toEqual([]);
-    expect(toggleCode(["03", "04"], "02")).toEqual(["02"]);
-    expect(toggleCode(["02"], "02")).toEqual(["02"]);
-    expect(toggleCode(["01"], "04")).toEqual(["04"]);
-    expect(codesLabel(["03", "04", "05"])).toBe("지각·외출·조퇴");
-    expect(codesVariant(["01"])).toBe("success");
-    expect(codesVariant(["02"])).toBe("destructive");
-    expect(codesVariant(["03", "05"])).toBe("warning");
-  });
-
-  it("처리 선택지는 유형과 구간에 따른다", () => {
-    expect(checkActions(history())).toEqual(["NO_ACTION", "BREAK"]);
-    expect(checkActions(history({ interval: { ...history().interval!, ended_at: null } }))).toEqual(["NO_ACTION"]);
-    expect(
-      checkActions(history({ type: "BREAK_OVER_LIMIT", interval: { ...history().interval!, kind: "CAMERA_OFF" } })),
-    ).toEqual(["NO_ACTION", "CANCEL_WARNING"]);
-    expect(checkActions(history({ type: "NO_CHECKOUT", interval: null }))).toEqual(["NO_ACTION"]);
-  });
-
   it("달·날 이동과 달력 칸", () => {
     expect(shiftMonth("2026-12", 1)).toBe("2027-01");
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");

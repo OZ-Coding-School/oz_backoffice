@@ -136,8 +136,6 @@ def body(current: dict[str, Any], **changes: Any) -> dict[str, Any]:
         "class_days",
         "entry_time",
         "exit_time",
-        "late_grace_minutes",
-        "checkout_deadline_minutes",
         "lunch_start_time",
         "lunch_end_time",
         "closed_days",
@@ -156,7 +154,8 @@ async def test_default_then_save_and_conflict(client: AsyncClient, admin: dict[s
     assert current["configured"] is False
     assert (current["entry_time"], current["exit_time"]) == ("10:00", "18:50")
     assert (current["lunch_start_time"], current["lunch_end_time"]) == ("11:50", "12:50")
-    assert (current["late_grace_minutes"], current["checkout_deadline_minutes"]) == (0, 60)
+    assert "late_grace_minutes" not in current
+    assert "checkout_deadline_minutes" not in current
     assert current["break_limit_minutes"] == 20
     assert current["revision"] == 0
     assert current["student_dm_enabled"] is False
@@ -171,7 +170,6 @@ async def test_default_then_save_and_conflict(client: AsyncClient, admin: dict[s
             zep_log_channel_id=ZEP_CHANNEL,
             entry_time="09:00",
             exit_time="24:00",
-            checkout_deadline_minutes=0,
             closed_days=["2026-12-25", "2026-12-24"],
         ),
         headers=admin,
@@ -200,8 +198,8 @@ async def test_default_then_save_and_conflict(client: AsyncClient, admin: dict[s
 @pytest.mark.parametrize(
     ("changes", "code"),
     [
-        ({"exit_time": "10:05"}, "invalid_attendance_settings"),  # 시작 + 유예보다 이르다
-        ({"exit_time": "23:30"}, "invalid_attendance_settings"),  # 퇴실 마감이 24:00을 넘음
+        ({"exit_time": "10:05"}, "invalid_attendance_settings"),  # 정상 입실 마감보다 이르다
+        ({"exit_time": "10:10"}, "invalid_attendance_settings"),  # 정상 입실 마감과 같다
         ({"lunch_start_time": "13:00"}, "invalid_attendance_settings"),
         ({"entry_time": "24:30"}, "invalid_attendance_settings"),
     ],
@@ -225,7 +223,7 @@ async def test_save_rule_violations(
         {"class_days": []},
         {"break_limit_minutes": 9},
         {"break_limit_minutes": 31},
-        {"checkout_deadline_minutes": -1},
+        {"exit_time": "24:01"},
     ],
 )
 async def test_save_schema_errors(
@@ -305,7 +303,6 @@ async def test_day_guide_and_channel_suggestions(
         "late_entry_from_time": "10:11",
         "late_cutoff_time": "14:55",
         "normal_checkout_from_time": "18:40",
-        "checkout_deadline_time": "19:50",
         "training_minutes": 470,
         "daily_break_limit_minutes": 80,
     }
@@ -318,14 +315,12 @@ async def test_day_guide_and_channel_suggestions(
             exit_time="18:00",
             lunch_start_time="13:40",
             lunch_end_time="14:40",
-            checkout_deadline_minutes=30,
         ),
         headers=admin,
     )
     assert preview.status_code == 200, preview.text
     guide = preview.json()
     assert guide["late_cutoff_time"] == "13:00"
-    assert guide["checkout_deadline_time"] == "18:30"
     assert guide["training_minutes"] == 480
     # 저장하지 않는다
     again = (await client.get(url(cohort), headers=admin)).json()

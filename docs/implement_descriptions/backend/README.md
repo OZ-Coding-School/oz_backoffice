@@ -217,3 +217,4 @@
 | 213 | [출결 Slack 즉시 알림을 한 블록 줄 목록으로](213_attendance_slack_alert_lines.md) | 완료 (#362) |
 | 214 | [출결 Slack 아침 요약을 건수·대상 인원으로](214_attendance_slack_summary_counts.md) | 완료 (#363) |
 | 215 | [출결 아침 요약 대상 인원 이름 5명까지](215_attendance_summary_name_cap.md) | 완료 (#364) |
+| 216 | [출결 재설계 R-1: 정정·확인 처리·아침 요약·퇴실 마감 걷어내기](216_attendance_redesign_r1_remove.md) | PR 진행 중 |

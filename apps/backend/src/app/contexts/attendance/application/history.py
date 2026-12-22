@@ -84,8 +84,6 @@ FIELDS: dict[str, tuple[str, Callable[[Any], str]]] = {
     "class_days": ("수업 요일", _days),
     "entry_minute": ("일정 시작", _clock),
     "exit_minute": ("일정 종료", _clock),
-    "late_grace_minutes": ("ZEP 미입실 유예", _minutes),
-    "checkout_deadline_minutes": ("퇴실 마감(종료 후)", _minutes),
     "lunch_start_minute": ("점심 시작", _clock),
     "lunch_end_minute": ("점심 종료", _clock),
     "closed_days": ("출결 휴강일", _dates),

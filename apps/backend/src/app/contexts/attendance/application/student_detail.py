@@ -1,9 +1,9 @@
 """수강생 출결 상세 조회 (decisions T70, 계획 AT-14d, 화면 FA-4).
 
-- 월: 수강생 연결 정보, 날마다 감시일 여부·HRD 출결·확인 대기·정정 표시, 오늘까지의 요약.
+- 월: 수강생 연결 정보, 날마다 감시일 여부·HRD 출결·확인 대기, 오늘까지의 요약.
 - 하루: 기준 시각, HRD 입실·퇴실, ZEP 입실·수강 준비 완료, 휴식 합계, 하루 흐름 구간, 휴식 기록.
-- 히스토리와 출결 정정 목록은 기존 목록 API(`student_id`·날짜 필터)를 쓴다.
-- 보는 사람이 할 수 있는 일(`can_check`·`can_correct`)은 라우터가 채운다.
+- 히스토리 목록은 기존 목록 API(`student_id`·날짜 필터)를 쓴다.
+- 보는 사람이 할 수 있는 일(`can_check`)은 라우터가 채운다.
 """
 
 import uuid
@@ -14,7 +14,6 @@ from typing import Protocol
 from app.contexts.attendance.application.live_status import NoClassReason, no_class_reason
 from app.contexts.attendance.application.roster import RosterEntry, RosterStudent, build_entries
 from app.contexts.attendance.application.settings_service import AttendanceCohort
-from app.contexts.attendance.domain.correction import CorrectionStatus
 from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.live_status import daily_break_limit
@@ -31,7 +30,6 @@ from app.contexts.attendance.domain.student_detail import (
     break_segments,
     break_stats,
     camera_segments,
-    correction_mark,
     counts_as_break,
     day_break_count,
     day_break_minutes,
@@ -88,7 +86,6 @@ class MonthDay:
     holiday_name: str | None
     hrd: HrdDayValues | None
     pending_checks: int
-    correction: CorrectionStatus | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,8 +98,6 @@ class MonthSummary:
     warnings: int  # 그달 휴식 경고
     breaks: BreakStats  # 입실 완료한 수업일의 하루 휴식
     break_limit_minutes: int  # 정상 입실 기준 하루 휴식 제한
-    corrections_pending: int
-    corrections_reflected: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,7 +188,6 @@ class StudentAttendanceService:
                     holiday_name=holidays.get(day),
                     hrd=records.hrd.get(day),
                     pending_checks=records.pending.get(day, 0),
-                    correction=correction_mark(records.corrections.get(day, [])),
                 )
             )
             day += timedelta(days=1)
@@ -205,7 +199,6 @@ class StudentAttendanceService:
             for d in class_elapsed
             if d.day in records.ready_at
         ]
-        statuses = [s for rows in records.corrections.values() for s in rows]
         summary = MonthSummary(
             class_days=sum(d.no_class_reason is None for d in days),
             class_days_elapsed=len(class_elapsed),
@@ -215,8 +208,6 @@ class StudentAttendanceService:
             warnings=warning_count(r for rows in records.breaks.values() for r in rows),
             breaks=break_stats(daily_breaks),
             break_limit_minutes=daily_break_limit(DaySchedule.of(settings, first), None),
-            corrections_pending=statuses.count(CorrectionStatus.PENDING),
-            corrections_reflected=statuses.count(CorrectionStatus.REFLECTED),
         )
         return StudentMonthView(
             header=StudentHeader(entry=entry, month_warnings=this_month_warnings),

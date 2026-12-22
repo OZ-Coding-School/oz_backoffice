@@ -8,15 +8,7 @@ from typing import Any
 from tortoise import connections
 from tortoise.exceptions import IntegrityError
 from tortoise.expressions import Q
-from tortoise.functions import Count
 
-from app.contexts.attendance.domain.correction import (
-    Correction,
-    CorrectionQuery,
-    CorrectionRequest,
-    CorrectionStatus,
-    RequestedCode,
-)
 from app.contexts.attendance.domain.enums import (
     ONCE_PER_DAY,
     BreakKind,
@@ -36,8 +28,6 @@ from app.contexts.attendance.domain.state import (
 )
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
-    AttendanceCorrectionHistoryModel,
-    AttendanceCorrectionModel,
     AttendanceDayModel,
     AttendanceHistoryModel,
     AttendancePresenceModel,
@@ -61,8 +51,6 @@ class TortoiseAttendanceSettingsRepository(
         "class_days",
         "entry_minute",
         "exit_minute",
-        "late_grace_minutes",
-        "checkout_deadline_minutes",
         "lunch_start_minute",
         "lunch_end_minute",
         "closed_days",
@@ -178,13 +166,6 @@ class TortoiseAttendanceRecordStore:
                 hrd_first_fetched_at=now, **stamps
             )
             await rows.update(**stamps)
-
-
-WARNING_SEQ_PLACEHOLDER = 32767  # 다시 매기기 전 새 경고의 순번 (smallint 최대)
-
-
-def _next_month(first: date) -> date:
-    return date(first.year + first.month // 12, first.month % 12 + 1, 1)
 
 
 def _db() -> Any:
@@ -483,11 +464,7 @@ class TortoiseZepRecordStore:
         )
 
 
-def _history(
-    row: AttendanceHistoryModel,
-    interval: IntervalRow | None,
-    correction_id: uuid.UUID | None = None,
-) -> HistoryRecord:
+def _history(row: AttendanceHistoryModel, interval: IntervalRow | None) -> HistoryRecord:
     return HistoryRecord(
         id=row.id,
         cohort_id=row.cohort_id,  # type: ignore[attr-defined]  # FK의 _id 칸
@@ -503,25 +480,15 @@ def _history(
         checked_by=row.checked_by_id,  # type: ignore[attr-defined]
         checked_at=row.checked_at,
         memo=row.memo,
-        correction_id=correction_id,
     )
 
 
 async def _history_records(rows: Sequence[AttendanceHistoryModel]) -> list[HistoryRecord]:
-    """근거 구간과 묶인 정정(취소 제외)을 IN 쿼리로 붙인다."""
+    """근거 구간을 IN 쿼리로 붙인다."""
     ids = {r.attendance_break_id for r in rows if r.attendance_break_id}  # type: ignore[attr-defined]
     breaks = {b.id: _interval(b) for b in await AttendanceBreakModel.filter(id__in=ids)}
-    links = await AttendanceCorrectionHistoryModel.filter(
-        history_id__in=[r.id for r in rows],
-        correction__status__not=CorrectionStatus.CANCELED,
-    ).values_list("history_id", "correction_id")
-    corrections: dict[uuid.UUID, uuid.UUID] = {h: c for h, c in links}
     return [
-        _history(
-            r,
-            breaks.get(r.attendance_break_id),  # type: ignore[attr-defined]
-            corrections.get(r.id),
-        )
+        _history(r, breaks.get(r.attendance_break_id))  # type: ignore[attr-defined]
         for r in rows
     ]
 
@@ -582,42 +549,6 @@ class TortoiseHistoryStore:
         (record,) = await _history_records([row])
         return record
 
-    async def save_check(self, record: HistoryRecord) -> None:
-        await AttendanceHistoryModel.filter(id=record.id).update(
-            check_status=record.check_status,
-            check_result=record.check_result,
-            checked_by_id=record.checked_by,
-            checked_at=record.checked_at,
-            memo=record.memo,
-        )
-
-    async def set_counted_as_break(self, break_id: uuid.UUID, value: bool) -> None:
-        await AttendanceBreakModel.filter(id=break_id).update(counted_as_break=value)
-
-    async def set_warning(self, break_id: uuid.UUID, warned: bool) -> None:
-        rows = AttendanceBreakModel.filter(id=break_id)
-        if warned:
-            # 순번은 곧바로 `set_seqs`가 다시 매긴다. 그 전까지 맨 뒤로 둔다
-            await rows.filter(over_limit_seq__isnull=True).update(
-                warning_canceled=False, over_limit_seq=WARNING_SEQ_PLACEHOLDER
-            )
-        else:
-            await rows.update(warning_canceled=True, over_limit_seq=None)
-
-    async def month_warnings(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
-        first = day.replace(day=1)
-        rows = await AttendanceBreakModel.filter(
-            student_id=student_id,
-            attend_date__gte=first,
-            attend_date__lt=_next_month(first),
-            over_limit_seq__isnull=False,
-        )
-        return [_interval(r) for r in rows]
-
-    async def set_seqs(self, seqs: Mapping[uuid.UUID, int]) -> None:
-        for break_id, seq in seqs.items():
-            await AttendanceBreakModel.filter(id=break_id).update(over_limit_seq=seq)
-
     async def history_by_break(
         self, break_id: uuid.UUID, type: HistoryType
     ) -> HistoryRecord | None:
@@ -626,14 +557,6 @@ class TortoiseHistoryStore:
             return None
         (record,) = await _history_records([row])
         return record
-
-    async def break_over_history_ids(self, break_ids: Sequence[uuid.UUID]) -> list[uuid.UUID]:
-        if not break_ids:
-            return []
-        rows = await AttendanceHistoryModel.filter(
-            attendance_break_id__in=list(break_ids), type=HistoryType.BREAK_OVER_LIMIT
-        ).values_list("id", flat=True)
-        return [uuid.UUID(str(r)) for r in rows]
 
     async def day_intervals(self, student_id: uuid.UUID, day: date) -> list[IntervalRow]:
         rows = await AttendanceBreakModel.filter(student_id=student_id, attend_date=day)
@@ -644,196 +567,3 @@ class TortoiseHistoryStore:
             student_id=student_id, attend_date=day, type=HistoryType.READY
         )
         return row.occurred_at if row is not None else None
-
-
-def _correction(row: AttendanceCorrectionModel, history_ids: Sequence[uuid.UUID]) -> Correction:
-    reflected = None
-    if row.reflected_at is not None:
-        reflected = HrdDayValues(
-            entry_minute=row.reflected_hrd_entry_minute,
-            exit_minute=row.reflected_hrd_exit_minute,
-            status_code=row.reflected_hrd_status_code,
-            status_name=None,
-        )
-    codes: tuple[RequestedCode, ...] = tuple(row.requested_codes)  # DB CHECK가 코드 값을 막는다
-    return Correction(
-        id=row.id,
-        cohort_id=row.cohort_id,  # type: ignore[attr-defined]  # FK의 _id 칸
-        student_id=row.student_id,  # type: ignore[attr-defined]
-        attend_date=row.attend_date,
-        request=CorrectionRequest(
-            codes=codes,
-            reason=row.reason,
-        ),
-        status=CorrectionStatus(row.status),
-        requested_by=row.requested_by_id,  # type: ignore[attr-defined]
-        requested_at=row.requested_at,
-        history_ids=tuple(sorted(history_ids)),
-        reflected_at=row.reflected_at,
-        reflected_hrd=reflected,
-        closed_at=row.closed_at,
-        canceled_by=row.canceled_by_id,  # type: ignore[attr-defined]
-    )
-
-
-def _correction_columns(c: Correction) -> dict[str, Any]:
-    hrd = c.reflected_hrd
-    return {
-        "status": c.status,
-        "requested_codes": list(c.request.codes),
-        "reason": c.request.reason,
-        "reflected_at": c.reflected_at,
-        "reflected_hrd_status_code": hrd.status_code if hrd else None,
-        "reflected_hrd_entry_minute": hrd.entry_minute if hrd else None,
-        "reflected_hrd_exit_minute": hrd.exit_minute if hrd else None,
-        "closed_at": c.closed_at,
-        "canceled_by_id": c.canceled_by,
-    }
-
-
-def _pending_exists() -> ConflictError:
-    return ConflictError(
-        "이 수강생·날짜에 반영 대기 중인 출결 정정이 이미 있습니다.",
-        code="attendance_correction_pending_exists",
-    )
-
-
-async def _corrections(rows: Sequence[AttendanceCorrectionModel]) -> list[Correction]:
-    links = await AttendanceCorrectionHistoryModel.filter(
-        correction_id__in=[r.id for r in rows]
-    ).values_list("correction_id", "history_id")
-    by_correction: dict[uuid.UUID, list[uuid.UUID]] = {}
-    for correction_id, history_id in links:
-        by_correction.setdefault(correction_id, []).append(history_id)
-    return [_correction(r, by_correction.get(r.id, [])) for r in rows]
-
-
-class TortoiseCorrectionStore:
-    def _base(self, cohort_id: uuid.UUID, query: CorrectionQuery) -> Any:
-        rows = AttendanceCorrectionModel.filter(cohort_id=cohort_id)
-        if query.start is not None:
-            rows = rows.filter(attend_date__gte=query.start)
-        if query.end is not None:
-            rows = rows.filter(attend_date__lte=query.end)
-        if query.student_id is not None:
-            rows = rows.filter(student_id=query.student_id)
-        return rows
-
-    async def list_corrections(
-        self, cohort_id: uuid.UUID, query: CorrectionQuery
-    ) -> list[Correction]:
-        rows = self._base(cohort_id, query)
-        if query.statuses:
-            rows = rows.filter(status__in=[s.value for s in query.statuses])
-        if query.before is not None:
-            rows = rows.filter(id__lt=query.before)  # uuid7: 만든 순서
-        found = await rows.order_by("-id").limit(query.limit)
-        return await _corrections(list(found))
-
-    async def count_corrections(
-        self, cohort_id: uuid.UUID, query: CorrectionQuery
-    ) -> dict[CorrectionStatus, int]:
-        counts = {s: 0 for s in CorrectionStatus}
-        rows = (
-            await self._base(cohort_id, query)
-            .group_by("status")
-            .annotate(n=Count("id"))
-            .values_list("status", "n")
-        )
-        for status, n in rows:
-            counts[CorrectionStatus(status)] = n
-        return counts
-
-    async def get_correction(
-        self, cohort_id: uuid.UUID, correction_id: uuid.UUID, *, lock: bool = False
-    ) -> Correction | None:
-        rows = AttendanceCorrectionModel.filter(id=correction_id, cohort_id=cohort_id)
-        if lock:
-            rows = rows.select_for_update()
-        row = await rows.first()
-        if row is None:
-            return None
-        (correction,) = await _corrections([row])
-        return correction
-
-    async def add_correction(self, correction: Correction) -> None:
-        if await AttendanceCorrectionModel.exists(
-            student_id=correction.student_id,
-            attend_date=correction.attend_date,
-            status=CorrectionStatus.PENDING,
-        ):
-            raise _pending_exists()
-        try:
-            await AttendanceCorrectionModel.create(
-                id=correction.id,
-                cohort_id=correction.cohort_id,
-                student_id=correction.student_id,
-                attend_date=correction.attend_date,
-                requested_by_id=correction.requested_by,
-                requested_at=correction.requested_at,
-                **_correction_columns(correction),
-            )
-        except IntegrityError as e:  # 동시에 만든 반영 대기 (부분 유일 인덱스)
-            raise _pending_exists() from e
-        await AttendanceCorrectionHistoryModel.bulk_create(
-            [
-                AttendanceCorrectionHistoryModel(
-                    id=new_id(), correction_id=correction.id, history_id=history_id
-                )
-                for history_id in correction.history_ids
-            ]
-        )
-
-    async def save_correction(self, correction: Correction) -> None:
-        await AttendanceCorrectionModel.filter(id=correction.id).update(
-            **_correction_columns(correction)
-        )
-        linked = set(
-            await AttendanceCorrectionHistoryModel.filter(correction_id=correction.id).values_list(
-                "history_id", flat=True
-            )
-        )
-        wanted = set(correction.history_ids)
-        if linked - wanted:
-            await AttendanceCorrectionHistoryModel.filter(
-                correction_id=correction.id, history_id__in=list(linked - wanted)
-            ).delete()
-        if wanted - linked:
-            await AttendanceCorrectionHistoryModel.bulk_create(
-                [
-                    AttendanceCorrectionHistoryModel(
-                        id=new_id(), correction_id=correction.id, history_id=history_id
-                    )
-                    for history_id in sorted(wanted - linked)
-                ]
-            )
-
-    async def pending_on(self, cohort_id: uuid.UUID, day: date) -> list[Correction]:
-        rows = (
-            await AttendanceCorrectionModel.filter(
-                cohort_id=cohort_id, attend_date=day, status=CorrectionStatus.PENDING
-            )
-            .order_by("id")
-            .select_for_update()
-        )
-        return await _corrections(list(rows))
-
-    async def pending_dates(self, before: date) -> dict[uuid.UUID, set[date]]:
-        rows = (
-            await AttendanceCorrectionModel.filter(
-                status=CorrectionStatus.PENDING, attend_date__lt=before
-            )
-            .distinct()
-            .values_list("cohort_id", "attend_date")
-        )
-        found: dict[uuid.UUID, set[date]] = {}
-        for cohort_id, day in rows:
-            found.setdefault(cohort_id, set()).add(day)
-        return found
-
-    async def expire(self, requested_before: datetime, now: datetime) -> int:
-        return int(
-            await AttendanceCorrectionModel.filter(
-                status=CorrectionStatus.PENDING, requested_at__lt=requested_before
-            ).update(status=CorrectionStatus.NOT_REFLECTED, closed_at=now)
-        )

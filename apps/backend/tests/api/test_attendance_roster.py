@@ -220,7 +220,6 @@ async def test_hrd_resync(client: AsyncClient, admin: dict[str, str]) -> None:
         "created": 0,
         "updated": 0,
         "unlinked": 0,
-        "reflected": 0,
     }
     assert (
         await AuditLogModel.filter(action="attendance.hrd.resync", target_id=cohort.id).count() == 1

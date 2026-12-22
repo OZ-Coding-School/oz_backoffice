@@ -5,7 +5,6 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from app.contexts.attendance.domain.correction import CorrectionStatus
 from app.contexts.attendance.domain.enums import BreakKind, HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import IntervalRow
@@ -15,7 +14,6 @@ from app.contexts.attendance.domain.student_detail import (
     SegmentKind,
     break_stats,
     camera_segments,
-    correction_mark,
     day_break_count,
     day_break_minutes,
     hrd_counts,
@@ -117,20 +115,6 @@ def test_camera_segments_stop_at_open_break() -> None:
     assert camera_segments(at(10), rows, sessions) == [
         Segment(SegmentKind.CAMERA_ON, at(10), at(14))
     ]
-
-
-def test_correction_mark_priority() -> None:
-    assert correction_mark([]) is None
-    assert correction_mark([CorrectionStatus.CANCELED]) is None
-    assert correction_mark([CorrectionStatus.NOT_REFLECTED]) is CorrectionStatus.NOT_REFLECTED
-    assert (
-        correction_mark([CorrectionStatus.REFLECTED, CorrectionStatus.NOT_REFLECTED])
-        is CorrectionStatus.REFLECTED
-    )
-    assert (
-        correction_mark([CorrectionStatus.REFLECTED, CorrectionStatus.PENDING])
-        is CorrectionStatus.PENDING
-    )
 
 
 def test_hrd_counts_by_name() -> None:

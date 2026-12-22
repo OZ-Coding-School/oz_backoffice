@@ -72,7 +72,7 @@ def live_phase(schedule: DaySchedule, now: datetime, *, monitoring_day: bool) ->
         if schedule.lunch_start <= now < schedule.lunch_end:
             return LivePhase.LUNCH
         return LivePhase.CLASS
-    if now < schedule.checkout_deadline:
+    if now < schedule.day_end:
         return LivePhase.CHECKOUT
     return LivePhase.AFTER
 

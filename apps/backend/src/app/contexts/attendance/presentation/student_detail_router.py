@@ -17,7 +17,6 @@ from pydantic import BaseModel, Field
 
 from app.contexts.access.application.permissions import PermissionTarget
 from app.contexts.access.presentation.dependencies import PermissionCheckerDep, require_permission
-from app.contexts.attendance.application.correction import CorrectionService, Corrector
 from app.contexts.attendance.application.live_status import NoClassReason
 from app.contexts.attendance.application.student_detail import (
     BreakEntry,
@@ -27,7 +26,6 @@ from app.contexts.attendance.application.student_detail import (
     StudentDetailDirectory,
     StudentMonthView,
 )
-from app.contexts.attendance.domain.correction import CorrectionStatus
 from app.contexts.attendance.domain.enums import BreakKind, HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.student_detail import SegmentKind
@@ -35,7 +33,6 @@ from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
 )
 from app.contexts.attendance.infrastructure.student_detail import TortoiseStudentAttendanceStore
-from app.contexts.attendance.presentation.correction_router import get_correction_service
 from app.contexts.attendance.presentation.live_router import LiveScheduleResponse
 from app.contexts.attendance.presentation.roster_router import AttendanceRosterEntryResponse
 from app.contexts.identity.domain.entities import User
@@ -62,7 +59,6 @@ def get_student_attendance_service(
 
 
 ServiceDep = Annotated[StudentAttendanceService, Depends(get_student_attendance_service)]
-CorrectionDep = Annotated[CorrectionService, Depends(get_correction_service)]
 
 
 def _minute(minute: int | None) -> str | None:
@@ -111,9 +107,6 @@ class MonthDayResponse(BaseModel):
     holiday_name: str | None = Field(description="법정공휴일 이름")
     hrd: StudentHrdValuesResponse | None
     pending_checks: int = Field(description="확인 필요 히스토리 수")
-    correction: CorrectionStatus | None = Field(
-        description="출결 정정 표시: PENDING 반영 대기 · REFLECTED 반영됨 · NOT_REFLECTED 미반영"
-    )
 
     @classmethod
     def of(cls, d: MonthDay) -> "MonthDayResponse":
@@ -124,7 +117,6 @@ class MonthDayResponse(BaseModel):
             holiday_name=d.holiday_name,
             hrd=StudentHrdValuesResponse.of(d.hrd),
             pending_checks=d.pending_checks,
-            correction=d.correction,
         )
 
 
@@ -144,15 +136,10 @@ class MonthSummaryResponse(BaseModel):
     break_average_minutes: int | None = Field(description="입실 완료한 수업일 하루 휴식 평균")
     break_max_minutes: int | None = Field(description="입실 완료한 수업일 하루 휴식 최대")
     break_limit_minutes: int = Field(description="하루 휴식 제한 (정상 입실 기준)")
-    corrections_pending: int = Field(description="그달 출결 정정 반영 대기")
-    corrections_reflected: int = Field(description="그달 출결 정정 반영됨")
 
 
 class StudentAttendanceViewerResponse(BaseModel):
-    can_check: bool = Field(description="조치 없음·휴식으로 처리·경고 취소를 할 수 있음")
-    can_correct: bool = Field(
-        description="출결 정정 완료·정정 기록 만들기·고치기를 할 수 있음 (과정 운영매니저)"
-    )
+    can_check: bool = Field(description="출결 감시 관리 권한이 있음")
 
 
 class StudentAttendanceMonthResponse(BaseModel):
@@ -186,8 +173,6 @@ class StudentAttendanceMonthResponse(BaseModel):
                 break_average_minutes=s.breaks.average,
                 break_max_minutes=s.breaks.maximum,
                 break_limit_minutes=s.break_limit_minutes,
-                corrections_pending=s.corrections_pending,
-                corrections_reflected=s.corrections_reflected,
             ),
             viewer=viewer,
         )
@@ -282,7 +267,7 @@ class StudentAttendanceDayResponse(BaseModel):
     "/cohorts/{cohort_id}/attendance/students/{student_id}",
     response_model=StudentAttendanceMonthResponse,
     summary="수강생 출결 상세 (월)",
-    description="수강생 연결 정보, 그달 달력(감시일·HRD 출결·확인 필요·정정 표시), 오늘까지 요약, "
+    description="수강생 연결 정보, 그달 달력(감시일·HRD 출결·확인 필요), 오늘까지 요약, "
     "보는 사람이 할 수 있는 일. `month`가 없으면 이번 달.",
 )
 async def get_student_month(
@@ -290,7 +275,6 @@ async def get_student_month(
     student_id: uuid.UUID,
     user: MonitorReader,
     service: ServiceDep,
-    corrections: CorrectionDep,
     checker: PermissionCheckerDep,
     month: Annotated[str | None, Query(description="YYYY-MM")] = None,
 ) -> StudentAttendanceMonthResponse:
@@ -298,9 +282,6 @@ async def get_student_month(
     viewer = StudentAttendanceViewerResponse(
         can_check=await checker.has(
             user.id, "attendance.monitor.manage", PermissionTarget.cohort(cohort_id)
-        ),
-        can_correct=await corrections.can_correct(
-            cohort_id, Corrector(user_id=user.id, is_super_admin=user.is_super_admin)
         ),
     )
     return StudentAttendanceMonthResponse.of(view, viewer)

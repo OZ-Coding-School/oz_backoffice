@@ -65,32 +65,8 @@ class CheckResult(StrEnum):
     EARLY_EXIT_FOLLOWED = "EARLY_EXIT_FOLLOWED"  # 조기 퇴실로 이어짐 (자동, T61 ⑥)
 
 
-class CheckAction(StrEnum):
-    """운영진이 고르는 처리 (T70 ②). 출결 정정 완료는 정정 기록 만들기로 한다."""
-
-    NO_ACTION = "NO_ACTION"  # 조치 없음
-    BREAK = "BREAK"  # 휴식으로 처리 (ZEP 퇴실 제한 초과·재입실, '경고 1회' 함께 고름)
-    CANCEL_WARNING = "CANCEL_WARNING"  # 경고 취소 (1회 휴식 초과)
-
-
-class BreakTreatment(StrEnum):
-    """ZEP 퇴실 구간 처리 (확인할 때 고름, T60 ⑦·T61 ④)."""
-
-    BREAK = "BREAK"  # 휴식 처리 (경고 없음, 장애)
-    BREAK_WITH_WARNING = "BREAK_WITH_WARNING"  # 휴식 처리 + 경고 1회 (단순 휴식)
-    NOT_BREAK = "NOT_BREAK"  # 휴식에 넣지 않음
-
-
-class WarningDecision(StrEnum):
-    """1회 휴식 초과 경고 (확인할 때 고름, T60 ⑧·T61 ①)."""
-
-    KEEP = "KEEP"  # 경고 유지
-    CANCEL = "CANCEL"  # 경고 취소 (장애)
-
-
 class DeliveryKind(StrEnum):
     HISTORY_ALERT = "HISTORY_ALERT"  # 수업 중 확인 필요 히스토리 즉시 알림 (T58 ①)
-    DAILY_SUMMARY = "DAILY_SUMMARY"  # 아침 요약 (AT-13b)
     STUDENT_DM = "STUDENT_DM"  # 수강생 Discord DM (AT-13c-2, T58 ⑦·T62)
 
 
@@ -105,27 +81,10 @@ class DmKind(StrEnum):
     LOW_PARTICIPATION = "LOW_PARTICIPATION"  # '훈련 참여 시간 절반 미만'
     EARLY_EXIT = "EARLY_EXIT"  # '조기 퇴실' (조퇴 / 결석 예정은 보낼 때 참여 시간으로)
     MID_EXIT = "MID_EXIT"  # '중도 퇴실'
-    # 운영진 처리 결과 (AT-13c-2b-1, T63): 확인할 때마다, 처리한 그날 안
-    BREAK_TREATED = "BREAK_TREATED"  # ZEP 퇴실 제한 초과 → 휴식 처리
-    BREAK_WARNED = "BREAK_WARNED"  # ZEP 퇴실 제한 초과 → 휴식 처리 + 경고 1회
-    WARNING_CANCELED = "WARNING_CANCELED"  # 경고가 빠짐 (1회 휴식 초과 경고 취소 등)
-    NO_CORRECTION = "NO_CORRECTION"  # '예정' DM을 받은 히스토리를 처음 정정 불필요로 확인
-    # 출결 정정 (AT-13c-2b-2, T63): 만들 때·요청 출결 코드가 바뀐 수정, 처리한 그날 안
-    # (정정 취소는 없앰, T70 ④)
-    CORRECTION_CREATED = "CORRECTION_CREATED"
-    CORRECTION_CHANGED = "CORRECTION_CHANGED"
-
-
-# 운영진 처리 결과 DM (근거 히스토리가 확인됐어도 보낸다)
-CHECK_DM_KINDS = frozenset(
-    {DmKind.BREAK_TREATED, DmKind.BREAK_WARNED, DmKind.WARNING_CANCELED, DmKind.NO_CORRECTION}
-)
-# 출결 정정 DM (근거는 정정 기록)
-CORRECTION_DM_KINDS = frozenset({DmKind.CORRECTION_CREATED, DmKind.CORRECTION_CHANGED})
 
 
 class DmTemplate(StrEnum):
-    """수강생 DM 고정 문구 (사용자 확정 `docs/attendance_student_dm_templates.md`, T58 ⑧)."""
+    """수강생 DM 고정 문구 (T58 ⑧, 새 문구는 R-3에서 `docs/출결 관리 시스템 재설계.md`로, T81)."""
 
     NO_ENTRY = "NO_ENTRY"  # 1. 미입실
     LATE_ENTRY = "LATE_ENTRY"  # 2. 지각
@@ -137,12 +96,6 @@ class DmTemplate(StrEnum):
     EARLY_LEAVE = "EARLY_LEAVE"  # 8. 조기 퇴실, 참여 시간 절반 이상 (조퇴 예정)
     EARLY_ABSENT = "EARLY_ABSENT"  # 9. 조기 퇴실, 참여 시간 절반 미만 (결석 예정)
     MID_EXIT = "MID_EXIT"  # A-1. 중도 퇴실
-    BREAK_TREATED = "BREAK_TREATED"  # 10. ZEP 퇴실 ~ 재입실을 휴식 처리
-    BREAK_WARNED = "BREAK_WARNED"  # A-4. 휴식 처리 + 경고 1회
-    WARNING_CANCELED = "WARNING_CANCELED"  # A-3. 경고 취소
-    NO_CORRECTION = "NO_CORRECTION"  # A-5. 정정 불필요 ('예정' DM을 받은 건)
-    CORRECTION_CREATED = "CORRECTION_CREATED"  # A-6~A-14. 출결 정정 처리 (근거 유형별 줄)
-    CORRECTION_CHANGED = "CORRECTION_CHANGED"  # A-15. 정정 수정 (요청 출결이 바뀜)
 
 
 class DeliveryChannel(StrEnum):
@@ -169,13 +122,11 @@ DEFAULT_CLASS_DAYS = (1, 2, 3, 4, 5)  # 월~금 (ISO 요일)
 DEFAULT_ENTRY_MINUTE = 10 * 60  # 일정 시작 10:00
 DEFAULT_EXIT_MINUTE = 18 * 60 + 50  # 일정 종료 18:50
 QR_GRACE_MINUTES = 10  # HRD: 시작 후 10분까지 정상 입실, 종료 10분 전부터 정상 퇴실
-DEFAULT_LATE_GRACE_MINUTES = 0  # ZEP 미입실 유예 (HRD 입실 QR 마감 뒤, T73)
 DEFAULT_LUNCH_START_MINUTE = 11 * 60 + 50  # 11:50
 DEFAULT_LUNCH_END_MINUTE = 12 * 60 + 50  # 12:50
 DEFAULT_BREAK_LIMIT_MINUTES = 20  # 1회 휴식 제한
 MIN_BREAK_LIMIT_MINUTES = 10
 MAX_BREAK_LIMIT_MINUTES = 30
-DEFAULT_CHECKOUT_DEADLINE_MINUTES = 60  # 퇴실 마감 = 일정 종료 + 이 분 (T36)
 
 MAX_CLOSED_DAYS = 366
 
