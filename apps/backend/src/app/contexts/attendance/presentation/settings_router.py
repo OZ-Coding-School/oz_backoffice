@@ -202,7 +202,7 @@ class AttendanceDayGuideResponse(BaseModel):
     """설정으로 계산한 하루 기준 시각 ("HH:MM", 24:00까지). 규칙은 decisions T36·T39·T45."""
 
     watch_start_time: str = Field(description="감시 시작 (일정 시작 1시간 전)")
-    zep_late_from_time: str = Field(description="이 시각부터 ZEP 입실 지연")
+    zep_late_from_time: str = Field(description="ZEP 입실 점검 시각 (정상 입실 마감 + 1분, T80)")
     late_entry_from_time: str = Field(description="이 시각부터 지각 (시작 + 11분)")
     late_cutoff_time: str = Field(description="지각 처리 마감 (이후 입실은 결석)")
     normal_checkout_from_time: str = Field(description="이 시각부터 정상 퇴실 (종료 10분 전)")
@@ -213,7 +213,7 @@ class AttendanceDayGuideResponse(BaseModel):
     def of(cls, guide: DayGuide) -> "AttendanceDayGuideResponse":
         return cls(
             watch_start_time=_label(guide.watch_start_minute),
-            zep_late_from_time=_label(guide.zep_late_from_minute),
+            zep_late_from_time=_label(guide.zep_check_minute),
             late_entry_from_time=_label(guide.late_entry_from_minute),
             late_cutoff_time=_label(guide.late_cutoff_minute),
             normal_checkout_from_time=_label(guide.normal_checkout_from_minute),

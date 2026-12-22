@@ -4,13 +4,14 @@
 - `oz:attendance:due`: 다음 확인 시각 정렬 집합(멤버 `{cohort_id}:{student_id}`, 1분 작업이 쓴다).
 - `oz:attendance:lock:{cohort_id}:{student_id}`: 수강생 잠금 10초. 잡지 못하면 잠깐 기다린다.
 - `oz:attendance:lock:tick`: 1분 작업을 한 번에 하나만 (AT-11). 못 잡으면 그 회차는 건너뛴다.
+- `oz:attendance:started:{cohort_id}:{date}`: 그날 휴식 계산을 시작했음 (기수 × 날짜 한 번, 2일).
 """
 
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import cast
 
 from redis.asyncio import Redis
@@ -23,6 +24,7 @@ LOCK_RETRY_SECONDS = 0.05
 DUE_KEY = "oz:attendance:due"
 TICK_LOCK_KEY = "oz:attendance:lock:tick"
 TICK_LEASE_MS = 120_000  # 1분 작업 상한 (다음 회차와 겹치면 다음 회차가 건너뜀)
+STARTED_TTL_SECONDS = 2 * 24 * 3600
 
 
 def due_member(cohort_id: uuid.UUID, student_id: uuid.UUID) -> str:
@@ -55,6 +57,15 @@ class RedisZepCoordinator:
     async def due_of(self, cohort_id: uuid.UUID, student_id: uuid.UUID) -> datetime | None:
         score = await self._redis.zscore(DUE_KEY, due_member(cohort_id, student_id))
         return None if score is None else datetime.fromtimestamp(score, UTC)
+
+    async def start_day(self, cohort_id: uuid.UUID, day: date) -> bool:
+        """그날 휴식 계산 시작을 처음 표시하면 True (이미 했으면 False)."""
+        key = f"oz:attendance:started:{cohort_id}:{day.isoformat()}"
+        return bool(await self._redis.set(key, "1", nx=True, ex=STARTED_TTL_SECONDS))
+
+    async def clear_day(self, cohort_id: uuid.UUID, day: date) -> None:
+        """시작 표시를 지운다 (처리에 실패해 다음 회차에 다시 하도록)."""
+        await self._redis.delete(f"oz:attendance:started:{cohort_id}:{day.isoformat()}")
 
     @asynccontextmanager
     async def tick(self) -> AsyncIterator[bool]:

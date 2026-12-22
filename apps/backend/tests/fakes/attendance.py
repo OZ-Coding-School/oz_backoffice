@@ -7,11 +7,19 @@ from datetime import date, datetime
 
 from app.contexts.attendance.domain.delivery import (
     AlertJob,
-    DmJob,
     SendOutcome,
     UpdateJob,
 )
-from app.contexts.attendance.domain.student_dm import DmTrigger
+from app.contexts.attendance.domain.enums import ONCE_PER_DAY, HistoryType
+from app.contexts.attendance.domain.schedule import DaySchedule
+from app.contexts.attendance.domain.state import (
+    DayRecord,
+    DayTotals,
+    HistoryDraft,
+    IntervalRow,
+    Presence,
+    break_calc,
+)
 
 
 class RecordingAlertKicker:
@@ -24,27 +32,6 @@ class RecordingAlertKicker:
         self.kicks += 1
 
 
-class RecordingDmQueue:
-    """수강생 DM 큐에 넣은 트리거를 모은다 (같은 키는 한 번만, ON CONFLICT DO NOTHING처럼)."""
-
-    def __init__(self) -> None:
-        self.triggers: list[DmTrigger] = []
-
-    async def enqueue_dms(
-        self,
-        cohort_id: uuid.UUID,
-        student_id: uuid.UUID,
-        triggers: Sequence[DmTrigger],
-        *,
-        revision: int,
-        now: datetime,
-    ) -> int:
-        known = {t.key for t in self.triggers}
-        fresh = [t for t in triggers if t.key not in known]
-        self.triggers.extend(fresh)
-        return len(fresh)
-
-
 @dataclass
 class FakeDeliveries:
     alerts: list[AlertJob] = field(default_factory=list)
@@ -53,9 +40,6 @@ class FakeDeliveries:
     update_results: list[tuple[str, str | None, datetime | None]] = field(default_factory=list)
     enqueued_for: list[date] = field(default_factory=list)
     requested: list[uuid.UUID] = field(default_factory=list)
-    dms: list[DmJob] = field(default_factory=list)
-    dm_triggers: list[DmTrigger] = field(default_factory=list)
-    recorded: dict[str, str] = field(default_factory=dict)  # 보낸 DM 문구
 
     async def enqueue_alerts(self, day: date, now: datetime) -> int:
         self.enqueued_for.append(day)
@@ -69,7 +53,7 @@ class FakeDeliveries:
 
     async def finish_alert(
         self,
-        job: AlertJob | DmJob,
+        job: AlertJob,
         outcome: SendOutcome,
         *,
         channel_id: str | None,
@@ -77,24 +61,6 @@ class FakeDeliveries:
         now: datetime,
     ) -> None:
         self.finished.append((job.id, outcome, channel_id, ts))
-
-    async def enqueue_dms(
-        self,
-        cohort_id: uuid.UUID,
-        student_id: uuid.UUID,
-        triggers: Sequence[DmTrigger],
-        *,
-        revision: int,
-        now: datetime,
-    ) -> int:
-        self.dm_triggers.extend(triggers)
-        return len(triggers)
-
-    async def claim_dm(self, now: datetime) -> DmJob | None:
-        return self.dms.pop(0) if self.dms else None
-
-    async def record_dm(self, delivery_id: str, template: str) -> None:
-        self.recorded[delivery_id] = template
 
     async def request_updates(self, history_ids: Sequence[uuid.UUID], now: datetime) -> None:
         self.requested.extend(history_ids)
@@ -106,3 +72,78 @@ class FakeDeliveries:
         self, job: UpdateJob, *, error: str | None, retry_at: datetime | None
     ) -> None:
         self.update_results.append((job.id, error, retry_at))
+
+
+@dataclass
+class ZepStore:
+    """DB처럼 현재 상태·휴식·히스토리·일자 누계를 둔다 (히스토리는 하루 한 번 유일 제약처럼 거름).
+
+    `qr_entry`는 (수강생, 날짜)별 HRD 입실 QR 시각.
+    """
+
+    presences: dict[uuid.UUID, tuple[uuid.UUID, Presence]] = field(default_factory=dict)
+    rows: dict[uuid.UUID, tuple[date, IntervalRow]] = field(default_factory=dict)
+    histories: list[tuple[date, HistoryDraft]] = field(default_factory=list)
+    totals: dict[tuple[uuid.UUID, date], DayTotals] = field(default_factory=dict)
+    qr_entry: dict[tuple[uuid.UUID, date], datetime] = field(default_factory=dict)
+
+    async def presence(self, student_id: uuid.UUID) -> Presence | None:
+        found = self.presences.get(student_id)
+        return found[1] if found else None
+
+    async def presence_owners(self) -> list[tuple[uuid.UUID, uuid.UUID]]:
+        return [(cohort, student) for student, (cohort, _) in self.presences.items()]
+
+    async def day_record(
+        self, student_id: uuid.UUID, schedule: DaySchedule, *, linked: bool, monitoring: bool
+    ) -> DayRecord:
+        day = schedule.day
+        rows = [r for d, r in self.rows.values() if d == day]
+        return DayRecord(
+            calc=break_calc(
+                schedule,
+                monitoring=monitoring,
+                linked=linked,
+                qr_entry=self.qr_entry.get((student_id, day)),
+            ),
+            open_row=next((r for r in rows if r.ended_at is None), None),
+            closed_minutes=sum(r.minutes for r in rows if r.ended_at is not None),
+            recorded=frozenset(self.types(day)) & ONCE_PER_DAY,
+        )
+
+    async def save_zep(
+        self,
+        cohort_id: uuid.UUID,
+        student_id: uuid.UUID,
+        day: date,
+        *,
+        presence: Presence | None,
+        breaks: Sequence[IntervalRow],
+        histories: Sequence[HistoryDraft],
+        totals: DayTotals | None = None,
+    ) -> set[uuid.UUID]:
+        if presence is None:
+            self.presences.pop(student_id, None)
+        else:
+            self.presences[student_id] = (cohort_id, presence)
+        for b in breaks:
+            self.rows[b.id] = (day, b)
+        if totals is not None:
+            self.totals[(student_id, day)] = totals
+        inserted: set[uuid.UUID] = set()
+        for h in histories:
+            if h.type in ONCE_PER_DAY and h.type in self.types(day):
+                continue
+            self.histories.append((day, h))
+            inserted.add(h.id)
+        return inserted
+
+    def types(self, day: date) -> list[HistoryType]:
+        return [h.type for d, h in self.histories if d == day]
+
+    def of(self, day: date, t: HistoryType) -> HistoryDraft:
+        (found,) = [h for d, h in self.histories if d == day and h.type is t]
+        return found
+
+    def intervals(self) -> list[IntervalRow]:
+        return sorted((r for _, r in self.rows.values()), key=lambda r: r.started_at)

@@ -1,4 +1,4 @@
-"""하루 마감 히스토리 (AT-10c, decisions T51·T53·T54)."""
+"""하루 마감 히스토리 (decisions T53·T80 ②: 미퇴실만)."""
 
 import uuid
 from datetime import date
@@ -32,14 +32,8 @@ def hrd(
     return HrdDayValues(entry_minute=entry, exit_minute=exit, status_code=code, status_name=None)
 
 
-def facts(
-    hrd_values: HrdDayValues | None = None,
-    *,
-    linked: bool = True,
-    zep: bool = True,
-    ready: bool = True,
-) -> DayFacts:
-    return DayFacts(linked=linked, hrd=hrd_values or hrd(), zep_entered=zep, ready=ready)
+def facts(hrd_values: HrdDayValues | None = None, *, linked: bool = True) -> DayFacts:
+    return DayFacts(linked=linked, hrd=hrd_values or hrd())
 
 
 def types(day_facts: DayFacts, recorded: set[HistoryType] | None = None) -> list[HistoryType]:
@@ -52,32 +46,21 @@ def test_normal_day_has_none() -> None:
 
 def test_checkout() -> None:
     (missing,) = closing_histories(facts(hrd(exit=None)), SCHEDULE)
-    assert (missing.type, missing.at, missing.needs_check) == (
-        T.NO_CHECKOUT,
-        SCHEDULE.day_end,
-        True,
-    )
+    assert (missing.type, missing.at) == (T.NO_CHECKOUT, SCHEDULE.day_end)
     assert types(facts(hrd(exit=hm(23, 59)))) == []  # 그날 안 QR 퇴실은 모두 정상 (T80)
 
 
-def test_no_participation() -> None:
-    (h,) = closing_histories(facts(zep=False, ready=False), SCHEDULE)
-    assert (h.type, h.at, h.needs_check) == (T.NO_PARTICIPATION, SCHEDULE.end, True)
-    assert types(facts(ready=False)) == [T.NO_PARTICIPATION]  # 카메라를 켜지 않음
-
-
 def test_skip_recorded_types() -> None:
-    found = types(facts(hrd(exit=None), zep=False, ready=False), {T.NO_CHECKOUT})
-    assert found == [T.NO_PARTICIPATION]
+    assert types(facts(hrd(exit=None)), {T.NO_CHECKOUT}) == []
 
 
 @pytest.mark.parametrize(
     "day_facts",
     [
-        facts(hrd(exit=None), linked=False, zep=False),  # HRD 미연결
-        DayFacts(linked=True, hrd=None, zep_entered=False, ready=False),  # HRD 행 없음
-        facts(hrd("99", entry=None, exit=None), zep=False),  # 중도탈락
-        facts(hrd("02", entry=None, exit=None), zep=False),  # 입실 QR 없음
+        facts(hrd(exit=None), linked=False),  # HRD 미연결
+        DayFacts(linked=True, hrd=None),  # HRD 행 없음
+        facts(hrd("99", entry=hm(10), exit=None)),  # 중도탈락
+        facts(hrd("02", entry=None, exit=None)),  # 입실 QR 없음
     ],
 )
 def test_not_judged(day_facts: DayFacts) -> None:

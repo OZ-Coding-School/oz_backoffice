@@ -136,30 +136,23 @@ async def test_send_test(client: AsyncClient, settings: Settings, discord: FakeD
     manager = await staff(settings, codes, cohort, discord_id=STAFF_DISCORD)
     url = f"{base(cohort)}/test"
 
-    res = await client.post(
-        url, json={"template": "LATE_ENTRY", "student_id": str(student.id)}, headers=manager
-    )
+    res = await client.post(url, json={"student_id": str(student.id)}, headers=manager)
     assert res.status_code == 200, res.text
     assert res.json()["sent"] is True
     assert discord.sent == [(STAFF_DISCORD, res.json()["content"])]
-    content = res.json()["content"]
-    assert content.startswith("[시험] ## [오즈코딩스쿨 ")
-    assert "홍길동 님, " in content
-    assert "지각 입실로 확인되어" in content
-
-    bad = await client.post(url, json={"template": "NORMAL_EXIT"}, headers=manager)
-    assert bad.status_code == 422
-    missing = await client.post(
-        url, json={"template": "LATE_ENTRY", "student_id": str(uuid.uuid4())}, headers=manager
+    assert res.json()["content"] == (
+        "[시험] 홍길동님, 출결 알림 디스코드 DM 연결을 확인하는 메시지입니다."
     )
+    mine = await client.post(url, json={}, headers=manager)  # 수강생을 고르지 않으면 내 이름
+    assert mine.status_code == 200
+    assert "홍길동" not in mine.json()["content"]
+    missing = await client.post(url, json={"student_id": str(uuid.uuid4())}, headers=manager)
     assert missing.status_code == 404
 
     no_id = await staff(settings, codes, cohort)
-    res = await client.post(url, json={"template": "LATE_ENTRY"}, headers=no_id)
+    res = await client.post(url, json={}, headers=no_id)
     assert res.status_code == 422
     assert res.json()["error"]["code"] == "staff_discord_id_missing"
 
     reader = await staff(settings, {"attendance.roster.read"}, cohort)
-    assert (
-        await client.post(url, json={"template": "LATE_ENTRY"}, headers=reader)
-    ).status_code == 403
+    assert (await client.post(url, json={}, headers=reader)).status_code == 403

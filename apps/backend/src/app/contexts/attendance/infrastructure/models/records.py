@@ -1,8 +1,9 @@
 """출결 기록 (decisions T38·T39·T43·T53·T54, 계획 §3).
 
 - `attendance_days`: 수강생 × 날짜 한 행. HRD 공식 출결(입실·퇴실 분, 코드)만 (T53).
-- `attendance_breaks`: 카메라 OFF 휴식·수업 중 ZEP 퇴실 구간 한 번 = 한 행. 근거 Slack 메시지(T28).
-- `attendance_histories`: ZEP 참고 히스토리와 확인 필요 유형의 확인 상태 (T53·T54).
+- `attendance_breaks`: 휴식 한 번 = 한 행 (T84: 퇴장·카메라 OFF 하나, ZEP 접속 + 카메라 ON에 끝).
+  일일 제한을 넘은 불참 분과 1회 초과 경고 결정. 근거 Slack 메시지(T28).
+- `attendance_histories`: 출결 히스토리 (기록·입실 점검·알림·출결 정정 필요, T80~T84).
 - `attendance_presences`: 수강생 ZEP 현재 상태 (수강생당 한 행, 날짜를 넘어 이어짐, T53 ⑥).
 시각 중 HRD 입실·퇴실은 한국 시각의 자정부터 지난 분(HRD가 분 단위로 준다), ZEP 시각은 Slack `ts`.
 영구 보관한다(현재 상태는 고쳐 씀). 허용 값·관계 CHECK와 부분 유니크·복합 FK는
@@ -14,10 +15,10 @@ from typing import Any
 from tortoise import fields, models
 
 from app.contexts.attendance.domain.enums import (
+    BreakEndReason,
     BreakKind,
-    CheckResult,
-    CheckStatus,
     HistoryType,
+    WarningDecision,
 )
 from app.shared.ids import new_id
 
@@ -39,6 +40,10 @@ class AttendanceDayModel(models.Model):
     hrd_first_fetched_at = fields.DatetimeField(null=True)  # 처음 HRD 값이 들어온 조회
     hrd_fetched_at = fields.DatetimeField(null=True)  # 마지막 조회
     hrd_rechecked_at = fields.DatetimeField(null=True)  # 다음 날 재조회
+    # ZEP 누계 (T84 ⑤): 1일 휴식 제한(HRD 연결이면 QR 입실을 받은 뒤), 휴식·불참 분 실시간 누계
+    daily_break_limit_minutes = fields.SmallIntField(null=True)
+    break_minutes = fields.SmallIntField(default=0)
+    non_participation_minutes = fields.SmallIntField(default=0)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 
@@ -57,27 +62,32 @@ class AttendanceBreakModel(models.Model):
         "models.StudentModel", related_name=False, on_delete=fields.RESTRICT
     )
     attend_date = fields.DateField()  # 한국 날짜
-    kind = fields.CharEnumField(BreakKind, max_length=20)
+    kind = fields.CharEnumField(BreakKind, max_length=20)  # 시작 원인 (T84 ①)
     started_at = fields.DatetimeField()
     ended_at = fields.DatetimeField(null=True)  # 진행 중이면 NULL
-    minutes = fields.SmallIntField(default=0)  # 수업 시간 안(시작 ~ 종료, 점심 제외) 분, 올림
+    end_reason = fields.CharEnumField(BreakEndReason, max_length=20, null=True)
+    minutes = fields.SmallIntField(default=0)  # 수업 시간 안(점심 제외) 분, 올림
+    # 일일 휴식 제한을 넘어 훈련 불참으로 보는 분 (T84 ⑤)
+    overflow_minutes = fields.SmallIntField(default=0)
     # 근거 Slack 메시지 (T28). 채널은 기수 설정의 ZEP 로그 채널
     start_message_ts = fields.CharField(max_length=32, null=True)
     start_message_text = fields.TextField(null=True)
     end_message_ts = fields.CharField(max_length=32, null=True)
     end_message_text = fields.TextField(null=True)
-    # 그달 경고 순번 (1회 휴식 초과·경고 붙인 ZEP 퇴실, 시작 시각 순, T54·T61 ⑤)
-    over_limit_seq = fields.SmallIntField(null=True)
-    # 휴식으로 본 ZEP 퇴실 구간 (하루 휴식에 넣음, 자동·확인, T54·T60 ⑦)
-    counted_as_break = fields.BooleanField(default=False)
-    # 운영진이 경고를 취소함 (순번 없음, 다시 저절로 매기지 않음, T61 ⑤)
-    warning_canceled = fields.BooleanField(default=False)
+    # 1회 휴식 제한 초과 (T80): 닿은 시각과 경고 결정(대기 → 제재 없음 / 경고 처리)
+    over_limit_at = fields.DatetimeField(null=True)
+    warning_decision = fields.CharEnumField(WarningDecision, max_length=20, null=True)
+    warning_reason = fields.TextField(null=True)
+    decided_by: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
+        "models.UserModel", related_name=False, null=True, on_delete=fields.SET_NULL
+    )
+    decided_at = fields.DatetimeField(null=True)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 
     class Meta:
         table = "attendance_breaks"
-        unique_together = (("student", "kind", "started_at"),)
+        unique_together = (("student", "started_at"),)
         indexes = (("student", "attend_date"), ("cohort", "attend_date"))
 
 
@@ -99,15 +109,6 @@ class AttendanceHistoryModel(models.Model):
     # 근거 Slack 메시지 (입장·퇴장 등, T28)
     message_ts = fields.CharField(max_length=32, null=True)
     message_text = fields.TextField(null=True)
-    # 확인 (T53): 확인 필요면 확인 대기 → 확인 완료(정정 불필요 / 정정 요청함)
-    needs_check = fields.BooleanField(default=False)
-    check_status = fields.CharEnumField(CheckStatus, max_length=20, null=True)
-    check_result = fields.CharEnumField(CheckResult, max_length=30, null=True)
-    checked_by: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
-        "models.UserModel", related_name=False, null=True, on_delete=fields.SET_NULL
-    )
-    checked_at = fields.DatetimeField(null=True)
-    memo = fields.TextField(null=True)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 
@@ -116,7 +117,6 @@ class AttendanceHistoryModel(models.Model):
         indexes = (
             ("student", "attend_date"),
             ("cohort", "attend_date"),
-            ("cohort", "check_status"),
         )
 
 
@@ -139,10 +139,11 @@ class AttendancePresenceModel(models.Model):
     # 마지막으로 준비된 날의 ZEP 입실 + 카메라 ON 처음 시각
     ready_at = fields.DatetimeField(null=True)
     last_event_at = fields.DatetimeField(null=True)
-    # 진행 중 ZEP 퇴실 구간의 시작과 근거 메시지. 재입실 뒤 카메라를 켜면 지운다 (T62 ①)
+    # 마지막으로 활성(접속 + 카메라 ON)이 끝난 시각과 근거 메시지. 카메라를 켜면 지운다 (T84 ①)
     away_since = fields.DatetimeField(null=True)
     away_message_ts = fields.CharField(max_length=32, null=True)
     away_message_text = fields.TextField(null=True)
+    away_kind = fields.CharEnumField(BreakKind, max_length=20, null=True)  # 꺼진 원인 (T84 ①)
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
 

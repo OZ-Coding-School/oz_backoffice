@@ -8,7 +8,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { formatKst } from "@/lib/datetime";
 
 import { hhmm } from "../live";
-import { CHECK_RESULT, HISTORY_TYPE, checkBadge } from "../student";
+import { BREAK_END_REASON, HISTORY_TYPE, WARNING_DECISION, historyBadge } from "../student";
 import { historyQuery, type History, type StudentDay } from "../student-api";
 
 /** 히스토리 보기 패널. 확인 처리는 없앴다 (T82, 1회 초과 처리는 R-3에서 Slack 버튼으로) */
@@ -74,12 +74,12 @@ function HistoryBody({
       </>
     );
   const h = query.data;
-  const badge = checkBadge(h);
+  const badge = historyBadge(h);
   return (
     <>
       <PanelHead
         title={HISTORY_TYPE[h.type]}
-        badges={badge ? <Badge variant={badge.variant}>{badge.label}</Badge> : null}
+        badges={<Badge variant={badge.variant}>{badge.label}</Badge>}
         description={`${formatKst(h.occurred_at, "M월 d일 · HH:mm")} · ${h.student_name}`}
         onClose={onClose}
       />
@@ -87,16 +87,6 @@ function HistoryBody({
         <PanelSection title="히스토리">
           <HistoryRows h={h} day={day} />
         </PanelSection>
-        {h.check_result ? (
-          <PanelSection title="처리 결과">
-            <PanelRow label="결과">{CHECK_RESULT[h.check_result]}</PanelRow>
-            {h.memo ? (
-              <PanelRow label="사유" top="text">
-                <span className="text-body-sm font-normal whitespace-pre-line">{h.memo}</span>
-              </PanelRow>
-            ) : null}
-          </PanelSection>
-        ) : null}
       </div>
     </>
   );
@@ -105,7 +95,7 @@ function HistoryBody({
 function intervalLabel(h: History): string | null {
   const i = h.interval;
   if (!i) return null;
-  return i.kind === "ZEP_EXIT" ? "ZEP 퇴실 구간" : "카메라 OFF";
+  return i.kind === "ZEP_EXIT" ? "휴식 (ZEP 퇴장)" : "휴식 (카메라 OFF)";
 }
 
 function HistoryRows({ h, day }: { h: History; day: StudentDay | undefined }) {
@@ -120,16 +110,17 @@ function HistoryRows({ h, day }: { h: History; day: StudentDay | undefined }) {
           <span className="tabular-nums">
             {hhmm(i.started_at)}~{i.ended_at ? hhmm(i.ended_at) : "진행 중"} · {i.minutes}분
           </span>
-          {i.over_limit_seq ? (
-            <Badge variant="warning" className="ml-2">
-              이달 {i.over_limit_seq}번째 초과
+          {i.warning_decision ? (
+            <Badge variant={i.warning_decision === "WARNED" ? "warning" : "secondary"} className="ml-2">
+              {WARNING_DECISION[i.warning_decision]}
             </Badge>
           ) : null}
-          {i.warning_canceled ? (
-            <Badge variant="secondary" className="ml-1">
-              경고 취소
-            </Badge>
-          ) : null}
+        </PanelRow>
+      ) : null}
+      {i?.end_reason ? <PanelRow label="끝난 이유">{BREAK_END_REASON[i.end_reason]}</PanelRow> : null}
+      {i && i.overflow_minutes > 0 ? (
+        <PanelRow label="훈련 불참" help="1일 휴식 제한을 넘은 휴식은 훈련 불참 시간으로 봐요.">
+          <span className="tabular-nums">{i.overflow_minutes}분</span>
         </PanelRow>
       ) : null}
       {day ? (

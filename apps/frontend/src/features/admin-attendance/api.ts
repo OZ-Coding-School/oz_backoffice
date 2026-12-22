@@ -10,7 +10,6 @@ export type DayGuide = components["schemas"]["AttendanceDayGuideResponse"];
 export type SlackChannel = components["schemas"]["AttendanceChannelResponse"];
 export type SetupCheck = components["schemas"]["AttendanceSetupCheckResponse"];
 export type AttendanceChange = components["schemas"]["AttendanceChangeResponse"];
-export type DmTemplate = components["schemas"]["AttendanceDiscordTestRequest"]["template"];
 
 export const attendanceKeys = {
   all: ["admin-attendance"] as const,
@@ -162,14 +161,14 @@ export function useCreateChannel(cohortId: string) {
   });
 }
 
-/** 시험 DM: 고른 문구를 예시 값으로 요청한 운영진 본인에게 (T31·T62 ⑥) */
+/** 시험 DM: 연결 확인 문구를 요청한 운영진 본인에게 (T31, 출결 알림 문구는 R-3) */
 export function useSendTestDm(cohortId: string) {
   return useMutation({
-    mutationFn: (template: DmTemplate) =>
+    mutationFn: () =>
       unwrap(
         api.POST("/api/v1/admin/cohorts/{cohort_id}/attendance/discord/test", {
           params: { path: { cohort_id: cohortId } },
-          body: { template },
+          body: {},
         }),
       ),
   });

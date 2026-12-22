@@ -10,13 +10,13 @@ from tortoise.exceptions import IntegrityError
 from app.contexts.academy.infrastructure.models import BootcampModel, StudentModel
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.attendance.domain.enums import (
+    BreakEndReason,
     BreakKind,
-    CheckResult,
-    CheckStatus,
     DeliveryChannel,
     DeliveryKind,
     DeliveryStatus,
     HistoryType,
+    WarningDecision,
 )
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
@@ -124,31 +124,37 @@ async def _history(owner: tuple[Any, Any], **overrides: Any) -> AttendanceHistor
         "cohort_id": owner[0],
         "student_id": owner[1],
         "attend_date": DAY,
-        "type": HistoryType.FIRST_ENTRY,
+        "type": HistoryType.READY,
         "occurred_at": NOW,
     }
     values.update(overrides)
     return await AttendanceHistoryModel.create(**values)
 
 
-def _pending(**values: Any) -> dict[str, Any]:
-    return {"needs_check": True, "check_status": CheckStatus.PENDING, **values}
-
-
-async def test_day_keeps_only_hrd_and_one_per_student_date() -> None:
+async def test_day_keeps_hrd_and_zep_totals_one_per_student_date() -> None:
     day = await _day(
         hrd_entry_minute=592,
         hrd_status_code="01",
         hrd_status_name="출석",
         hrd_first_fetched_at=NOW,
         hrd_fetched_at=NOW,
+        daily_break_limit_minutes=80,
+        break_minutes=95,
+        non_participation_minutes=15,
     )
     await day.refresh_from_db()
     assert (day.hrd_entry_minute, day.hrd_status_code) == (592, "01")
+    assert (day.daily_break_limit_minutes, day.break_minutes, day.non_participation_minutes) == (
+        80,
+        95,
+        15,
+    )
     cohort_id, student_id = day.cohort_id, day.student_id  # type: ignore[attr-defined]
     with pytest.raises(IntegrityError):
         await _day(cohort_id=cohort_id, student_id=student_id)
-    await _day(cohort_id=cohort_id, student_id=student_id, attend_date=date(2026, 12, 3))
+    blank = await _day(cohort_id=cohort_id, student_id=student_id, attend_date=date(2026, 12, 3))
+    await blank.refresh_from_db()
+    assert (blank.daily_break_limit_minutes, blank.break_minutes) == (None, 0)
 
 
 @pytest.mark.parametrize(
@@ -157,6 +163,9 @@ async def test_day_keeps_only_hrd_and_one_per_student_date() -> None:
         {"hrd_entry_minute": 1440},
         {"hrd_exit_minute": -1},
         {"hrd_fetched_at": NOW},  # 처음 조회 시각 없이 마지막 조회만
+        {"daily_break_limit_minutes": -1},
+        {"break_minutes": -1},
+        {"non_participation_minutes": -1},
     ],
 )
 async def test_day_checks(overrides: dict[str, Any]) -> None:
@@ -164,165 +173,129 @@ async def test_day_checks(overrides: dict[str, Any]) -> None:
         await _day(**overrides)
 
 
-async def test_break_round_trip_and_uniques() -> None:
+async def test_break_round_trip_and_one_open_per_student() -> None:
     owner = await _student()
+    user_id = (await create_employee()).user_id
     row = await _break(
         owner,
+        kind=BreakKind.ZEP_EXIT,
         ended_at=NOW.replace(minute=25),
+        end_reason=BreakEndReason.RETURNED,
         minutes=25,
-        over_limit_seq=2,
+        overflow_minutes=5,
+        over_limit_at=NOW.replace(minute=20),
+        warning_decision=WarningDecision.WARNED,
+        warning_reason="반복 초과",
+        decided_by_id=user_id,
+        decided_at=NOW.replace(minute=40),
         start_message_ts="1764637200.000100",
-        start_message_text="[10:00] :camera: *AH_07_김오즈* 님이 카메라를 껐습니다.",
+        start_message_text="[10:00] :door: *AH_07_김오즈* 님이 퇴장했습니다.",
         end_message_ts="1764638700.000200",
         end_message_text="[10:25] :camera: *AH_07_김오즈* 님이 카메라를 켰습니다.",
     )
     await row.refresh_from_db()
-    assert (row.minutes, row.over_limit_seq, row.counted_as_break) == (25, 2, False)
-    with pytest.raises(IntegrityError):  # 같은 종류·같은 시작 시각은 하나
-        await _break(owner, ended_at=NOW.replace(minute=30))
-    # 진행 중인 구간은 수강생마다 종류별 하나
+    assert (row.end_reason, row.minutes, row.overflow_minutes) == (BreakEndReason.RETURNED, 25, 5)
+    assert row.warning_decision is WarningDecision.WARNED
+    with pytest.raises(IntegrityError):  # 같은 시작 시각은 하나 (원인이 달라도)
+        await _break(owner, ended_at=NOW.replace(minute=30), end_reason=BreakEndReason.RETURNED)
+    # 진행 중인 휴식은 수강생마다 하나 (원인 구분 없음, T80 ③)
     await _break(owner, started_at=NOW.replace(minute=30))
-    await _break(owner, kind=BreakKind.ZEP_EXIT, started_at=NOW.replace(minute=31))
     with pytest.raises(IntegrityError):
-        await _break(owner, started_at=NOW.replace(minute=40), attend_date=date(2026, 12, 3))
+        await _break(owner, kind=BreakKind.ZEP_EXIT, started_at=NOW.replace(minute=31))
 
 
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"ended_at": NOW.replace(hour=0)},
+        {"ended_at": NOW.replace(hour=0), "end_reason": BreakEndReason.RETURNED},  # 시작 전
+        {"ended_at": NOW.replace(minute=5)},  # 끝났는데 이유 없음
+        {"end_reason": BreakEndReason.CLASS_END},  # 진행 중인데 이유
         {"minutes": -1},
-        {"over_limit_seq": 0},
-        {"kind": BreakKind.ZEP_EXIT, "over_limit_seq": 1},  # ZEP 퇴실 구간은 1회 제한 밖
-        {"counted_as_break": True},  # 휴식 처리는 ZEP 퇴실 구간만
-        {"warning_canceled": True, "over_limit_seq": 1},  # 경고 취소면 순번 없음 (T61 ⑤)
+        {"minutes": 5, "overflow_minutes": 6},  # 불참 분은 휴식 분 안
+        {"overflow_minutes": -1},
+        {"over_limit_at": NOW},  # 초과했는데 결정 칸 없음
+        {"warning_decision": WarningDecision.PENDING},  # 초과 시각 없이 결정
+        {  # 대기인데 결정 시각
+            "over_limit_at": NOW,
+            "warning_decision": WarningDecision.PENDING,
+            "decided_at": NOW,
+        },
+        {  # 결정 시각 없이 결정한 사람
+            "over_limit_at": NOW,
+            "warning_decision": WarningDecision.WARNED,
+        },
     ],
 )
 async def test_break_checks(overrides: dict[str, Any]) -> None:
     owner = await _student()
+    if overrides.get("warning_decision") is WarningDecision.WARNED:
+        overrides["decided_by_id"] = (await create_employee()).user_id
     with pytest.raises(IntegrityError):
         await _break(owner, **overrides)
 
 
-async def test_break_warning_on_counted_exit_only() -> None:
+async def test_break_decider_cleared_when_user_deleted() -> None:
     owner = await _student()
-    rest = await _break(owner, kind=BreakKind.ZEP_EXIT, counted_as_break=True, over_limit_seq=1)
-    assert rest.warning_canceled is False
-    with pytest.raises(IntegrityError):  # 휴식에서 빼려면 경고부터 빼야 한다
-        await AttendanceBreakModel.filter(id=rest.id).update(counted_as_break=False)
-
-
-async def test_history_check_flow() -> None:
-    owner = await _student()
-    reference = await _history(owner)
-    await reference.refresh_from_db()
-    assert reference.needs_check is False
-    assert reference.check_status is None
-    pending = await _history(owner, type=HistoryType.ZEP_LATE_ENTRY, **_pending())
-    user_id = (await create_employee()).user_id
-    await AttendanceHistoryModel.filter(id=pending.id).update(
-        check_status=CheckStatus.DONE,
-        check_result=CheckResult.CORRECTION_REQUESTED,
-        checked_by_id=user_id,
-        checked_at=NOW,
-        memo="HRD 지각 정정 요청",
+    employee = await create_employee()
+    row = await _break(
+        owner,
+        over_limit_at=NOW,
+        warning_decision=WarningDecision.NO_SANCTION,
+        warning_reason="수업 중 질문",
+        decided_by_id=employee.user_id,
+        decided_at=NOW,
     )
-    with pytest.raises(IntegrityError):  # 확인 완료를 결과 없이 되돌릴 수 없다
-        await AttendanceHistoryModel.filter(id=pending.id).update(check_status=CheckStatus.PENDING)
-
-
-@pytest.mark.parametrize(
-    "overrides",
-    [
-        {"needs_check": True},  # 확인 필요인데 상태 없음
-        {"check_status": CheckStatus.PENDING},  # 참고인데 상태 있음
-        _pending(check_status=CheckStatus.DONE),  # 결과·확인 시각 없이 완료
-        _pending(check_status=CheckStatus.DONE, check_result=CheckResult.NO_CORRECTION),
-        _pending(check_result=CheckResult.NO_CORRECTION, checked_at=NOW),  # 대기인데 결과
-    ],
-)
-async def test_history_checks(overrides: dict[str, Any]) -> None:
-    owner = await _student()
-    with pytest.raises(IntegrityError):
-        await _history(owner, type=HistoryType.EARLY_EXIT, **overrides)
+    await connections.get("default").execute_query(
+        "DELETE FROM employees WHERE user_id = $1", [employee.user_id]
+    )
+    await connections.get("default").execute_query(
+        "DELETE FROM users WHERE id = $1", [employee.user_id]
+    )
+    await row.refresh_from_db()
+    assert row.decided_by_id is None  # type: ignore[attr-defined]
+    assert row.decided_at == NOW
 
 
 async def test_history_once_per_day_types() -> None:
     owner = await _student()
-    await _history(owner)
-    with pytest.raises(IntegrityError):
-        await _history(owner, occurred_at=NOW.replace(minute=5))
+    for type_ in (HistoryType.READY, HistoryType.ABSENCE_TARGET, HistoryType.NO_CHECKOUT):
+        await _history(owner, type=type_)
+        with pytest.raises(IntegrityError):
+            await _history(owner, type=type_, occurred_at=NOW.replace(minute=5))
     await _history(owner, attend_date=date(2026, 12, 3))  # 다른 날은 따로
-
-
-async def test_history_ready_is_reference_once_per_day() -> None:
-    owner = await _student()
-    await _history(owner, type=HistoryType.READY)  # 수강 준비 완료 (T55)
-    with pytest.raises(IntegrityError):
-        await _history(owner, type=HistoryType.READY, occurred_at=NOW.replace(minute=5))
 
 
 async def test_history_per_message_and_per_break() -> None:
     owner = await _student()
-    await _history(owner, type=HistoryType.EXIT, message_ts="1.1")
-    await _history(owner, type=HistoryType.EXIT, message_ts="1.2")  # 퇴실은 여러 번
+    await _history(owner, type=HistoryType.ZEP_EXIT, message_ts="1.1")
+    await _history(owner, type=HistoryType.ZEP_EXIT, message_ts="1.2")  # 퇴장은 여러 번
     with pytest.raises(IntegrityError):
-        await _history(owner, type=HistoryType.EXIT, message_ts="1.1")
-    first, second = (
-        await _break(owner, ended_at=NOW),
-        await _break(owner, started_at=NOW.replace(minute=30), ended_at=NOW.replace(minute=55)),
-    )
-    over = {"type": HistoryType.BREAK_OVER_LIMIT}
-    await _history(owner, attendance_break_id=first.id, **over)
-    await _history(owner, attendance_break_id=second.id, **_pending(**over))
-    with pytest.raises(IntegrityError):
-        await _history(owner, attendance_break_id=first.id, **over)
-    # ZEP 퇴실 제한 초과도 구간마다 하나, 1회 휴식 초과와는 따로 (T61 ②)
-    exit_over = {"type": HistoryType.EXIT_OVER_LIMIT}
-    await _history(owner, attendance_break_id=first.id, **_pending(**exit_over))
-    with pytest.raises(IntegrityError):
-        await _history(owner, attendance_break_id=first.id, **_pending(**exit_over))
-    await _history(owner, type=HistoryType.MID_EXIT, message_ts="2.1")
-    with pytest.raises(IntegrityError):
-        await _history(owner, type=HistoryType.MID_EXIT, message_ts="2.1")
-
-
-async def test_history_low_participation_once_and_followed_result() -> None:
-    owner = await _student()
-    low = {"type": HistoryType.LOW_PARTICIPATION}
-    await _history(owner, **_pending(**low))
-    with pytest.raises(IntegrityError):
-        await _history(owner, **_pending(**low))
-    followed = await _history(
-        owner,
-        type=HistoryType.EXIT_OVER_LIMIT,
-        **_pending(
-            check_status=CheckStatus.DONE,
-            check_result=CheckResult.EARLY_EXIT_FOLLOWED,
-            checked_at=NOW,
-        ),
-    )
-    assert followed.checked_by_id is None  # type: ignore[attr-defined]  # 자동 확인
+        await _history(owner, type=HistoryType.ZEP_EXIT, message_ts="1.1")
+    await _history(owner, type=HistoryType.ZEP_ENTER, message_ts="1.1")  # 유형이 다르면 따로
+    first = await _break(owner, ended_at=NOW, end_reason=BreakEndReason.RETURNED)
+    second = await _break(owner, started_at=NOW.replace(minute=30))
+    for type_ in (HistoryType.BREAK_START, HistoryType.BREAK_END, HistoryType.BREAK_OVER_LIMIT):
+        await _history(owner, type=type_, attendance_break_id=first.id)
+        await _history(owner, type=type_, attendance_break_id=second.id)
+        with pytest.raises(IntegrityError):  # 휴식마다 하나
+            await _history(owner, type=type_, attendance_break_id=first.id)
 
 
 async def test_history_points_to_same_day_break_only() -> None:
     owner = await _student()
-    rest = await _break(owner, kind=BreakKind.ZEP_EXIT, ended_at=NOW.replace(minute=10))
-    await _history(owner, type=HistoryType.REENTRY, attendance_break_id=rest.id, **_pending())
-    with pytest.raises(IntegrityError):  # 다른 날의 구간은 가리킬 수 없다
+    rest = await _break(owner, kind=BreakKind.ZEP_EXIT)
+    await _history(owner, type=HistoryType.BREAK_START, attendance_break_id=rest.id)
+    with pytest.raises(IntegrityError):  # 다른 날의 휴식은 가리킬 수 없다
         await _history(
             owner,
-            type=HistoryType.EARLY_EXIT,
+            type=HistoryType.BREAK_END,
             attendance_break_id=rest.id,
             attend_date=date(2026, 12, 3),
-            **_pending(),
         )
     other = await _student()
-    with pytest.raises(IntegrityError):  # 다른 수강생의 구간도
-        await _history(
-            other, type=HistoryType.EARLY_EXIT, attendance_break_id=rest.id, **_pending()
-        )
-    with pytest.raises(IntegrityError):  # 히스토리가 걸린 구간은 지울 수 없다
+    with pytest.raises(IntegrityError):  # 다른 수강생의 휴식도
+        await _history(other, type=HistoryType.BREAK_END, attendance_break_id=rest.id)
+    with pytest.raises(IntegrityError):  # 히스토리가 걸린 휴식은 지울 수 없다
         await AttendanceBreakModel.filter(id=rest.id).delete()
 
 
@@ -346,17 +319,26 @@ async def test_presence_one_per_student_and_camera_needs_online() -> None:
     ("table", "column", "value"),
     [
         ("attendance_breaks", "kind", "AWAY"),
+        ("attendance_breaks", "end_reason", "SLEEP"),
+        ("attendance_breaks", "warning_decision", "MAYBE"),
         ("attendance_histories", "type", "SLEEP"),
-        ("attendance_histories", "check_status", "OPEN"),
-        ("attendance_histories", "check_result", "SICK"),
+        ("attendance_histories", "type", "FIRST_ENTRY"),  # T84에서 없앤 유형
+        ("attendance_histories", "type", "EARLY_EXIT"),
     ],
 )
 async def test_record_enum_checks(table: str, column: str, value: str) -> None:
     owner = await _student()
     if table == "attendance_breaks":
-        row_id = (await _break(owner)).id
+        closed = await _break(
+            owner,
+            ended_at=NOW,
+            end_reason=BreakEndReason.RETURNED,
+            over_limit_at=NOW,
+            warning_decision=WarningDecision.PENDING,
+        )
+        row_id = closed.id
     else:
-        row_id = (await _history(owner, type=HistoryType.EARLY_EXIT, **_pending())).id
+        row_id = (await _history(owner)).id
     with pytest.raises(IntegrityError):
         await connections.get("default").execute_query(
             f'UPDATE {table} SET "{column}" = $1 WHERE id = $2', [value, row_id]
@@ -403,7 +385,7 @@ async def test_history_alert_needs_history_and_follows_its_deletion() -> None:
     owner = await _student()
     with pytest.raises(IntegrityError):
         await _delivery(cohort_id=owner[0], kind=DeliveryKind.HISTORY_ALERT)
-    history = await _history(owner, type=HistoryType.EARLY_EXIT, **_pending())
+    history = await _history(owner, type=HistoryType.DAILY_BREAK_OVER)
     row = await _delivery(cohort_id=owner[0], kind=DeliveryKind.HISTORY_ALERT, history=history)
     await history.delete()
     assert not await AttendanceDeliveryModel.filter(id=row.id).exists()

@@ -17,9 +17,10 @@ from app.contexts.academy.domain.entities import StudentAttendanceLink
 from app.contexts.academy.domain.enums import CohortStatus, ZepNicknameSource
 from app.contexts.academy.infrastructure.models import CohortModel
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
-from app.contexts.attendance.domain.enums import HistoryType
+from app.contexts.attendance.domain.enums import BreakEndReason, HistoryType
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.infrastructure.models import (
+    AttendanceBreakModel,
     AttendanceHistoryModel,
     AttendancePresenceModel,
 )
@@ -133,32 +134,29 @@ async def test_message_is_judged_and_saved(
     assert res.json() == {"ok": True}
     presence = await AttendancePresenceModel.get()
     assert (presence.online, presence.camera_on, presence.ready_at) == (True, True, AT)
-    histories = await AttendanceHistoryModel.all().order_by("type")
-    # 입장 메시지 없이 카메라가 켜져 최초 입실·수강 준비 완료, 10:10 유예 뒤라 ZEP 입실 지연
+    histories = await AttendanceHistoryModel.all().order_by("occurred_at", "type")
+    # 입장 메시지 없이 카메라가 켜져 입장·수강 준비 완료, 정상 입실 마감(10:10)부터 켜기 전까지 휴식
     assert [h.type for h in histories] == [
-        HistoryType.FIRST_ENTRY,
+        HistoryType.BREAK_START,
+        HistoryType.BREAK_END,
         HistoryType.READY,
-        HistoryType.ZEP_LATE_ENTRY,
+        HistoryType.ZEP_ENTER,
     ]
+    breaks = await AttendanceBreakModel.all()
+    assert [(b.minutes, b.end_reason) for b in breaks] == [(10, BreakEndReason.RETURNED)]
     assert await fake_redis.zcard("oz:attendance:due") == 1
     # Slack 재시도(같은 메시지)는 순서 규칙으로 걸러진다
     again = await client.post(URL, **signed(message(camera_on())))
     assert again.status_code == 200
-    assert await AttendanceHistoryModel.all().count() == 3
+    assert await AttendanceHistoryModel.all().count() == 4
     assert app.state.attendance_alerts.kicks == 0  # Slack 운영진 알림이 꺼져 있음
 
 
-async def test_check_history_kicks_alert_sender_when_enabled(
-    app: FastAPI, client: AsyncClient
-) -> None:
+async def test_no_in_class_alerts_until_r3(app: FastAPI, client: AsyncClient) -> None:
+    """T84 ③: 즉시 알림 대상은 R-3에서 정하므로 알림을 켜도 발송 작업을 깨우지 않는다."""
     await _watched_student(alerts=True)
     assert (await client.post(URL, **signed(message(camera_on())))).status_code == 200
-    assert app.state.attendance_alerts.kicks == 1
-    later = AT + timedelta(minutes=1)
-    off = f":camera: *{NICK}* 님의 카메라가 off 되었습니다"
-    res = await client.post(URL, **signed(message(off, at=later), sent_at=later))
-    assert res.status_code == 200
-    assert app.state.attendance_alerts.kicks == 1  # 확인 필요 히스토리가 없으면 깨우지 않음
+    assert app.state.attendance_alerts.kicks == 0
 
 
 @pytest.mark.parametrize(

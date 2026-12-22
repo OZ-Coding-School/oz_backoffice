@@ -12,7 +12,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from app.contexts.attendance.domain.enums import DeliveryStatus, DmKind
+from app.contexts.attendance.domain.enums import DeliveryStatus
 
 SEND_LEASE = timedelta(seconds=30)
 EDIT_LEASE = timedelta(seconds=30)
@@ -33,22 +33,6 @@ class AlertJob:
     cohort_id: uuid.UUID
     history_id: uuid.UUID
     attempts: int  # 이번 시도를 센 값
-    claimed_at: datetime
-
-
-@dataclass(frozen=True, slots=True)
-class DmJob:
-    """보내려고 잡은 수강생 DM 한 건 (AT-13c-2a, T62). 기록은 즉시 알림과 같이 `claimed_at`으로."""
-
-    id: str
-    cohort_id: uuid.UUID
-    student_id: uuid.UUID
-    kind: DmKind
-    at: datetime  # 일이 생긴 시각 (값 기준)
-    history_id: uuid.UUID | None
-    break_id: uuid.UUID | None
-    expires_at: datetime | None
-    attempts: int
     claimed_at: datetime
 
 

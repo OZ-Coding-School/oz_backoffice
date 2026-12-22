@@ -2,35 +2,56 @@ import type { BadgeProps } from "@/components/ui/badge";
 import { formatKst } from "@/lib/datetime";
 
 import { toMinute } from "./live";
-import type { CheckResult, DaySegment, History, HistoryType, MonthDay, StudentDay } from "./student-api";
+import type {
+  BreakEndReason,
+  DaySegment,
+  History,
+  HistoryGroup,
+  HistoryType,
+  MonthDay,
+  StudentDay,
+  WarningDecision,
+} from "./student-api";
 
 type Variant = NonNullable<BadgeProps["variant"]>;
 
-/** 히스토리 유형 (T54·T55·T61) */
+/** 히스토리 유형 (T83·T84) */
 export const HISTORY_TYPE: Record<HistoryType, string> = {
-  FIRST_ENTRY: "최초 입실",
+  ZEP_ENTER: "ZEP 입장",
+  ZEP_EXIT: "ZEP 퇴장",
   READY: "수강 준비 완료",
-  EXIT: "퇴실",
-  MID_EXIT: "중도 퇴실",
-  REENTRY: "재입실",
-  EXIT_OVER_LIMIT: "ZEP 퇴실 제한 초과",
-  ZEP_LATE_ENTRY: "ZEP 입실 지연",
-  BREAK_OVER_LIMIT: "1회 휴식 초과",
-  DAILY_BREAK_EXCEEDED: "하루 휴식 초과",
-  LOW_PARTICIPATION: "참여 시간 절반 미만",
-  EARLY_EXIT: "조기 퇴실",
-  LATE_CHECKOUT: "늦은 퇴실",
+  BREAK_START: "휴식 시작",
+  BREAK_END: "휴식 종료",
+  QR_MISSING: "QR 미스캔",
+  ZEP_ABSENT: "ZEP 미입실",
+  CAMERA_OFF: "카메라 OFF",
+  BREAK_OVER_LIMIT: "1회 휴식 제한 초과",
+  DAILY_BREAK_OVER: "1일 휴식 제한 초과",
+  OUTING_TARGET: "외출 처리 대상",
+  ABSENCE_TARGET: "결석 처리 대상",
   NO_CHECKOUT: "미퇴실",
-  NO_PARTICIPATION: "종일 미참여",
 };
 
-/** 처리 결과 (T70) */
-export const CHECK_RESULT: Record<CheckResult, string> = {
-  NO_CORRECTION: "조치 없음",
-  BREAK_TREATED: "휴식으로 처리",
-  WARNING_CANCELED: "경고 취소",
-  CORRECTION_REQUESTED: "출결 정정 완료",
-  EARLY_EXIT_FOLLOWED: "조기 퇴실로 이어짐",
+/** 히스토리 묶음 (T83) */
+export const HISTORY_GROUP: Record<HistoryGroup, { label: string; variant: Variant }> = {
+  RECORD: { label: "기록", variant: "secondary" },
+  ENTRY_CHECK: { label: "입실 확인", variant: "info" },
+  ALERT: { label: "알림", variant: "warning" },
+  CORRECTION: { label: "정정 필요", variant: "violet" },
+};
+
+/** 1회 휴식 제한 초과 경고 결정 (T82, 결정은 R-3) */
+export const WARNING_DECISION: Record<WarningDecision, string> = {
+  PENDING: "경고 결정 대기",
+  NO_SANCTION: "제재 없음",
+  WARNED: "경고",
+};
+
+/** 휴식이 끝난 이유 (T84 ④) */
+export const BREAK_END_REASON: Record<BreakEndReason, string> = {
+  RETURNED: "복귀",
+  CLASS_END: "수업 종료",
+  EXCLUDED: "감시 제외",
 };
 
 /** HRD 출결 이름 배지 색 */
@@ -53,58 +74,35 @@ function hm(at: string): string {
   return formatKst(at, "HH:mm");
 }
 
-/** 히스토리 내용 두 줄: 무슨 일 · 처리 */
+/** 히스토리 내용 두 줄: 무슨 일 · 휴식 덧붙임 */
 export function historyLines(h: History): { main: string; sub: string | null } {
   const i = h.interval;
   const range = i ? `${hm(i.started_at)}~${i.ended_at ? hm(i.ended_at) : "진행 중"} · ${i.minutes}분` : null;
   let main: string;
   switch (h.type) {
-    case "FIRST_ENTRY":
-      main = "ZEP 입실 (감시 구간 안)";
-      break;
     case "READY":
-      main = "ZEP 입실 + 카메라 ON 처음";
+      main = "ZEP 입장 + 카메라 ON 처음";
       break;
-    case "EXIT":
-      main = "ZEP 퇴장";
+    case "BREAK_START":
+      main = i?.kind === "ZEP_EXIT" ? "ZEP 퇴장으로 휴식 시작" : "카메라 OFF로 휴식 시작";
       break;
-    case "MID_EXIT":
-      main = "수업 중 ZEP 퇴장";
-      break;
-    case "REENTRY":
-      main = range ? `ZEP 다시 입장 · 퇴실 구간 ${range}` : "ZEP 다시 입장";
-      break;
+    case "BREAK_END":
     case "BREAK_OVER_LIMIT":
-      main = range ? `카메라 OFF ${range}` : "카메라 OFF가 1회 제한을 넘음";
-      break;
-    case "EXIT_OVER_LIMIT":
-      main = range ? `ZEP 퇴실 ${range}` : "ZEP 퇴실이 1회 제한을 넘음";
+      main = range ? `휴식 ${range}` : HISTORY_TYPE[h.type];
       break;
     default:
       main = h.message_text?.split("\n")[0] ?? HISTORY_TYPE[h.type];
   }
-  const sub =
-    h.check_status === "DONE" && h.checked_at
-      ? [
-          `처리: ${h.checked_by_name ?? "알 수 없음"}`,
-          formatKst(h.checked_at, "M/d HH:mm"),
-          h.memo ? `사유 '${h.memo}'` : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : null;
-  return { main, sub };
+  const notes: string[] = [];
+  if (i && h.type === "BREAK_END" && i.end_reason) notes.push(`끝난 이유: ${BREAK_END_REASON[i.end_reason]}`);
+  if (i && i.overflow_minutes > 0 && h.type === "BREAK_END") notes.push(`훈련 불참 ${i.overflow_minutes}분`);
+  if (i?.warning_decision && h.type === "BREAK_OVER_LIMIT") notes.push(WARNING_DECISION[i.warning_decision]);
+  return { main, sub: notes.length ? notes.join(" · ") : null };
 }
 
-/** 확인 상태 배지 (확인 필요가 아니면 없음) */
-export function checkBadge(h: History): { label: string; variant: Variant } | null {
-  if (!h.needs_check) return null;
-  if (h.check_status === "PENDING") return { label: "확인 필요", variant: "violet" };
-  if (h.check_result) {
-    const variant: Variant = h.check_result === "CORRECTION_REQUESTED" ? "info" : "secondary";
-    return { label: CHECK_RESULT[h.check_result], variant };
-  }
-  return null;
+/** 히스토리 구분 배지 */
+export function historyBadge(h: History): { label: string; variant: Variant } {
+  return HISTORY_GROUP[h.group];
 }
 
 // ------------------------------------------------------------ 달력

@@ -12,7 +12,12 @@ from app.contexts.academy.domain.entities import Cohort, Student
 from app.contexts.academy.domain.enums import EnrollmentStatus
 from app.contexts.academy.infrastructure.models import StudentModel
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
-from app.contexts.attendance.domain.enums import BreakKind, HistoryType
+from app.contexts.attendance.domain.enums import (
+    BreakEndReason,
+    BreakKind,
+    HistoryType,
+    WarningDecision,
+)
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow, Presence
 from app.contexts.attendance.infrastructure.models import AttendanceSettingsModel
@@ -67,15 +72,18 @@ async def _student(cohort: Cohort, name: str, **link: object) -> Student:
     return student
 
 
-def _camera_off(start: datetime, minutes: int, *, seq: int | None = None) -> IntervalRow:
+def _camera_off(start: datetime, minutes: int, *, open_: bool = False) -> IntervalRow:
+    over = minutes > 20
     return IntervalRow(
         id=uuid.uuid4(),
         kind=BreakKind.CAMERA_OFF,
         started_at=start,
         start=None,
-        ended_at=start + timedelta(minutes=minutes),
+        ended_at=None if open_ else start + timedelta(minutes=minutes),
+        end_reason=None if open_ else BreakEndReason.RETURNED,
         minutes=minutes,
-        over_limit_seq=seq,
+        over_limit_at=start + timedelta(minutes=20) if over else None,
+        warning_decision=WarningDecision.PENDING if over else None,
     )
 
 
@@ -113,12 +121,13 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
             camera_at=kst(14, 20),
             ready_at=kst(9, 52),
             last_event_at=kst(14, 20),
+            away_since=kst(14, 20),
+            away_kind=BreakKind.CAMERA_OFF,
         ),
-        breaks=[_camera_off(kst(10, 30), 12, seq=1)],
+        breaks=[_camera_off(kst(10, 30), 25), _camera_off(kst(14, 20), 11, open_=True)],
         histories=[
-            HistoryDraft(HistoryType.FIRST_ENTRY, kst(9, 50), False),
-            HistoryDraft(HistoryType.READY, kst(9, 52), False),
-            HistoryDraft(HistoryType.BREAK_OVER_LIMIT, kst(10, 41), True),
+            HistoryDraft(HistoryType.ZEP_ENTER, kst(9, 50)),
+            HistoryDraft(HistoryType.READY, kst(9, 52)),
         ],
     )
     await TortoiseAttendanceRecordStore().save_hrd(
@@ -171,12 +180,12 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
     k = students["김수강"]
     assert (k["status"], k["zep_online"], k["camera_on"]) == ("ON_BREAK", True, False)
     assert (k["hrd_entry_time"], k["hrd_exit_time"]) == ("09:52", None)
-    assert k["break_minutes"] == 12 + 12  # 끝난 12분 + 14:20부터 지금까지 12분
+    assert k["break_minutes"] == 25 + 12  # 끝난 25분 + 14:20부터 지금까지 12분
     assert k["break_since"] is not None
     assert k["break_limit_minutes"] == 80
     assert k["notes"] == {
-        "month_break_warnings": 1,
-        "pending_checks": 1,
+        "month_break_warnings": 0,
+        "pending_checks": 1,  # 경고 결정 대기
         "nickname_missing": False,
         "duplicate_name": False,
         "discord_missing": True,

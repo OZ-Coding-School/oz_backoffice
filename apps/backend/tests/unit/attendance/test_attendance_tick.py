@@ -1,12 +1,11 @@
-"""출결 1분 작업 (AT-11, decisions T51·T53 ⑥·T55).
+"""출결 1분 작업 (AT-11·재설계 R-2, decisions T53 ⑥·T55·T80·T84).
 
 ZEP 수신 서비스와 1분 작업이 같은 저장소·Redis를 쓰게 두고 FixedClock으로 하루를 흘려 본다.
 """
 
 import uuid
-from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 
 import pytest
 from fakeredis import FakeAsyncRedis
@@ -14,13 +13,13 @@ from fakeredis import FakeAsyncRedis
 from app.contexts.attendance.application.attendance_tick import AttendanceTickService, TickResult
 from app.contexts.attendance.application.roster import RosterLink, RosterStudent
 from app.contexts.attendance.application.zep_ingest import IngestOutcome, ZepIngestService
-from app.contexts.attendance.domain.enums import ONCE_PER_DAY, BreakKind, DmKind, HistoryType
+from app.contexts.attendance.domain.enums import BreakEndReason, BreakKind, HistoryType
 from app.contexts.attendance.domain.settings import AttendanceSettings
-from app.contexts.attendance.domain.state import DayRecord, HistoryDraft, IntervalRow, Presence
+from app.contexts.attendance.domain.state import DayTotals
 from app.contexts.attendance.infrastructure.zep_state import RedisZepCoordinator
 from app.core.clock import FixedClock
 from app.shared.time import KST
-from tests.fakes.attendance import RecordingDmQueue
+from tests.fakes.attendance import ZepStore
 
 pytestmark = pytest.mark.unit
 
@@ -64,99 +63,18 @@ class FakeSettings:
 class FakeDirectory:
     status: str = "ENROLLED"
     paused_from: date | None = None
+    hrd_trainee_id: str | None = None
     ongoing: set[uuid.UUID] = field(default_factory=lambda: {COHORT})
 
     async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]:
         link = RosterLink(zep_nickname=NICK, paused_from=self.paused_from)
-        return [RosterStudent(KIM, "김오즈", self.status, link)]
+        return [RosterStudent(KIM, "김오즈", self.status, link, hrd_trainee_id=self.hrd_trainee_id)]
 
     async def ongoing_cohort_ids(self) -> list[uuid.UUID]:
         return list(self.ongoing)
 
     async def public_holidays(self, start: date, end: date) -> set[date]:
         return set()
-
-
-@dataclass
-class Store:
-    """DB처럼 현재 상태·구간·히스토리를 둔다 (히스토리는 유일 제약처럼 거름)."""
-
-    presences: dict[uuid.UUID, tuple[uuid.UUID, Presence]] = field(default_factory=dict)
-    rows: dict[uuid.UUID, tuple[date, IntervalRow]] = field(default_factory=dict)
-    histories: list[tuple[date, HistoryDraft]] = field(default_factory=list)
-    followed: list[tuple[uuid.UUID, datetime]] = field(default_factory=list)
-
-    async def presence(self, student_id: uuid.UUID) -> Presence | None:
-        found = self.presences.get(student_id)
-        return found[1] if found else None
-
-    async def presence_owners(self) -> list[tuple[uuid.UUID, uuid.UUID]]:
-        return [(cohort, student) for student, (cohort, _) in self.presences.items()]
-
-    async def day_record(
-        self,
-        student_id: uuid.UUID,
-        day: date,
-        *,
-        break_since: datetime | None,
-        exit_since: datetime | None,
-    ) -> DayRecord:
-        rows = [r for d, r in self.rows.values() if d == day]
-
-        def current(kind: BreakKind, since: datetime | None) -> IntervalRow | None:
-            return next((r for r in rows if r.kind is kind and r.started_at == since), None)
-
-        return DayRecord(
-            break_row=current(BreakKind.CAMERA_OFF, break_since),
-            exit_row=current(BreakKind.ZEP_EXIT, exit_since),
-            closed_break_minutes=sum(
-                r.minutes
-                for r in rows
-                if r.ended_at and (r.kind is BreakKind.CAMERA_OFF or r.counted_as_break)
-            ),
-            closed_absent_minutes=sum(r.minutes for r in rows if r.ended_at),
-            month_over_count=sum(r.over_limit_seq is not None for _, r in self.rows.values()),
-            recorded=frozenset(h.type for d, h in self.histories if d == day) & ONCE_PER_DAY,
-        )
-
-    async def save_zep(
-        self,
-        cohort_id: uuid.UUID,
-        student_id: uuid.UUID,
-        day: date,
-        *,
-        presence: Presence | None,
-        breaks: Sequence[IntervalRow],
-        histories: Sequence[HistoryDraft],
-        followed_exit: tuple[uuid.UUID, datetime] | None = None,
-    ) -> set[uuid.UUID]:
-        if followed_exit is not None:
-            self.followed.append(followed_exit)
-        if presence is None:
-            self.presences.pop(student_id, None)
-        else:
-            self.presences[student_id] = (cohort_id, presence)
-        for b in breaks:
-            self.rows[b.id] = (day, b)
-        inserted: set[uuid.UUID] = set()
-        for h in histories:
-            if h.type in ONCE_PER_DAY and h.type in self.types(day):
-                continue
-            self.histories.append((day, h))
-            inserted.add(h.id)
-        return inserted
-
-    def types(self, day: date) -> list[HistoryType]:
-        return [h.type for d, h in self.histories if d == day]
-
-    def of(self, day: date, t: HistoryType) -> HistoryDraft:
-        (found,) = [h for d, h in self.histories if d == day and h.type is t]
-        return found
-
-    def intervals(self, kind: BreakKind) -> list[IntervalRow]:
-        return sorted(
-            (r for _, r in self.rows.values() if r.kind is kind), key=lambda r: r.started_at
-        )
 
 
 class FakeUow:
@@ -168,11 +86,10 @@ class FakeUow:
 
 class Env:
     def __init__(self, redis: FakeAsyncRedis) -> None:
-        self.store = Store()
+        self.store = ZepStore()
         self.settings = FakeSettings()
         self.directory = FakeDirectory()
         self.coordinator = RedisZepCoordinator(redis)
-        self.dms = RecordingDmQueue()
         self.clock = FixedClock(kst(THU, 9))
 
     async def event(self, action: str, at: datetime) -> IngestOutcome:
@@ -181,7 +98,6 @@ class Env:
             directory=self.directory,
             records=self.store,
             coordinator=self.coordinator,
-            dms=self.dms,
             uow=FakeUow(),  # type: ignore[arg-type]  # 트랜잭션 없는 가짜
         )
         result = await service.receive(
@@ -196,7 +112,6 @@ class Env:
             directory=self.directory,
             records=self.store,
             coordinator=self.coordinator,
-            dms=self.dms,
             clock=self.clock,
             uow=FakeUow(),  # type: ignore[arg-type]
         )
@@ -214,77 +129,99 @@ def env(fake_redis: FakeAsyncRedis) -> Env:
 async def test_full_day_with_ticks(env: Env) -> None:
     assert await env.event("enter", kst(THU, 9, 55)) is IngestOutcome.APPLIED
     await env.event("on", kst(THU, 9, 56))
-    assert env.store.types(THU) == [H.FIRST_ENTRY, H.READY]
+    assert env.store.types(THU) == [H.ZEP_ENTER, H.READY]
     await env.event("off", kst(THU, 10, 30))
-    assert await env.due() == kst(THU, 10, 50)  # 1회 제한 20분
+    assert await env.due() == kst(THU, 10, 31)  # 1분을 세면 휴식 행을 만든다
 
-    result = await env.tick(kst(THU, 10, 49))  # 아직이면 아무것도 하지 않음
-    assert (result.advanced, env.store.rows) == (0, {})
-    result = await env.tick(kst(THU, 10, 51))
-    assert result.advanced == 1
-    (row,) = env.store.intervals(BreakKind.CAMERA_OFF)
-    assert (row.ended_at, row.minutes, row.over_limit_seq) == (None, 21, 1)
-    over = env.store.of(THU, H.BREAK_OVER_LIMIT)
-    assert (over.at, over.needs_check) == (kst(THU, 10, 50), True)  # 그달 첫 번째도 (T61 ①)
+    result = await env.tick(kst(THU, 10, 31))
+    assert (result.seeded, result.advanced) == (1, 1)  # 정상 입실 마감 뒤 첫 회차
+    (row,) = env.store.intervals()
+    assert (row.started_at, row.ended_at, row.minutes) == (kst(THU, 10, 30), None, 1)
+    assert await env.due() == kst(THU, 10, 50, 1)  # 1회 제한 20분을 넘는 때
+
+    await env.tick(kst(THU, 10, 51))
+    (row,) = env.store.intervals()
+    assert (row.minutes, row.over_limit_at) == (21, kst(THU, 10, 50))
+    assert env.store.of(THU, H.BREAK_OVER_LIMIT).at == kst(THU, 10, 50)
 
     await env.event("on", kst(THU, 11, 0))
-    (row,) = env.store.intervals(BreakKind.CAMERA_OFF)
-    assert (row.ended_at, row.minutes) == (kst(THU, 11, 0), 30)
-    assert await env.due() == kst(THU, 18, 50)
-
-    await env.tick(kst(THU, 18, 51))  # 카메라를 켠 채 종료: 정상
-    assert H.EARLY_EXIT not in env.store.types(THU)
-    assert await env.due() == kst(FRI, 0, 0)
+    (row,) = env.store.intervals()
+    assert (row.ended_at, row.end_reason, row.minutes) == (
+        kst(THU, 11, 0),
+        BreakEndReason.RETURNED,
+        30,
+    )
+    assert env.store.totals[(KIM, THU)] == DayTotals(80, 30, 0)
+    assert await env.due() == kst(FRI, 0, 0)  # 켠 채면 다음 날 0시
 
     await env.tick(kst(FRI, 0, 0, 20))  # 밤을 넘긴 준비
     ready = env.store.of(FRI, H.READY)
     assert (ready.at, ready.message) == (kst(FRI, 0, 0), None)
-    assert await env.due() == kst(FRI, 18, 50)
+    assert await env.due() == kst(SAT, 0, 0)
 
 
-async def test_end_of_class_after_zep_exit_is_early_exit(env: Env) -> None:
+async def test_never_entered_student_breaks_from_entry_deadline(env: Env) -> None:
+    """T80 ④: 정상 입실 마감 뒤 첫 회차에 감시 대상 모두를 깨워 휴식을 센다."""
+    result = await env.tick(kst(THU, 10, 9))
+    assert (result.seeded, result.advanced) == (0, 0)
+    result = await env.tick(kst(THU, 10, 10))
+    assert (result.seeded, result.advanced) == (1, 1)
+    assert await env.due() == kst(THU, 10, 11)
+    result = await env.tick(kst(THU, 10, 12))
+    assert (result.seeded, result.advanced) == (0, 1)  # 하루 한 번만 깨운다
+    (row,) = env.store.intervals()
+    assert (row.kind, row.started_at, row.minutes) == (BreakKind.ZEP_EXIT, kst(THU, 10, 10), 2)
+    assert env.store.types(THU) == [H.BREAK_START]
+    assert env.store.presences == {}  # 들어온 적이 없으면 현재 상태 행을 만들지 않는다
+
+
+async def test_linked_student_without_qr_is_not_counted(env: Env) -> None:
+    env.directory.hrd_trainee_id = "1"
+    await env.tick(kst(THU, 10, 10))
+    await env.tick(kst(THU, 11))
+    assert env.store.rows == {}
+    assert await env.due() is None  # HRD 조회가 입실 QR을 받으면 깨운다
+
+
+async def test_class_end_closes_break(env: Env) -> None:
     await env.event("on", kst(THU, 9, 56))
-    await env.event("exit", kst(THU, 18, 45))
-    await env.tick(kst(THU, 18, 46))
+    await env.tick(kst(THU, 10, 10))
+    await env.event("off", kst(THU, 18, 45))
     await env.tick(kst(THU, 18, 50, 10))
-    early = env.store.of(THU, H.EARLY_EXIT)
-    assert (early.at, early.needs_check) == (kst(THU, 18, 50), True)
-    (row,) = env.store.intervals(BreakKind.ZEP_EXIT)
-    assert env.store.followed == [(row.id, kst(THU, 18, 50))]
+    (row,) = env.store.intervals()
+    assert (row.ended_at, row.end_reason, row.minutes) == (
+        kst(THU, 18, 50),
+        BreakEndReason.CLASS_END,
+        5,
+    )
+    assert env.store.of(THU, H.BREAK_END).at == kst(THU, 18, 50)
     assert await env.due() is None
 
 
-async def test_end_of_class_with_camera_off_is_only_break(env: Env) -> None:
-    await env.event("on", kst(THU, 9, 56))
-    await env.event("off", kst(THU, 18, 45))
-    await env.tick(kst(THU, 18, 50, 10))
-    assert H.EARLY_EXIT not in env.store.types(THU)
-    assert env.store.followed == []
-
-
-async def test_non_monitoring_day_is_deferred_to_next_midnight(env: Env) -> None:
-    await env.event("on", kst(FRI, 9, 56))
-    await env.tick(kst(FRI, 18, 51))
-    assert await env.due() == kst(SAT, 0, 0)
-    result = await env.tick(kst(SAT, 0, 1))
-    assert (result.advanced, result.deferred) == (0, 1)
-    assert env.store.types(SAT) == []  # 감시일이 아닌 날은 기록하지 않음
-    assert await env.due() == kst(SAT + timedelta(days=1), 0, 0)
-    await env.tick(kst(SAT + timedelta(days=1), 0, 1))
-    await env.tick(kst(MON, 0, 1))
-    assert env.store.types(MON) == [H.READY]
+async def test_non_monitoring_day_is_not_counted(env: Env) -> None:
+    await env.event("on", kst(SAT, 9, 56))
+    await env.event("off", kst(SAT, 10, 30))
+    result = await env.tick(kst(SAT, 11))
+    assert result.seeded == 0
+    assert env.store.rows == {}
+    assert env.store.types(SAT) == [H.ZEP_ENTER, H.READY]
+    assert await env.due() is None
 
 
 async def test_due_moved_by_event_is_skipped(env: Env) -> None:
     await env.event("on", kst(THU, 9, 56))
+    await env.tick(kst(THU, 10, 10))
     await env.event("off", kst(THU, 10, 30))
     await env.event("on", kst(THU, 10, 30, 20))  # 1분 작업 전에 돌아옴
     result = await env.tick(kst(THU, 10, 31))
     assert result.advanced == 0
-    assert await env.due() == kst(THU, 18, 50)
+    assert await env.due() == kst(FRI, 0, 0)
+    (row,) = env.store.intervals()
+    assert row.minutes == 1  # 20초도 1분 (올림)
 
 
-async def test_due_without_presence_is_cleared(env: Env) -> None:
+async def test_due_of_unwatched_student_is_cleared(env: Env) -> None:
+    env.directory.status = "DROPPED"
     await env.coordinator.set_due(COHORT, KIM, kst(THU, 10))
     result = await env.tick(kst(THU, 10, 1))
     assert result.advanced == 0
@@ -297,9 +234,14 @@ async def test_dropped_student_is_closed_and_removed(env: Env) -> None:
     env.directory.status = "DROPPED"  # 명단 동기화로 하차
     result = await env.tick(kst(THU, 10, 25))
     assert result.left == 1
-    (row,) = env.store.intervals(BreakKind.CAMERA_OFF)
-    assert (row.ended_at, row.end, row.minutes) == (kst(THU, 10, 25), None, 25)
-    assert H.BREAK_OVER_LIMIT in env.store.types(THU)  # 닫기 전까지는 처리한다
+    (row,) = env.store.intervals()
+    # 계산은 정상 입실 마감(10:10)부터, 발견한 시각에 닫는다
+    assert (row.started_at, row.ended_at, row.end_reason, row.minutes) == (
+        kst(THU, 10, 10),
+        kst(THU, 10, 25),
+        BreakEndReason.EXCLUDED,
+        15,
+    )
     assert env.store.presences == {}
     assert await env.due() is None
     # 감시 대상이 아니므로 이후 ZEP 이벤트는 받지 않는다
@@ -311,7 +253,7 @@ async def test_paused_student_is_removed(env: Env) -> None:
     await env.event("exit", kst(THU, 10, 0))
     env.directory.paused_from = THU
     await env.tick(kst(THU, 10, 5))
-    assert env.store.presences == {}  # 준비 전이라 구간은 없다
+    assert env.store.presences == {}  # 계산 시작 전이라 휴식은 없다
     assert env.store.rows == {}
 
 
@@ -321,7 +263,6 @@ async def test_ended_cohort_presence_is_removed(env: Env) -> None:
     result = await env.tick(kst(THU, 19, 0))
     assert result.left == 1
     assert env.store.presences == {}
-    assert H.EARLY_EXIT not in env.store.types(THU)
 
 
 async def test_left_student_with_yesterday_due_finishes_that_day_first(env: Env) -> None:
@@ -329,9 +270,13 @@ async def test_left_student_with_yesterday_due_finishes_that_day_first(env: Env)
     await env.event("exit", kst(THU, 18, 40))  # 종료 처리 전에 1분 작업이 멈췄다고 본다
     env.directory.status = "DROPPED"
     await env.tick(kst(FRI, 9, 0))
-    (row,) = env.store.intervals(BreakKind.ZEP_EXIT)
-    assert (row.ended_at, row.minutes) == (kst(THU, 18, 50), 10)
-    assert H.EARLY_EXIT in env.store.types(THU)
+    (row,) = env.store.intervals()
+    assert (row.kind, row.ended_at, row.end_reason, row.minutes) == (
+        BreakKind.ZEP_EXIT,
+        kst(THU, 18, 50),
+        BreakEndReason.CLASS_END,
+        10,
+    )
     assert env.store.presences == {}
 
 
@@ -352,20 +297,10 @@ async def test_due_until_lists_only_passed(fake_redis: FakeAsyncRedis) -> None:
     assert await coordinator.due_until(kst(THU, 10, 30)) == [(COHORT, KIM, kst(THU, 10))]
 
 
-async def test_tick_enqueues_student_dm_when_enabled(env: Env) -> None:
-    env.settings.items[COHORT] = AttendanceSettings(
-        cohort_id=COHORT, zep_log_channel_id=CHANNEL, student_dm_enabled=True
-    )
-    await env.event("on", kst(THU, 9, 56))
-    await env.event("exit", kst(THU, 18, 45))
-    assert [t.kind for t in env.dms.triggers] == [DmKind.MID_EXIT]  # 수신에서
-    await env.tick(kst(THU, 18, 50, 10))
-    early = env.store.of(THU, H.EARLY_EXIT)
-    assert [(t.kind, t.history_id) for t in env.dms.triggers[1:]] == [(DmKind.EARLY_EXIT, early.id)]
-
-
-async def test_tick_without_student_dm_enqueues_nothing(env: Env) -> None:
-    await env.event("on", kst(THU, 9, 56))
-    await env.event("exit", kst(THU, 18, 45))
-    await env.tick(kst(THU, 18, 50, 10))
-    assert env.dms.triggers == []
+async def test_start_day_once_per_cohort_and_day(fake_redis: FakeAsyncRedis) -> None:
+    coordinator = RedisZepCoordinator(fake_redis)
+    assert await coordinator.start_day(COHORT, THU)
+    assert not await coordinator.start_day(COHORT, THU)
+    assert await coordinator.start_day(COHORT, FRI)
+    await coordinator.clear_day(COHORT, THU)
+    assert await coordinator.start_day(COHORT, THU)

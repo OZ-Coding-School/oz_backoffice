@@ -7,95 +7,97 @@ from enum import StrEnum
 
 
 class BreakKind(StrEnum):
-    """휴식 기록 종류 (T39·T43)."""
+    """휴식이 시작된 원인 (T80 ③). 휴식은 하나의 종류이고 이 칸은 원인만 남긴다."""
 
-    CAMERA_OFF = "CAMERA_OFF"  # 카메라 OFF 휴식 (휴식 한도에 넣음)
-    ZEP_EXIT = "ZEP_EXIT"  # 수업 중 ZEP 퇴실 구간 (한도에 넣지 않음)
+    CAMERA_OFF = "CAMERA_OFF"  # 접속한 채 카메라 OFF
+    ZEP_EXIT = "ZEP_EXIT"  # ZEP 퇴장 (또는 계산 시작 때 미접속)
+
+
+class BreakEndReason(StrEnum):
+    """휴식이 끝난 이유 (T84 ④)."""
+
+    RETURNED = "RETURNED"  # ZEP 접속 + 카메라 ON으로 복귀
+    CLASS_END = "CLASS_END"  # 정규 일정 종료 시각에 닫음
+    EXCLUDED = "EXCLUDED"  # 하차·일시 감시 제외로 닫음
+
+
+class WarningDecision(StrEnum):
+    """1회 휴식 제한 초과의 경고 결정 (T82)."""
+
+    PENDING = "PENDING"  # 결정 대기
+    NO_SANCTION = "NO_SANCTION"  # 제재 없음 (사유 필수)
+    WARNED = "WARNED"  # 경고 처리
+
+
+class HistoryGroup(StrEnum):
+    """히스토리 묶음 (재설계 계획 §4)."""
+
+    RECORD = "RECORD"  # 기록
+    ENTRY_CHECK = "ENTRY_CHECK"  # 입실 점검
+    ALERT = "ALERT"  # 알림
+    CORRECTION = "CORRECTION"  # 정정 필요
 
 
 class HistoryType(StrEnum):
-    """ZEP 참고 히스토리 유형 (T53·T54·T55·T61)."""
+    """출결 히스토리 유형 (재설계 계획 §4, T80~T84)."""
 
-    FIRST_ENTRY = "FIRST_ENTRY"  # 최초 입실 (그날 첫 ZEP 입장)
-    READY = "READY"  # 수강 준비 완료 (그날 ZEP 입실 + 카메라 ON을 처음 맞춤, T55)
-    EXIT = "EXIT"  # 퇴실 (감시 구간 안, 수업 시간 밖 ZEP 퇴장)
-    MID_EXIT = "MID_EXIT"  # 중도 퇴실 (수업 시간(점심 제외) 중 ZEP 퇴장, T61)
-    REENTRY = "REENTRY"  # 재입실 (감시 구간 안 두 번째부터의 입장)
-    EXIT_OVER_LIMIT = "EXIT_OVER_LIMIT"  # ZEP 퇴실 제한 초과 (퇴실 구간이 1회 제한을 넘음, T61)
-    ZEP_LATE_ENTRY = "ZEP_LATE_ENTRY"  # ZEP 입실 지연 (5-2)
-    BREAK_OVER_LIMIT = "BREAK_OVER_LIMIT"  # 1회 휴식 제한 초과
-    DAILY_BREAK_EXCEEDED = "DAILY_BREAK_EXCEEDED"  # 하루 휴식 제한 초과
-    LOW_PARTICIPATION = "LOW_PARTICIPATION"  # 훈련 참여 시간 절반 미만 (T60 ④)
-    EARLY_EXIT = "EARLY_EXIT"  # 조기 퇴실 (중도 퇴실 뒤 종료까지 돌아오지 않음, T60 ⑥)
-    LATE_CHECKOUT = "LATE_CHECKOUT"  # 늦은 퇴실 (퇴실 마감 뒤 QR)
-    NO_CHECKOUT = "NO_CHECKOUT"  # 미퇴실
-    NO_PARTICIPATION = "NO_PARTICIPATION"  # 종일 미참여 (종일 ZEP 미접속·카메라 안 켬, 8-4)
+    # 기록
+    ZEP_ENTER = "ZEP_ENTER"  # ZEP 입장 (24시간)
+    ZEP_EXIT = "ZEP_EXIT"  # ZEP 퇴장 (24시간)
+    READY = "READY"  # 수강 준비 완료 (그날 처음 ZEP 접속 + 카메라 ON)
+    BREAK_START = "BREAK_START"  # 휴식 시작
+    BREAK_END = "BREAK_END"  # 휴식 종료 (복귀·수업 종료, 불참으로 본 분, T84)
+    # 입실 점검 (R-3에서 만든다)
+    QR_MISSING = "QR_MISSING"  # QR 미스캔 (정상 입실 마감 5분 전)
+    ZEP_ABSENT = "ZEP_ABSENT"  # ZEP 미입실 (마감 1분 뒤)
+    CAMERA_OFF = "CAMERA_OFF"  # 카메라 OFF (마감 1분 뒤)
+    # 알림
+    BREAK_OVER_LIMIT = "BREAK_OVER_LIMIT"  # 1회 휴식 제한 초과 (경고 결정)
+    DAILY_BREAK_OVER = "DAILY_BREAK_OVER"  # 1일 휴식 제한 초과
+    # 정정 필요
+    OUTING_TARGET = "OUTING_TARGET"  # 외출 처리 대상 (경고 처리로 월 2회 이상, R-3)
+    ABSENCE_TARGET = "ABSENCE_TARGET"  # 결석 처리 대상 (불참 ≥ 소정 절반)
+    NO_CHECKOUT = "NO_CHECKOUT"  # 미퇴실 (00:10 조회)
 
+
+HISTORY_GROUPS: dict[HistoryType, HistoryGroup] = {
+    HistoryType.ZEP_ENTER: HistoryGroup.RECORD,
+    HistoryType.ZEP_EXIT: HistoryGroup.RECORD,
+    HistoryType.READY: HistoryGroup.RECORD,
+    HistoryType.BREAK_START: HistoryGroup.RECORD,
+    HistoryType.BREAK_END: HistoryGroup.RECORD,
+    HistoryType.QR_MISSING: HistoryGroup.ENTRY_CHECK,
+    HistoryType.ZEP_ABSENT: HistoryGroup.ENTRY_CHECK,
+    HistoryType.CAMERA_OFF: HistoryGroup.ENTRY_CHECK,
+    HistoryType.BREAK_OVER_LIMIT: HistoryGroup.ALERT,
+    HistoryType.DAILY_BREAK_OVER: HistoryGroup.ALERT,
+    HistoryType.OUTING_TARGET: HistoryGroup.CORRECTION,
+    HistoryType.ABSENCE_TARGET: HistoryGroup.CORRECTION,
+    HistoryType.NO_CHECKOUT: HistoryGroup.CORRECTION,
+}
 
 # 수강생·날짜마다 한 번만 만드는 히스토리 (DB 부분 유일 인덱스와 같게)
 ONCE_PER_DAY = frozenset(
     {
-        HistoryType.FIRST_ENTRY,
         HistoryType.READY,
-        HistoryType.ZEP_LATE_ENTRY,
-        HistoryType.DAILY_BREAK_EXCEEDED,
-        HistoryType.LOW_PARTICIPATION,
-        HistoryType.EARLY_EXIT,
-        HistoryType.LATE_CHECKOUT,
+        HistoryType.QR_MISSING,
+        HistoryType.ZEP_ABSENT,
+        HistoryType.CAMERA_OFF,
+        HistoryType.DAILY_BREAK_OVER,
+        HistoryType.OUTING_TARGET,
+        HistoryType.ABSENCE_TARGET,
         HistoryType.NO_CHECKOUT,
-        HistoryType.NO_PARTICIPATION,
     }
+)
+# 휴식마다 한 번만 만드는 히스토리
+ONCE_PER_BREAK = frozenset(
+    {HistoryType.BREAK_START, HistoryType.BREAK_END, HistoryType.BREAK_OVER_LIMIT}
 )
 
 
-class CheckStatus(StrEnum):
-    """확인 필요 히스토리의 확인 상태 (T53)."""
-
-    PENDING = "PENDING"  # 확인 대기
-    DONE = "DONE"  # 확인 완료
-
-
-class CheckResult(StrEnum):
-    """확인 완료 결과 (T70: 조치 없음 · 휴식으로 처리 · 경고 취소 · 출결 정정 완료)."""
-
-    NO_CORRECTION = "NO_CORRECTION"  # 조치 없음 (예전 '정정 불필요')
-    BREAK_TREATED = "BREAK_TREATED"  # 휴식으로 처리 (ZEP 퇴실 구간, 경고 1회는 구간 순번으로)
-    WARNING_CANCELED = "WARNING_CANCELED"  # 경고 취소 (1회 휴식 초과)
-    CORRECTION_REQUESTED = "CORRECTION_REQUESTED"  # 출결 정정 완료 (정정 기록의 근거)
-    EARLY_EXIT_FOLLOWED = "EARLY_EXIT_FOLLOWED"  # 조기 퇴실로 이어짐 (자동, T61 ⑥)
-
-
 class DeliveryKind(StrEnum):
-    HISTORY_ALERT = "HISTORY_ALERT"  # 수업 중 확인 필요 히스토리 즉시 알림 (T58 ①)
-    STUDENT_DM = "STUDENT_DM"  # 수강생 Discord DM (AT-13c-2, T58 ⑦·T62)
-
-
-class DmKind(StrEnum):
-    """수강생 즉시 DM을 만든 일 (발송 큐에 저장, T60·T62). 문구는 보낼 때 고른다."""
-
-    NO_ENTRY = "NO_ENTRY"  # 미입실 (지각 경계 분에 준비 전)
-    LATE_ENTRY = "LATE_ENTRY"  # 'ZEP 입실 지연'
-    BREAK_RETURN = "BREAK_RETURN"  # 휴식 복귀 (카메라 ON으로 끝난 휴식·자동 휴식 퇴실 구간)
-    BREAK_OVER = "BREAK_OVER"  # '1회 휴식 초과' (첫 번째 / 두 번째부터는 보낼 때 순번으로)
-    DAILY_BREAK_OVER = "DAILY_BREAK_OVER"  # '하루 휴식 초과'
-    LOW_PARTICIPATION = "LOW_PARTICIPATION"  # '훈련 참여 시간 절반 미만'
-    EARLY_EXIT = "EARLY_EXIT"  # '조기 퇴실' (조퇴 / 결석 예정은 보낼 때 참여 시간으로)
-    MID_EXIT = "MID_EXIT"  # '중도 퇴실'
-
-
-class DmTemplate(StrEnum):
-    """수강생 DM 고정 문구 (T58 ⑧, 새 문구는 R-3에서 `docs/출결 관리 시스템 재설계.md`로, T81)."""
-
-    NO_ENTRY = "NO_ENTRY"  # 1. 미입실
-    LATE_ENTRY = "LATE_ENTRY"  # 2. 지각
-    BREAK_RETURN = "BREAK_RETURN"  # 3. 휴식 복귀
-    BREAK_OVER_FIRST = "BREAK_OVER_FIRST"  # 4. 1회 휴식 초과 (그달 첫 번째, 경고)
-    BREAK_OVER_REPEAT = "BREAK_OVER_REPEAT"  # 5. 1회 휴식 초과 (두 번째부터, 외출 예정)
-    DAILY_BREAK_OVER = "DAILY_BREAK_OVER"  # 6. 하루 휴식 초과 (외출 예정)
-    LOW_PARTICIPATION = "LOW_PARTICIPATION"  # 7. 참여 시간 절반 미만 (결석 예정)
-    EARLY_LEAVE = "EARLY_LEAVE"  # 8. 조기 퇴실, 참여 시간 절반 이상 (조퇴 예정)
-    EARLY_ABSENT = "EARLY_ABSENT"  # 9. 조기 퇴실, 참여 시간 절반 미만 (결석 예정)
-    MID_EXIT = "MID_EXIT"  # A-1. 중도 퇴실
+    HISTORY_ALERT = "HISTORY_ALERT"  # 히스토리 Slack 즉시 알림 (대상 유형은 R-3, T84 ③)
+    STUDENT_DM = "STUDENT_DM"  # 수강생 Discord DM (문구·보내기는 R-3, T84 ③)
 
 
 class DeliveryChannel(StrEnum):

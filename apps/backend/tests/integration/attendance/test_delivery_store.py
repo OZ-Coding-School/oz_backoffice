@@ -1,24 +1,18 @@
-"""발송 큐 저장소 (AT-13a, decisions T21·T58)."""
+"""발송 큐 저장소 (AT-13a, decisions T21·T58·T84 ③).
+
+즉시 알리는 유형은 R-3에서 정하므로(R-2에서는 비어 있음) 테스트가 유형을 넣어 큐 동작을 본다.
+"""
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
 
 import pytest
-from tortoise import connections
-from tortoise.exceptions import IntegrityError
 
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.attendance.domain.alerts import alert_delivery_id
 from app.contexts.attendance.domain.delivery import RETRY_AFTER, SEND_LEASE, SendOutcome
-from app.contexts.attendance.domain.enums import (
-    CheckStatus,
-    DeliveryKind,
-    DeliveryStatus,
-    DmKind,
-    HistoryType,
-)
-from app.contexts.attendance.domain.student_dm import DmTrigger
+from app.contexts.attendance.domain.enums import DeliveryKind, DeliveryStatus, HistoryType
+from app.contexts.attendance.infrastructure import deliveries
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.models import (
     AttendanceDeliveryModel,
@@ -32,6 +26,12 @@ pytestmark = pytest.mark.integration
 DAY = date(2026, 12, 10)
 NOW = datetime(2026, 12, 10, 5, 0, tzinfo=UTC)  # 14:00 KST
 STORE = TortoiseDeliveryStore()
+ALERT = HistoryType.BREAK_OVER_LIMIT  # 휴식마다 하나라 휴식 없이 여러 개 만들 수 있다
+
+
+@pytest.fixture(autouse=True)
+def _alert_types(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(deliveries, "IN_CLASS_ALERT_TYPES", frozenset({ALERT}))
 
 
 async def _owner(*, alerts: bool = True) -> tuple[uuid.UUID, uuid.UUID]:
@@ -46,30 +46,33 @@ async def _owner(*, alerts: bool = True) -> tuple[uuid.UUID, uuid.UUID]:
 
 async def _history(
     owner: tuple[uuid.UUID, uuid.UUID],
-    type_: HistoryType = HistoryType.EXIT_OVER_LIMIT,
+    type_: HistoryType = ALERT,
     *,
     day: date = DAY,
-    needs_check: bool = True,
 ) -> uuid.UUID:
-    values: dict[str, Any] = {"needs_check": needs_check}
-    if needs_check:
-        values["check_status"] = CheckStatus.PENDING
     row = await AttendanceHistoryModel.create(
         cohort_id=owner[0],
         student_id=owner[1],
         attend_date=day,
         type=type_,
         occurred_at=NOW,
-        **values,
     )
     return row.id
 
 
-async def test_enqueue_only_in_class_checks_of_enabled_cohorts_today() -> None:
+async def test_enqueue_nothing_until_alert_types_are_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(deliveries, "IN_CLASS_ALERT_TYPES", frozenset())
+    await _history(await _owner())
+    assert await STORE.enqueue_alerts(DAY, NOW) == 0
+
+
+async def test_enqueue_only_alert_types_of_enabled_cohorts_today() -> None:
     owner = await _owner()
     alert = await _history(owner)
-    await _history(owner, HistoryType.NO_CHECKOUT)  # 하루 마감 항목은 아침 요약
-    await _history(owner, HistoryType.EXIT, needs_check=False)  # 참고 히스토리
+    await _history(owner, HistoryType.NO_CHECKOUT)  # 즉시 알리는 유형이 아님
+    await _history(owner, HistoryType.ZEP_EXIT)  # 기록 히스토리
     await _history(owner, day=DAY - timedelta(days=1))  # 지난 날
     off = await _owner(alerts=False)
     await _history(off)
@@ -228,79 +231,3 @@ async def test_console_messages_are_not_updated() -> None:
     row = await AttendanceDeliveryModel.get(id=delivery_id)
     assert row.update_due_at is None
     assert await STORE.claim_update(NOW) is None
-
-
-async def test_enqueue_and_claim_student_dms() -> None:
-    owner = await _owner()
-    history = await _history(owner, HistoryType.ZEP_LATE_ENTRY)
-    brk = uuid.uuid4()
-    later = NOW + timedelta(minutes=5)
-    triggers = [
-        DmTrigger(DmKind.LATE_ENTRY, NOW, history_id=history),
-        DmTrigger(DmKind.BREAK_RETURN, NOW, break_id=brk),
-        DmTrigger(DmKind.NO_ENTRY, NOW, student_id=owner[1], expires_at=later),
-    ]
-    assert await STORE.enqueue_dms(*owner, triggers, revision=3, now=NOW) == 3
-    assert await STORE.enqueue_dms(*owner, triggers, revision=3, now=NOW) == 0  # 같은 근거는 한 번
-
-    row = await AttendanceDeliveryModel.get(id=triggers[0].delivery_id)
-    assert (row.kind, row.channel, row.status, row.delivery_revision) == (
-        DeliveryKind.STUDENT_DM,
-        "DISCORD",
-        DeliveryStatus.PENDING,
-        3,
-    )
-    assert (row.history_id, row.student_id) == (history, owner[1])  # type: ignore[attr-defined]
-
-    jobs = [await STORE.claim_dm(NOW) for _ in range(3)]
-    assert await STORE.claim_dm(NOW) is None
-    assert await STORE.claim_alert(NOW) is None  # 즉시 알림과 섞이지 않음
-    by_kind = {j.kind: j for j in jobs if j is not None}
-    assert set(by_kind) == {DmKind.LATE_ENTRY, DmKind.BREAK_RETURN, DmKind.NO_ENTRY}
-    late = by_kind[DmKind.LATE_ENTRY]
-    assert (late.history_id, late.student_id, late.at, late.attempts) == (
-        history,
-        owner[1],
-        NOW,
-        1,
-    )
-    assert by_kind[DmKind.BREAK_RETURN].break_id == brk
-    assert by_kind[DmKind.NO_ENTRY].expires_at == later
-
-    await STORE.finish_alert(
-        late, SendOutcome(DeliveryStatus.SENT), channel_id=None, ts=None, now=NOW
-    )
-    done = await AttendanceDeliveryModel.get(id=late.id)
-    assert done.status is DeliveryStatus.SENT
-    assert [t["status"] for t in done.transitions] == ["PENDING", "SENDING", "SENT"]
-
-
-async def test_student_dm_requires_student_and_discord() -> None:
-    owner = await _owner()
-    db = connections.get("default")
-    base = """
-        INSERT INTO attendance_deliveries
-            (id, cohort_id, kind, channel, student_id, delivery_revision, message, status,
-             due_at, attempts, transitions, update_attempts, manual_retries, created_at)
-        VALUES ($1, $2, $3, $4, $5, 0, '{}'::jsonb, 'PENDING', now(), 0, '[]'::jsonb, 0, 0, now())
-    """
-    for kind, channel, student in [
-        ("STUDENT_DM", "DISCORD", None),  # 수강생 없음
-        ("STUDENT_DM", "SLACK", owner[1]),  # Slack으로는 안 됨
-        ("HISTORY_ALERT", "SLACK", owner[1]),  # 다른 종류는 수강생을 두지 않음
-    ]:
-        with pytest.raises(IntegrityError):
-            await db.execute_query(base, [uuid.uuid4().hex, owner[0], kind, channel, student])
-
-
-async def test_record_dm_template() -> None:
-    owner = await _owner()
-    late = await _history(owner, HistoryType.ZEP_LATE_ENTRY)
-    await STORE.enqueue_dms(
-        *owner, [DmTrigger(DmKind.LATE_ENTRY, NOW, history_id=late)], revision=0, now=NOW
-    )
-    job = await STORE.claim_dm(NOW)
-    assert job is not None
-    await STORE.record_dm(job.id, "LATE_ENTRY")
-    row = await AttendanceDeliveryModel.get(id=job.id)
-    assert (row.message["template"], row.message["kind"]) == ("LATE_ENTRY", "LATE_ENTRY")

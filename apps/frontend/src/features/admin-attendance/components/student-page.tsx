@@ -367,9 +367,9 @@ function DayCell({
             입실
           </Badge>
         ) : null}
-        {d.pending_checks > 0 && !future ? (
+        {d.pending_warnings > 0 && !future ? (
           <Badge variant="violet" className="w-fit">
-            확인 {d.pending_checks}
+            경고 결정 {d.pending_warnings}
           </Badge>
         ) : null}
       </Link>

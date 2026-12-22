@@ -1,8 +1,7 @@
-"""출결 히스토리 조회 (decisions T53·T54 ④·T56, 계획 AT-12a).
+"""출결 히스토리 조회 (계획 AT-12a, 재설계 계획 §4).
 
-목록은 기간·수강생·유형·확인 상태로 거르고 일이 생긴 시각 최신순, 커서는 마지막 항목 id다.
-확인 상태별 건수(확인 대기·확인 완료·참고)를 함께 준다. 히스토리 처리(조치 없음·휴식으로 처리·
-경고 취소)는 출결 재설계에서 없앴다(T82 ②, R-1). 확인 칸·유형은 R-2에서 다시 만든다.
+목록은 기간·수강생·유형·묶음으로 거르고 일이 생긴 시각 최신순, 커서는 마지막 항목 id다.
+묶음별 건수(기록·입실 점검·알림·정정 필요)를 함께 준다. 확인 처리는 없앴다(T82 ②).
 """
 
 import uuid
@@ -10,7 +9,8 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.contexts.attendance.application.roster import RosterStudent
-from app.contexts.attendance.domain.history_check import CheckFilter, HistoryQuery, HistoryRecord
+from app.contexts.attendance.domain.enums import HistoryGroup
+from app.contexts.attendance.domain.history_record import HistoryQuery, HistoryRecord
 from app.contexts.attendance.domain.repositories import HistoryStore
 from app.shared.errors import NotFoundError
 
@@ -22,20 +22,17 @@ class HistoryDirectory(Protocol):
 
     async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]: ...
 
-    async def user_names(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]: ...
-
 
 @dataclass(frozen=True, slots=True)
 class HistoryView:
     record: HistoryRecord
     student_name: str
-    checked_by_name: str | None
 
 
 @dataclass(frozen=True, slots=True)
 class HistoryPage:
     items: list[HistoryView]
-    counts: dict[CheckFilter, int]
+    counts: dict[HistoryGroup, int]
     next_cursor: uuid.UUID | None
 
 
@@ -55,7 +52,7 @@ class HistoryQueryService:
             end=query.end,
             student_id=query.student_id,
             types=query.types,
-            check=query.check,
+            group=query.group,
             before=query.before,
             limit=limit + 1,
         )
@@ -77,13 +74,4 @@ class HistoryQueryService:
         if not records:
             return []
         names = {s.student_id: s.name for s in await self._directory.roster(cohort_id)}
-        checkers = {r.checked_by for r in records if r.checked_by is not None}
-        users = await self._directory.user_names(checkers) if checkers else {}
-        return [
-            HistoryView(
-                record=r,
-                student_name=names.get(r.student_id, ""),
-                checked_by_name=users.get(r.checked_by) if r.checked_by else None,
-            )
-            for r in records
-        ]
+        return [HistoryView(record=r, student_name=names.get(r.student_id, "")) for r in records]

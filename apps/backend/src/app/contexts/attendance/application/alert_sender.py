@@ -2,12 +2,12 @@
 
 매분 작업과 ZEP 로그 수신 직후에 돈다. 여러 곳에서 함께 돌아도 한 건은 한 곳만 잡는다.
 1. lease가 지난 보내는 중 행 → UNCERTAIN (전달 여부 모름, 자동으로 다시 보내지 않음)
-2. 오늘 수업 중 확인 필요 히스토리를 큐에 넣기 (Slack 운영진 알림을 켠 기수만)
+2. 오늘 즉시 알릴 유형의 히스토리를 큐에 넣기 (Slack 운영진 알림을 켠 기수만, 유형은 R-3)
 3. 보낼 때가 된 알림을 한 건씩 잡아 보낸다. 그사이 알림을 껐으면 취소, 날이 지났으면 취소,
-   과정 알림 채널이 없으면 실패. 메시지는 지금 히스토리 상태로 만든다 (T58 ⑫).
+   과정 알림 채널이 없으면 실패.
 4. 고치기 예약이 있는 보낸 메시지를 한 건씩 잡아 지금 상태로 다시 그린다 (T58 ④).
 
-08:00 아침 요약은 출결 재설계에서 없앴다(T81 ⑧, R-1).
+08:00 아침 요약은 없앴다(T81 ⑧, R-1). 수강생 DM은 R-3에서 새 문구로 다시 만든다(T84 ③).
 """
 
 import logging
@@ -16,16 +16,10 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from app.contexts.attendance.application.roster import RosterStudent
-from app.contexts.attendance.application.settings_service import (
-    AlertStaff,
-    AlertStaffMember,
-    AttendanceCohort,
-)
+from app.contexts.attendance.application.settings_service import AlertStaff, AttendanceCohort
 from app.contexts.attendance.domain.alerts import (
     AlertContext,
-    DayFacts,
     SlackMessage,
-    day_facts,
     history_url,
     render,
 )
@@ -38,14 +32,13 @@ from app.contexts.attendance.domain.delivery import (
     update_retry,
 )
 from app.contexts.attendance.domain.enums import DeliveryStatus
-from app.contexts.attendance.domain.history_check import HistoryRecord
+from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.messaging import MessagingError, SlackPoster
 from app.contexts.attendance.domain.repositories import (
     AttendanceSettingsRepository,
     DeliveryStore,
     HistoryStore,
 )
-from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.core.clock import Clock
 from app.shared.time import business_date
@@ -67,12 +60,6 @@ class AlertDirectory(Protocol):
     async def alert_staff(self, cohort_id: uuid.UUID) -> AlertStaff: ...
 
     async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]: ...
-
-    async def user_names(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]: ...
-
-    async def staff_member(self, user_id: uuid.UUID) -> AlertStaffMember | None:
-        """처리자 직원 정보 (Slack 멤버 ID 태그용). 직원이 아니면 None."""
-        ...
 
 
 def cohort_label(cohort: AttendanceCohort | None) -> str:
@@ -161,37 +148,15 @@ class AlertSender:
         return cache[cohort_id]
 
     async def _message(self, history: HistoryRecord, info: _CohortInfo) -> SlackMessage:
-        checker = checker_slack = None
-        if history.checked_by is not None:
-            member = await self._directory.staff_member(history.checked_by)
-            checker_slack = member.slack_member_id if member else None
-            checker = (await self._directory.user_names({history.checked_by})).get(
-                history.checked_by
-            )
-        cohort = info.cohort
-        label = cohort_label(cohort)
         settings = info.settings
-        facts: DayFacts | None = None
-        if settings is not None:
-            day = history.attend_date
-            facts = day_facts(
-                DaySchedule.of(settings, day),
-                await self._histories.ready_at(history.student_id, day),
-                await self._histories.day_intervals(history.student_id, day),
-                history.occurred_at,
-                self._clock.now(),
-            )
         return render(
             AlertContext(
                 history=history,
                 student_name=info.names.get(history.student_id, "(이름 없음)"),
-                cohort_label=label,
+                cohort_label=cohort_label(info.cohort),
                 break_limit_minutes=settings.break_limit_minutes if settings else 0,
                 assistant_slack_ids=info.assistant_slack_ids,
                 detail_url=history_url(self._frontend, history),
-                checked_by_name=checker,
-                checked_by_slack_id=checker_slack,
-                facts=facts,
             )
         )
 

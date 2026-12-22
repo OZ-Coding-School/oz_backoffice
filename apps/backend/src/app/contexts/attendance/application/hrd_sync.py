@@ -5,8 +5,10 @@
 - 날짜별 다시 동기화(`resync`): 운영진 버튼. 그날을 재조회와 같이 처리한다.
 - 출결 정정 반영 비교는 출결 재설계에서 없앴다(T82 ①, R-1).
 - 하루 마감(AT-11, T55): 받은 날이 이미 지난 날이면(0시 ~ 0시 10분의 전날 조회, 06:00 재조회,
-  지난 날 다시 동기화) 받은 뒤 이어서 그날 감시 대상 수강생의 미퇴실·종일 미참여
-  히스토리를 만든다. 이미 있는 것은 그대로 두고 새로 생긴 것만 더한다.
+  지난 날 다시 동기화) 받은 뒤 이어서 그날 감시 대상 수강생의 미퇴실 히스토리를 만든다.
+  이미 있는 것은 그대로 두고 새로 생긴 것만 더한다.
+- 휴식 계산(T84 ②): 오늘 HRD 입실 QR이 새로 오거나 바뀐 수강생은 다음 확인 시각을 지금으로
+  당겨 1분 작업이 휴식 계산을 다시 하게 한다.
 
 월별 출결 한 번에 기수 한 달치가 온다. 수강생과 연결되지 않은 HRD 행은 저장하지 않고 건수만
 돌려준다. 일자 행은 HRD 값이 처음 올 때 만들고, HRD 칸은 바뀐 것만 고친다.
@@ -17,11 +19,10 @@ import uuid
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Protocol
 
 from app.contexts.attendance.application.roster import RosterStudent, build_entries
-from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues, poll_dates
 from app.contexts.attendance.domain.judgement import DayFacts, closing_histories
 from app.contexts.attendance.domain.repositories import (
@@ -49,6 +50,14 @@ class HrdAttendanceSource(Protocol):
     async def monthly_attendance(
         self, course_id: str, degree: int, year: int, month: int
     ) -> list[HrdAttendance]: ...
+
+
+class HrdWake(Protocol):
+    """수강생의 다음 확인 시각을 정한다 (Redis, `ZepCoordinator`와 같음)."""
+
+    async def set_due(
+        self, cohort_id: uuid.UUID, student_id: uuid.UUID, due: datetime | None
+    ) -> None: ...
 
 
 class HrdSyncDirectory(Protocol):
@@ -98,7 +107,9 @@ class HrdAttendanceSyncService:
         audit: AuditRecorder,
         clock: Clock,
         uow: UnitOfWork,
+        wake: HrdWake | None = None,
     ) -> None:
+        self._wake = wake
         self._directory = directory
         self._settings = settings
         self._store = store
@@ -220,10 +231,7 @@ class HrdAttendanceSyncService:
                 student = entry.student
                 recorded = types.get(student.student_id, set())
                 facts = DayFacts(
-                    linked=bool(student.hrd_trainee_id),
-                    hrd=hrd.get(student.student_id),
-                    zep_entered=HistoryType.FIRST_ENTRY in recorded,
-                    ready=HistoryType.READY in recorded,
+                    linked=bool(student.hrd_trainee_id), hrd=hrd.get(student.student_id)
                 )
                 found = closing_histories(facts, schedule, recorded)
                 if found:
@@ -265,6 +273,13 @@ class HrdAttendanceSyncService:
                 now=now,
                 recheck=recheck,
             )
+        if self._wake is not None and day == business_date(now):
+            for sid, v in {**created, **changed}.items():
+                before = existing.get(sid)
+                if v.entry_minute is not None and (
+                    before is None or before.entry_minute != v.entry_minute
+                ):
+                    await self._wake.set_due(cohort_id, sid, now)
         return HrdSyncResult(
             day=day,
             hrd_rows=len(records),
