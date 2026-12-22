@@ -1,7 +1,7 @@
 # 218. 출결 재설계 R-3a: 입실 점검·휴식 알림·수강생 DM
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 관련 PR: #368
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §6 R-3, `attendance_backend.md` AT-15
 - 이전 기록: [217 출결 재설계 R-2: 휴식 통합·1일 제한·불참·결석 대상 판정](217_attendance_redesign_r2_judgement.md)
 
