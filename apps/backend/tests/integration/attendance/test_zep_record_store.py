@@ -340,3 +340,27 @@ async def test_history_by_break_and_day_intervals() -> None:
     assert end.interval.id == rest.id
     assert await store.history_by_break(rest.id, HistoryType.BREAK_START) is None
     assert [r.id for r in await store.day_intervals(student.id, DAY)] == [rest.id, later.id]
+
+
+async def test_daily_break_limit_and_month_warnings() -> None:
+    """R-3a 알림 값: 일자 행의 1일 제한, 기간 안 경고 처리 수."""
+    student = await _student()
+    store = TortoiseHistoryStore()
+    assert await store.daily_break_limit(student.id, DAY) is None
+    await _save(student, totals=DayTotals(70, 10, 0))
+    assert await store.daily_break_limit(student.id, DAY) == 70
+
+    warned = camera_off(ended_at=T0 + timedelta(minutes=30), minutes=30)
+    pending = camera_off(
+        started_at=T0 + timedelta(hours=1), ended_at=T0 + timedelta(hours=2), minutes=60
+    )
+    await _save(student, breaks=[warned, pending])
+    await AttendanceBreakModel.filter(id=warned.id).update(
+        over_limit_at=T0 + timedelta(minutes=20), warning_decision=WarningDecision.WARNED
+    )
+    await AttendanceBreakModel.filter(id=pending.id).update(
+        over_limit_at=T0 + timedelta(minutes=80), warning_decision=WarningDecision.PENDING
+    )
+    month = (DAY.replace(day=1), DAY.replace(day=28))
+    assert await store.warning_count(student.id, *month) == 1
+    assert await store.warning_count(student.id, DAY + timedelta(days=1), DAY.replace(day=28)) == 0

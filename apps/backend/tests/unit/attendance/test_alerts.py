@@ -1,92 +1,85 @@
-"""Slack 운영진 알림 문구 (AT-13a·재설계 R-2, decisions T58·T75·T84 ③)."""
+"""Slack 운영진 알림 문구 (재설계 R-3a, decisions T74·T86·T87, 재설계 문서 15~18번)."""
 
 import hashlib
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 import pytest
 
 from app.contexts.attendance.domain.alerts import (
-    IN_CLASS_ALERT_TYPES,
     PENDING_COLOR,
-    TYPE_LABELS,
+    TITLES,
     AlertContext,
     alert_delivery_id,
+    alert_tags,
     history_url,
-    reason,
     render,
 )
-from app.contexts.attendance.domain.enums import BreakKind, HistoryType
+from app.contexts.attendance.domain.enums import HistoryType, SlackAlertKind
 from app.contexts.attendance.domain.history_record import HistoryRecord
-from app.contexts.attendance.domain.state import IntervalRow
+from app.contexts.attendance.domain.notices import NoticeValues
 from app.shared.time import KST
 
 pytestmark = pytest.mark.unit
 
-DAY = date(2026, 12, 10)  # 목요일
+DAY = date(2026, 12, 22)
 
 
 def kst(hour: int, minute: int = 0) -> datetime:
-    return datetime(2026, 12, 10, hour, minute, tzinfo=KST)
+    return datetime(2026, 12, 22, hour, minute, tzinfo=KST)
 
 
-def row(
-    start: datetime,
-    minutes: int,
-    kind: BreakKind = BreakKind.CAMERA_OFF,
-    *,
-    open_: bool = False,
-    overflow: int = 0,
-) -> IntervalRow:
-    return IntervalRow(
-        id=uuid.uuid4(),
-        kind=kind,
-        started_at=start,
-        start=None,
-        ended_at=None if open_ else start + timedelta(minutes=minutes),
-        minutes=minutes,
-        overflow_minutes=overflow,
+RECORD = HistoryRecord(
+    id=uuid.uuid4(),
+    cohort_id=uuid.uuid4(),
+    student_id=uuid.uuid4(),
+    attend_date=DAY,
+    type=HistoryType.BREAK_OVER_LIMIT,
+    occurred_at=kst(14, 20),
+)
+VALUES = NoticeValues(
+    day=DAY,
+    at=kst(14, 20),
+    entry_deadline=kst(10, 10),
+    break_limit=20,
+    daily_limit=80,
+    half_training=235,
+    break_start=kst(14),
+    break_minutes=20,
+    total_break=95,
+    non_participation=15,
+    monthly_warnings=1,
+)
+
+
+def message_lines(kind: SlackAlertKind, tags: tuple[str, ...] = ("U1",)) -> list[str]:
+    message = render(
+        AlertContext(
+            kind=kind,
+            history=RECORD,
+            values=VALUES,
+            target="AI 개발 7기 홍길동",
+            tags=tags,
+            detail_url="https://bo.example/x",
+        )
     )
-
-
-def history(
-    type_: HistoryType, interval: IntervalRow | None = None, /, **values: object
-) -> HistoryRecord:
-    base: dict[str, object] = {
-        "id": uuid.uuid4(),
-        "cohort_id": uuid.uuid4(),
-        "student_id": uuid.uuid4(),
-        "attend_date": DAY,
-        "type": type_,
-        "occurred_at": kst(14, 5),
-        "interval": interval,
-    }
-    return HistoryRecord(**(base | values))  # type: ignore[arg-type]  # 테스트용 키워드
-
-
-def context(record: HistoryRecord, **values: object) -> AlertContext:
-    base: dict[str, object] = {
-        "history": record,
-        "student_name": "홍길동",
-        "cohort_label": "AI 개발 7기",
-        "break_limit_minutes": 20,
-        "assistant_slack_ids": ["U1", "U2"],
-        "detail_url": "https://bo.example/admin/attendance/students/1?history=1",
-    }
-    return AlertContext(**(base | values))  # type: ignore[arg-type]  # 테스트용 키워드
-
-
-def lines(record: HistoryRecord, **values: object) -> list[str]:
-    message = render(context(record, **values))
     text = message.blocks[0]["text"]["text"]
     assert isinstance(text, str)
     return text.split("\n")
 
 
-def test_no_in_class_alerts_until_r3() -> None:
-    """T84 ③: 즉시 알림 대상은 R-3에서 새 문구와 함께 정한다."""
-    assert frozenset() == IN_CLASS_ALERT_TYPES
-    assert set(TYPE_LABELS) == set(HistoryType)
+def notes(kind: SlackAlertKind) -> list[str]:
+    message = render(AlertContext(kind, RECORD, VALUES, "대상", (), "https://bo.example/x"))
+    found = [b for b in message.blocks if b["type"] == "context"]
+    if not found:
+        return []
+    text = found[0]["elements"][0]["text"]
+    assert isinstance(text, str)
+    return text.split("\n")
+
+
+def test_titles_cover_all_kinds() -> None:
+    assert set(TITLES) == set(SlackAlertKind)
 
 
 def test_delivery_id_is_deterministic_sha256() -> None:
@@ -95,62 +88,77 @@ def test_delivery_id_is_deterministic_sha256() -> None:
     assert alert_delivery_id(history_id) == expected
 
 
-@pytest.mark.parametrize(
-    ("record", "expected"),
-    [
-        (
-            history(HistoryType.BREAK_OVER_LIMIT, row(kst(13, 40), 25)),
-            "12/10(목) 14:05 휴식 13:40~14:05 (25분) / 1회 제한 20분",
-        ),
-        (
-            history(HistoryType.BREAK_OVER_LIMIT, row(kst(13, 40), 25, open_=True)),
-            "12/10(목) 14:05 휴식 13:40부터 / 1회 제한 20분",
-        ),
-        (
-            history(HistoryType.BREAK_END, row(kst(13, 40), 25, overflow=5)),
-            "12/10(목) 14:05 휴식 13:40~14:05 (25분) 중 5분 훈련 불참",
-        ),
-        (
-            history(HistoryType.BREAK_END, row(kst(13, 40), 25)),
-            "12/10(목) 14:05 휴식 13:40~14:05 (25분)",
-        ),
-        (
-            history(HistoryType.DAILY_BREAK_OVER),
-            "12/10(목) 14:05 오늘 휴식 합계가 1일 제한을 넘음",
-        ),
-        (
-            history(HistoryType.ABSENCE_TARGET),
-            "12/10(목) 14:05 훈련 불참이 소정 훈련 시간의 절반 이상",
-        ),
-        (
-            history(HistoryType.NO_CHECKOUT),
-            "12/10(목) 14:05 그날 24:00까지 HRD 퇴실 기록 없음",
-        ),
-        (history(HistoryType.ZEP_ENTER), "12/10(목) 14:05"),
-    ],
-)
-def test_reason(record: HistoryRecord, expected: str) -> None:
-    assert reason(record, 20) == expected
+def test_tags_follow_t86() -> None:
+    """휴식 알림은 조교만, 결석 처리 대상은 조교 + 매니저 (중복 없이)."""
+    for kind in (
+        SlackAlertKind.BREAK_OVER_LIMIT,
+        SlackAlertKind.DAILY_BREAK_OVER,
+        SlackAlertKind.NON_PARTICIPATION,
+    ):
+        assert alert_tags(kind, ["U1"], ["U9"]) == ("U1",)
+    assert alert_tags(SlackAlertKind.ABSENCE_TARGET, ["U1", "U9"], ["U9", "U8"]) == (
+        "U1",
+        "U9",
+        "U8",
+    )
 
 
-def test_render_is_orange_with_tags_target_and_link() -> None:
-    record = history(HistoryType.DAILY_BREAK_OVER)
-    message = render(context(record))
-    assert message.color == PENDING_COLOR
-    assert message.text == "1일 휴식 제한 초과 알림 | AI 개발 7기 홍길동"
-    assert lines(record) == [
-        "⚠️ *1일 휴식 제한 초과 알림*  <@U1> <@U2>",
-        "*AI 개발 7기 홍길동*",
-        "• 사유: 12/10(목) 14:05 오늘 휴식 합계가 1일 제한을 넘음",
+def test_break_over_limit_lines() -> None:
+    assert message_lines(SlackAlertKind.BREAK_OVER_LIMIT) == [
+        "⚠️ *1회 휴식 제한 초과 알림*  <@U1>",
+        "• 대상: AI 개발 7기 홍길동",
+        "• 휴식 시작: 14:00",
+        "• 경과 시간: 20분 (휴식 제한 기준 - 20분)",
+        "• 12월 누적 경고 횟수: 1회",
     ]
+    assert notes(SlackAlertKind.BREAK_OVER_LIMIT) == []
+
+
+def test_daily_break_over_lines() -> None:
+    assert message_lines(SlackAlertKind.DAILY_BREAK_OVER, ()) == [
+        "⚠️ *1일 휴식 제한 초과 알림*",
+        "• 대상: AI 개발 7기 홍길동",
+        "• 금일 휴식 시간 누계: 95분 (일일 휴식 제한 기준 - 80분)",
+    ]
+    assert notes(SlackAlertKind.DAILY_BREAK_OVER) == [
+        "해당 수강생은 현 시간부로 일일 휴식 제한 초과로 이후 휴식시간은 훈련 불참시간으로 "
+        "간주됩니다.",
+        "100분의 50미만 출석으로 인한 결석 위험 감시 대상입니다.",
+    ]
+
+
+def test_non_participation_lines() -> None:
+    assert message_lines(SlackAlertKind.NON_PARTICIPATION) == [
+        "⚠️ *1일 휴식 제한 초과로 인한 훈련 불참 발생 알림*  <@U1>",
+        "• 대상: AI 개발 7기 홍길동",
+        "• 금일 휴식 시간 누계: 95분 (일일 휴식 제한 기준 - 80분, 15분 초과)",
+        "• 훈련 불참 간주 시간: 15분",
+    ]
+    assert notes(SlackAlertKind.NON_PARTICIPATION)[0].startswith("해당 수강생은 이미")
+
+
+def test_absence_target_lines() -> None:
+    assert message_lines(SlackAlertKind.ABSENCE_TARGET, ("U1", "U9")) == [
+        "⚠️ *훈련 불참 누적으로 인한 결석 처리 대상자 알림*  <@U1> <@U9>",
+        "• 대상: AI 개발 7기 홍길동",
+        "• 훈련 불참 시간: 15분",
+    ]
+    assert len(notes(SlackAlertKind.ABSENCE_TARGET)) == 1
+
+
+def test_render_is_orange_with_detail_link() -> None:
+    message = render(
+        AlertContext(SlackAlertKind.DAILY_BREAK_OVER, RECORD, VALUES, "대상", (), "https://x")
+    )
+    assert message.color == PENDING_COLOR
+    assert message.text == "1일 휴식 제한 초과 알림 | 대상"
     (button,) = message.blocks[1]["elements"]
-    assert (button["url"], button["style"]) == (context(record).detail_url, "primary")
-    assert lines(record, assistant_slack_ids=[])[0] == "⚠️ *1일 휴식 제한 초과 알림*"
+    assert (button["url"], button["style"]) == ("https://x", "primary")
+    assert message.blocks[1]["block_id"] == f"history:{RECORD.id}"
 
 
 def test_history_url_opens_student_day() -> None:
-    record = history(HistoryType.BREAK_OVER_LIMIT)
-    assert history_url("https://bo.example", record) == (
-        f"https://bo.example/admin/attendance/students/{record.student_id}"
-        f"?cohort={record.cohort_id}&date=2026-12-10&history={record.id}"
+    assert history_url("https://bo.example", RECORD) == (
+        f"https://bo.example/admin/attendance/students/{RECORD.student_id}"
+        f"?cohort={RECORD.cohort_id}&date=2026-12-22&history={RECORD.id}"
     )

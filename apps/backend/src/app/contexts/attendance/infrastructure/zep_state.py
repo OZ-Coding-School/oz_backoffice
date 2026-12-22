@@ -67,6 +67,15 @@ class RedisZepCoordinator:
         """시작 표시를 지운다 (처리에 실패해 다음 회차에 다시 하도록)."""
         await self._redis.delete(f"oz:attendance:started:{cohort_id}:{day.isoformat()}")
 
+    async def claim_check(self, cohort_id: uuid.UUID, day: date, check: str) -> bool:
+        """입실 점검(qr·zep)을 그날 처음 잡으면 True (R-3a)."""
+        key = f"oz:attendance:entry_check:{check}:{cohort_id}:{day.isoformat()}"
+        return bool(await self._redis.set(key, "1", nx=True, ex=STARTED_TTL_SECONDS))
+
+    async def release_check(self, cohort_id: uuid.UUID, day: date, check: str) -> None:
+        """점검 표시를 지운다 (HRD를 받지 못해 다음 분에 다시 하도록)."""
+        await self._redis.delete(f"oz:attendance:entry_check:{check}:{cohort_id}:{day.isoformat()}")
+
     @asynccontextmanager
     async def tick(self) -> AsyncIterator[bool]:
         """1분 작업 단일 실행 잠금. 못 잡으면 False."""

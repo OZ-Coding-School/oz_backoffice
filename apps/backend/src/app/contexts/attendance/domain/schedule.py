@@ -24,6 +24,8 @@ from app.contexts.attendance.domain.settings import MINUTES_PER_DAY, AttendanceS
 from app.shared.time import KST
 
 WATCH_LEAD = timedelta(hours=1)  # 감시 시작 = 일정 시작 1시간 전
+QR_CHECK_LEAD = timedelta(minutes=5)  # QR 점검 = 정상 입실 마감 5분 전 (T81 ①)
+ENTRY_CHECK_WINDOW = timedelta(minutes=5)  # ZEP 점검은 점검 시각부터 5분 안에만 (T87 ②)
 QR_GRACE = timedelta(
     minutes=QR_GRACE_MINUTES
 )  # 시작 후 10분까지 정상 입실, 종료 10분 전부터 정상 퇴실
@@ -87,8 +89,13 @@ class DaySchedule:
         return max(self.start - WATCH_LEAD, at_minute(self.day, 0))
 
     @property
+    def qr_check_at(self) -> datetime:
+        """HRD 입실 QR 점검 시각 = 정상 입실 마감 5분 전 (T81 ①·T85)."""
+        return self.entry_deadline - QR_CHECK_LEAD
+
+    @property
     def zep_check_at(self) -> datetime:
-        """ZEP 입실 점검 시각 = 정상 입실 마감 1분 뒤 (T81 ①, 점검은 R-3)."""
+        """ZEP 입실 점검 시각 = 정상 입실 마감 1분 뒤 (T81 ①)."""
         return self.entry_deadline + timedelta(minutes=1)
 
     def break_start(self, linked: bool, qr_entry: datetime | None) -> datetime | None:

@@ -6,6 +6,7 @@
 - 네트워크 오류·5xx·이상한 응답은 전달됐을 수도 있어 UNCERTAIN.
 - 그 밖의 Slack 오류(채널 없음·봇이 채널에 없음·인증 등)는 FAILED.
 - 보낸 메시지 고치기(처리 줄)는 5번까지 1분 간격으로 다시 한다.
+- 수강생 DM(Discord)도 같은 상태·재시도 규칙을 쓴다(R-3a).
 """
 
 import uuid
@@ -34,6 +35,21 @@ class AlertJob:
     history_id: uuid.UUID
     attempts: int  # 이번 시도를 센 값
     claimed_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DmJob:
+    """보내려고 잡은 수강생 DM 한 건. 기록은 즉시 알림과 같이 `claimed_at`으로."""
+
+    id: str
+    cohort_id: uuid.UUID
+    student_id: uuid.UUID
+    history_id: uuid.UUID
+    attempts: int
+    claimed_at: datetime
+
+
+SendJob = AlertJob | DmJob
 
 
 @dataclass(frozen=True, slots=True)

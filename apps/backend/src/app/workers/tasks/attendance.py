@@ -5,10 +5,10 @@
 - `attendance.hrd.recheck`: 매일 06:00 KST 전날을 다시 받고 이어서 하루 마감 히스토리를 만든다
   (AT-11, T55). 출결 정정 비교·30일 미반영은 출결 재설계에서 없앴다(T82 ①, R-1).
 - `attendance.tick`: 매분 감시 제외 정리, 정상 입실 마감 뒤 휴식 계산 시작, 다음 확인 시각 처리
-  (AT-11, T53 ⑥·T84). 끝나면 발송을 깨운다.
-- `attendance.deliveries.send`: 매분(그리고 ZEP 수신 직후) Slack 운영진 즉시 알림 발송, 보낸
-  메시지 고치기(AT-13a, T58). Slack 설정이 없으면 건너뛴다. 08:00 아침 요약은 없앴다(T81 ⑧).
-  수강생 DM은 R-3에서 새 문구로 다시 만든다(T84 ③).
+  (AT-11, T53 ⑥·T84), 이어서 입실 점검 두 번(QR·ZEP, R-3a). 끝나면 발송을 깨운다.
+- `attendance.deliveries.send`: 매분(그리고 ZEP 수신 직후) 수강생 Discord DM과 Slack 운영진 즉시
+  알림 발송, 보낸 메시지 고치기(AT-13a·R-3a, T58·T86·T87). Discord·Slack 설정이 없으면 그쪽은
+  건너뛴다. 08:00 아침 요약은 없앴다(T81 ⑧).
 HRD 설정이 없으면 조회는 건너뛴다. 기수마다 따로 처리하고 실패한 기수는
 로그만 남긴다(개인정보 없이 건수).
 """
@@ -21,10 +21,16 @@ import httpx
 from app.composition.attendance_cohorts import AttendanceCohortsComposer
 from app.contexts.attendance.application.alert_sender import AlertSender
 from app.contexts.attendance.application.attendance_tick import AttendanceTickService
+from app.contexts.attendance.application.dm_sender import StudentDmSender
+from app.contexts.attendance.application.entry_check import EntryCheckService
 from app.contexts.attendance.application.hrd_sync import HrdAttendanceSyncService, HrdSyncResult
-from app.contexts.attendance.domain.messaging import SlackPoster
+from app.contexts.attendance.domain.messaging import DiscordDirectory, SlackPoster
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
-from app.contexts.attendance.infrastructure.messaging import ConsoleSlackPoster, SlackPosterGateway
+from app.contexts.attendance.infrastructure.messaging import (
+    ConsoleSlackPoster,
+    DiscordGateway,
+    SlackPosterGateway,
+)
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseAttendanceSettingsRepository,
@@ -39,7 +45,7 @@ from app.core.clock import SystemClock
 from app.core.config import get_settings
 from app.core.hrd import build_hrd_client
 from app.core.integration_status import with_activity
-from app.core.messaging import build_slack
+from app.core.messaging import build_discord, build_slack
 from app.core.redis import create_redis
 from app.core.uow import UnitOfWork
 from app.workers.broker import broker
@@ -144,7 +150,40 @@ async def attendance_tick() -> None:
             result.left,
             result.failed,
         )
+    await _entry_checks()
     await send_attendance_deliveries.kiq()
+
+
+async def _entry_checks() -> None:
+    redis = create_redis(get_settings().redis_url)
+    try:
+        async with httpx.AsyncClient() as http:
+            clock = SystemClock()
+            hrd = _sync_service(http)
+            service = EntryCheckService(
+                settings=TortoiseAttendanceSettingsRepository(),
+                directory=AttendanceCohortsComposer(
+                    AuditRecorder(TortoiseAuditLogRepository(), clock), clock
+                ),
+                records=TortoiseAttendanceRecordStore(),
+                histories=TortoiseDayHistoryStore(),
+                zep=TortoiseZepRecordStore(),
+                hrd=hrd if hrd.configured else None,
+                gate=RedisZepCoordinator(redis),
+                clock=clock,
+                uow=UnitOfWork(),
+            )
+            result = await service.run()
+    finally:
+        await redis.aclose()
+    if result.qr_checked or result.zep_checked or result.skipped:
+        logger.info(
+            "출결 입실 점검: QR %d, ZEP %d, 새 히스토리 %d, 미룸 %d",
+            result.qr_checked,
+            result.zep_checked,
+            result.created,
+            result.skipped,
+        )
 
 
 def _slack_poster(http: httpx.AsyncClient) -> SlackPoster | None:
@@ -156,10 +195,41 @@ def _slack_poster(http: httpx.AsyncClient) -> SlackPoster | None:
     return SlackPosterGateway(setup.client)
 
 
+def _discord(http: httpx.AsyncClient) -> tuple[bool, DiscordDirectory | None]:
+    """(DM을 보낼 수 있는지, Discord). console이면 (True, None): 보내지 않고 로그만."""
+    setup = build_discord(get_settings(), http)
+    if setup.state == "console":
+        return True, None
+    if setup.client is None:
+        return False, None
+    return True, DiscordGateway(setup.client)
+
+
+async def _send_student_dms(http: httpx.AsyncClient) -> None:
+    ready, discord = _discord(http)
+    if not ready:
+        return
+    clock = SystemClock()
+    sender = StudentDmSender(
+        deliveries=TortoiseDeliveryStore(),
+        histories=TortoiseHistoryStore(),
+        settings=TortoiseAttendanceSettingsRepository(),
+        directory=AttendanceCohortsComposer(
+            AuditRecorder(TortoiseAuditLogRepository(), clock), clock
+        ),
+        discord=discord,
+        clock=clock,
+    )
+    summary = await sender.run()
+    if summary.results:
+        logger.info("출결 수강생 DM: 큐 %d, 결과 %s", summary.enqueued, summary.results)
+
+
 @broker.task(task_name="attendance.deliveries.send", schedule=[EVERY_MINUTE])
-@with_activity("알림 보내기 · 출결")
+@with_activity("알림·DM 보내기 · 출결")
 async def send_attendance_deliveries() -> None:
     async with httpx.AsyncClient() as http:
+        await _send_student_dms(http)
         poster = _slack_poster(http)
         if poster is None:
             return

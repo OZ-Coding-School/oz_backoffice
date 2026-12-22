@@ -65,6 +65,7 @@ def test_day_schedule_defaults() -> None:
     assert (day.start, day.end) == (kst(10), kst(18, 50))
     assert day.watch_start == kst(9)
     assert day.entry_deadline == kst(10, 10)
+    assert day.qr_check_at == kst(10, 5)
     assert day.zep_check_at == kst(10, 11)
     assert day.late_entry_from == kst(10, 11)
     assert day.normal_checkout_from == kst(18, 40)

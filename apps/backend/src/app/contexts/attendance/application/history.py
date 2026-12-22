@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import Any, Literal, Protocol
 
 from app.contexts.attendance.application.settings_service import AttendanceDirectory, snapshot
+from app.contexts.attendance.domain.notices import DM_LABELS, SLACK_ALERT_LABELS
 from app.contexts.attendance.domain.repositories import AttendanceSettingsRepository
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.audit.domain.entities import AuditLog
@@ -70,6 +71,10 @@ def _dates(value: Any) -> str:
     return f"{shown} 외 {rest}일" if rest > 0 else shown
 
 
+def _kinds(labels: dict[str, str]) -> Callable[[Any], str]:
+    return lambda value: ", ".join(labels.get(str(k), str(k)) for k in value) or "없음"
+
+
 def _label_of(labels: dict[str, str]) -> Callable[[Any], str]:
     return lambda value: labels.get(str(value), str(value))
 
@@ -80,6 +85,8 @@ FIELDS: dict[str, tuple[str, Callable[[Any], str]]] = {
     "monitoring_enabled": ("감시", _switch),
     "slack_alerts_enabled": ("Slack 운영진 알림", _switch),
     "student_dm_enabled": ("수강생 DM", _switch),
+    "slack_alert_kinds_off": ("끈 Slack 알림", _kinds(SLACK_ALERT_LABELS)),
+    "dm_kinds_off": ("끈 수강생 DM", _kinds(DM_LABELS)),
     "zep_log_channel_id": ("ZEP 로그 채널", str),
     "class_days": ("수업 요일", _days),
     "entry_minute": ("일정 시작", _clock),

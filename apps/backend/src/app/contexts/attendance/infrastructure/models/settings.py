@@ -27,6 +27,9 @@ class AttendanceSettingsModel(models.Model):
     )
     slack_alerts_enabled = fields.BooleanField(default=False)
     student_dm_enabled = fields.BooleanField(default=False)  # 수강생 Discord DM (T62 ⑥)
+    # 종류별로 끈 Slack 알림·DM (T87 ①, 허용 값은 CHECK)
+    slack_alert_kinds_off = ArrayField(element_type="varchar(30)", default=list)
+    dm_kinds_off = ArrayField(element_type="varchar(30)", default=list)
     # ZEP 로그 Slack 채널 (여러 기수가 같은 채널을 써도 된다, T18·T19)
     zep_log_channel_id = fields.CharField(max_length=32, null=True, db_index=True)
     # 수업 일정 (ISO 요일 1~7, 분). entry·exit는 정규 일정 시작·종료
