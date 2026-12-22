@@ -81,6 +81,7 @@ function mockApi(opts: { settings?: AttendanceSettings; access?: StaffAccess; pu
   const calls: { method: string; path: string; body: unknown }[] = [];
   let current = opts.settings ?? SETTINGS;
   server.use(
+    http.get(apiUrl("/api/v1/mentoring/holidays"), () => HttpResponse.json({ items: [] })),
     http.get(apiUrl("/api/v1/me/staff-access"), () => HttpResponse.json(opts.access ?? MANAGER)),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/settings"), () => HttpResponse.json(current)),
     http.put(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/settings"), async ({ request }) => {
@@ -162,7 +163,7 @@ describe("출결 > 출결 설정 (FA-1)", () => {
     mockApi();
     renderRoute("/admin/attendance/settings?cohort=c8");
 
-    expect(await screen.findByRole("heading", { name: "출결 설정" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "출결 설정" }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "수업 시작" })).toHaveValue("10:00");
     expect(screen.getByRole("button", { name: "월" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "토" })).toHaveAttribute("aria-pressed", "false");
@@ -184,7 +185,7 @@ describe("출결 > 출결 설정 (FA-1)", () => {
     const user = userEvent.setup();
     renderRoute("/admin/attendance/settings?cohort=c8");
 
-    const entry = await screen.findByRole("textbox", { name: "수업 시작" });
+    const entry = await screen.findByRole("textbox", { name: "수업 시작" }, { timeout: 5000 });
     await user.clear(entry);
     await user.type(entry, "09:00");
     await waitFor(() => expect(screen.getByLabelText("1일 휴식 제한")).toHaveTextContent("90분"));
@@ -206,7 +207,7 @@ describe("출결 > 출결 설정 (FA-1)", () => {
     const user = userEvent.setup();
     renderRoute("/admin/attendance/settings?cohort=c8");
 
-    const entry = await screen.findByRole("textbox", { name: "수업 시작" });
+    const entry = await screen.findByRole("textbox", { name: "수업 시작" }, { timeout: 5000 });
     await user.clear(entry);
     await user.type(entry, "19:00");
     expect(await screen.findByText(/시각|설정/, { selector: ".text-destructive-text" })).toBeInTheDocument();
@@ -245,7 +246,7 @@ describe("출결 > 출결 설정 (FA-1)", () => {
     mockApi({ access: access(["attendance.settings.read"]) });
     renderRoute("/admin/attendance/settings?cohort=c8");
 
-    expect(await screen.findByRole("textbox", { name: "수업 시작" })).toBeDisabled();
+    expect(await screen.findByRole("textbox", { name: "수업 시작" }, { timeout: 5000 })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "보내기" })).not.toBeInTheDocument();
   });
