@@ -2,7 +2,8 @@
 
 순수 함수만 둔다. 문구의 기준은 `docs/출결 관리 시스템 재설계.md`다.
 
-- 알림·DM은 히스토리 하나에 종류 하나씩 붙는다. 휴식 종료는 휴식 행에 따라 갈린다(복귀·수업 종료로
+- 알림·DM은 히스토리 하나에 종류 하나씩 붙는다. 예외로 1회 초과를 [경고 처리]하면 그 히스토리에
+  경고 부여 확정 DM이 하나 더 붙는다(R-3b, T88). 휴식 종료는 휴식 행에 따라 갈린다(복귀·수업 종료로
   닫힌 휴식만, 감시 제외로 닫힌 휴식은 없음, T86 ③).
 - 값은 히스토리가 생긴 때 기준이다. 휴식 누계·불참 누계는 그날 휴식 행으로 다시 센다
   (휴식마다 분 올림, 불참 = 누계 − 1일 제한, T84 ⑤).
@@ -38,6 +39,8 @@ DM_LABELS: dict[str, str] = {
     DmKind.BREAK_REMAINING: "잔여 휴식시간 안내",
     DmKind.BREAK_OVERUSE: "휴식 초과 사용 안내",
     DmKind.ABSENCE_TARGET: "결석 처리 예정",
+    DmKind.WARNING_CONFIRMED: "경고 부여 확정",
+    DmKind.OUTING_TARGET: "외출 처리 예정",
 }
 
 # 히스토리 유형이 곧 종류인 것 (이름이 같다)
@@ -52,8 +55,13 @@ DM_TYPES = frozenset(
         HistoryType.BREAK_OVER_LIMIT,
         HistoryType.DAILY_BREAK_OVER,
         HistoryType.ABSENCE_TARGET,
+        HistoryType.OUTING_TARGET,
     }
 )
+# 히스토리 하나에 붙는 두 번째 DM: 1회 초과를 [경고 처리]하면 경고 부여 확정 (T88)
+WARNING_NOTICE_TYPE = HistoryType.BREAK_OVER_LIMIT
+# 월 경고 수를 문구에 쓰는 DM
+WARNING_COUNTED_DMS = frozenset({DmKind.WARNING_CONFIRMED, DmKind.OUTING_TARGET})
 # 휴식 종료 알림·DM을 보내는 끝난 이유 (T86 ③)
 NOTICE_END_REASONS = frozenset({BreakEndReason.RETURNED, BreakEndReason.CLASS_END})
 # 조교 + 과정 운영 매니저를 태그하는 알림 (행정 처리가 필요한 알림, T86 ②)
@@ -344,6 +352,35 @@ def _absence_target(name: str, v: NoticeValues) -> str:
     return _dm("훈련 불참 누적으로 인한 결석처리 예정 안내", v, body, notes)
 
 
+def _warning_confirmed(name: str, v: NoticeValues) -> str:
+    body = [
+        f"{name} 님, 금일 {hm(v.break_start)}에 휴식 시작 후 미복귀 상태로 {v.break_minutes}분이 "
+        "지난 건에 대하여 운영진 검토 후 조치가 확정되어 안내드립니다.",
+        "",
+        "- 조치: 출결 경고 1회부여",
+        f"- 사유: 운영진에게 사전 공유 없이 휴식 제한 기준({v.break_limit}분)을 초과한 것으로 "
+        "확인됨.",
+        f"- 이번달 경고 누적 횟수: {v.monthly_warnings}회",
+        "",
+        "출결 경고가 추가 누적되어 이번달 출결 경고 누적 횟수가 2회 이상 누적되는 경우 출결 관리 "
+        "규정에 따라 운영진 직권으로 경고 누적건에 대하여 외출 처리가 가능하니 주의부탁드립니다.",
+        "해당 조치와 관련하여 이의 제기 혹은 상담이 필요하신 경우 운영진에게 요청부탁드립니다.",
+    ]
+    notes = (_NOTE_BREAK, _note_once(v), _note_daily(v), _NOTE_LEAVE)
+    return _dm("출결 경고 부여 확정 안내", v, body, notes)
+
+
+def _outing_target(name: str, v: NoticeValues) -> str:
+    body = [
+        f"{name} 님, 금일 출결 경고 1회 추가 누적으로 월 경고 횟수가 {v.monthly_warnings}회 "
+        "누적되어 금일 출결 규정 위반사항(휴식 제한 초과)에 대해서 외출로 출결 정정 처리 "
+        "예정임을 미리 전달드립니다.",
+        "해당 조치와 관련하여 이의 제기 혹은 상담이 필요하신 경우 운영진에게 요청부탁드립니다.",
+    ]
+    notes = (_NOTE_BREAK, _note_once(v), _note_daily(v), _NOTE_LEAVE)
+    return _dm("출결 정정 처리 예정 안내", v, body, notes)
+
+
 _DM_RENDERERS = {
     DmKind.QR_MISSING: _qr_missing,
     DmKind.ZEP_ABSENT: _zep_absent,
@@ -353,6 +390,8 @@ _DM_RENDERERS = {
     DmKind.BREAK_REMAINING: _break_remaining,
     DmKind.BREAK_OVERUSE: _break_overuse,
     DmKind.ABSENCE_TARGET: _absence_target,
+    DmKind.WARNING_CONFIRMED: _warning_confirmed,
+    DmKind.OUTING_TARGET: _outing_target,
 }
 
 

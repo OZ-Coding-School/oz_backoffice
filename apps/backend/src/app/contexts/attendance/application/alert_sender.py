@@ -17,7 +17,11 @@ from typing import Protocol
 
 from app.contexts.attendance.application.notice_loader import load_values
 from app.contexts.attendance.application.roster import RosterStudent
-from app.contexts.attendance.application.settings_service import AlertStaff, AttendanceCohort
+from app.contexts.attendance.application.settings_service import (
+    AlertStaff,
+    AlertStaffMember,
+    AttendanceCohort,
+)
 from app.contexts.attendance.domain.alerts import (
     AlertContext,
     SlackMessage,
@@ -63,6 +67,10 @@ class AlertDirectory(Protocol):
     async def alert_staff(self, cohort_id: uuid.UUID) -> AlertStaff: ...
 
     async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]: ...
+
+    async def staff_member(self, user_id: uuid.UUID) -> AlertStaffMember | None:
+        """경고 결정을 처리한 운영진 (처리 줄의 처리자)."""
+        ...
 
 
 def cohort_label(cohort: AttendanceCohort | None) -> str:
@@ -161,6 +169,13 @@ class AlertSender:
             with_warnings=kind is SlackAlertKind.BREAK_OVER_LIMIT,
         )
         name = info.names.get(history.student_id, "(이름 없음)")
+        decided_by = None
+        if history.interval is not None and history.interval.decided_by_id is not None:
+            member = await self._directory.staff_member(history.interval.decided_by_id)
+            if member is not None:
+                decided_by = (
+                    f"<@{member.slack_member_id}>" if member.slack_member_id else member.name
+                )
         return render(
             AlertContext(
                 kind=kind,
@@ -169,6 +184,7 @@ class AlertSender:
                 target=f"{cohort_label(info.cohort)} {name}".strip(),
                 tags=alert_tags(kind, info.assistant_slack_ids, info.manager_slack_ids),
                 detail_url=history_url(self._frontend, history),
+                decided_by=decided_by,
             )
         )
 

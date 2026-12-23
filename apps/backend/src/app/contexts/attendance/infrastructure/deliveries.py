@@ -66,11 +66,26 @@ ON CONFLICT (id) DO NOTHING
 RETURNING id
 """
 
+# 수강생 DM은 1회 초과를 [경고 처리]한 휴식의 '경고 부여 확정'이 하나 더 있다(T88).
+# 그 DM의 id는 히스토리 DM id 뒤에 ':WARNING_CONFIRMED'를 붙인다.
+_DM_NOTICES = (
+    _NOTICES
+    + """
+UNION ALL
+SELECT h.id, h.cohort_id, h.student_id, 'WARNING_CONFIRMED' AS notice
+FROM attendance_histories h
+JOIN attendance_breaks b ON b.id = h.attendance_break_id
+WHERE h.attend_date = $1 AND h.type = 'BREAK_OVER_LIMIT' AND b.warning_decision = 'WARNED'
+"""
+)
+
 _ENQUEUE_DMS = """
 INSERT INTO attendance_deliveries
     (id, cohort_id, kind, channel, history_id, student_id, delivery_revision, message, status,
      due_at, attempts, transitions, update_attempts, manual_retries, created_at)
-SELECT encode(sha256(convert_to('STUDENT_DM:' || x.id::text || ':DISCORD', 'UTF8')), 'hex'),
+SELECT encode(sha256(convert_to('STUDENT_DM:' || x.id::text || ':DISCORD'
+           || CASE WHEN x.notice = 'WARNING_CONFIRMED' THEN ':WARNING_CONFIRMED' ELSE '' END,
+           'UTF8')), 'hex'),
        x.cohort_id, 'STUDENT_DM', 'DISCORD', x.id, x.student_id, s.delivery_revision,
        jsonb_build_object('notice', x.notice), 'PENDING',
        $2, 0, jsonb_build_array(jsonb_build_object('at', $3::text, 'status', 'PENDING')),
@@ -80,12 +95,13 @@ JOIN attendance_settings s ON s.cohort_id = x.cohort_id AND s.student_dm_enabled
     AND NOT (x.notice = ANY(s.dm_kinds_off::text[]))
 WHERE x.notice IS NOT NULL
   AND NOT EXISTS (
-      SELECT 1 FROM attendance_deliveries d WHERE d.history_id = x.id AND d.kind = 'STUDENT_DM')
+      SELECT 1 FROM attendance_deliveries d
+      WHERE d.history_id = x.id AND d.kind = 'STUDENT_DM' AND d.message->>'notice' = x.notice)
 ON CONFLICT (id) DO NOTHING
 RETURNING id
 """
 _ENQUEUE_ALERTS = _ENQUEUE_ALERTS.replace("NOTICES", _NOTICES)
-_ENQUEUE_DMS = _ENQUEUE_DMS.replace("NOTICES", _NOTICES)
+_ENQUEUE_DMS = _ENQUEUE_DMS.replace("NOTICES", _DM_NOTICES)
 
 _EXPIRE = """
 UPDATE attendance_deliveries
@@ -112,7 +128,8 @@ RETURNING d.id, d.cohort_id, d.history_id, d.attempts, d.sending_at
 """
 
 _CLAIM_DM = _CLAIM_ALERT.replace("kind = 'HISTORY_ALERT'", "kind = 'STUDENT_DM'").replace(
-    "d.history_id, d.attempts", "d.history_id, d.student_id, d.attempts"
+    "d.history_id, d.attempts",
+    "d.history_id, d.student_id, d.message->>'notice' AS notice, d.attempts",
 )
 
 _RECORD_DM = """
@@ -205,6 +222,7 @@ class TortoiseDeliveryStore:
             history_id=row["history_id"],
             attempts=row["attempts"],
             claimed_at=row["sending_at"],
+            notice=row["notice"],
         )
 
     async def record_dm(self, job: DmJob, content: str) -> None:

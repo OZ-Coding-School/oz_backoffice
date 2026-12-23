@@ -9,7 +9,13 @@ import pytest
 from app.contexts.attendance.application.dm_sender import CONSOLE_MESSAGE_ID, StudentDmSender
 from app.contexts.attendance.application.roster import RosterLink, RosterStudent
 from app.contexts.attendance.domain.delivery import DmJob, SendOutcome
-from app.contexts.attendance.domain.enums import DeliveryStatus, DmKind, HistoryType
+from app.contexts.attendance.domain.enums import (
+    BreakKind,
+    DeliveryStatus,
+    DmKind,
+    HistoryType,
+    WarningDecision,
+)
 from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.messaging import MessagingError
 from app.contexts.attendance.domain.settings import AttendanceSettings
@@ -181,3 +187,90 @@ async def test_failures_use_same_rules_as_slack() -> None:
         SendOutcome(DeliveryStatus.UNCERTAIN, "http_502"),
     ]
     assert world.deliveries.dm_contents == []
+
+
+def over_limit_break(decision: WarningDecision) -> IntervalRow:
+    return IntervalRow(
+        id=uuid.uuid4(),
+        kind=BreakKind.CAMERA_OFF,
+        started_at=datetime(2026, 12, 22, 14, tzinfo=KST),
+        start=None,
+        ended_at=datetime(2026, 12, 22, 14, 30, tzinfo=KST),
+        minutes=30,
+        over_limit_at=datetime(2026, 12, 22, 14, 15, tzinfo=KST),
+        warning_decision=decision,
+    )
+
+
+def queue_notice(
+    world: World, type_: HistoryType, notice: str | None, interval: IntervalRow
+) -> DmJob:
+    record = HistoryRecord(
+        id=uuid.uuid4(),
+        cohort_id=COHORT,
+        student_id=STUDENT,
+        attend_date=DAY,
+        type=type_,
+        occurred_at=NOW,
+        interval=interval,
+    )
+    world.histories.rows[record.id] = record
+    job = DmJob(f"dm-{record.id}", COHORT, STUDENT, record.id, 1, NOW, notice)
+    world.deliveries.dms.append(job)
+    return job
+
+
+async def test_warning_confirmed_is_second_notice_of_over_limit() -> None:
+    world = World()
+    queue_notice(
+        world,
+        HistoryType.BREAK_OVER_LIMIT,
+        DmKind.WARNING_CONFIRMED.value,
+        over_limit_break(WarningDecision.WARNED),
+    )
+    assert (await world.sender().run()).results == {"SENT": 1}
+    ((_, content),) = world.discord.sent if world.discord else []
+    assert "출결 경고 부여 확정 안내" in content
+
+
+@pytest.mark.parametrize("decision", [WarningDecision.PENDING, WarningDecision.NO_SANCTION])
+async def test_warning_confirmed_needs_warned_break(decision: WarningDecision) -> None:
+    world = World()
+    job = queue_notice(
+        world,
+        HistoryType.BREAK_OVER_LIMIT,
+        DmKind.WARNING_CONFIRMED.value,
+        over_limit_break(decision),
+    )
+    await world.sender().run()
+    assert world.deliveries.finished == [
+        (job.id, SendOutcome(DeliveryStatus.CANCELLED, "not_dm"), None, None)
+    ]
+
+
+async def test_warning_dms_follow_their_switches() -> None:
+    world = World()
+    world.settings.value = AttendanceSettings(
+        cohort_id=COHORT,
+        student_dm_enabled=True,
+        dm_kinds_off=(DmKind.WARNING_CONFIRMED, DmKind.OUTING_TARGET),
+    )
+    warned = over_limit_break(WarningDecision.WARNED)
+    first = queue_notice(
+        world, HistoryType.BREAK_OVER_LIMIT, DmKind.WARNING_CONFIRMED.value, warned
+    )
+    second = queue_notice(world, HistoryType.OUTING_TARGET, None, warned)
+    await world.sender().run()
+    cancelled = SendOutcome(DeliveryStatus.CANCELLED, "dm_off")
+    assert world.deliveries.finished == [
+        (first.id, cancelled, None, None),
+        (second.id, cancelled, None, None),
+    ]
+
+
+async def test_outing_target_dm() -> None:
+    world = World()
+    queue_notice(world, HistoryType.OUTING_TARGET, None, over_limit_break(WarningDecision.WARNED))
+    await world.sender().run()
+    ((_, content),) = world.discord.sent if world.discord else []
+    assert "출결 정정 처리 예정 안내" in content

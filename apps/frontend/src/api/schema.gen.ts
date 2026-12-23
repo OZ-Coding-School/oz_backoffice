@@ -4065,6 +4065,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/slack/interactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receive Slack Interaction */
+        post: operations["receive_slack_interaction_api_v1_integrations_slack_interactions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/breaks/{break_id}/warning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Warning
+         * @description 1회 휴식 제한 초과 휴식에 [제재 없음] 또는 [경고 처리]를 고른다.
+         *
+         *     그 휴식이 있었던 날 안에만, 한 번만 고를 수 있다(T88). 이미 처리했으면 409
+         *     `warning_already_decided`, 날이 지났으면 422 `warning_decision_closed`.
+         */
+        post: operations["decide_warning_api_v1_admin_cohorts__cohort_id__attendance_breaks__break_id__warning_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/guilds": {
         parameters: {
             query?: never;
@@ -9567,10 +9607,10 @@ export interface components {
         DisplayNamePreference: "NAME" | "NICKNAME";
         /**
          * DmKind
-         * @description 수강생 Discord DM 종류 (재설계 문서 7·8·15~18번, T87 ①). 기수 설정에서 종류별로 끈다.
+         * @description 수강생 Discord DM 종류 (재설계 문서 7·8·15~18번, T87 ①·T88 ⑤). 기수 설정에서 끈다.
          * @enum {string}
          */
-        DmKind: "QR_MISSING" | "ZEP_ABSENT" | "CAMERA_OFF" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "BREAK_REMAINING" | "BREAK_OVERUSE" | "ABSENCE_TARGET";
+        DmKind: "QR_MISSING" | "ZEP_ABSENT" | "CAMERA_OFF" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "BREAK_REMAINING" | "BREAK_OVERUSE" | "ABSENCE_TARGET" | "WARNING_CONFIRMED" | "OUTING_TARGET";
         /** EmailCodeRequest */
         EmailCodeRequest: {
             /** Email */
@@ -13041,6 +13081,15 @@ export interface components {
             /** Challenge */
             challenge?: string | null;
         };
+        /** SlackInteractionAck */
+        SlackInteractionAck: {
+            /** Response Action */
+            response_action?: string | null;
+            /** Errors */
+            errors?: {
+                [key: string]: string;
+            } | null;
+        };
         /** StaffAccessResponse */
         StaffAccessResponse: {
             /**
@@ -14193,6 +14242,46 @@ export interface components {
          * @enum {string}
          */
         WarningDecision: "PENDING" | "NO_SANCTION" | "WARNED";
+        /** WarningDecisionRequest */
+        WarningDecisionRequest: {
+            /**
+             * Decision
+             * @description NO_SANCTION 제재 없음(사유 필수) · WARNED 경고 처리(사유 자동)
+             * @enum {string}
+             */
+            decision: "NO_SANCTION" | "WARNED";
+            /**
+             * Reason
+             * @description 제재 없음의 사유. 경고 처리는 무시하고 자동 사유를 쓴다
+             */
+            reason?: string | null;
+        };
+        /** WarningDecisionResponse */
+        WarningDecisionResponse: {
+            /**
+             * Break Id
+             * Format: uuid
+             */
+            break_id: string;
+            decision: components["schemas"]["WarningDecision"];
+            /** Reason */
+            reason: string;
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /**
+             * Monthly Warnings
+             * @description 결정 뒤 그 휴식이 있던 달의 경고 처리 수
+             */
+            monthly_warnings: number;
+            /**
+             * Outing Target
+             * @description 이번 경고 처리로 그달 경고가 2회 이상이 되어 그날 외출 처리 대상이 됨
+             */
+            outing_target: boolean;
+        };
         /**
          * WeekendSeType
          * @enum {string}
@@ -22553,6 +22642,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SlackEventAck"];
+                };
+            };
+        };
+    };
+    receive_slack_interaction_api_v1_integrations_slack_interactions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackInteractionAck"];
+                };
+            };
+        };
+    };
+    decide_warning_api_v1_admin_cohorts__cohort_id__attendance_breaks__break_id__warning_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                break_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarningDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarningDecisionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

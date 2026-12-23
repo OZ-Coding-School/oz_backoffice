@@ -167,6 +167,58 @@ async def test_enqueue_dm_kinds_with_student() -> None:
     assert row.channel.value == "DISCORD"
 
 
+async def _over_limit(owner: tuple[uuid.UUID, uuid.UUID], decision: str) -> uuid.UUID:
+    earlier = await AttendanceBreakModel.filter(student_id=owner[1]).count()
+    start = NOW - timedelta(hours=earlier + 1)
+    row = await AttendanceBreakModel.create(
+        cohort_id=owner[0],
+        student_id=owner[1],
+        attend_date=DAY,
+        kind=BreakKind.CAMERA_OFF,
+        started_at=start,
+        ended_at=start + timedelta(minutes=30),
+        end_reason=BreakEndReason.RETURNED,
+        minutes=30,
+        over_limit_at=start + timedelta(minutes=15),
+        warning_decision=decision,
+    )
+    return await _history(owner, HistoryType.BREAK_OVER_LIMIT, break_id=row.id)
+
+
+async def test_warned_over_limit_gets_warning_confirmed_dm() -> None:
+    owner = await _owner(alerts=False)
+    warned = await _over_limit(owner, "WARNED")
+    pending = await _over_limit(owner, "PENDING")
+    outing = await _history(owner, HistoryType.OUTING_TARGET)
+
+    assert await STORE.enqueue_dms(DAY, NOW) == 4
+    assert await STORE.enqueue_dms(DAY, NOW) == 0
+    rows = await AttendanceDeliveryModel.filter(kind=DeliveryKind.STUDENT_DM)
+    notices = sorted((r.history_id, r.message["notice"]) for r in rows)  # type: ignore[attr-defined]
+    assert notices == sorted(
+        [
+            (warned, "BREAK_OVER_LIMIT"),
+            (warned, "WARNING_CONFIRMED"),
+            (pending, "BREAK_OVER_LIMIT"),
+            (outing, "OUTING_TARGET"),
+        ]
+    )
+    key = f"STUDENT_DM:{warned}:DISCORD:WARNING_CONFIRMED"
+    assert await AttendanceDeliveryModel.exists(id=hashlib.sha256(key.encode()).hexdigest())
+    claimed: dict[uuid.UUID, set[str | None]] = {}
+    while (job := await STORE.claim_dm(NOW)) is not None:
+        claimed.setdefault(job.history_id, set()).add(job.notice)
+    assert claimed[warned] == {"BREAK_OVER_LIMIT", "WARNING_CONFIRMED"}
+
+
+async def test_warning_dms_follow_switches() -> None:
+    owner = await _owner(alerts=False, dms_off=("WARNING_CONFIRMED", "OUTING_TARGET"))
+    warned = await _over_limit(owner, "WARNED")
+    await _history(owner, HistoryType.OUTING_TARGET)
+    assert await STORE.enqueue_dms(DAY, NOW) == 1
+    assert await _notices(DeliveryKind.STUDENT_DM) == {warned: "BREAK_OVER_LIMIT"}
+
+
 async def test_alert_and_dm_of_same_history_are_separate() -> None:
     owner = await _owner()
     history_id = await _history(owner)

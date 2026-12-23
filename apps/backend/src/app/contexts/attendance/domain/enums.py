@@ -110,7 +110,7 @@ class SlackAlertKind(StrEnum):
 
 
 class DmKind(StrEnum):
-    """수강생 Discord DM 종류 (재설계 문서 7·8·15~18번, T87 ①). 기수 설정에서 종류별로 끈다."""
+    """수강생 Discord DM 종류 (재설계 문서 7·8·15~18번, T87 ①·T88 ⑤). 기수 설정에서 끈다."""
 
     QR_MISSING = "QR_MISSING"  # HRD 입실 QR 미스캔 (정상 입실 마감 5분 전)
     ZEP_ABSENT = "ZEP_ABSENT"  # ZEP 미입실 (마감 1분 뒤)
@@ -120,6 +120,8 @@ class DmKind(StrEnum):
     BREAK_REMAINING = "BREAK_REMAINING"  # 잔여 휴식시간 안내 (휴식 종료, 초과 없음)
     BREAK_OVERUSE = "BREAK_OVERUSE"  # 휴식 초과 사용 안내 (휴식 종료, 일부·이미 초과 두 문구)
     ABSENCE_TARGET = "ABSENCE_TARGET"  # 결석 처리 예정
+    WARNING_CONFIRMED = "WARNING_CONFIRMED"  # 경고 부여 확정 ([경고 처리]를 누르면, R-3b)
+    OUTING_TARGET = "OUTING_TARGET"  # 외출 처리 예정 (경고 처리로 그달 2회 이상, R-3b)
 
 
 class DeliveryChannel(StrEnum):

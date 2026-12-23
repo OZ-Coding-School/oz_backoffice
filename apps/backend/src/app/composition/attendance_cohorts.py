@@ -98,6 +98,18 @@ class AttendanceCohortsComposer:
             return None
         return (await self._members([employee.id]))[0]
 
+    async def staff_user_by_slack(self, slack_member_id: str) -> uuid.UUID | None:
+        """Slack 멤버 ID → 로그인할 수 있는 승인된 직원의 회원 id (Slack 버튼, T88)."""
+        employee = await TortoiseEmployeeRepository().get_by_slack_member_id(
+            slack_member_id.upper()
+        )
+        if employee is None:
+            return None
+        user = await TortoiseUserRepository().get(employee.user_id)
+        if user is None or not user.can_login or not user.is_approved:
+            return None
+        return user.id
+
     async def _members(self, employee_ids: list[uuid.UUID]) -> tuple[AlertStaffMember, ...]:
         employees = await TortoiseEmployeeRepository().list_by_ids(employee_ids)
         by_id = {e.id: e for e in employees}

@@ -24,6 +24,7 @@ from app.contexts.attendance.application.attendance_tick import AttendanceTickSe
 from app.contexts.attendance.application.dm_sender import StudentDmSender
 from app.contexts.attendance.application.entry_check import EntryCheckService
 from app.contexts.attendance.application.hrd_sync import HrdAttendanceSyncService, HrdSyncResult
+from app.contexts.attendance.application.warning_decision import WarningDecisionService
 from app.contexts.attendance.domain.messaging import DiscordDirectory, SlackPoster
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.messaging import (
@@ -36,6 +37,7 @@ from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
     TortoiseDayHistoryStore,
     TortoiseHistoryStore,
+    TortoiseWarningStore,
     TortoiseZepRecordStore,
 )
 from app.contexts.attendance.infrastructure.zep_state import RedisZepCoordinator
@@ -151,7 +153,24 @@ async def attendance_tick() -> None:
             result.failed,
         )
     await _entry_checks()
+    await _expire_warnings()
     await send_attendance_deliveries.kiq()
+
+
+async def _expire_warnings() -> None:
+    """자정이 지난 1회 초과 경고 결정 대기 → 자동 제재 없음 (T88 ②). 알림 고치기는 발송 작업이."""
+    service = WarningDecisionService(
+        warnings=TortoiseWarningStore(),
+        histories=TortoiseHistoryStore(),
+        deliveries=TortoiseDeliveryStore(),
+        settings=TortoiseAttendanceSettingsRepository(),
+        kicker=None,
+        clock=SystemClock(),
+        uow=UnitOfWork(),
+    )
+    expired = await service.expire_pending()
+    if expired:
+        logger.info("출결 경고 결정: 당일 미처리 %d건을 자동 제재 없음으로", expired)
 
 
 async def _entry_checks() -> None:

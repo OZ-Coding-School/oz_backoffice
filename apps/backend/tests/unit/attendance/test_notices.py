@@ -1,4 +1,4 @@
-"""알림·DM 종류·값·수강생 DM 문구 (재설계 R-3a, decisions T85~T87)."""
+"""알림·DM 종류·값·수강생 DM 문구 (재설계 R-3a·R-3b, decisions T85~T88)."""
 
 import uuid
 from datetime import date, datetime, timedelta
@@ -120,7 +120,8 @@ def test_labels_cover_all_kinds() -> None:
         (history(HistoryType.BREAK_START, row(kst(14), 10, open_=True)), None, None),
         (history(HistoryType.ZEP_ENTER), None, None),
         (history(HistoryType.NO_CHECKOUT), None, None),
-        (history(HistoryType.OUTING_TARGET), None, None),
+        # 외출 처리 대상은 Slack 알림 없이 DM만 (1회 초과 알림의 안내로 대신한다, T88)
+        (history(HistoryType.OUTING_TARGET), None, DmKind.OUTING_TARGET),
     ],
 )
 def test_kinds(record: HistoryRecord, slack: SlackAlertKind | None, dm: DmKind | None) -> None:
@@ -323,3 +324,49 @@ def test_absence_dm_text() -> None:
         "홍길동 님, 금일 훈련 불참 시간이 285분 누적되어 일일 소정 훈련 시간의 절반을 "
         "초과하였습니다."
     )
+
+
+def test_warning_confirmed_text_matches_document() -> None:
+    """재설계 문서 15번 경고 처리 안내 DM: 1회 초과 히스토리 시각 기준 값 + 그달 경고 수."""
+    current = row(kst(14), 0, open_=True)
+    record = history(HistoryType.BREAK_OVER_LIMIT, current, at=kst(14, 20))
+    v = notice_values(record, SCHEDULE, daily_limit=80, intervals=[current], monthly_warnings=1)
+    lines = render_dm(DmKind.WARNING_CONFIRMED, "홍길동", v).split("\n")
+    assert lines[:12] == [
+        "## [오즈코딩스쿨 2026.12.22(화) 출결 경고 부여 확정 안내]",
+        "",
+        "홍길동 님, 금일 14:00에 휴식 시작 후 미복귀 상태로 20분이 지난 건에 대하여 운영진 검토 "
+        "후 조치가 확정되어 안내드립니다.",
+        "",
+        "- 조치: 출결 경고 1회부여",
+        "- 사유: 운영진에게 사전 공유 없이 휴식 제한 기준(20분)을 초과한 것으로 확인됨.",
+        "- 이번달 경고 누적 횟수: 1회",
+        "",
+        "출결 경고가 추가 누적되어 이번달 출결 경고 누적 횟수가 2회 이상 누적되는 경우 출결 관리 "
+        "규정에 따라 운영진 직권으로 경고 누적건에 대하여 외출 처리가 가능하니 주의부탁드립니다.",
+        "해당 조치와 관련하여 이의 제기 혹은 상담이 필요하신 경우 운영진에게 요청부탁드립니다.",
+        "",
+        "-# - 출석 관리 규정에 따라 입실 이후 ZEP에서 중도 퇴실해 있거나 카메라가 꺼져 있는 "
+        "시간은 휴식시간으로 판별합니다.",
+    ]
+    assert len(lines) == 15
+
+
+def test_outing_target_text_matches_document() -> None:
+    v = notice_values(
+        history(HistoryType.OUTING_TARGET, at=kst(15)),
+        SCHEDULE,
+        daily_limit=80,
+        intervals=[],
+        monthly_warnings=2,
+    )
+    lines = render_dm(DmKind.OUTING_TARGET, "홍길동", v).split("\n")
+    assert lines[:5] == [
+        "## [오즈코딩스쿨 2026.12.22(화) 출결 정정 처리 예정 안내]",
+        "",
+        "홍길동 님, 금일 출결 경고 1회 추가 누적으로 월 경고 횟수가 2회 누적되어 금일 출결 규정 "
+        "위반사항(휴식 제한 초과)에 대해서 외출로 출결 정정 처리 예정임을 미리 전달드립니다.",
+        "해당 조치와 관련하여 이의 제기 혹은 상담이 필요하신 경우 운영진에게 요청부탁드립니다.",
+        "",
+    ]
+    assert len(lines) == 9

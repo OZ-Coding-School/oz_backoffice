@@ -1,23 +1,40 @@
-"""Slack 운영진 알림 문구 (재설계 R-3a, decisions T74·T86·T87, 재설계 문서 15~18번)."""
+"""Slack 운영진 알림 문구 (재설계 R-3a·R-3b, decisions T74·T86~T88, 재설계 문서 15~18번)."""
 
+import dataclasses
 import hashlib
+import json
 import uuid
 from datetime import date, datetime
 
 import pytest
 
 from app.contexts.attendance.domain.alerts import (
+    DONE_COLOR,
+    NO_SANCTION_ACTION,
+    NO_SANCTION_CALLBACK,
     PENDING_COLOR,
+    REASON_BLOCK,
     TITLES,
+    WARN_ACTION,
     AlertContext,
+    WarningRequest,
     alert_delivery_id,
     alert_tags,
     history_url,
+    no_sanction_modal,
+    parse_warning_request,
+    parse_warning_value,
     render,
 )
-from app.contexts.attendance.domain.enums import HistoryType, SlackAlertKind
+from app.contexts.attendance.domain.enums import (
+    BreakKind,
+    HistoryType,
+    SlackAlertKind,
+    WarningDecision,
+)
 from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.notices import NoticeValues
+from app.contexts.attendance.domain.state import IntervalRow
 from app.shared.time import KST
 
 pytestmark = pytest.mark.unit
@@ -162,3 +179,109 @@ def test_history_url_opens_student_day() -> None:
         f"https://bo.example/admin/attendance/students/{RECORD.student_id}"
         f"?cohort={RECORD.cohort_id}&date=2026-12-22&history={RECORD.id}"
     )
+
+
+PENDING_BREAK = IntervalRow(
+    id=uuid.uuid4(),
+    kind=BreakKind.CAMERA_OFF,
+    started_at=kst(14),
+    start=None,
+    over_limit_at=kst(14, 20),
+    warning_decision=WarningDecision.PENDING,
+)
+
+
+def over_limit(interval: IntervalRow, *, warnings: int = 1, decided_by: str | None = None):  # type: ignore[no-untyped-def]  # 테스트 도우미
+    return render(
+        AlertContext(
+            kind=SlackAlertKind.BREAK_OVER_LIMIT,
+            history=dataclasses.replace(RECORD, interval=interval),
+            values=dataclasses.replace(VALUES, monthly_warnings=warnings),
+            target="AI 개발 7기 홍길동",
+            tags=("U1",),
+            detail_url="https://x",
+            decided_by=decided_by,
+        )
+    )
+
+
+def test_pending_over_limit_has_warning_buttons() -> None:
+    """결정 대기: [제재 없음]·[경고 처리](확인 창) + [상세 보기], 주황 (T88)."""
+    message = over_limit(PENDING_BREAK)
+    assert message.color == PENDING_COLOR
+    no_sanction, warn, detail = message.blocks[1]["elements"]
+    value = f"{RECORD.cohort_id}:{PENDING_BREAK.id}"
+    assert (no_sanction["action_id"], no_sanction["value"]) == (NO_SANCTION_ACTION, value)
+    assert (warn["action_id"], warn["value"], warn["style"]) == (WARN_ACTION, value, "danger")
+    assert "confirm" in warn
+    assert detail["url"] == "https://x"
+    assert parse_warning_value(value) == (RECORD.cohort_id, PENDING_BREAK.id)
+    assert parse_warning_value("bad") is None
+
+
+def test_decided_over_limit_shows_done_lines() -> None:
+    """처리: ✅·초록, 버튼 대신 [상세 보기]만, 처리 줄 (T88 ④)."""
+    no_sanction = dataclasses.replace(
+        PENDING_BREAK,
+        warning_decision=WarningDecision.NO_SANCTION,
+        warning_reason="사전 공유함",
+        decided_by_id=uuid.uuid4(),
+        decided_at=kst(15, 5),
+    )
+    message = over_limit(no_sanction, decided_by="<@U7>")
+    assert message.color == DONE_COLOR
+    assert message.blocks[0]["text"]["text"].split("\n") == [
+        "✅ *1회 휴식 제한 초과 알림*  <@U1>",
+        "• 대상: AI 개발 7기 홍길동",
+        "• 휴식 시작: 14:00",
+        "• 경과 시간: 20분 (휴식 제한 기준 - 20분)",
+        "• 12월 누적 경고 횟수: 1회",
+        "• 처리: 제재 없음 (사전 공유함)",
+        "• 처리일시: 12.22 15:05 (<@U7>)",
+    ]
+    (detail,) = message.blocks[1]["elements"]
+    assert detail["url"] == "https://x"
+    assert not [b for b in message.blocks if b["type"] == "context"]
+
+
+def test_auto_no_sanction_shows_auto() -> None:
+    auto = dataclasses.replace(
+        PENDING_BREAK,
+        warning_decision=WarningDecision.NO_SANCTION,
+        warning_reason="당일 미처리로 자동 제재 없음",
+        decided_at=datetime(2026, 12, 23, 0, 0, tzinfo=KST),
+    )
+    lines = over_limit(auto).blocks[0]["text"]["text"].split("\n")
+    assert lines[-2:] == [
+        "• 처리: 제재 없음 (당일 미처리로 자동 제재 없음)",
+        "• 처리일시: 12.23 00:00 (자동)",
+    ]
+
+
+def test_warned_twice_in_month_adds_outing_note() -> None:
+    warned = dataclasses.replace(
+        PENDING_BREAK,
+        warning_decision=WarningDecision.WARNED,
+        warning_reason="자동",
+        decided_by_id=uuid.uuid4(),
+        decided_at=kst(15),
+    )
+    once = over_limit(warned, warnings=1, decided_by="김조교")
+    assert "• 처리: 경고 처리" in once.blocks[0]["text"]["text"]
+    assert "(김조교)" in once.blocks[0]["text"]["text"]
+    assert not [b for b in once.blocks if b["type"] == "context"]
+    twice = over_limit(warned, warnings=2)
+    (note,) = [b for b in twice.blocks if b["type"] == "context"]
+    assert note["elements"][0]["text"] == (
+        "해당 수강생은 월 경고 2회 누적으로 출결 정정(외출 처리) 대상입니다."
+    )
+
+
+def test_no_sanction_modal_round_trip() -> None:
+    request = WarningRequest(cohort_id=uuid.uuid4(), break_id=uuid.uuid4(), channel_id="C1")
+    view = no_sanction_modal(request, "*1회 휴식 제한 초과*")
+    assert view["callback_id"] == NO_SANCTION_CALLBACK
+    assert view["blocks"][1]["block_id"] == REASON_BLOCK
+    assert view["blocks"][1]["element"]["max_length"] == 1000
+    assert parse_warning_request(view["private_metadata"]) == request
+    assert parse_warning_request(json.dumps({"cohort_id": "x"})) is None
