@@ -1,6 +1,6 @@
 # 226. 출결 재설계 R-6a: 입실 점검·외출 처리 예정 DM을 히스토리 없이
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #379
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7 R-6
 - 이전 기록: [225 출결 재설계 R-5e: 휴식 기록의 불참 시작·경고 순번·DM 보낸 시각](225_attendance_redesign_r5e_break_details.md)
@@ -62,7 +62,8 @@ R-6은 PR 셋(R-6a → R-6b → FR-3)이다. 이 PR은 두 DM의 근거를 히�
   - API: 실시간 현황 외출 처리 대상, 경고 결정이 외출 히스토리를 만들지 않음.
 - 마이그레이션: 개발 DB에서 upgrade → `aerich migrate` "No changes detected" → downgrade → upgrade.
 - DBML 파서 검증 통과.
-- 프론트 `typecheck`·`lint`·`format:check`·`vitest` 통과.
+- 프론트 `typecheck`·`lint`·`format:check`·`vitest`·`build` 통과.
+- CI(#379) 백엔드·프론트·E2E 통과.
 
 ## 남은 작업
 
