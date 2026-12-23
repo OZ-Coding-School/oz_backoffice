@@ -1,7 +1,7 @@
 # 227. 출결 재설계 R-6b: 히스토리 유형 10가지·알림·확인 필요
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 관련 PR: #380
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7 R-6
 - 이전 기록: [226 출결 재설계 R-6a: 입실 점검·외출 처리 예정 DM을 히스토리 없이](226_attendance_redesign_r6a_notice_anchors.md)
 
