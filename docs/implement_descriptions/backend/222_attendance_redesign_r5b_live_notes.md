@@ -1,7 +1,7 @@
 # 222. 출결 재설계 R-5b: 실시간 현황·수강생 상세 보완과 날짜 메모
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 관련 PR: #372
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §2 조회 API·§6 R-5, `attendance_backend.md` AT-15
 - 이전 기록: [221 출결 재설계 R-5a: 설정 하루 흐름 보완·이전 기수 설정 복사](221_attendance_redesign_r5a_settings.md)
 
