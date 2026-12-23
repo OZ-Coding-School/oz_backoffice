@@ -1,6 +1,6 @@
 # 223. 출결 재설계 R-5c: 알림 종류별 미리보기·시험 발송
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #373
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §6 R-5, `attendance_backend.md` AT-15
 - 이전 기록: [222 출결 재설계 R-5b: 실시간 현황·수강생 상세 보완과 날짜 메모](222_attendance_redesign_r5b_live_notes.md)
@@ -92,6 +92,8 @@ FR-1 화면 앞에 백엔드 PR 하나로 이 API를 만든다(T91 ⑤).
   - 단위(서비스): 태그·이름표, 채널 없음·Slack 미설정·봇 미참여·그 밖의 실패 매핑, console, DM 본인 발송·디스코드 ID 없음.
   - API: 미리보기 6·11종·권한(조회만 403·비로그인 401), Slack 채널 없음 422·console `sent=false`·잘못된 종류 422, DM 본인 발송·디스코드 ID 없음 422·명단 권한만 403.
 - 프론트엔드: typecheck·lint·format·출결·외부 연결 단위 테스트 통과.
+- CI(#373): 변경 감지·백엔드·프론트엔드 검사·E2E 모두 통과.
+- 실제 Slack·Discord 시험 발송은 하지 않았다(사용자 확인 전 외부 발송 금지). 화면에서 FR-1과 함께 확인한다.
 
 ## 남은 작업
 
