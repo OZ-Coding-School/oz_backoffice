@@ -57,6 +57,7 @@ function monthDays(): MonthDay[] {
             }
           : null,
       pending_warnings: date === "2026-12-17" ? 1 : 0,
+      note_count: 0,
     };
   });
 }
@@ -107,14 +108,16 @@ const DAY: StudentDay = {
   no_class_reason: null,
   holiday_name: null,
   schedule: {
-    watch_start: "09:00",
     start: "10:00",
-    zep_late_from: "10:11",
+    entry_deadline: "10:10",
+    qr_check: "10:05",
+    zep_check: "10:11",
     late_entry_from: "10:11",
     lunch_start: "11:50",
     lunch_end: "12:50",
     end: "18:50",
     normal_checkout_from: "18:40",
+    end_summary: "18:51",
   },
   hrd: { status_code: "02", status_name: "지각", entry_time: "10:05", exit_time: "18:52" },
   hrd_fetched_at: "2026-12-17T10:00:00Z",
@@ -140,9 +143,13 @@ const DAY: StudentDay = {
       overflow_minutes: 0,
       over_minutes: 10,
       warning_decision: "PENDING",
+      warning_reason: null,
+      decided_by_name: null,
+      decided_at: null,
       histories: [{ id: H1, type: "BREAK_OVER_LIMIT", occurred_at: "2026-12-17T05:21:00Z" }],
     },
   ],
+  notes: [],
 };
 
 function history(extra: Partial<History> = {}): History {

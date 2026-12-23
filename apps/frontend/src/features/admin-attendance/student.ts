@@ -152,9 +152,9 @@ export interface Bar {
   label?: string;
 }
 
-/** 하루 흐름 막대 범위: 감시 시작 시(時) ~ 종료 다음 시(時) + 1시간 */
+/** 하루 흐름 막대 범위: 시작 1시간 전 시(時) ~ 종료 다음 시(時) + 1시간 */
 export function timelineRange(day: StudentDay): { from: number; to: number; hours: number[] } {
-  const from = Math.floor(toMinute(day.schedule.watch_start) / 60) * 60;
+  const from = Math.max(0, Math.floor(toMinute(day.schedule.start) / 60) * 60 - 60);
   const to = Math.min(1440, Math.ceil(toMinute(day.schedule.end) / 60) * 60 + 60);
   const hours: number[] = [];
   for (let m = from; m <= to; m += 60) hours.push(m);
@@ -166,7 +166,7 @@ export function scheduleBars(day: StudentDay): (Bar & { kind: "before" | "class"
   const s = day.schedule;
   const m = (t: string) => toMinute(t);
   return [
-    { kind: "before" as const, from: m(s.watch_start), to: m(s.start), label: "수업 전" },
+    { kind: "before" as const, from: Math.max(0, m(s.start) - 60), to: m(s.start), label: "수업 전" },
     { kind: "class" as const, from: m(s.start), to: m(s.lunch_start), label: "수업" },
     { kind: "lunch" as const, from: m(s.lunch_start), to: m(s.lunch_end), label: "점심" },
     // 퇴실 QR은 종료 10분 전부터 정상이라 퇴실 구간은 그때부터

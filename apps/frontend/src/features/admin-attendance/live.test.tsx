@@ -34,6 +34,9 @@ const ACCESS: StaffAccess = {
 const NOTES = {
   month_break_warnings: 0,
   pending_checks: 0,
+  outing_target: false,
+  absence_target: false,
+  no_checkout: false,
   nickname_missing: false,
   duplicate_name: false,
   discord_missing: false,
@@ -58,6 +61,8 @@ function student(name: string, extra: Partial<LiveStudent> = {}): LiveStudent {
     break_minutes: 12,
     break_limit_minutes: 80,
     break_since: null,
+    non_participation_minutes: 0,
+    needs_check: false,
     notes: NOTES,
     paused_from: null,
     paused_until: null,
@@ -74,17 +79,20 @@ const LIVE: AttendanceLive = {
     no_class_reason: null,
     phase: "CLASS",
     schedule: {
-      watch_start: "09:00",
       start: "10:00",
-      zep_late_from: "10:11",
+      entry_deadline: "10:10",
+      qr_check: "10:05",
+      zep_check: "10:11",
       late_entry_from: "10:11",
       lunch_start: "11:50",
       lunch_end: "12:50",
       end: "18:50",
       normal_checkout_from: "18:40",
+      end_summary: "18:51",
     },
     last_zep_event_at: "2026-12-18T05:32:00Z",
     hrd_fetched_at: "2026-12-18T05:30:00Z",
+    previous_class_day: "2026-12-17",
   },
   warnings: [
     { code: "zep_log_channel_missing", message: "ZEP 로그 Slack 채널이 정해지지 않았어요." },
@@ -101,6 +109,10 @@ const LIVE: AttendanceLive = {
     hrd_exited: 0,
     pending_today: 2,
     pending_past: 1,
+    outing_target: 0,
+    absence_target: 0,
+    no_checkout: 0,
+    needs_check: 1,
   },
   students: [
     student("김하늘"),
@@ -255,7 +267,7 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
 
 describe("오늘 일정 입실 마감 표지", () => {
   it("ZEP 미입실 유예가 있으면 HRD 입실 마감과 ZEP 입실 마감을 따로 보여 준다", () => {
-    render(<TodayCard today={{ ...LIVE.today, schedule: { ...LIVE.today.schedule, zep_late_from: "10:16" } }} />);
+    render(<TodayCard today={{ ...LIVE.today, schedule: { ...LIVE.today.schedule, zep_check: "10:16" } }} />);
     const marks = screen.getByRole("list", { name: "오늘 기준 시각" });
     expect(marks).toHaveTextContent("HRD 입실 마감 10:10");
     expect(marks).toHaveTextContent("ZEP 입실 마감 10:15");

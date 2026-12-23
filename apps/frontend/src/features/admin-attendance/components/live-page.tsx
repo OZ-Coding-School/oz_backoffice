@@ -169,7 +169,7 @@ function SummaryTiles({ data }: { data: AttendanceLive }) {
         dot="bg-destructive"
         value={m.absent}
         unit="명"
-        hint={`ZEP 입실 마감 ${zepDeadline(data.today.schedule.zep_late_from)} 지남`}
+        hint={`ZEP 입실 마감 ${zepDeadline(data.today.schedule.zep_check)} 지남`}
       />
       <Tile
         label="HRD-Net 입실"

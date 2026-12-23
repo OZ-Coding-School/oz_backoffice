@@ -13,9 +13,8 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
   const s = today.schedule;
   const now = toMinute(hhmm(today.now));
   const m = {
-    watch: toMinute(s.watch_start),
     start: toMinute(s.start),
-    zep: toMinute(s.zep_late_from),
+    zep: toMinute(s.zep_check),
     late: toMinute(s.late_entry_from),
     lunchStart: toMinute(s.lunch_start),
     lunchEnd: toMinute(s.lunch_end),
@@ -25,8 +24,7 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
   const phase = PHASE[today.phase];
   const toEnd = m.end - now;
   const segments = [
-    { from: 0, to: m.watch, label: "일정 외 시간", tone: "off" },
-    { from: m.watch, to: m.start, label: "수업 전", tone: "before" },
+    { from: 0, to: m.start, label: "수업 전", tone: "before" },
     { from: m.start, to: m.lunchStart, label: "수업", tone: "class" },
     { from: m.lunchStart, to: m.lunchEnd, label: "점심", tone: "lunch" },
     // 퇴실 QR은 종료 10분 전부터 정상이라 퇴실 구간은 그때부터 (수업은 종료까지)
@@ -71,14 +69,12 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
         <Badge variant={phase.variant}>{phase.label}</Badge>
         <span className="text-body-sm text-muted-foreground">
           {today.monitoring_day
-            ? [hhmm(today.now), ...(toEnd > 0 && now >= m.watch ? [`종료까지 ${formatMinutes(toEnd)}`] : [])].join(
-                " · ",
-              )
+            ? [hhmm(today.now), ...(toEnd > 0 ? [`종료까지 ${formatMinutes(toEnd)}`] : [])].join(" · ")
             : (NO_CLASS_REASON[today.no_class_reason ?? ""] ?? "오늘은 출결을 기록하지 않아요")}
         </span>
         <span className="flex-1" />
         <span className="text-caption text-muted-foreground">
-          감시 {s.watch_start}~24:00 · 수업 {s.start}~{s.end} · 점심 {s.lunch_start}~{s.lunch_end}
+          수업 {s.start}~{s.end} · 점심 {s.lunch_start}~{s.lunch_end}
         </span>
       </div>
       <div
@@ -106,7 +102,6 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
               key={i}
               className={cn(
                 "flex items-center truncate border-r border-border px-1.5 text-caption last:border-r-0",
-                g.tone === "off" && "border-dashed bg-muted/40 text-muted-foreground",
                 g.tone === "before" && "bg-muted text-muted-foreground",
                 g.tone === "class" && "bg-primary/15 text-primary-text",
                 g.tone === "lunch" && "bg-muted text-muted-foreground",
@@ -127,7 +122,6 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
         <TimeTicks
           ticks={[
             { at: 0, text: "00:00" },
-            { at: m.watch, text: `${s.watch_start} 감시 시작`, low: true },
             { at: m.start, text: `${s.start} 시작` },
             { at: m.lunchStart, text: s.lunch_start, low: true },
             { at: m.lunchEnd, text: s.lunch_end },
