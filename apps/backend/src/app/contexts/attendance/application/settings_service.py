@@ -53,6 +53,22 @@ class AttendanceCohort:
 
 
 @dataclass(frozen=True, slots=True)
+class BootcampCohort:
+    """같은 과정의 기수 (이전 기수 복사 후보, T90 ②)."""
+
+    cohort_id: uuid.UUID
+    cohort_number: int
+    start_date: date
+    end_date: date
+
+
+@dataclass(frozen=True, slots=True)
+class CopySource:
+    cohort: BootcampCohort
+    saved_at: datetime | None  # 설정을 마지막으로 저장한 때
+
+
+@dataclass(frozen=True, slots=True)
 class AttendanceBootcamp:
     bootcamp_id: uuid.UUID
     code: str
@@ -80,6 +96,8 @@ class AttendanceDirectory(Protocol):
         ...
 
     async def bootcamp_cohort_ids(self, bootcamp_id: uuid.UUID) -> set[uuid.UUID]: ...
+
+    async def bootcamp_cohorts(self, bootcamp_id: uuid.UUID) -> list[BootcampCohort]: ...
 
     async def set_bootcamp_channel(
         self, bootcamp_id: uuid.UUID, channel_id: str | None, *, actor_id: uuid.UUID
@@ -161,6 +179,42 @@ class AttendanceSettingsService:
         current = await self._settings.get_by_cohort(cohort_id)
         base = current or AttendanceSettings(cohort_id=cohort_id)
         return DayGuide.of(base.changed(values))
+
+    # ------------------------------------------------------------------ 이전 기수 복사 (T90 ②)
+    async def copy_sources(self, cohort_id: uuid.UUID) -> list[CopySource]:
+        """같은 과정에서 설정을 저장한 다른 기수 (종료 포함, 최근 기수부터)."""
+        cohort = await self._cohort(cohort_id)
+        others = {
+            c.cohort_id: c
+            for c in await self._directory.bootcamp_cohorts(cohort.bootcamp_id)
+            if c.cohort_id != cohort_id
+        }
+        saved = await self._settings.list_by_cohorts(list(others))
+        sources = [CopySource(cohort=others[s.cohort_id], saved_at=s.updated_at) for s in saved]
+        return sorted(
+            sources, key=lambda s: (s.cohort.cohort_number, s.cohort.start_date), reverse=True
+        )
+
+    async def copy_values(self, cohort_id: uuid.UUID, source_id: uuid.UUID) -> AttendanceSettings:
+        """고른 기수의 설정. ZEP 로그 채널·휴강일은 빼고 돌려준다(저장하지 않음).
+
+        같은 과정의 다른 기수이고 설정을 저장했을 때만, 아니면 404
+        `attendance_copy_source_not_found`.
+        """
+        cohort = await self._cohort(cohort_id)
+        source = await self._directory.cohort(source_id)
+        found = (
+            await self._settings.get_by_cohort(source_id)
+            if source is not None
+            and source_id != cohort_id
+            and source.bootcamp_id == cohort.bootcamp_id
+            else None
+        )
+        if found is None:
+            raise NotFoundError(
+                "복사할 수 있는 기수 설정이 없습니다.", code="attendance_copy_source_not_found"
+            )
+        return found.changed({"zep_log_channel_id": None, "closed_days": ()})
 
     async def save(
         self, cohort_id: uuid.UUID, values: dict[str, Any], *, revision: int, actor_id: uuid.UUID

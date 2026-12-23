@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
@@ -33,7 +33,7 @@ from app.contexts.organization.infrastructure.repositories import (
 )
 from app.core.config import Settings
 from app.core.security import JWTService
-from tests.factories.academy import create_cohort
+from tests.factories.academy import create_cohort, create_sibling_cohort
 from tests.factories.access import give_permissions
 from tests.factories.identity import make_user
 from tests.factories.organization import create_employee, create_position
@@ -298,11 +298,15 @@ async def test_day_guide_and_channel_suggestions(
         "bootcamp_alert": "ph-출결알림",
     }
     assert current["day_guide"] == {
-        "watch_start_time": "09:00",
-        "zep_late_from_time": "10:11",
+        "entry_deadline_time": "10:10",
+        "qr_check_time": "10:05",
+        "zep_check_time": "10:11",
         "late_entry_from_time": "10:11",
         "late_cutoff_time": "14:55",
         "normal_checkout_from_time": "18:40",
+        "break_until_time": "18:50",
+        "end_summary_time": "18:51",
+        "no_checkout_share_time": "09:00",
         "training_minutes": 470,
         "daily_break_limit_minutes": 80,
     }
@@ -322,6 +326,7 @@ async def test_day_guide_and_channel_suggestions(
     guide = preview.json()
     assert guide["late_cutoff_time"] == "13:00"
     assert guide["training_minutes"] == 480
+    assert (guide["qr_check_time"], guide["end_summary_time"]) == ("09:05", "18:01")
     # 저장하지 않는다
     again = (await client.get(url(cohort), headers=admin)).json()
     assert again["configured"] is False
@@ -651,3 +656,90 @@ async def test_create_channel_needs_slack_and_permission(
     assert (await client.post(zep, json={"revision": 0})).status_code == 401
     missing = f"/api/v1/admin/cohorts/{uuid.uuid4()}/attendance/zep-log-channel"
     assert (await client.post(missing, json={"revision": 0}, headers=admin)).status_code == 404
+
+
+# ---------------------------------------------------------------- 이전 기수 복사 (R-5a, T90 ②③)
+
+
+@pytest.mark.usefixtures("http_client")
+async def test_copy_sources_and_values(client: AsyncClient, admin: dict[str, str]) -> None:
+    cohort = await create_cohort(cohort_number=9)
+    old = await create_sibling_cohort(cohort, 7, start=date(2025, 1, 1))
+    recent = await create_sibling_cohort(cohort, 8, start=date(2026, 1, 1))
+    await create_sibling_cohort(cohort, 6)  # 설정을 저장하지 않음 → 후보 아님
+    other_course = await create_cohort()
+    saves: list[tuple[Cohort, dict[str, Any]]] = [
+        (old, {"entry_time": "09:00"}),
+        (other_course, {}),
+        (
+            recent,
+            {
+                "slack_alerts_enabled": True,
+                "zep_log_channel_id": ZEP_CHANNEL,
+                "closed_days": ["2026-03-02"],
+                "break_limit_minutes": 15,
+                "dm_kinds_off": ["NO_CHECKOUT"],
+            },
+        ),
+    ]
+    for c, changes in saves:
+        current = (await client.get(url(c), headers=admin)).json()
+        saved = await client.put(url(c), json=body(current, **changes), headers=admin)
+        assert saved.status_code == 200, saved.text
+    # 지금 기수도 저장했지만 후보에서 빠진다
+    current = (await client.get(url(cohort), headers=admin)).json()
+    await client.put(url(cohort), json=body(current), headers=admin)
+
+    sources = await client.get(url(cohort, "settings/copy-sources"), headers=admin)
+    assert sources.status_code == 200, sources.text
+    items = sources.json()["items"]
+    assert [(i["cohort_id"], i["cohort_number"]) for i in items] == [
+        (str(recent.id), 8),
+        (str(old.id), 7),
+    ]
+    assert items[0]["saved_at"] is not None
+
+    copied = await client.get(
+        url(cohort, "settings/copy"), params={"from": str(recent.id)}, headers=admin
+    )
+    assert copied.status_code == 200, copied.text
+    assert copied.json() == {
+        "source_cohort_id": str(recent.id),
+        "slack_alerts_enabled": True,
+        "student_dm_enabled": False,
+        "slack_alert_kinds_off": [],
+        "dm_kinds_off": ["NO_CHECKOUT"],
+        "class_days": [1, 2, 3, 4, 5],
+        "entry_time": "10:00",
+        "exit_time": "18:50",
+        "lunch_start_time": "11:50",
+        "lunch_end_time": "12:50",
+        "break_limit_minutes": 15,
+    }
+    # 저장하지 않는다
+    assert (await client.get(url(cohort), headers=admin)).json()["break_limit_minutes"] == 20
+
+    for source in (other_course.id, cohort.id, uuid.uuid4()):
+        missing = await client.get(
+            url(cohort, "settings/copy"), params={"from": str(source)}, headers=admin
+        )
+        assert missing.status_code == 404
+        assert missing.json()["error"]["code"] == "attendance_copy_source_not_found"
+
+
+@pytest.mark.usefixtures("http_client")
+async def test_copy_needs_settings_manage_on_current_cohort(
+    client: AsyncClient, settings: Settings, admin: dict[str, str]
+) -> None:
+    cohort = await create_cohort()
+    sibling = await create_sibling_cohort(cohort, 2)  # 담당이 아닌 원본 기수
+    current = (await client.get(url(sibling), headers=admin)).json()
+    await client.put(url(sibling), json=body(current), headers=admin)
+    reader = await _staff(settings, {"attendance.settings.read"}, cohort_ids=(cohort.id,))
+    manager = await _staff(settings, {"attendance.settings.manage"}, cohort_ids=(cohort.id,))
+    params = {"from": str(sibling.id)}
+    for tail, query in (("settings/copy-sources", None), ("settings/copy", params)):
+        target = url(cohort, tail)
+        assert (await client.get(target, params=query)).status_code == 401
+        assert (await client.get(target, params=query, headers=reader)).status_code == 403
+        assert (await client.get(target, params=query, headers=manager)).status_code == 200

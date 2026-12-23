@@ -3,6 +3,7 @@
 import dataclasses
 import json
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
@@ -117,6 +118,9 @@ class FakeSettings:
 
     async def get_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None:
         return self.settings
+
+    async def list_by_cohorts(self, cohort_ids: Collection[uuid.UUID]) -> list[AttendanceSettings]:
+        return []
 
     async def lock_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None:
         return self.settings

@@ -4,7 +4,7 @@
 """
 
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -102,6 +102,9 @@ class FakeDirectory:
 class FakeSettings:
     async def get_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None:
         return None
+
+    async def list_by_cohorts(self, cohort_ids: Collection[uuid.UUID]) -> list[AttendanceSettings]:
+        return []
 
     async def lock_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None:
         return None

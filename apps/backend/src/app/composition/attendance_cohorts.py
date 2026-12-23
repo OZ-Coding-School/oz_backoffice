@@ -29,6 +29,7 @@ from app.contexts.attendance.application.settings_service import (
     AlertStaffMember,
     AttendanceBootcamp,
     AttendanceCohort,
+    BootcampCohort,
 )
 from app.contexts.attendance.domain.enums import MANAGER_POSITION_NAME
 from app.contexts.audit.application.recorder import AuditRecorder
@@ -180,6 +181,17 @@ class AttendanceCohortsComposer:
 
     async def bootcamp_cohort_ids(self, bootcamp_id: uuid.UUID) -> set[uuid.UUID]:
         return {c.id for c in await TortoiseCohortRepository().list_by_bootcamp(bootcamp_id)}
+
+    async def bootcamp_cohorts(self, bootcamp_id: uuid.UUID) -> list[BootcampCohort]:
+        return [
+            BootcampCohort(
+                cohort_id=c.id,
+                cohort_number=c.cohort_number,
+                start_date=c.start_date,
+                end_date=c.end_date,
+            )
+            for c in await TortoiseCohortRepository().list_by_bootcamp(bootcamp_id)
+        ]
 
     async def set_bootcamp_channel(
         self, bootcamp_id: uuid.UUID, channel_id: str | None, *, actor_id: uuid.UUID

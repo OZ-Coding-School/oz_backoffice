@@ -1,7 +1,7 @@
 """attendance 리포지토리 구현 (Tortoise)."""
 
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Any, cast
 
@@ -94,6 +94,12 @@ class TortoiseAttendanceSettingsRepository(
     async def lock_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None:
         row = await AttendanceSettingsModel.select_for_update().get_or_none(cohort_id=cohort_id)
         return self.to_entity(row) if row else None
+
+    async def list_by_cohorts(self, cohort_ids: Collection[uuid.UUID]) -> list[AttendanceSettings]:
+        if not cohort_ids:
+            return []
+        rows = await AttendanceSettingsModel.filter(cohort_id__in=list(cohort_ids))
+        return [self.to_entity(r) for r in rows]
 
     async def list_by_channel(self, channel_id: str) -> list[AttendanceSettings]:
         """이 채널을 ZEP 로그 채널로 쓰는 기수 설정 (진행 중·감시일은 ZEP 수신이 본다, T53)."""

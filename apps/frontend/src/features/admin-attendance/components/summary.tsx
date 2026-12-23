@@ -112,7 +112,6 @@ export function DayFlowCard({
 }) {
   const steps: [string, string, string, Tone][] = guide
     ? [
-        [guide.watch_start_time, "감시 시작", "ZEP 로그 받기 시작", "watch"],
         [entry, "수업 시작", "", "class"],
         [addMinutes(guide.late_entry_from_time, -1), "정상 입실 마감", `${guide.late_entry_from_time}부터 지각`, "ok"],
         [lunchStart, "점심", `~ ${lunchEnd} · 계산에서 빠짐`, "rest"],

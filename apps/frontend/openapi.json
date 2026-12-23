@@ -13739,6 +13739,116 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/settings/copy-sources": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "List Copy Sources",
+        "description": "[이전 기수에서 복사] 후보: 같은 과정에서 설정을 저장한 다른 기수 (T90 ②·③).\n지금 기수 설정 관리 권한만 본다.",
+        "operationId": "list_copy_sources_api_v1_admin_cohorts__cohort_id__attendance_settings_copy_sources_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceCopySourcesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/settings/copy": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Get Copy Values",
+        "description": "고른 기수의 설정 값 (ZEP 로그 채널·휴강일 제외). 저장하지 않으며 화면은 [저장]으로\n저장한다. 같은 과정의 다른 기수이고 저장된 설정이 있어야 하며, 아니면 404\n`attendance_copy_source_not_found`.",
+        "operationId": "get_copy_values_api_v1_admin_cohorts__cohort_id__attendance_settings_copy_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "복사할 기수 id",
+              "title": "From"
+            },
+            "description": "복사할 기수 id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceSettingsCopyResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/cohorts/{cohort_id}/attendance/changes": {
       "get": {
         "tags": [
@@ -20982,6 +21092,68 @@
         ],
         "title": "AttendanceConnectionResponse"
       },
+      "AttendanceCopySourceResponse": {
+        "properties": {
+          "cohort_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cohort Id"
+          },
+          "cohort_number": {
+            "type": "integer",
+            "title": "Cohort Number"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "saved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved At",
+            "description": "설정을 마지막으로 저장한 때"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cohort_id",
+          "cohort_number",
+          "start_date",
+          "end_date",
+          "saved_at"
+        ],
+        "title": "AttendanceCopySourceResponse"
+      },
+      "AttendanceCopySourcesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttendanceCopySourceResponse"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "같은 과정에서 설정을 저장한 다른 기수 (종료 포함, 최근 기수부터, T90 ②)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AttendanceCopySourcesResponse"
+      },
       "AttendanceCreatedChannelResponse": {
         "properties": {
           "channel_id": {
@@ -21024,15 +21196,20 @@
       },
       "AttendanceDayGuideResponse": {
         "properties": {
-          "watch_start_time": {
+          "entry_deadline_time": {
             "type": "string",
-            "title": "Watch Start Time",
-            "description": "감시 시작 (일정 시작 1시간 전)"
+            "title": "Entry Deadline Time",
+            "description": "정상 입실 마감 (시작 + 10분). 휴식 계산은 이때부터 (T80 ②④)"
           },
-          "zep_late_from_time": {
+          "qr_check_time": {
             "type": "string",
-            "title": "Zep Late From Time",
-            "description": "ZEP 입실 점검 시각 (정상 입실 마감 + 1분, T80)"
+            "title": "Qr Check Time",
+            "description": "HRD 입실 QR 점검 (정상 입실 마감 5분 전, T81 ①)"
+          },
+          "zep_check_time": {
+            "type": "string",
+            "title": "Zep Check Time",
+            "description": "ZEP 입실 점검 (정상 입실 마감 1분 뒤, T81 ①)"
           },
           "late_entry_from_time": {
             "type": "string",
@@ -21049,6 +21226,21 @@
             "title": "Normal Checkout From Time",
             "description": "이 시각부터 정상 퇴실 (종료 10분 전)"
           },
+          "break_until_time": {
+            "type": "string",
+            "title": "Break Until Time",
+            "description": "휴식 계산 끝 (정규 일정 종료, 점심은 빠짐)"
+          },
+          "end_summary_time": {
+            "type": "string",
+            "title": "End Summary Time",
+            "description": "종료 요약 Slack (정규 일정 종료 1분 뒤, T89)"
+          },
+          "no_checkout_share_time": {
+            "type": "string",
+            "title": "No Checkout Share Time",
+            "description": "미퇴실 공유 Slack·미퇴실 DM (미퇴실 날 다음 감시일, T89 ⑥)"
+          },
           "training_minutes": {
             "type": "integer",
             "title": "Training Minutes",
@@ -21062,16 +21254,20 @@
         },
         "type": "object",
         "required": [
-          "watch_start_time",
-          "zep_late_from_time",
+          "entry_deadline_time",
+          "qr_check_time",
+          "zep_check_time",
           "late_entry_from_time",
           "late_cutoff_time",
           "normal_checkout_from_time",
+          "break_until_time",
+          "end_summary_time",
+          "no_checkout_share_time",
           "training_minutes",
           "daily_break_limit_minutes"
         ],
         "title": "AttendanceDayGuideResponse",
-        "description": "설정으로 계산한 하루 기준 시각 (\"HH:MM\", 24:00까지). 규칙은 decisions T36·T39·T45."
+        "description": "설정으로 계산한 하루 기준 시각 (\"HH:MM\", 24:00까지). 규칙은 decisions T45·T80·T81·T89."
       },
       "AttendanceDiscordMemberResponse": {
         "properties": {
@@ -21700,6 +21896,80 @@
           "counts"
         ],
         "title": "AttendanceRosterResponse"
+      },
+      "AttendanceSettingsCopyResponse": {
+        "properties": {
+          "source_cohort_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Cohort Id"
+          },
+          "slack_alerts_enabled": {
+            "type": "boolean",
+            "title": "Slack Alerts Enabled"
+          },
+          "student_dm_enabled": {
+            "type": "boolean",
+            "title": "Student Dm Enabled"
+          },
+          "slack_alert_kinds_off": {
+            "items": {
+              "$ref": "#/components/schemas/SlackAlertKind"
+            },
+            "type": "array",
+            "title": "Slack Alert Kinds Off"
+          },
+          "dm_kinds_off": {
+            "items": {
+              "$ref": "#/components/schemas/DmKind"
+            },
+            "type": "array",
+            "title": "Dm Kinds Off"
+          },
+          "class_days": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Class Days"
+          },
+          "entry_time": {
+            "type": "string",
+            "title": "Entry Time"
+          },
+          "exit_time": {
+            "type": "string",
+            "title": "Exit Time"
+          },
+          "lunch_start_time": {
+            "type": "string",
+            "title": "Lunch Start Time"
+          },
+          "lunch_end_time": {
+            "type": "string",
+            "title": "Lunch End Time"
+          },
+          "break_limit_minutes": {
+            "type": "integer",
+            "title": "Break Limit Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_cohort_id",
+          "slack_alerts_enabled",
+          "student_dm_enabled",
+          "slack_alert_kinds_off",
+          "dm_kinds_off",
+          "class_days",
+          "entry_time",
+          "exit_time",
+          "lunch_start_time",
+          "lunch_end_time",
+          "break_limit_minutes"
+        ],
+        "title": "AttendanceSettingsCopyResponse",
+        "description": "고른 기수의 설정 중 화면 입력칸에 채울 값 (ZEP 로그 채널·휴강일 제외, 저장하지 않음)."
       },
       "AttendanceSettingsFields": {
         "properties": {
