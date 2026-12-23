@@ -1,7 +1,7 @@
 # 219. 출결 재설계 R-3b: 1회 휴식 초과 경고 결정·경고 확정·외출 처리 대상
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호 기록 예정)
+- 관련 PR: #369
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §6 R-3, `attendance_backend.md` AT-15
 - 이전 기록: [218 출결 재설계 R-3a: 입실 점검·휴식 알림·수강생 DM](218_attendance_redesign_r3a_alerts.md)
 
