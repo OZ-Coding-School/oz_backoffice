@@ -4080,7 +4080,7 @@ export interface paths {
         };
         /**
          * 수강생 출결 상세 (하루)
-         * @description 고른 날의 기준 시각, HRD-Net 입실·퇴실, ZEP 입실·수강 준비 완료, 휴식 합계, 하루 흐름 구간과 휴식 기록.
+         * @description 고른 날의 기준 시각, HRD-Net 입실·퇴실, ZEP 입실·수강 준비 완료, 휴식 합계, 하루 흐름 구간, 휴식 기록과 메모.
          */
         get: operations["get_student_day_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__days__day__get"];
         put?: never;
@@ -4089,6 +4089,50 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 출결 메모 쓰기
+         * @description 수강생의 그날 메모를 남긴다. 한 날짜에 여러 개, 1~1,000자.
+         */
+        post: operations["create_day_note_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__days__day__notes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}/notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 출결 메모 지우기
+         * @description 작성자 본인만 지운다. 행을 지우고 감사 로그에 남긴다.
+         */
+        delete: operations["delete_day_note_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__days__day__notes__note_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * 출결 메모 고치기
+         * @description 작성자 본인만 고친다 (최고 관리자도 본인 것만).
+         */
+        patch: operations["update_day_note_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__days__day__notes__note_id__patch"];
         trace?: never;
     };
     "/api/v1/integrations/slack/events": {
@@ -7640,6 +7684,21 @@ export interface components {
             /** @description 1회 휴식 초과 경고 결정 (대기·제재 없음·경고 처리, 넘지 않았으면 null) */
             warning_decision: components["schemas"]["WarningDecision"] | null;
             /**
+             * Warning Reason
+             * @description 경고 결정 사유 (결정 전이면 null)
+             */
+            warning_reason: string | null;
+            /**
+             * Decided By Name
+             * @description 경고 결정한 사람 (자정 자동 제재 없음·결정 전이면 null)
+             */
+            decided_by_name: string | null;
+            /**
+             * Decided At
+             * @description 경고 결정 시각
+             */
+            decided_at: string | null;
+            /**
              * Histories
              * @description 이 구간을 근거로 한 히스토리
              */
@@ -7650,6 +7709,46 @@ export interface components {
          * @enum {string}
          */
         DayNightSeType: "DAY" | "NIGHT" | "HYBRID";
+        /** DayNoteRequest */
+        DayNoteRequest: {
+            /**
+             * Body
+             * @description 메모 (앞뒤 공백을 빼고 1~1,000자)
+             */
+            body: string;
+        };
+        /** DayNoteResponse */
+        DayNoteResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Body */
+            body: string;
+            /**
+             * Author Id
+             * @description 작성자 (계정이 지워지면 null)
+             */
+            author_id: string | null;
+            /** Author Name */
+            author_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Mine
+             * @description 보는 사람이 쓴 메모 (고치기·지우기 가능)
+             */
+            mine: boolean;
+        };
         /** DayResponse */
         DayResponse: {
             /**
@@ -10765,6 +10864,21 @@ export interface components {
              */
             pending_checks: number;
             /**
+             * Outing Target
+             * @description 오늘 외출 처리 대상 (그달 경고 2회 이상)
+             */
+            outing_target: boolean;
+            /**
+             * Absence Target
+             * @description 오늘 결석 처리 대상 (불참 ≥ 소정 절반)
+             */
+            absence_target: boolean;
+            /**
+             * No Checkout
+             * @description 직전 감시일 미퇴실 (HRD-Net 퇴실 없음)
+             */
+            no_checkout: boolean;
+            /**
              * Nickname Missing
              * @description ZEP 닉네임이 없음
              */
@@ -10789,27 +10903,32 @@ export interface components {
          * LivePhase
          * @enum {string}
          */
-        LivePhase: "NO_CLASS" | "OFF_HOURS" | "BEFORE_CLASS" | "CLASS" | "LUNCH" | "CHECKOUT" | "AFTER";
+        LivePhase: "NO_CLASS" | "BEFORE_CLASS" | "CLASS" | "LUNCH" | "AFTER";
         /**
          * LiveScheduleResponse
          * @description 오늘 기준 시각 ("HH:MM", 24:00까지).
          */
         LiveScheduleResponse: {
             /**
-             * Watch Start
-             * @description 감시 시작 (일정 시작 1시간 전)
-             */
-            watch_start: string;
-            /**
              * Start
              * @description 수업 시작
              */
             start: string;
             /**
-             * Zep Late From
+             * Entry Deadline
+             * @description 정상 입실 마감 (시작 + 10분)
+             */
+            entry_deadline: string;
+            /**
+             * Qr Check
+             * @description QR 점검 (정상 입실 마감 5분 전)
+             */
+            qr_check: string;
+            /**
+             * Zep Check
              * @description ZEP 입실 점검: 이 시각부터 ZEP 미입실 (정상 입실 마감 + 1분, T80)
              */
-            zep_late_from: string;
+            zep_check: string;
             /**
              * Late Entry From
              * @description HRD 지각: 이 시각부터 지각
@@ -10829,12 +10948,17 @@ export interface components {
              * @description 정상 퇴실 시작: 이 시각부터 퇴실 QR이 정상 (종료 10분 전)
              */
             normal_checkout_from: string;
+            /**
+             * End Summary
+             * @description 종료 요약 (종료 1분 뒤)
+             */
+            end_summary: string;
         };
         /**
          * LiveStatus
          * @enum {string}
          */
-        LiveStatus: "NO_CLASS" | "PAUSED" | "OFF_HOURS" | "BEFORE_ENTRY" | "READY" | "ATTENDING" | "ON_BREAK" | "ZEP_AWAY" | "ABSENT" | "HRD_NOT_ENTERED" | "HRD_ABSENT" | "LUNCH" | "CHECKED_OUT" | "NOT_CHECKED_OUT" | "NO_PARTICIPATION";
+        LiveStatus: "NO_CLASS" | "PAUSED" | "BEFORE_ENTRY" | "READY" | "ATTENDING" | "ON_BREAK" | "ZEP_AWAY" | "ABSENT" | "HRD_NOT_ENTERED" | "HRD_ABSENT" | "LUNCH" | "CHECKED_OUT" | "NOT_CHECKED_OUT";
         /** LiveStudentResponse */
         LiveStudentResponse: {
             /**
@@ -10846,7 +10970,7 @@ export interface components {
             name: string;
             /** Zep Nickname */
             zep_nickname: string | null;
-            /** @description 현재 상태: NO_CLASS · PAUSED 일시 감시 제외 · OFF_HOURS · BEFORE_ENTRY 입실 전 · READY 수강 준비 완료 · ATTENDING 수강 중 · ON_BREAK 휴식 중 · ZEP_AWAY ZEP 중도 퇴실 · ABSENT 미입실 · HRD_NOT_ENTERED HRD-Net 미입실(ZEP 입실 완료, 수업 중) · LUNCH 점심 · CHECKED_OUT 퇴실 · NOT_CHECKED_OUT 퇴실 전 · HRD_ABSENT 결석(종료까지 HRD-Net 입실 없음) · NO_PARTICIPATION 종일 미참여. HRD_* 는 HRD 훈련생 ID가 있고 오늘 HRD를 받은 수강생만(T72) */
+            /** @description 현재 상태: NO_CLASS · PAUSED 일시 감시 제외 · BEFORE_ENTRY 입실 전 · READY 수강 준비 완료 · ATTENDING 수강 중 · ON_BREAK 휴식 중 · ZEP_AWAY ZEP 중도 퇴실 · ABSENT 미입실(종료 뒤엔 ZEP·HRD 입실 모두 없음) · HRD_NOT_ENTERED HRD-Net 미입실(ZEP 입실 완료, 수업 중) · LUNCH 점심 · CHECKED_OUT 퇴실 · NOT_CHECKED_OUT 퇴실 전 · HRD_ABSENT 결석(종료까지 HRD-Net 입실 없음). HRD_* 는 HRD 훈련생 ID가 있고 오늘 HRD를 받은 수강생만(T72) */
             status: components["schemas"]["LiveStatus"];
             /** Status Since */
             status_since: string | null;
@@ -10899,6 +11023,16 @@ export interface components {
              * @description 진행 중 휴식 시작
              */
             break_since: string | null;
+            /**
+             * Non Participation Minutes
+             * @description 오늘 불참 분 (1일 휴식 제한을 넘은 휴식)
+             */
+            non_participation_minutes: number;
+            /**
+             * Needs Check
+             * @description 확인 필요 (경고 결정 대기·외출 처리 대상·결석 처리 대상·직전 감시일 미퇴실)
+             */
+            needs_check: boolean;
             notes: components["schemas"]["LiveNotesResponse"];
             /** Paused From */
             paused_from: string | null;
@@ -10959,6 +11093,26 @@ export interface components {
              * @description 1회 휴식 초과 경고 결정 대기 (이번 달 지난 날)
              */
             pending_past: number;
+            /**
+             * Outing Target
+             * @description 오늘 외출 처리 대상
+             */
+            outing_target: number;
+            /**
+             * Absence Target
+             * @description 오늘 결석 처리 대상
+             */
+            absence_target: number;
+            /**
+             * No Checkout
+             * @description 직전 감시일 미퇴실
+             */
+            no_checkout: number;
+            /**
+             * Needs Check
+             * @description 확인 필요 수강생 수
+             */
+            needs_check: number;
         };
         /** LiveTodayResponse */
         LiveTodayResponse: {
@@ -10983,7 +11137,7 @@ export interface components {
              * @description 감시일이 아닌 까닭: not_class_day 수업 요일 아님 · public_holiday 공휴일 · closed_day 휴강일
              */
             no_class_reason: ("not_class_day" | "public_holiday" | "closed_day") | null;
-            /** @description 지금 구간: NO_CLASS · OFF_HOURS 감시 시작 전 · BEFORE_CLASS 수업 전 · CLASS 수업 · LUNCH 점심 · CHECKOUT 종료 ~ 퇴실 마감 · AFTER 퇴실 마감 뒤 */
+            /** @description 지금 구간: NO_CLASS 감시일 아님 · BEFORE_CLASS 0시 ~ 시작 · CLASS 수업 · LUNCH 점심 · AFTER 종료 뒤 */
             phase: components["schemas"]["LivePhase"];
             schedule: components["schemas"]["LiveScheduleResponse"];
             /**
@@ -10996,6 +11150,11 @@ export interface components {
              * @description 오늘 HRD-Net 마지막 조회 시각
              */
             hrd_fetched_at: string | null;
+            /**
+             * Previous Class Day
+             * @description 직전 감시일 (확인 필요의 미퇴실 기준, 31일 안에 없으면 null)
+             */
+            previous_class_day: string | null;
         };
         /** LiveWarningResponse */
         LiveWarningResponse: {
@@ -11665,6 +11824,11 @@ export interface components {
              * @description 경고 결정 대기 휴식 수 (1회 휴식 초과)
              */
             pending_warnings: number;
+            /**
+             * Note Count
+             * @description 그날 메모 수
+             */
+            note_count: number;
         };
         /** MonthSummaryResponse */
         MonthSummaryResponse: {
@@ -13510,6 +13674,11 @@ export interface components {
              * @description 휴식 기록 (카메라 OFF·ZEP 퇴실 구간)
              */
             breaks: components["schemas"]["DayBreakResponse"][];
+            /**
+             * Notes
+             * @description 그날 메모 (쓴 순서)
+             */
+            notes: components["schemas"]["DayNoteResponse"][];
         };
         /** StudentAttendanceHeaderResponse */
         StudentAttendanceHeaderResponse: {
@@ -22805,6 +22974,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudentAttendanceDayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_day_note_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__days__day__notes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                student_id: string;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DayNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayNoteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_day_note_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__days__day__notes__note_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                student_id: string;
+                day: string;
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_day_note_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__days__day__notes__note_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                student_id: string;
+                day: string;
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DayNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayNoteResponse"];
                 };
             };
             /** @description Validation Error */

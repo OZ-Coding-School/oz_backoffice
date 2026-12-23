@@ -182,7 +182,7 @@ function ScheduleLine({ day }: { day: StudentDay }) {
   return (
     <span className="ml-2 text-body-sm text-muted-foreground">
       {day.class_day
-        ? `수업 ${s.start}~${s.end} · 점심 ${s.lunch_start}~${s.lunch_end} · 감시 ${s.watch_start}~24:00`
+        ? `수업 ${s.start}~${s.end} · 점심 ${s.lunch_start}~${s.lunch_end}`
         : [NO_CLASS_REASON[day.no_class_reason ?? ""] ?? "수업이 없는 날", day.holiday_name]
             .filter(Boolean)
             .join(" · ")}

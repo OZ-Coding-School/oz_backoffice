@@ -8,6 +8,7 @@ from app.contexts.attendance.domain.enums import HistoryType, WarningDecision
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import IntervalRow
 from app.contexts.attendance.domain.student_detail import DayRecords, HistoryRef, MonthRecords
+from app.contexts.attendance.infrastructure.day_notes import TortoiseDayNoteStore
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
     AttendanceDayModel,
@@ -61,6 +62,7 @@ class TortoiseStudentAttendanceStore:
             pending_total=pending_total,
             ready_at=ready,
             breaks=dict(breaks),
+            note_counts=await TortoiseDayNoteStore().counts(cohort_id, student_id, first, end),
         )
 
     async def warnings(
@@ -93,4 +95,5 @@ class TortoiseStudentAttendanceStore:
             hrd_fetched_at=row.hrd_fetched_at if row else None,
             histories=histories,
             breaks=breaks,
+            notes=await TortoiseDayNoteStore().of_day(cohort_id, student_id, day),
         )

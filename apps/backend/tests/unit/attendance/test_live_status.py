@@ -1,6 +1,7 @@
 """실시간 현황 구간·현재 상태·휴식 분 (AT-14c, decisions T69)."""
 
 import uuid
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -19,6 +20,7 @@ from app.contexts.attendance.domain.live_status import (
     break_minutes,
     live_phase,
     month_warning_count,
+    non_participation_minutes,
     ongoing_break_since,
     student_status,
 )
@@ -60,13 +62,13 @@ def row(
 @pytest.mark.parametrize(
     ("at", "phase"),
     [
-        (kst(8, 59), LivePhase.OFF_HOURS),
-        (kst(9), LivePhase.BEFORE_CLASS),
+        (kst(0), LivePhase.BEFORE_CLASS),  # 0시부터 수업 전 (T90 ⑦)
+        (kst(9, 59), LivePhase.BEFORE_CLASS),
         (kst(10), LivePhase.CLASS),
         (kst(11, 50), LivePhase.LUNCH),
         (kst(12, 50), LivePhase.CLASS),
-        (kst(18, 50), LivePhase.CHECKOUT),
-        (kst(23, 59), LivePhase.CHECKOUT),  # 퇴실 마감 없이 그날 끝까지 (T80)
+        (kst(18, 50), LivePhase.AFTER),
+        (kst(23, 59), LivePhase.AFTER),
     ],
 )
 def test_phase_boundaries(at: datetime, phase: LivePhase) -> None:
@@ -110,7 +112,7 @@ def test_before_class_ready_or_not() -> None:
     assert status_at(kst(9, 50), on, ready_at=kst(9, 41)) == (LiveStatus.READY, kst(9, 41))
     off = Presence(online=True, online_at=kst(9, 40))
     assert status_at(kst(9, 50), off) == (LiveStatus.BEFORE_ENTRY, None)
-    assert status_at(kst(8), on) == (LiveStatus.OFF_HOURS, None)
+    assert status_at(kst(1), on, ready_at=kst(0, 30)) == (LiveStatus.READY, kst(0, 30))
     assert status_at(kst(9, 50), on, paused=True) == (LiveStatus.PAUSED, None)
 
 
@@ -140,7 +142,8 @@ def test_after_class() -> None:
     assert status_at(kst(19), entry=600, exit_=1131) == (LiveStatus.CHECKED_OUT, kst(18, 51))
     assert status_at(kst(19), ready_at=kst(9, 50)) == (LiveStatus.NOT_CHECKED_OUT, None)
     assert status_at(kst(20), entry=600) == (LiveStatus.NOT_CHECKED_OUT, None)
-    assert status_at(kst(20)) == (LiveStatus.NO_PARTICIPATION, None)
+    # 종료 뒤 ZEP·HRD 입실이 모두 없으면 미입실 (T90 ⑦)
+    assert status_at(kst(20)) == (LiveStatus.ABSENT, kst(18, 50))
     # 수업 중 HRD 퇴실(조퇴)
     assert status_at(kst(14), ready_at=kst(9, 50), entry=590, exit_=818) == (
         LiveStatus.CHECKED_OUT,
@@ -158,6 +161,7 @@ def test_break_minutes_and_warnings() -> None:
     # 퇴장·카메라 OFF 구분 없이 모두 휴식 (T80). 진행 중은 지금까지 분(올림): 14:00 ~ 14:04:30 → 5분
     assert break_minutes(SCHEDULE, rows, kst(14, 4) + timedelta(seconds=30)) == 12 + 5 + 7 + 5
     assert ongoing_break_since(rows) == kst(14)
+
     assert ongoing_break_since(rows[:3]) is None
     month = [
         rows[0],
@@ -244,3 +248,12 @@ def test_hrd_entry_missing_when_hrd_known() -> None:
     # HRD 값을 모르면 지금처럼 ZEP 기준
     assert status_at(kst(14), on, ready) == (LiveStatus.ATTENDING, kst(9, 54))
     assert status_at(kst(19), gone, ready) == (LiveStatus.NOT_CHECKED_OUT, None)
+
+
+def test_non_participation_minutes() -> None:
+    done = row(BreakKind.CAMERA_OFF, kst(10, 30), 90)
+    # 진행 중 휴식까지 센 '휴식 − 제한'
+    assert non_participation_minutes([done], 90, 80) == 10
+    assert non_participation_minutes([done], 70, 80) == 0
+    # 저장된 불참 분이 더 크면 그 값
+    assert non_participation_minutes([replace(done, overflow_minutes=15)], 90, 80) == 15

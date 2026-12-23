@@ -3,8 +3,8 @@
 화면이 판정하지 않도록 서버가 '지금 시각이 오늘 일정의 어느 구간인지'와 수강생마다
 구간에 맞는 현재 상태를 계산한다. 저장된 값(현재 상태·그날 히스토리·HRD 값)만 읽는다.
 
-- 구간: 감시일이 아니면 NO_CLASS. 감시 시작 전 OFF_HOURS, 감시 시작 ~ 시작 BEFORE_CLASS,
-  시작 ~ 종료(점심 제외) CLASS, 점심 LUNCH, 종료 ~ 퇴실 마감 CHECKOUT, 그 뒤 AFTER.
+- 구간 다섯 (T90 ⑦): 감시일이 아니면 NO_CLASS. 0시 ~ 시작 BEFORE_CLASS,
+  시작 ~ 종료(점심 제외) CLASS, 점심 LUNCH, 종료 뒤 AFTER.
 - 입실 완료: 그날 '수강 준비 완료'(READY) 히스토리가 있으면.
 - 수업 전: 지금 ZEP 접속 + 카메라 ON이면 READY, 아니면 BEFORE_ENTRY.
 - 수업 중: 입실 완료 전이면 ZEP 입실 점검 시각(`zep_check_at`)부터 ABSENT, 그 전엔 BEFORE_ENTRY.
@@ -14,10 +14,12 @@
   ZEP 상태보다 HRD_NOT_ENTERED (T72).
 - HRD 퇴실이 있으면 수업 중(조퇴)이어도 CHECKED_OUT.
 - 종료 뒤: HRD 값을 아는 수강생에게 HRD 입실이 없으면 ZEP 기록과 상관없이 HRD_ABSENT(결석, T72).
-  그 밖에 입실 완료·HRD 입실이 모두 없으면 NO_PARTICIPATION, 아니면 NOT_CHECKED_OUT.
+  그 밖에 입실 완료·HRD 입실이 모두 없으면 미입실 ABSENT(T90 ⑦), 아니면 NOT_CHECKED_OUT.
 - 일시 감시 제외면 구간과 무관하게 PAUSED.
 - 오늘 휴식: 휴식 행 분의 합. 진행 중 휴식은 지금까지 계산 구간 안 분(올림, 아직 행이 없으면
-  `open_since`부터). 1일 제한은 HRD 입실 QR 시각 기준(T80 ⑤). 화면 칸 정리는 R-5.
+  `open_since`부터). 1일 제한은 HRD 입실 QR 시각 기준(T80 ⑤).
+- 오늘 불참: 1일 제한을 넘은 휴식 분(T84 ⑤). 저장된 행의 불참 분과, 진행 중 휴식까지 센
+  '휴식 − 제한' 중 큰 값.
 """
 
 import uuid
@@ -34,45 +36,37 @@ from app.contexts.attendance.domain.state import IntervalRow, Presence, minutes
 
 class LivePhase(StrEnum):
     NO_CLASS = "NO_CLASS"  # 감시일이 아님
-    OFF_HOURS = "OFF_HOURS"  # 감시 시작 전
-    BEFORE_CLASS = "BEFORE_CLASS"  # 감시 시작 ~ 일정 시작
+    BEFORE_CLASS = "BEFORE_CLASS"  # 0시 ~ 일정 시작
     CLASS = "CLASS"  # 수업 (점심 제외)
     LUNCH = "LUNCH"
-    CHECKOUT = "CHECKOUT"  # 종료 ~ 퇴실 마감
-    AFTER = "AFTER"  # 퇴실 마감 뒤
+    AFTER = "AFTER"  # 종료 뒤
 
 
 class LiveStatus(StrEnum):
     NO_CLASS = "NO_CLASS"
     PAUSED = "PAUSED"  # 일시 감시 제외
-    OFF_HOURS = "OFF_HOURS"
     BEFORE_ENTRY = "BEFORE_ENTRY"  # 입실 전
     READY = "READY"  # 수강 준비 완료 (수업 전)
     ATTENDING = "ATTENDING"  # 수강 중
     ON_BREAK = "ON_BREAK"  # 휴식 중 (카메라 OFF)
     ZEP_AWAY = "ZEP_AWAY"  # ZEP 중도 퇴실
-    ABSENT = "ABSENT"  # 미입실 (ZEP 입실 마감 지남)
+    ABSENT = "ABSENT"  # 미입실 (ZEP 점검 시각 지남, 종료 뒤엔 ZEP·HRD 입실 모두 없음)
     HRD_NOT_ENTERED = "HRD_NOT_ENTERED"  # ZEP 입실 완료, HRD-Net 입실 없음 (수업 중, T72)
     HRD_ABSENT = "HRD_ABSENT"  # 결석: 종료까지 HRD-Net 입실 없음 (T72)
     LUNCH = "LUNCH"
     CHECKED_OUT = "CHECKED_OUT"  # HRD-Net 퇴실
     NOT_CHECKED_OUT = "NOT_CHECKED_OUT"  # HRD-Net 퇴실 전
-    NO_PARTICIPATION = "NO_PARTICIPATION"  # 종일 미참여
 
 
 def live_phase(schedule: DaySchedule, now: datetime, *, monitoring_day: bool) -> LivePhase:
     if not monitoring_day:
         return LivePhase.NO_CLASS
-    if now < schedule.watch_start:
-        return LivePhase.OFF_HOURS
     if now < schedule.start:
         return LivePhase.BEFORE_CLASS
     if now < schedule.end:
         if schedule.lunch_start <= now < schedule.lunch_end:
             return LivePhase.LUNCH
         return LivePhase.CLASS
-    if now < schedule.day_end:
-        return LivePhase.CHECKOUT
     return LivePhase.AFTER
 
 
@@ -90,6 +84,10 @@ class LiveDayData:
     hrd: dict[uuid.UUID, HrdDayValues] = field(default_factory=dict)
     hrd_fetched_at: datetime | None = None
     last_zep_event_at: datetime | None = None
+    # 정정 필요 히스토리 (T90 ⑧): 오늘 외출·결석 처리 대상, 직전 감시일 미퇴실
+    outing_target: frozenset[uuid.UUID] = frozenset()
+    absence_target: frozenset[uuid.UUID] = frozenset()
+    no_checkout: frozenset[uuid.UUID] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,8 +116,6 @@ def student_status(
         return LiveStatus.NO_CLASS, None
     if paused:
         return LiveStatus.PAUSED, None
-    if phase is LivePhase.OFF_HOURS:
-        return LiveStatus.OFF_HOURS, None
     p = day.presence
     if phase is LivePhase.BEFORE_CLASS:
         if p is not None and p.online and p.camera_on:
@@ -144,7 +140,7 @@ def student_status(
     if day.hrd_known and day.hrd_entry_minute is None:
         return LiveStatus.HRD_ABSENT, schedule.end
     if day.ready_at is None and day.hrd_entry_minute is None:
-        return LiveStatus.NO_PARTICIPATION, None
+        return LiveStatus.ABSENT, schedule.end
     return LiveStatus.NOT_CHECKED_OUT, None
 
 
@@ -170,6 +166,14 @@ def break_minutes(
     if open_since is not None and not has_open:
         total += minutes(schedule.counted(open_since, now))
     return total
+
+
+def non_participation_minutes(
+    rows: Sequence[IntervalRow], break_total: int, break_limit: int
+) -> int:
+    """오늘 불참 분: 저장된 불참 분과 '휴식 − 1일 제한'(진행 중 휴식 포함) 중 큰 값."""
+    stored = sum(r.overflow_minutes for r in rows)
+    return max(stored, break_total - break_limit, 0)
 
 
 def ongoing_break_since(

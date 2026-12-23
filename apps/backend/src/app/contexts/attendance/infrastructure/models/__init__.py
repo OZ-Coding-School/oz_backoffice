@@ -11,6 +11,7 @@ from app.contexts.attendance.infrastructure.models.delivery import AttendanceDel
 from app.contexts.attendance.infrastructure.models.records import (
     AttendanceBreakModel,
     AttendanceDayModel,
+    AttendanceDayNoteModel,
     AttendanceHistoryModel,
     AttendancePresenceModel,
 )
@@ -19,6 +20,7 @@ from app.contexts.attendance.infrastructure.models.settings import AttendanceSet
 __all__ = [
     "AttendanceBreakModel",
     "AttendanceDayModel",
+    "AttendanceDayNoteModel",
     "AttendanceDeliveryModel",
     "AttendanceHistoryModel",
     "AttendancePresenceModel",

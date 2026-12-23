@@ -12,10 +12,11 @@
 import uuid
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
 
+from app.contexts.attendance.domain.day_note import DayNote
 from app.contexts.attendance.domain.enums import HistoryType, WarningDecision
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import IntervalRow
@@ -144,6 +145,7 @@ class MonthRecords:
     pending_total: int  # 날짜 무관 경고 결정 대기 수
     ready_at: dict[date, datetime]
     breaks: dict[date, list[IntervalRow]]
+    note_counts: dict[date, int] = field(default_factory=dict)  # 날짜별 메모 수 (T90 ⑥)
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,3 +154,4 @@ class DayRecords:
     hrd_fetched_at: datetime | None
     histories: list[HistoryRef]
     breaks: list[IntervalRow]
+    notes: list[DayNote] = field(default_factory=list)  # 쓴 순서 (T90 ⑥)

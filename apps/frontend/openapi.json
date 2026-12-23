@@ -14828,7 +14828,7 @@
           "admin-attendance"
         ],
         "summary": "수강생 출결 상세 (하루)",
-        "description": "고른 날의 기준 시각, HRD-Net 입실·퇴실, ZEP 입실·수강 준비 완료, 휴식 합계, 하루 흐름 구간과 휴식 기록.",
+        "description": "고른 날의 기준 시각, HRD-Net 입실·퇴실, ZEP 입실·수강 준비 완료, 휴식 합계, 하루 흐름 구간, 휴식 기록과 메모.",
         "operationId": "get_student_day_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__days__day__get",
         "security": [
           {
@@ -14877,6 +14877,244 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}/notes": {
+      "post": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "출결 메모 쓰기",
+        "description": "수강생의 그날 메모를 남긴다. 한 날짜에 여러 개, 1~1,000자.",
+        "operationId": "create_day_note_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__days__day__notes_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Student Id"
+            }
+          },
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DayNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayNoteResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}/notes/{note_id}": {
+      "patch": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "출결 메모 고치기",
+        "description": "작성자 본인만 고친다 (최고 관리자도 본인 것만).",
+        "operationId": "update_day_note_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__days__day__notes__note_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Student Id"
+            }
+          },
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Note Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DayNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayNoteResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "출결 메모 지우기",
+        "description": "작성자 본인만 지운다. 행을 지우고 감사 로그에 남긴다.",
+        "operationId": "delete_day_note_api_v1_admin_cohorts__cohort_id__attendance_students__student_id__days__day__notes__note_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Student Id"
+            }
+          },
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Note Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -25328,6 +25566,43 @@
             ],
             "description": "1회 휴식 초과 경고 결정 (대기·제재 없음·경고 처리, 넘지 않았으면 null)"
           },
+          "warning_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning Reason",
+            "description": "경고 결정 사유 (결정 전이면 null)"
+          },
+          "decided_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By Name",
+            "description": "경고 결정한 사람 (자정 자동 제재 없음·결정 전이면 null)"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At",
+            "description": "경고 결정 시각"
+          },
           "histories": {
             "items": {
               "$ref": "#/components/schemas/BreakHistoryRefResponse"
@@ -25348,6 +25623,9 @@
           "overflow_minutes",
           "over_minutes",
           "warning_decision",
+          "warning_reason",
+          "decided_by_name",
+          "decided_at",
           "histories"
         ],
         "title": "DayBreakResponse"
@@ -25360,6 +25638,84 @@
           "HYBRID"
         ],
         "title": "DayNightSeType"
+      },
+      "DayNoteRequest": {
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Body",
+            "description": "메모 (앞뒤 공백을 빼고 1~1,000자)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "title": "DayNoteRequest"
+      },
+      "DayNoteResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "author_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Id",
+            "description": "작성자 (계정이 지워지면 null)"
+          },
+          "author_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Name"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "mine": {
+            "type": "boolean",
+            "title": "Mine",
+            "description": "보는 사람이 쓴 메모 (고치기·지우기 가능)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "body",
+          "author_id",
+          "author_name",
+          "created_at",
+          "updated_at",
+          "mine"
+        ],
+        "title": "DayNoteResponse"
       },
       "DayResponse": {
         "properties": {
@@ -33770,6 +34126,21 @@
             "title": "Pending Checks",
             "description": "경고 결정 대기 1회 휴식 초과 수 (이번 달)"
           },
+          "outing_target": {
+            "type": "boolean",
+            "title": "Outing Target",
+            "description": "오늘 외출 처리 대상 (그달 경고 2회 이상)"
+          },
+          "absence_target": {
+            "type": "boolean",
+            "title": "Absence Target",
+            "description": "오늘 결석 처리 대상 (불참 ≥ 소정 절반)"
+          },
+          "no_checkout": {
+            "type": "boolean",
+            "title": "No Checkout",
+            "description": "직전 감시일 미퇴실 (HRD-Net 퇴실 없음)"
+          },
           "nickname_missing": {
             "type": "boolean",
             "title": "Nickname Missing",
@@ -33795,6 +34166,9 @@
         "required": [
           "month_break_warnings",
           "pending_checks",
+          "outing_target",
+          "absence_target",
+          "no_checkout",
           "nickname_missing",
           "duplicate_name",
           "discord_missing",
@@ -33806,30 +34180,33 @@
         "type": "string",
         "enum": [
           "NO_CLASS",
-          "OFF_HOURS",
           "BEFORE_CLASS",
           "CLASS",
           "LUNCH",
-          "CHECKOUT",
           "AFTER"
         ],
         "title": "LivePhase"
       },
       "LiveScheduleResponse": {
         "properties": {
-          "watch_start": {
-            "type": "string",
-            "title": "Watch Start",
-            "description": "감시 시작 (일정 시작 1시간 전)"
-          },
           "start": {
             "type": "string",
             "title": "Start",
             "description": "수업 시작"
           },
-          "zep_late_from": {
+          "entry_deadline": {
             "type": "string",
-            "title": "Zep Late From",
+            "title": "Entry Deadline",
+            "description": "정상 입실 마감 (시작 + 10분)"
+          },
+          "qr_check": {
+            "type": "string",
+            "title": "Qr Check",
+            "description": "QR 점검 (정상 입실 마감 5분 전)"
+          },
+          "zep_check": {
+            "type": "string",
+            "title": "Zep Check",
             "description": "ZEP 입실 점검: 이 시각부터 ZEP 미입실 (정상 입실 마감 + 1분, T80)"
           },
           "late_entry_from": {
@@ -33854,18 +34231,25 @@
             "type": "string",
             "title": "Normal Checkout From",
             "description": "정상 퇴실 시작: 이 시각부터 퇴실 QR이 정상 (종료 10분 전)"
+          },
+          "end_summary": {
+            "type": "string",
+            "title": "End Summary",
+            "description": "종료 요약 (종료 1분 뒤)"
           }
         },
         "type": "object",
         "required": [
-          "watch_start",
           "start",
-          "zep_late_from",
+          "entry_deadline",
+          "qr_check",
+          "zep_check",
           "late_entry_from",
           "lunch_start",
           "lunch_end",
           "end",
-          "normal_checkout_from"
+          "normal_checkout_from",
+          "end_summary"
         ],
         "title": "LiveScheduleResponse",
         "description": "오늘 기준 시각 (\"HH:MM\", 24:00까지)."
@@ -33875,7 +34259,6 @@
         "enum": [
           "NO_CLASS",
           "PAUSED",
-          "OFF_HOURS",
           "BEFORE_ENTRY",
           "READY",
           "ATTENDING",
@@ -33886,8 +34269,7 @@
           "HRD_ABSENT",
           "LUNCH",
           "CHECKED_OUT",
-          "NOT_CHECKED_OUT",
-          "NO_PARTICIPATION"
+          "NOT_CHECKED_OUT"
         ],
         "title": "LiveStatus"
       },
@@ -33915,7 +34297,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/LiveStatus",
-            "description": "현재 상태: NO_CLASS · PAUSED 일시 감시 제외 · OFF_HOURS · BEFORE_ENTRY 입실 전 · READY 수강 준비 완료 · ATTENDING 수강 중 · ON_BREAK 휴식 중 · ZEP_AWAY ZEP 중도 퇴실 · ABSENT 미입실 · HRD_NOT_ENTERED HRD-Net 미입실(ZEP 입실 완료, 수업 중) · LUNCH 점심 · CHECKED_OUT 퇴실 · NOT_CHECKED_OUT 퇴실 전 · HRD_ABSENT 결석(종료까지 HRD-Net 입실 없음) · NO_PARTICIPATION 종일 미참여. HRD_* 는 HRD 훈련생 ID가 있고 오늘 HRD를 받은 수강생만(T72)"
+            "description": "현재 상태: NO_CLASS · PAUSED 일시 감시 제외 · BEFORE_ENTRY 입실 전 · READY 수강 준비 완료 · ATTENDING 수강 중 · ON_BREAK 휴식 중 · ZEP_AWAY ZEP 중도 퇴실 · ABSENT 미입실(종료 뒤엔 ZEP·HRD 입실 모두 없음) · HRD_NOT_ENTERED HRD-Net 미입실(ZEP 입실 완료, 수업 중) · LUNCH 점심 · CHECKED_OUT 퇴실 · NOT_CHECKED_OUT 퇴실 전 · HRD_ABSENT 결석(종료까지 HRD-Net 입실 없음). HRD_* 는 HRD 훈련생 ID가 있고 오늘 HRD를 받은 수강생만(T72)"
           },
           "status_since": {
             "anyOf": [
@@ -34050,6 +34432,16 @@
             "title": "Break Since",
             "description": "진행 중 휴식 시작"
           },
+          "non_participation_minutes": {
+            "type": "integer",
+            "title": "Non Participation Minutes",
+            "description": "오늘 불참 분 (1일 휴식 제한을 넘은 휴식)"
+          },
+          "needs_check": {
+            "type": "boolean",
+            "title": "Needs Check",
+            "description": "확인 필요 (경고 결정 대기·외출 처리 대상·결석 처리 대상·직전 감시일 미퇴실)"
+          },
           "notes": {
             "$ref": "#/components/schemas/LiveNotesResponse"
           },
@@ -34107,6 +34499,8 @@
           "break_minutes",
           "break_limit_minutes",
           "break_since",
+          "non_participation_minutes",
+          "needs_check",
           "notes",
           "paused_from",
           "paused_until",
@@ -34165,6 +34559,26 @@
             "type": "integer",
             "title": "Pending Past",
             "description": "1회 휴식 초과 경고 결정 대기 (이번 달 지난 날)"
+          },
+          "outing_target": {
+            "type": "integer",
+            "title": "Outing Target",
+            "description": "오늘 외출 처리 대상"
+          },
+          "absence_target": {
+            "type": "integer",
+            "title": "Absence Target",
+            "description": "오늘 결석 처리 대상"
+          },
+          "no_checkout": {
+            "type": "integer",
+            "title": "No Checkout",
+            "description": "직전 감시일 미퇴실"
+          },
+          "needs_check": {
+            "type": "integer",
+            "title": "Needs Check",
+            "description": "확인 필요 수강생 수"
           }
         },
         "type": "object",
@@ -34178,7 +34592,11 @@
           "hrd_entered",
           "hrd_exited",
           "pending_today",
-          "pending_past"
+          "pending_past",
+          "outing_target",
+          "absence_target",
+          "no_checkout",
+          "needs_check"
         ],
         "title": "LiveSummaryResponse"
       },
@@ -34219,7 +34637,7 @@
           },
           "phase": {
             "$ref": "#/components/schemas/LivePhase",
-            "description": "지금 구간: NO_CLASS · OFF_HOURS 감시 시작 전 · BEFORE_CLASS 수업 전 · CLASS 수업 · LUNCH 점심 · CHECKOUT 종료 ~ 퇴실 마감 · AFTER 퇴실 마감 뒤"
+            "description": "지금 구간: NO_CLASS 감시일 아님 · BEFORE_CLASS 0시 ~ 시작 · CLASS 수업 · LUNCH 점심 · AFTER 종료 뒤"
           },
           "schedule": {
             "$ref": "#/components/schemas/LiveScheduleResponse"
@@ -34249,6 +34667,19 @@
             ],
             "title": "Hrd Fetched At",
             "description": "오늘 HRD-Net 마지막 조회 시각"
+          },
+          "previous_class_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Class Day",
+            "description": "직전 감시일 (확인 필요의 미퇴실 기준, 31일 안에 없으면 null)"
           }
         },
         "type": "object",
@@ -34260,7 +34691,8 @@
           "phase",
           "schedule",
           "last_zep_event_at",
-          "hrd_fetched_at"
+          "hrd_fetched_at",
+          "previous_class_day"
         ],
         "title": "LiveTodayResponse"
       },
@@ -35760,6 +36192,11 @@
             "type": "integer",
             "title": "Pending Warnings",
             "description": "경고 결정 대기 휴식 수 (1회 휴식 초과)"
+          },
+          "note_count": {
+            "type": "integer",
+            "title": "Note Count",
+            "description": "그날 메모 수"
           }
         },
         "type": "object",
@@ -35769,7 +36206,8 @@
           "no_class_reason",
           "holiday_name",
           "hrd",
-          "pending_warnings"
+          "pending_warnings",
+          "note_count"
         ],
         "title": "MonthDayResponse"
       },
@@ -40233,6 +40671,14 @@
             "type": "array",
             "title": "Breaks",
             "description": "휴식 기록 (카메라 OFF·ZEP 퇴실 구간)"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/DayNoteResponse"
+            },
+            "type": "array",
+            "title": "Notes",
+            "description": "그날 메모 (쓴 순서)"
           }
         },
         "type": "object",
@@ -40250,7 +40696,8 @@
           "break_limit_minutes",
           "break_count",
           "segments",
-          "breaks"
+          "breaks",
+          "notes"
         ],
         "title": "StudentAttendanceDayResponse"
       },

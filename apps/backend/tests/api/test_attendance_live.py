@@ -100,7 +100,7 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
         zep_nickname_source="MANUAL",
         hrd_trainee_id="T1",
     )
-    await _student(cohort, "이결석")
+    lee = await _student(cohort, "이결석")
     await _student(
         cohort,
         "박제외",
@@ -128,7 +128,28 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
         histories=[
             HistoryDraft(HistoryType.ZEP_ENTER, kst(9, 50)),
             HistoryDraft(HistoryType.READY, kst(9, 52)),
+            HistoryDraft(HistoryType.OUTING_TARGET, kst(14, 0)),
         ],
+    )
+    # 확인 필요 (T90 ⑧): 직전 감시일(금요일) 미퇴실, 오늘 결석 처리 대상(김수강은 외출 처리 대상).
+    # 그 전 감시일(목요일)의 미퇴실은 세지 않는다
+    friday, thursday = date(2026, 12, 11), date(2026, 12, 10)
+    for day, kind in ((friday, HistoryType.NO_CHECKOUT), (thursday, HistoryType.NO_CHECKOUT)):
+        await zep.save_zep(
+            cohort.id,
+            lee.id,
+            day,
+            presence=None,
+            breaks=[],
+            histories=[HistoryDraft(kind, kst(0, 5, day + timedelta(days=1)))],
+        )
+    await zep.save_zep(
+        cohort.id,
+        lee.id,
+        DAY,
+        presence=None,
+        breaks=[],
+        histories=[HistoryDraft(HistoryType.ABSENCE_TARGET, kst(14, 0))],
     )
     await TortoiseAttendanceRecordStore().save_hrd(
         cohort.id,
@@ -150,15 +171,18 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
         "CLASS",
     )
     assert today["schedule"] == {
-        "watch_start": "09:00",
         "start": "10:00",
-        "zep_late_from": "10:11",
+        "entry_deadline": "10:10",
+        "qr_check": "10:05",
+        "zep_check": "10:11",
         "late_entry_from": "10:11",
         "lunch_start": "11:50",
         "lunch_end": "12:50",
         "end": "18:50",
         "normal_checkout_from": "18:40",
+        "end_summary": "18:51",
     }
+    assert today["previous_class_day"] == "2026-12-11"
     assert today["hrd_fetched_at"] is not None
     assert today["last_zep_event_at"] is not None
     # Discord 서버가 없는데 수강생 DM을 켬
@@ -174,6 +198,10 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
         "hrd_exited": 0,
         "pending_today": 1,
         "pending_past": 0,
+        "outing_target": 1,
+        "absence_target": 1,
+        "no_checkout": 1,
+        "needs_check": 2,
     }
     students = {s["name"]: s for s in body["students"]}
     assert list(students) == ["김수강", "박제외", "이결석"]
@@ -183,15 +211,21 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
     assert k["break_minutes"] == 25 + 12  # 끝난 25분 + 14:20부터 지금까지 12분
     assert k["break_since"] is not None
     assert k["break_limit_minutes"] == 80
+    assert (k["non_participation_minutes"], k["needs_check"]) == (0, True)
     assert k["notes"] == {
         "month_break_warnings": 0,
         "pending_checks": 1,  # 경고 결정 대기
+        "outing_target": True,
+        "absence_target": False,
+        "no_checkout": False,
         "nickname_missing": False,
         "duplicate_name": False,
         "discord_missing": True,
         "hrd_unlinked": False,
     }
-    assert students["이결석"]["status"] == "ABSENT"
+    lee_row = students["이결석"]
+    assert (lee_row["status"], lee_row["needs_check"]) == ("ABSENT", True)
+    assert (lee_row["notes"]["absence_target"], lee_row["notes"]["no_checkout"]) == (True, True)
     assert students["이결석"]["zep_online"] is None
     p = students["박제외"]
     assert (p["status"], p["pause_reason"]) == ("PAUSED", "병가")

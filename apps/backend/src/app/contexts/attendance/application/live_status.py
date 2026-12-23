@@ -3,13 +3,14 @@
 - 오늘 일정: 감시일 여부·사유, 지금 구간, 기준 시각, 마지막 ZEP 로그·HRD 조회 시각.
 - 연동 경고: 저장된 값만 본다(외부 호출 없음). 빠진 설정이 있을 때만 화면이 띄운다.
 - 수강생: 수강 중인 수강생만, 이름순. 현재 상태는 구간에 따라 서버가 정한다.
-- 탭(전체·확인 필요)과 검색은 화면이 거른다.
+- 탭(전체·확인 필요)과 검색은 화면이 거른다. 확인 필요는 경고 결정 대기 · 오늘 외출 처리 대상 ·
+  오늘 결석 처리 대상 · 직전 감시일 미퇴실(09:00 공유와 같은 대상) 중 하나라도 있는 수강생(T90 ⑧).
 """
 
 import uuid
 from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Literal, Protocol
 
 from app.contexts.attendance.application.roster import ENROLLED, RosterStudent, build_entries
@@ -23,10 +24,15 @@ from app.contexts.attendance.domain.live_status import (
     daily_break_limit,
     live_phase,
     month_warning_count,
+    non_participation_minutes,
     ongoing_break_since,
     student_status,
 )
-from app.contexts.attendance.domain.schedule import DaySchedule, at_minute
+from app.contexts.attendance.domain.schedule import (
+    DaySchedule,
+    at_minute,
+    previous_monitoring_day,
+)
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import Presence
 from app.core.clock import Clock
@@ -45,7 +51,9 @@ WarningCode = Literal[
 
 
 class LiveStatusStore(Protocol):
-    async def day_data(self, cohort_id: uuid.UUID, day: date) -> LiveDayData: ...
+    async def day_data(
+        self, cohort_id: uuid.UUID, day: date, previous_day: date | None = None
+    ) -> LiveDayData: ...
 
 
 class LiveSettingsRepository(Protocol):
@@ -80,6 +88,7 @@ class LiveToday:
     schedule: DaySchedule
     last_zep_event_at: datetime | None
     hrd_fetched_at: datetime | None
+    previous_day: date | None  # 직전 감시일 (미퇴실 기준)
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,10 +106,24 @@ class LiveStudent:
     break_minutes: int
     break_limit_minutes: int
     break_since: datetime | None
+    non_participation_minutes: int  # 1일 제한을 넘은 휴식 분 (T84 ⑤)
     month_warnings: int
     pending_today: int
     pending_past: int
+    outing_target: bool  # 오늘 외출 처리 대상
+    absence_target: bool  # 오늘 결석 처리 대상
+    no_checkout: bool  # 직전 감시일 미퇴실
     discord_required: bool  # 수강생 DM을 쓰는 기수라 Discord ID가 필요
+
+    @property
+    def needs_check(self) -> bool:
+        return bool(
+            self.pending_today
+            or self.pending_past
+            or self.outing_target
+            or self.absence_target
+            or self.no_checkout
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +138,10 @@ class LiveSummary:
     hrd_exited: int
     pending_today: int
     pending_past: int
+    outing_target: int
+    absence_target: int
+    no_checkout: int
+    needs_check: int  # 확인 필요 수강생 수
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,11 +224,12 @@ class AttendanceLiveService:
         )
         now = self._clock.now()
         day = business_date(now)
-        holidays = await self._directory.public_holidays(day, day)
+        holidays = await self._directory.public_holidays(day - timedelta(days=31), day)
         reason = no_class_reason(settings, day, holidays)
+        previous_day = previous_monitoring_day(settings, day, holidays)
         schedule = DaySchedule.of(settings, day)
         phase = live_phase(schedule, now, monitoring_day=reason is None)
-        data = await self._store.day_data(cohort_id, day)
+        data = await self._store.day_data(cohort_id, day, previous_day)
         staff = await self._directory.alert_staff(cohort_id)
         entries = [
             e
@@ -228,6 +256,10 @@ class AttendanceLiveService:
             hrd_exited=sum(s.hrd_exit_minute is not None for s in students),
             pending_today=sum(s.pending_today for s in students),
             pending_past=sum(s.pending_past for s in students),
+            outing_target=sum(s.outing_target for s in students),
+            absence_target=sum(s.absence_target for s in students),
+            no_checkout=sum(s.no_checkout for s in students),
+            needs_check=sum(s.needs_check for s in students),
         )
         return LiveView(
             today=LiveToday(
@@ -239,6 +271,7 @@ class AttendanceLiveService:
                 schedule=schedule,
                 last_zep_event_at=data.last_zep_event_at,
                 hrd_fetched_at=data.hrd_fetched_at,
+                previous_day=previous_day,
             ),
             warnings=setup_warnings(
                 settings, cohort, staff, slack_configured=self._slack_configured
@@ -281,6 +314,8 @@ class AttendanceLiveService:
             if hrd is not None and hrd.entry_minute is not None
             else None
         )
+        total = break_minutes(schedule, rows, now)
+        limit = daily_break_limit(schedule, qr_entry)
         return LiveStudent(
             student=student,
             duplicate_name=duplicate_name,
@@ -292,11 +327,15 @@ class AttendanceLiveService:
             hrd_exit_minute=hrd.exit_minute if hrd else None,
             zep_entered_at=data.first_entry_at.get(sid),
             ready_at=ready_at,
-            break_minutes=break_minutes(schedule, rows, now),
-            break_limit_minutes=daily_break_limit(schedule, qr_entry),
+            break_minutes=total,
+            break_limit_minutes=limit,
             break_since=ongoing_break_since(rows),
+            non_participation_minutes=non_participation_minutes(rows, total, limit),
             month_warnings=month_warning_count(data.month_warning_breaks.get(sid, [])),
             pending_today=data.pending_today.get(sid, 0),
             pending_past=data.pending_past.get(sid, 0),
+            outing_target=sid in data.outing_target,
+            absence_target=sid in data.absence_target,
+            no_checkout=sid in data.no_checkout,
             discord_required=settings.student_dm_enabled,
         )

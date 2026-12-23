@@ -8,12 +8,10 @@ type Variant = NonNullable<BadgeProps["variant"]>;
 /** 지금 구간 배지 (F170 ①) */
 export const PHASE: Record<LivePhase, { label: string; variant: Variant }> = {
   NO_CLASS: { label: "수업 없는 날", variant: "dashed" },
-  OFF_HOURS: { label: "일정 외 시간", variant: "dashed" },
   BEFORE_CLASS: { label: "수업 전", variant: "info" },
   CLASS: { label: "지금 수업 중", variant: "violet" },
   LUNCH: { label: "점심", variant: "secondary" },
-  CHECKOUT: { label: "퇴실 시간", variant: "warning" },
-  AFTER: { label: "일정 외 시간", variant: "dashed" },
+  AFTER: { label: "수업 종료", variant: "dashed" },
 };
 
 export const NO_CLASS_REASON: Record<string, string> = {
@@ -26,7 +24,6 @@ export const NO_CLASS_REASON: Record<string, string> = {
 export const STATUS: Record<LiveStatus, { label: string; variant: Variant }> = {
   NO_CLASS: { label: "수업 없음", variant: "dashed" },
   PAUSED: { label: "감시 제외", variant: "secondary" },
-  OFF_HOURS: { label: "일정 외", variant: "dashed" },
   BEFORE_ENTRY: { label: "입실 전", variant: "secondary" },
   READY: { label: "수강 준비 완료", variant: "success" },
   ATTENDING: { label: "수강 중", variant: "success" },
@@ -38,7 +35,6 @@ export const STATUS: Record<LiveStatus, { label: string; variant: Variant }> = {
   CHECKED_OUT: { label: "퇴실", variant: "secondary" },
   NOT_CHECKED_OUT: { label: "퇴실 전", variant: "info" },
   HRD_ABSENT: { label: "결석", variant: "destructive" },
-  NO_PARTICIPATION: { label: "종일 미참여", variant: "destructive" },
 };
 
 /** 자정부터 분 → "HH:MM" */
@@ -47,8 +43,8 @@ export function minuteLabel(minute: number): string {
 }
 
 /** ZEP 입실 마감 (이 시각까지 정시, 다음 분부터 지연) */
-export function zepDeadline(zepLateFrom: string): string {
-  return minuteLabel(toMinute(zepLateFrom) - 1);
+export function zepDeadline(zepCheck: string): string {
+  return minuteLabel(toMinute(zepCheck) - 1);
 }
 
 /** "HH:MM" → 자정부터 분 */

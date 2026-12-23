@@ -15,6 +15,7 @@ from typing import Protocol
 from app.contexts.attendance.application.live_status import NoClassReason, no_class_reason
 from app.contexts.attendance.application.roster import RosterEntry, RosterStudent, build_entries
 from app.contexts.attendance.application.settings_service import AttendanceCohort
+from app.contexts.attendance.domain.day_note import DayNote
 from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.live_status import daily_break_limit
@@ -51,6 +52,8 @@ class StudentDetailDirectory(Protocol):
 
     async def public_holiday_names(self, start: date, end: date) -> dict[date, str]: ...
 
+    async def user_names(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]: ...
+
 
 class StudentDetailSettings(Protocol):
     async def get_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None: ...
@@ -86,6 +89,7 @@ class MonthDay:
     holiday_name: str | None
     hrd: HrdDayValues | None
     pending_warnings: int  # 경고 결정 대기 휴식 수
+    note_count: int  # 메모 수 (T90 ⑥)
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +118,7 @@ class BreakEntry:
     row: IntervalRow
     over_minutes: int  # 1회 제한을 넘은 분
     histories: list[HistoryRef]  # 이 구간을 근거로 한 히스토리
+    decided_by_name: str | None  # 경고 결정한 사람 (자동 제재 없음이면 None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +136,8 @@ class StudentDayView:
     break_count: int
     segments: list[Segment]
     breaks: list[BreakEntry]
+    notes: list[DayNote]  # 쓴 순서
+    user_names: dict[uuid.UUID, str]  # 메모 작성자 이름
 
 
 class StudentAttendanceService:
@@ -187,6 +194,7 @@ class StudentAttendanceService:
                     holiday_name=holidays.get(day),
                     hrd=records.hrd.get(day),
                     pending_warnings=records.pending.get(day, 0),
+                    note_count=records.note_counts.get(day, 0),
                 )
             )
             day += timedelta(days=1)
@@ -230,6 +238,10 @@ class StudentAttendanceService:
         ready_at = next(
             (h.occurred_at for h in records.histories if h.type is HistoryType.READY), None
         )
+        people = {n.author_id for n in records.notes if n.author_id} | {
+            r.decided_by_id for r in records.breaks if r.decided_by_id
+        }
+        names = await self._directory.user_names(people) if people else {}
         sessions = zep_sessions(records.histories)
         limit = settings.break_limit_minutes
         by_break: dict[uuid.UUID, list[HistoryRef]] = {}
@@ -258,7 +270,10 @@ class StudentAttendanceService:
                     row=r,
                     over_minutes=max(0, r.minutes - limit),
                     histories=by_break.get(r.id, []),
+                    decided_by_name=names.get(r.decided_by_id) if r.decided_by_id else None,
                 )
                 for r in records.breaks
             ],
+            notes=records.notes,
+            user_names=names,
         )

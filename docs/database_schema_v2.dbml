@@ -1203,6 +1203,27 @@ Table attendance_presences {
   }
 }
 
+Table attendance_day_notes {
+  note: "수강생 × 날짜 출결 메모 (T90 ⑤⑥). 그 기수 attendance.monitor.manage 보유자가 쓰고 작성자 본인만 수정·삭제. 삭제는 행 삭제 + audit_logs"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  cohort_id uuid [not null, ref: > cohorts.id, note: "ON DELETE RESTRICT"]
+  student_id uuid [not null, ref: > students.id, note: "ON DELETE RESTRICT"]
+  attend_date date [not null]
+  body text [not null, note: "1~1,000자, 공백만은 안 됨"]
+  author_id uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (student_id, attend_date)
+  }
+
+  checks {
+    `char_length(body) BETWEEN 1 AND 1000 AND btrim(body) <> ''` [name: "check_attendance_day_notes"]
+  }
+}
+
 Table attendance_deliveries {
   note: "발송 큐 겸 이력 (원본 outbox, T58). 즉시 알림은 히스토리마다 하나. PENDING → SENDING → SENT·FAILED·UNCERTAIN·CANCELLED, UNCERTAIN은 자동 재발송하지 않는다. 기수 종료 + 90일 뒤 정리 (T6)"
 
