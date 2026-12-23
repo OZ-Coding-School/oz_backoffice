@@ -1,7 +1,7 @@
 # 221. 출결 재설계 R-5a: 설정 하루 흐름 보완·이전 기수 설정 복사
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #371
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §2 설정·§3·§6 R-5, `attendance_backend.md` AT-15
 - 이전 기록: [220 출결 재설계 R-4: 종료 요약·09:00 미퇴실 공유·미퇴실 자동 결석 DM](220_attendance_redesign_r4_summary.md)
 
