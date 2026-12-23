@@ -27,10 +27,10 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
     { from: 0, to: m.start, label: "수업 전", tone: "before" },
     { from: m.start, to: m.lunchStart, label: "수업", tone: "class" },
     { from: m.lunchStart, to: m.lunchEnd, label: "점심", tone: "lunch" },
-    // 퇴실 QR은 종료 10분 전부터 정상이라 퇴실 구간은 그때부터 (수업은 종료까지)
-    { from: m.lunchEnd, to: m.checkout, label: "수업", tone: "class" },
-    // 퇴실 마감이 없어 그날 끝까지 퇴실 QR이 정상 (T80)
-    { from: m.checkout, to: DAY, label: "퇴실", tone: "checkout" },
+    // 구간은 실시간 현황 구간과 같다 (T90 ⑦): 수업은 종료까지, 그 뒤는 수업 종료.
+    // 정상 퇴실 시작(종료 10분 전)은 막대 구간이 아니라 표지로만 보여 준다
+    { from: m.lunchEnd, to: m.end, label: "수업", tone: "class" },
+    { from: m.end, to: DAY, label: "수업 종료", tone: "after" },
   ].filter((g) => g.to > g.from);
   // 입실 마감은 '마감'이라 지각·지연이 시작되는 분의 1분 전까지 (10:11부터 지각이면 10:10:59까지 → 10:10)
   // ZEP 미입실 유예는 HRD 입실 마감에서 세므로(T73) 유예가 0분이면 두 마감이 같아 하나로 합친다
@@ -105,7 +105,7 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
                 g.tone === "before" && "bg-muted text-muted-foreground",
                 g.tone === "class" && "bg-primary/15 text-primary-text",
                 g.tone === "lunch" && "bg-muted text-muted-foreground",
-                g.tone === "checkout" && "bg-warning/15 text-warning-text",
+                g.tone === "after" && "bg-muted/40 text-muted-foreground",
                 today.monitoring_day && g.from >= now && "opacity-50",
               )}
               style={{ width: pct(g.to - g.from) }}

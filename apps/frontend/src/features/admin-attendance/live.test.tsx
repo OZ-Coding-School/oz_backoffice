@@ -265,6 +265,16 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
   });
 });
 
+describe("오늘 일정 막대", () => {
+  it("수업은 종료 시각까지 이어지고 그 뒤는 수업 종료, 정상 퇴실 시작은 표지로만 보여 준다", () => {
+    render(<TodayCard today={LIVE.today} />);
+    expect(screen.getAllByText("수업")).toHaveLength(2);
+    expect(screen.getByText("수업 종료")).toBeInTheDocument();
+    expect(screen.queryByText("퇴실")).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "오늘 기준 시각" })).toHaveTextContent("퇴실 시작 18:40");
+  });
+});
+
 describe("오늘 일정 입실 마감 표지", () => {
   it("ZEP 미입실 유예가 있으면 HRD 입실 마감과 ZEP 입실 마감을 따로 보여 준다", () => {
     render(<TodayCard today={{ ...LIVE.today, schedule: { ...LIVE.today.schedule, zep_check: "10:16" } }} />);
