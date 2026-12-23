@@ -7,11 +7,12 @@
 - 그 밖의 Slack 오류(채널 없음·봇이 채널에 없음·인증 등)는 FAILED.
 - 보낸 메시지 고치기(처리 줄)는 5번까지 1분 간격으로 다시 한다.
 - 수강생 DM(Discord)도 같은 상태·재시도 규칙을 쓴다(R-3a).
+- 종료 요약·미퇴실 공유·미퇴실 DM은 보낼 시각부터 30분 안에만 보낸다(`until`, T89 ②).
 """
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from app.contexts.attendance.domain.enums import DeliveryStatus
 
@@ -21,6 +22,7 @@ RETRY_AFTER = timedelta(minutes=1)
 MAX_SEND_ATTEMPTS = 4
 MAX_UPDATE_ATTEMPTS = 5
 BATCH_SIZE = 50
+SEND_WINDOW = timedelta(minutes=30)  # 요약·미퇴실 DM을 늦게라도 보내는 시간 (T89 ②)
 
 RATE_LIMITED = frozenset({"ratelimited", "http_429"})
 UNKNOWN_RESULT = frozenset({"network_error", "invalid_response"})
@@ -48,9 +50,24 @@ class DmJob:
     attempts: int
     claimed_at: datetime
     notice: str | None = None  # 큐에 넣을 때 정한 DM 종류 (`DmKind` 값)
+    until: datetime | None = None  # 이때까지만 보낸다 (미퇴실 DM, T89 ②)
 
 
-SendJob = AlertJob | DmJob
+@dataclass(frozen=True, slots=True)
+class SummaryJob:
+    """보내려고 잡은 기수 × 날짜 Slack 요약 한 건 (종료 요약·미퇴실 공유, R-4)."""
+
+    id: str
+    cohort_id: uuid.UUID
+    notice: str  # `SlackAlertKind` 값 (END_SUMMARY | NO_CHECKOUT_SHARE)
+    day: date  # 요약하는 날 (미퇴실 공유는 미퇴실 날)
+    until: datetime  # 이때까지만 보낸다 (T89 ②)
+    history_ids: tuple[uuid.UUID, ...]  # 미퇴실 공유의 미퇴실 히스토리 (0시~0시 10분 조회분)
+    attempts: int
+    claimed_at: datetime
+
+
+SendJob = AlertJob | DmJob | SummaryJob
 
 
 @dataclass(frozen=True, slots=True)

@@ -35,6 +35,7 @@ from app.contexts.attendance.domain.enums import (
 from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.notices import NoticeValues
 from app.contexts.attendance.domain.state import IntervalRow
+from app.contexts.attendance.domain.summaries import SUMMARY_KINDS
 from app.shared.time import KST
 
 pytestmark = pytest.mark.unit
@@ -95,8 +96,9 @@ def notes(kind: SlackAlertKind) -> list[str]:
     return text.split("\n")
 
 
-def test_titles_cover_all_kinds() -> None:
-    assert set(TITLES) == set(SlackAlertKind)
+def test_titles_cover_all_history_alert_kinds() -> None:
+    # 기수 × 날짜 요약(종료 요약·미퇴실 공유)은 `summaries`가 그린다 (R-4)
+    assert set(TITLES) == set(SlackAlertKind) - SUMMARY_KINDS
 
 
 def test_delivery_id_is_deterministic_sha256() -> None:

@@ -98,19 +98,22 @@ ONCE_PER_BREAK = frozenset(
 class DeliveryKind(StrEnum):
     HISTORY_ALERT = "HISTORY_ALERT"  # 히스토리 Slack 즉시 알림 (종류는 `SlackAlertKind`)
     STUDENT_DM = "STUDENT_DM"  # 수강생 Discord DM (종류는 `DmKind`)
+    DAILY_SUMMARY = "DAILY_SUMMARY"  # 기수 × 날짜 Slack 요약 (종료 요약·미퇴실 공유, R-4)
 
 
 class SlackAlertKind(StrEnum):
-    """운영진 Slack 즉시 알림 종류 (재설계 문서 15~18번, T87 ①). 기수 설정에서 종류별로 끈다."""
+    """운영진 Slack 알림 종류 (재설계 문서 15~19·21번, T87 ①·T89 ①). 기수 설정에서 끈다."""
 
     BREAK_OVER_LIMIT = "BREAK_OVER_LIMIT"  # 1회 휴식 제한 초과
     DAILY_BREAK_OVER = "DAILY_BREAK_OVER"  # 1일 휴식 제한 초과
     NON_PARTICIPATION = "NON_PARTICIPATION"  # 1일 제한 초과로 인한 훈련 불참 발생 (휴식 종료)
     ABSENCE_TARGET = "ABSENCE_TARGET"  # 훈련 불참 누적으로 인한 결석 처리 대상
+    END_SUMMARY = "END_SUMMARY"  # 출결 특이사항 정리 (정규 일정 종료 1분 뒤, R-4)
+    NO_CHECKOUT_SHARE = "NO_CHECKOUT_SHARE"  # 미퇴실자 공유 (다음 감시일 09:00, R-4)
 
 
 class DmKind(StrEnum):
-    """수강생 Discord DM 종류 (재설계 문서 7·8·15~18번, T87 ①·T88 ⑤). 기수 설정에서 끈다."""
+    """수강생 Discord DM 종류 (재설계 문서 7·8·15~18·21번, T87 ①·T88 ⑤·T89 ①). 기수별로 끈다."""
 
     QR_MISSING = "QR_MISSING"  # HRD 입실 QR 미스캔 (정상 입실 마감 5분 전)
     ZEP_ABSENT = "ZEP_ABSENT"  # ZEP 미입실 (마감 1분 뒤)
@@ -122,6 +125,7 @@ class DmKind(StrEnum):
     ABSENCE_TARGET = "ABSENCE_TARGET"  # 결석 처리 예정
     WARNING_CONFIRMED = "WARNING_CONFIRMED"  # 경고 부여 확정 ([경고 처리]를 누르면, R-3b)
     OUTING_TARGET = "OUTING_TARGET"  # 외출 처리 예정 (경고 처리로 그달 2회 이상, R-3b)
+    NO_CHECKOUT = "NO_CHECKOUT"  # 퇴실 QR 미이행 자동 결석 안내 (다음 감시일 09:00, R-4)
 
 
 class DeliveryChannel(StrEnum):

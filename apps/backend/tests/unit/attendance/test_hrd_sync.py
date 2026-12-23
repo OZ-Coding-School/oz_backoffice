@@ -401,3 +401,70 @@ async def test_poll_does_not_wake_for_past_days() -> None:
     source = FakeSource([row("1", MON, "01", 600)])
     await service(kst(TUE, 0, 0), store, source, wake=wake).poll()
     assert wake.woken == []
+
+
+# ---------------------------------------------------------------- 미퇴실 공유·DM 넣기 (R-4, T89)
+
+
+@dataclass
+class FakeSummaries:
+    no_checkout: list[tuple[uuid.UUID, date, datetime, datetime]] = field(default_factory=list)
+
+    async def enqueue_end_summary(
+        self, cohort_id: uuid.UUID, day: date, *, due_at: datetime, until: datetime, now: datetime
+    ) -> bool:
+        raise AssertionError("HRD 동기화는 종료 요약을 넣지 않는다")
+
+    async def enqueue_no_checkout(
+        self, cohort_id: uuid.UUID, day: date, *, due_at: datetime, until: datetime, now: datetime
+    ) -> int:
+        self.no_checkout.append((cohort_id, day, due_at, until))
+        return 0
+
+    async def claim_summary(self, now: datetime) -> None:
+        return None
+
+
+def summary_service(
+    now: datetime,
+    source: FakeSource,
+    summaries: FakeSummaries,
+    directory: FakeDirectory | None = None,
+) -> HrdAttendanceSyncService:
+    return HrdAttendanceSyncService(
+        directory=directory or FakeDirectory(),
+        settings=FakeSettings(),
+        store=FakeStore(),
+        histories=FakeHistories(),
+        source=source,
+        audit=FakeAudit(),  # type: ignore[arg-type]  # 기록만 확인하는 가짜
+        clock=FixedClock(now.astimezone(UTC)),
+        uow=FakeUow(),  # type: ignore[arg-type]
+        summaries=summaries,
+    )
+
+
+async def test_midnight_poll_enqueues_no_checkout_for_next_monitoring_day() -> None:
+    summaries = FakeSummaries()
+    source = FakeSource([row("1", MON, "01", 600)])
+    await summary_service(kst(TUE, 0, 5), source, summaries).poll()
+    assert summaries.no_checkout == [(COHORT, MON, kst(TUE, 9), kst(TUE, 9, 30))]
+
+
+async def test_friday_no_checkout_goes_out_monday_skipping_holiday() -> None:
+    fri = date(2026, 12, 18)
+    summaries = FakeSummaries()
+    directory = FakeDirectory(holidays={date(2026, 12, 21)})  # 월요일 공휴일
+    source = FakeSource([row("1", fri, "01", 600)])
+    await summary_service(kst(SAT, 0, 5), source, summaries, directory).poll()
+    tue = date(2026, 12, 22)
+    assert summaries.no_checkout == [(COHORT, fri, kst(tue, 9), kst(tue, 9, 30))]
+
+
+async def test_recheck_and_resync_do_not_enqueue_no_checkout() -> None:
+    summaries = FakeSummaries()
+    source = FakeSource([row("1", MON, "01", 600)])
+    await summary_service(kst(TUE, 6), source, summaries).recheck_daily()
+    await summary_service(kst(TUE, 14), source, summaries).resync(COHORT, MON, actor_id=ACTOR)
+    await summary_service(kst(TUE, 20), FakeSource([row("1", TUE)]), summaries).poll()  # 오늘
+    assert summaries.no_checkout == []

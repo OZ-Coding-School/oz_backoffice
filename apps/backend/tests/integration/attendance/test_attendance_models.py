@@ -17,6 +17,7 @@ from app.contexts.attendance.domain.enums import (
     DeliveryStatus,
     DmKind,
     HistoryType,
+    SlackAlertKind,
     WarningDecision,
 )
 from app.contexts.attendance.infrastructure.models import (
@@ -86,9 +87,13 @@ async def test_settings_checks(overrides: dict[str, Any]) -> None:
         await _settings(**overrides)
 
 
-async def test_settings_accept_every_dm_kind() -> None:
-    row = await _settings(dm_kinds_off=[k.value for k in DmKind])
-    assert len(row.dm_kinds_off) == 10  # 경고 부여 확정·외출 처리 예정 포함 (T88)
+async def test_settings_accept_every_kind() -> None:
+    row = await _settings(
+        dm_kinds_off=[k.value for k in DmKind],
+        slack_alert_kinds_off=[k.value for k in SlackAlertKind],
+    )
+    assert len(row.dm_kinds_off) == 11  # 경고 확정·외출 예정(T88)·미퇴실(T89) 포함
+    assert len(row.slack_alert_kinds_off) == 6  # 종료 요약·미퇴실 공유 포함 (T89)
 
 
 async def test_bootcamp_attendance_channel_column() -> None:

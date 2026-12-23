@@ -274,3 +274,66 @@ async def test_outing_target_dm() -> None:
     await world.sender().run()
     ((_, content),) = world.discord.sent if world.discord else []
     assert "출결 정정 처리 예정 안내" in content
+
+
+# ---------------------------------------------------------------- 미퇴실 자동 결석 DM (R-4, T89)
+
+
+def queue_no_checkout(
+    world: World, *, until: datetime | None, type_: HistoryType = HistoryType.NO_CHECKOUT
+) -> DmJob:
+    """어제 미퇴실 히스토리를 오늘 09:00에 보내는 DM."""
+    record = HistoryRecord(
+        id=uuid.uuid4(),
+        cohort_id=COHORT,
+        student_id=STUDENT,
+        attend_date=date(2026, 12, 21),
+        type=type_,
+        occurred_at=datetime(2026, 12, 21, 23, 59, tzinfo=KST),
+    )
+    world.histories.rows[record.id] = record
+    job = DmJob(
+        f"dm-{record.id}",
+        COHORT,
+        STUDENT,
+        record.id,
+        1,
+        NOW,
+        notice=DmKind.NO_CHECKOUT,
+        until=until,
+    )
+    world.deliveries.dms.append(job)
+    return job
+
+
+async def test_no_checkout_dm_sends_previous_day_within_window() -> None:
+    world = World(clock=FixedClock(datetime(2026, 12, 22, 9, 10, tzinfo=KST)))
+    job = queue_no_checkout(world, until=datetime(2026, 12, 22, 9, 30, tzinfo=KST))
+    await world.sender().run()
+    ((_, content),) = world.discord.sent if world.discord else []
+    assert "홍길동 님, 2026.12.21(월)에 HRD-Net 앱에서 퇴실 QR 스캔을 하지않아" in content
+    assert world.deliveries.finished == [(job.id, SendOutcome(DeliveryStatus.SENT), None, None)]
+
+
+@pytest.mark.parametrize(
+    ("until", "type_", "dm_off", "reason"),
+    [
+        (datetime(2026, 12, 22, 9, 30, tzinfo=KST), HistoryType.NO_CHECKOUT, False, "too_late"),
+        (None, HistoryType.NO_CHECKOUT, False, "too_late"),
+        (datetime(2026, 12, 22, 11, tzinfo=KST), HistoryType.QR_MISSING, False, "not_dm"),
+        (datetime(2026, 12, 22, 11, tzinfo=KST), HistoryType.NO_CHECKOUT, True, "dm_off"),
+    ],
+)
+async def test_no_checkout_dm_cancelled(
+    until: datetime | None, type_: HistoryType, dm_off: bool, reason: str
+) -> None:
+    world = World(clock=FixedClock(datetime(2026, 12, 22, 9, 31, tzinfo=KST)))
+    if dm_off:
+        world.settings.value = AttendanceSettings(
+            cohort_id=COHORT, student_dm_enabled=True, dm_kinds_off=(DmKind.NO_CHECKOUT,)
+        )
+    job = queue_no_checkout(world, until=until, type_=type_)
+    await world.sender().run()
+    assert world.deliveries.finished == [
+        (job.id, SendOutcome(DeliveryStatus.CANCELLED, reason), None, None)
+    ]
