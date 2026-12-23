@@ -4,6 +4,8 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime
 
+from tortoise.expressions import Q
+
 from app.contexts.attendance.domain.enums import HistoryType, WarningDecision
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.live_status import LiveDayData
@@ -22,7 +24,10 @@ def _next_month(first: date) -> date:
 
 
 class TortoiseLiveStatusStore:
-    async def day_data(self, cohort_id: uuid.UUID, day: date) -> LiveDayData:
+    async def day_data(
+        self, cohort_id: uuid.UUID, day: date, previous_day: date | None = None
+    ) -> LiveDayData:
+        """오늘 값. `previous_day`(직전 감시일)의 미퇴실도 함께 읽는다 (T90 ⑧)."""
         presences = {
             row.student_id: presence_of(row)  # type: ignore[attr-defined]
             for row in await AttendancePresenceModel.filter(cohort_id=cohort_id)
@@ -70,6 +75,23 @@ class TortoiseLiveStatusStore:
             if day_row.hrd_fetched_at is not None:
                 fetched.append(day_row.hrd_fetched_at)
 
+        outing: set[uuid.UUID] = set()
+        absence: set[uuid.UUID] = set()
+        no_checkout: set[uuid.UUID] = set()
+        targets = Q(
+            attend_date=day, type__in=[HistoryType.OUTING_TARGET, HistoryType.ABSENCE_TARGET]
+        )
+        if previous_day is not None:
+            targets |= Q(attend_date=previous_day, type=HistoryType.NO_CHECKOUT)
+        for sid, kind in await AttendanceHistoryModel.filter(
+            targets, cohort_id=cohort_id
+        ).values_list("student_id", "type"):
+            {
+                HistoryType.OUTING_TARGET: outing,
+                HistoryType.ABSENCE_TARGET: absence,
+                HistoryType.NO_CHECKOUT: no_checkout,
+            }[HistoryType(kind)].add(sid)
+
         events = [p.last_event_at for p in presences.values() if p.last_event_at is not None]
         return LiveDayData(
             presences=presences,
@@ -82,4 +104,7 @@ class TortoiseLiveStatusStore:
             hrd=hrd,
             hrd_fetched_at=max(fetched, default=None),
             last_zep_event_at=max(events, default=None),
+            outing_target=frozenset(outing),
+            absence_target=frozenset(absence),
+            no_checkout=frozenset(no_checkout),
         )

@@ -59,6 +59,21 @@ def next_monitoring_day(
     return None
 
 
+def previous_monitoring_day(
+    settings: AttendanceSettings,
+    day: date,
+    public_holidays: Collection[date],
+    *,
+    within: int = 31,
+) -> date | None:
+    """`day` 앞의 마지막 감시일 (`within`일 안, 없으면 None, T90 ⑧)."""
+    for offset in range(1, within + 1):
+        candidate = day - timedelta(days=offset)
+        if is_monitoring_day(settings, candidate, public_holidays):
+            return candidate
+    return None
+
+
 def is_paused(paused_from: date | None, paused_until: date | None, day: date) -> bool:
     if paused_from is None or day < paused_from:
         return False

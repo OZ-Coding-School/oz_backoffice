@@ -4,6 +4,7 @@ GET /admin/cohorts/{cohort_id}/attendance/live   오늘 일정·연동 경고·�
                                                  (monitor.read, 외부 호출 없음)
 """
 
+import datetime as dt
 import uuid
 from datetime import date, datetime
 from typing import Annotated, cast
@@ -21,7 +22,7 @@ from app.contexts.attendance.application.live_status import (
     WarningCode,
 )
 from app.contexts.attendance.domain.live_status import LivePhase, LiveStatus
-from app.contexts.attendance.domain.schedule import DaySchedule
+from app.contexts.attendance.domain.schedule import END_SUMMARY_DELAY, DaySchedule
 from app.contexts.attendance.infrastructure.live_status import TortoiseLiveStatusStore
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
@@ -73,9 +74,10 @@ def _minute(minute: int | None) -> str | None:
 class LiveScheduleResponse(BaseModel):
     """오늘 기준 시각 ("HH:MM", 24:00까지)."""
 
-    watch_start: str = Field(description="감시 시작 (일정 시작 1시간 전)")
     start: str = Field(description="수업 시작")
-    zep_late_from: str = Field(
+    entry_deadline: str = Field(description="정상 입실 마감 (시작 + 10분)")
+    qr_check: str = Field(description="QR 점검 (정상 입실 마감 5분 전)")
+    zep_check: str = Field(
         description="ZEP 입실 점검: 이 시각부터 ZEP 미입실 (정상 입실 마감 + 1분, T80)"
     )
     late_entry_from: str = Field(description="HRD 지각: 이 시각부터 지각")
@@ -85,19 +87,22 @@ class LiveScheduleResponse(BaseModel):
     normal_checkout_from: str = Field(
         description="정상 퇴실 시작: 이 시각부터 퇴실 QR이 정상 (종료 10분 전)"
     )
+    end_summary: str = Field(description="종료 요약 (종료 1분 뒤)")
 
     @classmethod
     def of(cls, s: DaySchedule) -> "LiveScheduleResponse":
         d = s.day
         return cls(
-            watch_start=_label(d, s.watch_start),
             start=_label(d, s.start),
-            zep_late_from=_label(d, s.zep_check_at),
+            entry_deadline=_label(d, s.entry_deadline),
+            qr_check=_label(d, s.qr_check_at),
+            zep_check=_label(d, s.zep_check_at),
             late_entry_from=_label(d, s.late_entry_from),
             lunch_start=_label(d, s.lunch_start),
             lunch_end=_label(d, s.lunch_end),
             end=_label(d, s.end),
             normal_checkout_from=_label(d, s.normal_checkout_from),
+            end_summary=_label(d, s.end + END_SUMMARY_DELAY),
         )
 
 
@@ -110,12 +115,15 @@ class LiveTodayResponse(BaseModel):
         "closed_day 휴강일"
     )
     phase: LivePhase = Field(
-        description="지금 구간: NO_CLASS · OFF_HOURS 감시 시작 전 · BEFORE_CLASS 수업 전 · "
-        "CLASS 수업 · LUNCH 점심 · CHECKOUT 종료 ~ 퇴실 마감 · AFTER 퇴실 마감 뒤"
+        description="지금 구간: NO_CLASS 감시일 아님 · BEFORE_CLASS 0시 ~ 시작 · "
+        "CLASS 수업 · LUNCH 점심 · AFTER 종료 뒤"
     )
     schedule: LiveScheduleResponse
     last_zep_event_at: datetime | None = Field(description="이 기수의 마지막 ZEP 로그 반영 시각")
     hrd_fetched_at: datetime | None = Field(description="오늘 HRD-Net 마지막 조회 시각")
+    previous_class_day: dt.date | None = Field(
+        description="직전 감시일 (확인 필요의 미퇴실 기준, 31일 안에 없으면 null)"
+    )
 
 
 class LiveWarningResponse(BaseModel):
@@ -134,11 +142,18 @@ class LiveSummaryResponse(BaseModel):
     hrd_exited: int = Field(description="HRD-Net 퇴실")
     pending_today: int = Field(description="1회 휴식 초과 경고 결정 대기 (오늘)")
     pending_past: int = Field(description="1회 휴식 초과 경고 결정 대기 (이번 달 지난 날)")
+    outing_target: int = Field(description="오늘 외출 처리 대상")
+    absence_target: int = Field(description="오늘 결석 처리 대상")
+    no_checkout: int = Field(description="직전 감시일 미퇴실")
+    needs_check: int = Field(description="확인 필요 수강생 수")
 
 
 class LiveNotesResponse(BaseModel):
     month_break_warnings: int = Field(description="이번 달 휴식 경고 수 (경고 처리한 1회 초과)")
     pending_checks: int = Field(description="경고 결정 대기 1회 휴식 초과 수 (이번 달)")
+    outing_target: bool = Field(description="오늘 외출 처리 대상 (그달 경고 2회 이상)")
+    absence_target: bool = Field(description="오늘 결석 처리 대상 (불참 ≥ 소정 절반)")
+    no_checkout: bool = Field(description="직전 감시일 미퇴실 (HRD-Net 퇴실 없음)")
     nickname_missing: bool = Field(description="ZEP 닉네임이 없음")
     duplicate_name: bool = Field(description="동명이인이라 닉네임 확인 필요")
     discord_missing: bool = Field(description="수강생 DM을 쓰는데 Discord 사용자 ID가 없음")
@@ -150,11 +165,12 @@ class LiveStudentResponse(BaseModel):
     name: str
     zep_nickname: str | None
     status: LiveStatus = Field(
-        description="현재 상태: NO_CLASS · PAUSED 일시 감시 제외 · OFF_HOURS · BEFORE_ENTRY 입실 "
+        description="현재 상태: NO_CLASS · PAUSED 일시 감시 제외 · BEFORE_ENTRY 입실 "
         "전 · READY 수강 준비 완료 · ATTENDING 수강 중 · ON_BREAK 휴식 중 · ZEP_AWAY ZEP 중도 퇴실 "
-        "· ABSENT 미입실 · HRD_NOT_ENTERED HRD-Net 미입실(ZEP 입실 완료, 수업 중) · LUNCH 점심 · "
+        "· ABSENT 미입실(종료 뒤엔 ZEP·HRD 입실 모두 없음) · "
+        "HRD_NOT_ENTERED HRD-Net 미입실(ZEP 입실 완료, 수업 중) · LUNCH 점심 · "
         "CHECKED_OUT 퇴실 · NOT_CHECKED_OUT 퇴실 전 · "
-        "HRD_ABSENT 결석(종료까지 HRD-Net 입실 없음) · NO_PARTICIPATION 종일 미참여. "
+        "HRD_ABSENT 결석(종료까지 HRD-Net 입실 없음). "
         "HRD_* 는 HRD 훈련생 ID가 있고 오늘 HRD를 받은 수강생만(T72)"
     )
     status_since: datetime | None
@@ -169,6 +185,10 @@ class LiveStudentResponse(BaseModel):
     break_minutes: int = Field(description="오늘 휴식 분 (퇴장·카메라 OFF, 수업 시간 안)")
     break_limit_minutes: int = Field(description="오늘 1일 휴식 제한 분 (HRD QR 입실 기준)")
     break_since: datetime | None = Field(description="진행 중 휴식 시작")
+    non_participation_minutes: int = Field(description="오늘 불참 분 (1일 휴식 제한을 넘은 휴식)")
+    needs_check: bool = Field(
+        description="확인 필요 (경고 결정 대기·외출 처리 대상·결석 처리 대상·직전 감시일 미퇴실)"
+    )
     notes: LiveNotesResponse
     paused_from: date | None
     paused_until: date | None
@@ -195,9 +215,14 @@ class LiveStudentResponse(BaseModel):
             break_minutes=s.break_minutes,
             break_limit_minutes=s.break_limit_minutes,
             break_since=s.break_since,
+            non_participation_minutes=s.non_participation_minutes,
+            needs_check=s.needs_check,
             notes=LiveNotesResponse(
                 month_break_warnings=s.month_warnings,
                 pending_checks=s.pending_today + s.pending_past,
+                outing_target=s.outing_target,
+                absence_target=s.absence_target,
+                no_checkout=s.no_checkout,
                 nickname_missing=not link.zep_nickname,
                 duplicate_name=s.duplicate_name,
                 discord_missing=s.discord_required and not link.discord_user_id,
@@ -229,6 +254,7 @@ class AttendanceLiveResponse(BaseModel):
                 schedule=LiveScheduleResponse.of(t.schedule),
                 last_zep_event_at=t.last_zep_event_at,
                 hrd_fetched_at=t.hrd_fetched_at,
+                previous_class_day=t.previous_day,
             ),
             warnings=[LiveWarningResponse(code=w.code, message=w.message) for w in view.warnings],
             summary=LiveSummaryResponse(
@@ -242,6 +268,10 @@ class AttendanceLiveResponse(BaseModel):
                 hrd_exited=m.hrd_exited,
                 pending_today=m.pending_today,
                 pending_past=m.pending_past,
+                outing_target=m.outing_target,
+                absence_target=m.absence_target,
+                no_checkout=m.no_checkout,
+                needs_check=m.needs_check,
             ),
             students=[LiveStudentResponse.of(s) for s in view.students],
         )
