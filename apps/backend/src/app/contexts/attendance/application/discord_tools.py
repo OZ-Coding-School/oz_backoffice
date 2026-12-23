@@ -2,9 +2,9 @@
 
 - 기수 디스코드 서버 멤버: 수강생 패널에서 Discord ID를 고를 때 쓴다.
   이미 연결된 수강생을 함께 준다.
-- 시험 DM: **요청한 운영진 본인의 Discord ID로만** 보낸다. 문구는 고른 수강생 이름(없으면 운영진
-  이름)을 넣은 연결 확인 문구에 `[시험]`을 붙인다. 출결 DM 문구는 재설계 R-3에서 다시 만든다(T84 ③).
-- Discord가 console이면 멤버는 빈 목록이고, 시험 DM은 보내지 않고 `sent=False`로 문구만 돌려준다.
+- 시험 DM은 종류별 문구로 바꿔 `notice_previews`로 옮겼다(T91).
+  DM 실패 변환(`dm_failed`)은 함께 쓴다.
+- Discord가 console이면 멤버는 빈 목록이다.
 """
 
 import uuid
@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.contexts.attendance.application.roster import RosterDirectory
-from app.contexts.attendance.application.settings_service import AlertStaffMember
 from app.contexts.attendance.domain.messaging import DiscordDirectory, MessagingError
 from app.contexts.attendance.domain.repositories import AttendanceSettingsRepository
 from app.shared.errors import (
@@ -21,9 +20,6 @@ from app.shared.errors import (
     ServiceUnavailableError,
 )
 
-TEST_PREFIX = "[시험] "
-TEST_BODY = "{name}님, 출결 알림 디스코드 DM 연결을 확인하는 메시지입니다."
-
 
 class DiscordAccess(Protocol):
     """`AttendanceConnectionService`가 구현한다."""
@@ -31,11 +27,7 @@ class DiscordAccess(Protocol):
     def discord_for_use(self) -> DiscordDirectory | None: ...
 
 
-class StaffLookup(Protocol):
-    async def staff_member(self, user_id: uuid.UUID) -> AlertStaffMember | None: ...
-
-
-class DiscordToolsDirectory(RosterDirectory, StaffLookup, Protocol): ...
+class DiscordToolsDirectory(RosterDirectory, Protocol): ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,12 +37,6 @@ class GuildMember:
     username: str
     student_id: uuid.UUID | None
     student_name: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class TestMessage:
-    sent: bool
-    content: str
 
 
 class AttendanceDiscordService:
@@ -101,37 +87,6 @@ class AttendanceDiscordService:
             key=lambda m: (m.name, m.id),
         )
 
-    async def send_test(
-        self,
-        cohort_id: uuid.UUID,
-        *,
-        student_id: uuid.UUID | None,
-        actor_id: uuid.UUID,
-    ) -> TestMessage:
-        if await self._directory.cohort(cohort_id) is None:
-            raise NotFoundError("기수를 찾을 수 없습니다.", code="cohort_not_found")
-        staff = await self._directory.staff_member(actor_id)
-        if staff is None or not staff.discord_user_id:
-            raise BusinessRuleViolation(
-                "내 디스코드 ID가 없습니다. 직원 정보에 디스코드 ID를 먼저 넣어 주세요.",
-                code="staff_discord_id_missing",
-            )
-        name = staff.name
-        if student_id is not None:
-            students = {s.student_id: s for s in await self._directory.roster(cohort_id)}
-            if student_id not in students:
-                raise NotFoundError("수강생을 찾을 수 없습니다.", code="student_not_found")
-            name = students[student_id].name
-        content = TEST_PREFIX + TEST_BODY.format(name=name)
-        discord = self._access.discord_for_use()
-        if discord is None:
-            return TestMessage(sent=False, content=content)
-        try:
-            await discord.send_direct_message(staff.discord_user_id, content)
-        except MessagingError as e:
-            raise _dm_failed(e.reason) from e
-        return TestMessage(sent=True, content=content)
-
     async def _guild_id(self, cohort_id: uuid.UUID) -> str:
         cohort = await self._directory.cohort(cohort_id)
         if cohort is None:
@@ -143,7 +98,7 @@ class AttendanceDiscordService:
         return cohort.discord_guild_id
 
 
-def _dm_failed(reason: str) -> Exception:
+def dm_failed(reason: str) -> Exception:
     if reason == "dm_blocked":
         return BusinessRuleViolation(
             "디스코드 DM을 받을 수 없는 계정입니다. 봇과 같은 서버에 있고 "

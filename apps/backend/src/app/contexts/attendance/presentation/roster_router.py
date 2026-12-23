@@ -5,8 +5,6 @@ PUT /admin/cohorts/{cohort_id}/attendance/roster/{student_id}    ZEP 닉네임·
                                                                  (roster.manage)
 GET  /admin/cohorts/{cohort_id}/attendance/discord/members        기수 디스코드 서버 멤버
                                                                  (roster.read, AT-4b)
-POST /admin/cohorts/{cohort_id}/attendance/discord/test           시험 DM — 운영진 본인에게만
-                                                                 (roster.manage, T31)
 POST /admin/cohorts/{cohort_id}/attendance/hrd/sync               날짜별 HRD 다시 동기화
                                                                  (monitor.manage, T49)
 """
@@ -273,38 +271,6 @@ async def get_discord_members(
             for m in members
         ]
     )
-
-
-class AttendanceDiscordTestRequest(BaseModel):
-    student_id: uuid.UUID | None = Field(
-        default=None, description="문구의 `{이름}`에 넣을 수강생 (없으면 운영진 이름)"
-    )
-
-
-class AttendanceDiscordTestResponse(BaseModel):
-    sent: bool = Field(description="실제로 보냈는지 (Discord가 console이면 false)")
-    content: str = Field(description="보낸 문구")
-
-
-@router.post(
-    "/cohorts/{cohort_id}/attendance/discord/test",
-    response_model=AttendanceDiscordTestResponse,
-)
-async def send_discord_test(
-    cohort_id: uuid.UUID,
-    body: AttendanceDiscordTestRequest,
-    admin: RosterManager,
-    service: DiscordDep,
-) -> AttendanceDiscordTestResponse:
-    """연결 확인 문구를 **요청한 운영진 본인**에게 `[시험]` DM으로 보낸다(T31, 출결 DM 문구는
-    재설계 R-3에서 다시 만든다). 직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`,
-    DM이 막혔으면 422 `discord_dm_blocked`."""
-    result = await service.send_test(
-        cohort_id,
-        student_id=body.student_id,
-        actor_id=admin.id,
-    )
-    return AttendanceDiscordTestResponse(sent=result.sent, content=result.content)
 
 
 # ---------------------------------------------------------------- HRD 다시 동기화 (AT-8b, T49)

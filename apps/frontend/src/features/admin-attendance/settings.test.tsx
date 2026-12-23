@@ -146,7 +146,7 @@ function mockApi(opts: { settings?: AttendanceSettings; access?: StaffAccess; pu
     ),
     http.post(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/discord/test"), async ({ request }) => {
       calls.push({ method: "POST", path: "test-dm", body: await request.json() });
-      return HttpResponse.json({ sent: false, content: "[시험] …" });
+      return HttpResponse.json({ sent: false, content: "## [테스트] …" });
     }),
   );
   return calls;
@@ -265,14 +265,14 @@ describe("출결 > 출결 설정 (FA-1)", () => {
     expect(screen.getByRole("button", { name: /ZEP 로그 채널/ })).toBeEnabled();
   });
 
-  it("시험 DM은 연결 확인 문구로 보내고, 디스코드 발송이 꺼져 있으면 알린다", async () => {
+  it("시험 DM은 QR 미스캔 예시로 보내고, 디스코드 발송이 꺼져 있으면 알린다", async () => {
     const calls = mockApi();
     const user = userEvent.setup();
     renderRoute("/admin/attendance/settings?cohort=c8");
 
     await user.click(await screen.findByRole("button", { name: "보내기" }));
     expect(await screen.findByText("디스코드 발송이 꺼져 있어 보내지 않았어요")).toBeInTheDocument();
-    expect(calls.find((c) => c.path === "test-dm")?.body).toEqual({});
+    expect(calls.find((c) => c.path === "test-dm")?.body).toEqual({ kind: "QR_MISSING" });
   });
 
   it("변경 이력은 패널로 연다", async () => {

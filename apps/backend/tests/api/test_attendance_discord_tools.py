@@ -1,6 +1,5 @@
 """출결 수강생 디스코드 도구 API (AT-4b, decisions T10·T31)."""
 
-import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -126,33 +125,3 @@ async def test_members(client: AsyncClient, settings: Settings, discord: FakeDis
     assert res.status_code == 422
     assert res.json()["error"]["code"] == "discord_guild_not_linked"
     assert (await client.get(f"{base(unlinked)}/members", headers=reader)).status_code == 403
-
-
-async def test_send_test(client: AsyncClient, settings: Settings, discord: FakeDiscord) -> None:
-    cohort = await guild_cohort()
-    student = make_student(cohort_id=cohort.id, name="홍길동")
-    await TortoiseStudentRepository().add(student)
-    codes = {"attendance.roster.read", "attendance.roster.manage"}
-    manager = await staff(settings, codes, cohort, discord_id=STAFF_DISCORD)
-    url = f"{base(cohort)}/test"
-
-    res = await client.post(url, json={"student_id": str(student.id)}, headers=manager)
-    assert res.status_code == 200, res.text
-    assert res.json()["sent"] is True
-    assert discord.sent == [(STAFF_DISCORD, res.json()["content"])]
-    assert res.json()["content"] == (
-        "[시험] 홍길동님, 출결 알림 디스코드 DM 연결을 확인하는 메시지입니다."
-    )
-    mine = await client.post(url, json={}, headers=manager)  # 수강생을 고르지 않으면 내 이름
-    assert mine.status_code == 200
-    assert "홍길동" not in mine.json()["content"]
-    missing = await client.post(url, json={"student_id": str(uuid.uuid4())}, headers=manager)
-    assert missing.status_code == 404
-
-    no_id = await staff(settings, codes, cohort)
-    res = await client.post(url, json={}, headers=no_id)
-    assert res.status_code == 422
-    assert res.json()["error"]["code"] == "staff_discord_id_missing"
-
-    reader = await staff(settings, {"attendance.roster.read"}, cohort)
-    assert (await client.post(url, json={}, headers=reader)).status_code == 403

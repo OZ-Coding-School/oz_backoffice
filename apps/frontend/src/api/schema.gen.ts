@@ -3952,28 +3952,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/cohorts/{cohort_id}/attendance/discord/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send Discord Test
-         * @description 연결 확인 문구를 **요청한 운영진 본인**에게 `[시험]` DM으로 보낸다(T31, 출결 DM 문구는
-         *     재설계 R-3에서 다시 만든다). 직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`,
-         *     DM이 막혔으면 422 `discord_dm_blocked`.
-         */
-        post: operations["send_discord_test_api_v1_admin_cohorts__cohort_id__attendance_discord_test_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/cohorts/{cohort_id}/attendance/hrd/sync": {
         parameters: {
             query?: never;
@@ -3991,6 +3969,72 @@ export interface paths {
          *     호출이 실패하면 503 `hrd_unavailable`.
          */
         post: operations["resync_hrd_attendance_api_v1_admin_cohorts__cohort_id__attendance_hrd_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/notice-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Notice Previews
+         * @description 실제 발송 코드에 예시 값(수강생 '김오즈', 오늘 날짜, 저장된 설정 — 없으면 기본값)을 넣은
+         *     알림·DM 문구. Slack은 실제처럼 담당자를 태그하고 링크는 출결 실시간 현황이다(T91 ②).
+         */
+        get: operations["get_notice_previews_api_v1_admin_cohorts__cohort_id__attendance_notice_previews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/slack/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Slack Test
+         * @description 그 종류의 예시 알림을 과정 알림 채널로 보낸다(T91 ③). 제목 앞 `[테스트]`, 태그 없음,
+         *     [제재 없음]·[경고 처리]는 눌러도 처리하지 않고 [상세 보기]는 출결 실시간 현황으로 간다.
+         *     과정 알림 채널이 없으면 422 `attendance_slack_channel_missing`, 봇이 채널에 없으면 422
+         *     `slack_bot_not_in_channel`, Slack 설정이 없으면 503 `slack_not_configured`.
+         */
+        post: operations["send_slack_test_api_v1_admin_cohorts__cohort_id__attendance_slack_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/discord/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Discord Test
+         * @description 그 종류의 예시 DM에 `[테스트]`를 붙여 **요청한 운영진 본인**에게 보낸다(T91 ④).
+         *     직원 디스코드 ID가 없으면 422 `staff_discord_id_missing`, DM이 막혔으면 422
+         *     `discord_dm_blocked`.
+         */
+        post: operations["send_discord_test_api_v1_admin_cohorts__cohort_id__attendance_discord_test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6114,27 +6158,6 @@ export interface components {
              * @description 실패 사유 (예: http_401)
              */
             error?: string | null;
-        };
-        /** AttendanceDiscordTestRequest */
-        AttendanceDiscordTestRequest: {
-            /**
-             * Student Id
-             * @description 문구의 `{이름}`에 넣을 수강생 (없으면 운영진 이름)
-             */
-            student_id?: string | null;
-        };
-        /** AttendanceDiscordTestResponse */
-        AttendanceDiscordTestResponse: {
-            /**
-             * Sent
-             * @description 실제로 보냈는지 (Discord가 console이면 false)
-             */
-            sent: boolean;
-            /**
-             * Content
-             * @description 보낸 문구
-             */
-            content: string;
         };
         /** AttendanceFieldChangeResponse */
         AttendanceFieldChangeResponse: {
@@ -9825,6 +9848,23 @@ export interface components {
             /** Default */
             default?: string | null;
         };
+        /** DiscordTestRequest */
+        DiscordTestRequest: {
+            kind: components["schemas"]["DmKind"];
+        };
+        /** DiscordTestResponse */
+        DiscordTestResponse: {
+            /**
+             * Sent
+             * @description 실제로 보냈는지 (Discord가 console이면 false)
+             */
+            sent: boolean;
+            /**
+             * Content
+             * @description 보낸 문구
+             */
+            content: string;
+        };
         /**
          * DisplayNamePreference
          * @description 수강생에게 보일 이름 (A22). NICKNAME은 닉네임이 있을 때만 고를 수 있다.
@@ -9837,6 +9877,17 @@ export interface components {
          * @enum {string}
          */
         DmKind: "QR_MISSING" | "ZEP_ABSENT" | "CAMERA_OFF" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "BREAK_REMAINING" | "BREAK_OVERUSE" | "ABSENCE_TARGET" | "WARNING_CONFIRMED" | "OUTING_TARGET" | "NO_CHECKOUT";
+        /** DmNoticePreviewResponse */
+        DmNoticePreviewResponse: {
+            kind: components["schemas"]["DmKind"];
+            /** Label */
+            label: string;
+            /**
+             * Content
+             * @description Discord 마크다운 문구 (`##` 제목, `-#` 작은 글씨)
+             */
+            content: string;
+        };
         /** EmailCodeRequest */
         EmailCodeRequest: {
             /** Email */
@@ -11954,6 +12005,26 @@ export interface components {
             /** Updated At */
             updated_at: string | null;
         };
+        /** NoticePreviewsResponse */
+        NoticePreviewsResponse: {
+            /**
+             * Slack
+             * @description Slack 6종 (종류 순서)
+             */
+            slack: components["schemas"]["SlackNoticePreviewResponse"][];
+            /**
+             * Dm
+             * @description DM 11종 (종류 순서)
+             */
+            dm: components["schemas"]["DmNoticePreviewResponse"][];
+            /**
+             * Mention Names
+             * @description 블록의 `<@멤버 ID>` 태그 → 직원 이름 (알림 담당 조교·매니저)
+             */
+            mention_names: {
+                [key: string]: string;
+            };
+        };
         /**
          * NoticeResponse
          * @description 멘토링 안내의 안내 정보 (A128). 화면이 카드로 그린다 (F112).
@@ -13380,6 +13451,49 @@ export interface components {
             errors?: {
                 [key: string]: string;
             } | null;
+        };
+        /** SlackNoticePreviewResponse */
+        SlackNoticePreviewResponse: {
+            kind: components["schemas"]["SlackAlertKind"];
+            /**
+             * Label
+             * @description 종류 이름 (설정 화면 표시)
+             */
+            label: string;
+            /**
+             * Text
+             * @description 알림 대체 글
+             */
+            text: string;
+            /**
+             * Blocks
+             * @description Slack 블록 (section·actions·context). mrkdwn 문법 그대로
+             */
+            blocks: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Color
+             * @description 왼쪽 색 띠 (#RRGGBB)
+             */
+            color: string | null;
+        };
+        /** SlackTestRequest */
+        SlackTestRequest: {
+            kind: components["schemas"]["SlackAlertKind"];
+        };
+        /** SlackTestResponse */
+        SlackTestResponse: {
+            /**
+             * Sent
+             * @description 실제로 보냈는지 (Slack이 console이면 false)
+             */
+            sent: boolean;
+            /**
+             * Channel Id
+             * @description 보낸 과정 알림 채널
+             */
+            channel_id: string;
         };
         /** StaffAccessResponse */
         StaffAccessResponse: {
@@ -22747,41 +22861,6 @@ export interface operations {
             };
         };
     };
-    send_discord_test_api_v1_admin_cohorts__cohort_id__attendance_discord_test_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                cohort_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AttendanceDiscordTestRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AttendanceDiscordTestResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     resync_hrd_attendance_api_v1_admin_cohorts__cohort_id__attendance_hrd_sync_post: {
         parameters: {
             query?: never;
@@ -22804,6 +22883,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HrdSyncResultResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_notice_previews_api_v1_admin_cohorts__cohort_id__attendance_notice_previews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticePreviewsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_slack_test_api_v1_admin_cohorts__cohort_id__attendance_slack_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlackTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackTestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_discord_test_api_v1_admin_cohorts__cohort_id__attendance_discord_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordTestResponse"];
                 };
             };
             /** @description Validation Error */

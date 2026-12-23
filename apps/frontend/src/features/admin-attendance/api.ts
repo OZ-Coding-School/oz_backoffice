@@ -161,14 +161,14 @@ export function useCreateChannel(cohortId: string) {
   });
 }
 
-/** 시험 DM: 연결 확인 문구를 요청한 운영진 본인에게 (T31, 출결 알림 문구는 R-3) */
+/** 시험 DM: 종류별 예시 문구를 요청한 운영진 본인에게 `[테스트]`로 (T91) */
 export function useSendTestDm(cohortId: string) {
   return useMutation({
     mutationFn: () =>
       unwrap(
         api.POST("/api/v1/admin/cohorts/{cohort_id}/attendance/discord/test", {
           params: { path: { cohort_id: cohortId } },
-          body: {},
+          body: { kind: "QR_MISSING" },
         }),
       ),
   });

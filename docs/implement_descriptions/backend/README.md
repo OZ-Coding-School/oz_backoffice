@@ -224,3 +224,4 @@
 | 220 | [출결 재설계 R-4: 종료 요약·09:00 미퇴실 공유·미퇴실 자동 결석 DM](220_attendance_redesign_r4_summary.md) | 완료 (#370) |
 | 221 | [출결 재설계 R-5a: 설정 하루 흐름 보완·이전 기수 설정 복사](221_attendance_redesign_r5a_settings.md) | 완료 (#371) |
 | 222 | [출결 재설계 R-5b: 실시간 현황·수강생 상세 보완과 날짜 메모](222_attendance_redesign_r5b_live_notes.md) | 완료 (#372) |
+| 223 | [출결 재설계 R-5c: 알림 종류별 미리보기·시험 발송](223_attendance_redesign_r5c_notice_previews.md) | 완료 (#373) |

@@ -62,7 +62,7 @@ const HELP = {
   dailyBreak: "소정 훈련 시간에 맞춰 규정대로 계산돼요. 지각한 날은 입실 완료 뒤 시간으로 다시 계산해요.",
   closedDays: "수업 요일이어도 휴강일에는 출결을 기록하거나 알리지 않아요.",
   staff: "담당 배정에서 정해져요. Slack 멤버 ID가 없는 사람은 알림에서 태그하지 못해요.",
-  testDm: "디스코드 DM 연결을 확인하는 문구를 내 디스코드 DM으로 보내요.",
+  testDm: "QR 미스캔 안내 예시를 내 디스코드 DM으로 보내요.",
 };
 
 /** 출결 설정 (FA-1, Figma `출결 설정 (FA-1 2차 초안)`, T19·T45·T58·T65·F169) */
@@ -98,7 +98,7 @@ export function SettingsPage({
         settings={data}
         canManage={can("attendance.settings.manage")}
         canManageBootcamp={!!access.data && managesBootcamp(access.data, data.bootcamp_id)}
-        canTestDm={can("attendance.roster.manage")}
+        canTestDm={can("attendance.settings.manage")}
         onOpenChanges={() => onChangesOpen(true)}
       />
       <ChangesSheet cohortId={cohortId} title={title} open={changesOpen} onClose={() => onChangesOpen(false)} />
