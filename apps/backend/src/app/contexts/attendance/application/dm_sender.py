@@ -3,8 +3,10 @@
 매분 발송 작업과 ZEP 로그 수신 직후에 돈다. 여러 곳에서 함께 돌아도 한 건은 한 곳만 잡는다.
 1. 오늘 히스토리 중 DM 종류가 있는 것을 큐에 넣기 (수강생 DM과 그 종류를 켠 기수만)
    1회 초과를 [경고 처리]한 휴식은 '경고 부여 확정' DM이 하나 더 들어간다(R-3b, T88).
+   미퇴실 DM은 HRD 5분 조회의 하루 마감이 다음 감시일 09:00으로 넣는다(R-4, T89).
 2. 보낼 때가 된 DM을 한 건씩 잡아 그날 기록으로 고정 문구의 값을 채워 보낸다.
-   보내지 않는 경우: DM(그 종류)을 껐음·날이 지남·근거 히스토리가 없음 → 취소,
+   보내지 않는 경우: DM(그 종류)을 껐음·날이 지남·근거 히스토리가 없음 → 취소
+   (미퇴실 DM은 날 대신 마지막 시각(09:00 + 30분)이 지났으면 취소),
    수강생 Discord ID가 없음 → 실패(기록만, T58 ⑩).
 3. Discord가 console이면 보내지 않고 로그만 남기고 보낸 것으로 기록한다. 보낸 DM은 문구를 남긴다.
 
@@ -24,7 +26,12 @@ from app.contexts.attendance.domain.delivery import (
     SendOutcome,
     failure_outcome,
 )
-from app.contexts.attendance.domain.enums import DeliveryStatus, DmKind, WarningDecision
+from app.contexts.attendance.domain.enums import (
+    DeliveryStatus,
+    DmKind,
+    HistoryType,
+    WarningDecision,
+)
 from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.messaging import DiscordDirectory, MessagingError
 from app.contexts.attendance.domain.notices import WARNING_COUNTED_DMS, dm_kind, render_dm
@@ -135,7 +142,10 @@ class StudentDmSender:
         settings = await self._settings.get_by_cohort(job.cohort_id)
         if settings is None or not settings.dm_on(kind):
             return _cancel("dm_off")
-        if history.attend_date < business_date(self._clock.now()):
+        if kind is DmKind.NO_CHECKOUT:
+            if job.until is None or self._clock.now() > job.until:
+                return _cancel("too_late")
+        elif history.attend_date < business_date(self._clock.now()):
             return _cancel("day_passed")
         student = students.get(job.student_id)
         if student is None:
@@ -151,6 +161,8 @@ class StudentDmSender:
 
 def _kind(job: DmJob, history: HistoryRecord) -> DmKind | None:
     """큐에 넣을 때 정한 종류. 경고 부여 확정은 그 휴식이 경고 처리일 때만 (T88)."""
+    if job.notice == DmKind.NO_CHECKOUT:
+        return DmKind.NO_CHECKOUT if history.type is HistoryType.NO_CHECKOUT else None
     if job.notice == DmKind.WARNING_CONFIRMED:
         interval = history.interval
         warned = interval is not None and interval.warning_decision is WarningDecision.WARNED

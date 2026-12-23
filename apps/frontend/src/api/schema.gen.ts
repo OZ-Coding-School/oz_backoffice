@@ -9607,10 +9607,10 @@ export interface components {
         DisplayNamePreference: "NAME" | "NICKNAME";
         /**
          * DmKind
-         * @description 수강생 Discord DM 종류 (재설계 문서 7·8·15~18번, T87 ①·T88 ⑤). 기수 설정에서 끈다.
+         * @description 수강생 Discord DM 종류 (재설계 문서 7·8·15~18·21번, T87 ①·T88 ⑤·T89 ①). 기수별로 끈다.
          * @enum {string}
          */
-        DmKind: "QR_MISSING" | "ZEP_ABSENT" | "CAMERA_OFF" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "BREAK_REMAINING" | "BREAK_OVERUSE" | "ABSENCE_TARGET" | "WARNING_CONFIRMED" | "OUTING_TARGET";
+        DmKind: "QR_MISSING" | "ZEP_ABSENT" | "CAMERA_OFF" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "BREAK_REMAINING" | "BREAK_OVERUSE" | "ABSENCE_TARGET" | "WARNING_CONFIRMED" | "OUTING_TARGET" | "NO_CHECKOUT";
         /** EmailCodeRequest */
         EmailCodeRequest: {
             /** Email */
@@ -13067,10 +13067,10 @@ export interface components {
         };
         /**
          * SlackAlertKind
-         * @description 운영진 Slack 즉시 알림 종류 (재설계 문서 15~18번, T87 ①). 기수 설정에서 종류별로 끈다.
+         * @description 운영진 Slack 알림 종류 (재설계 문서 15~19·21번, T87 ①·T89 ①). 기수 설정에서 끈다.
          * @enum {string}
          */
-        SlackAlertKind: "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "NON_PARTICIPATION" | "ABSENCE_TARGET";
+        SlackAlertKind: "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "NON_PARTICIPATION" | "ABSENCE_TARGET" | "END_SUMMARY" | "NO_CHECKOUT_SHARE";
         /** SlackEventAck */
         SlackEventAck: {
             /**

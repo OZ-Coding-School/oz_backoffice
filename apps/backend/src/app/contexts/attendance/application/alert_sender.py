@@ -6,6 +6,9 @@
 3. 보낼 때가 된 알림을 한 건씩 잡아 보낸다. 그사이 알림(그 종류)을 껐으면 취소, 날이 지났으면
    취소, 과정 알림 채널이 없으면 실패.
 4. 고치기 예약이 있는 보낸 메시지를 한 건씩 잡아 지금 상태로 다시 그린다 (T58 ④, R-3b 버튼).
+5. 기수 × 날짜 요약(종료 요약·미퇴실 공유, R-4)을 한 건씩 잡아 그 시점 값으로 보낸다. 그 종류를
+   껐으면 취소, 마지막 시각(보낼 시각 + 30분)이 지났으면 취소, 대상이 없어진 미퇴실 공유는 취소.
+   보낸 요약은 고치지 않는다(T89 ④).
 
 08:00 아침 요약은 없앴다(T81 ⑧, R-1). 수강생 DM은 `dm_sender.StudentDmSender`.
 """
@@ -16,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from app.contexts.attendance.application.notice_loader import load_values
-from app.contexts.attendance.application.roster import RosterStudent
+from app.contexts.attendance.application.roster import RosterStudent, build_entries
 from app.contexts.attendance.application.settings_service import (
     AlertStaff,
     AlertStaffMember,
@@ -32,7 +35,9 @@ from app.contexts.attendance.domain.alerts import (
 from app.contexts.attendance.domain.delivery import (
     BATCH_SIZE,
     AlertJob,
+    SendJob,
     SendOutcome,
+    SummaryJob,
     UpdateJob,
     failure_outcome,
     update_retry,
@@ -45,8 +50,18 @@ from app.contexts.attendance.domain.repositories import (
     AttendanceSettingsRepository,
     DeliveryStore,
     HistoryStore,
+    SummaryQueue,
+    SummaryStore,
 )
 from app.contexts.attendance.domain.settings import AttendanceSettings
+from app.contexts.attendance.domain.summaries import (
+    SUMMARY_KINDS,
+    SummaryStudent,
+    render_end_summary,
+    render_no_checkout_share,
+    student_day_url,
+    summary_name,
+)
 from app.core.clock import Clock
 from app.shared.time import business_date
 
@@ -99,6 +114,7 @@ class _CohortInfo:
     assistant_slack_ids: tuple[str, ...]
     manager_slack_ids: tuple[str, ...]
     names: dict[uuid.UUID, str]
+    labels: dict[uuid.UUID, str]  # 요약에 쓰는 이름 (동명이인 구분자 포함)
 
 
 class AlertSender:
@@ -112,7 +128,12 @@ class AlertSender:
         poster: SlackPoster,
         clock: Clock,
         frontend_base_url: str,
+        summary_queue: SummaryQueue | None = None,
+        summary_store: SummaryStore | None = None,
     ) -> None:
+        """`summary_queue`·`summary_store`가 있으면 기수 × 날짜 요약도 보낸다 (R-4)."""
+        self._summary_queue = summary_queue
+        self._summary_store = summary_store
         self._deliveries = deliveries
         self._histories = histories
         self._settings = settings
@@ -140,11 +161,19 @@ class AlertSender:
                 summary.updated += 1
             else:
                 summary.update_failed += 1
+        if self._summary_queue is not None and self._summary_store is not None:
+            for _ in range(BATCH_SIZE):
+                summary_job = await self._summary_queue.claim_summary(self._clock.now())
+                if summary_job is None:
+                    break
+                summary.count(await self._send_summary(summary_job, self._summary_store, cache))
         return summary
 
     async def _info(self, cohort_id: uuid.UUID, cache: dict[uuid.UUID, _CohortInfo]) -> _CohortInfo:
         if cohort_id not in cache:
             staff = await self._directory.alert_staff(cohort_id)
+            roster = await self._directory.roster(cohort_id)
+            entries = build_entries(roster, business_date(self._clock.now()))
             cache[cohort_id] = _CohortInfo(
                 settings=await self._settings.get_by_cohort(cohort_id),
                 cohort=await self._directory.cohort(cohort_id),
@@ -154,7 +183,13 @@ class AlertSender:
                 manager_slack_ids=tuple(
                     m.slack_member_id for m in staff.managers if m.slack_member_id
                 ),
-                names={s.student_id: s.name for s in await self._directory.roster(cohort_id)},
+                names={s.student_id: s.name for s in roster},
+                labels={
+                    e.student.student_id: summary_name(
+                        e.student.name, e.duplicate_name, e.student.link.zep_nickname
+                    )
+                    for e in entries
+                },
             )
         return cache[cohort_id]
 
@@ -218,7 +253,67 @@ class AlertSender:
         history, kind, channel_id = target
         return await self._post(job, channel_id, await self._message(history, kind, info))
 
-    async def _post(self, job: AlertJob, channel_id: str, message: SlackMessage) -> DeliveryStatus:
+    async def _send_summary(
+        self, job: SummaryJob, store: SummaryStore, cache: dict[uuid.UUID, _CohortInfo]
+    ) -> DeliveryStatus:
+        info = await self._info(job.cohort_id, cache)
+        target = await self._summary_message(job, store, info)
+        if isinstance(target, SendOutcome):
+            await self._deliveries.finish_alert(
+                job, target, channel_id=None, ts=None, now=self._clock.now()
+            )
+            return target.status
+        channel_id, message = target
+        return await self._post(job, channel_id, message)
+
+    async def _summary_message(
+        self, job: SummaryJob, store: SummaryStore, info: _CohortInfo
+    ) -> tuple[str, SlackMessage] | SendOutcome:
+        """보낼 (채널, 메시지), 보내지 않으면 그 결과."""
+        kind = SlackAlertKind(job.notice) if job.notice in SlackAlertKind else None
+        if kind is None or kind not in SUMMARY_KINDS:
+            return SendOutcome(DeliveryStatus.CANCELLED, "not_alert")
+        if info.settings is None or not info.settings.slack_alert_on(kind):
+            return SendOutcome(DeliveryStatus.CANCELLED, "alerts_off")
+        now = self._clock.now()
+        if now > job.until:
+            return SendOutcome(DeliveryStatus.CANCELLED, "too_late")
+        channel_id = info.cohort.slack_channel_id if info.cohort else None
+        if not channel_id:
+            return SendOutcome(DeliveryStatus.FAILED, "no_channel")
+        tags = tuple(dict.fromkeys([*info.assistant_slack_ids, *info.manager_slack_ids]))
+        label = cohort_label(info.cohort)
+
+        def student(student_id: uuid.UUID) -> SummaryStudent:
+            name = info.labels.get(student_id) or info.names.get(student_id, "(이름 없음)")
+            url = student_day_url(self._frontend, job.cohort_id, student_id, job.day)
+            return SummaryStudent(name=name, url=url)
+
+        if kind is SlackAlertKind.END_SUMMARY:
+            data = await store.end_summary(job.cohort_id, job.day)
+            ids = (
+                {r.student_id for r in data.outing}
+                | {r.student_id for r in data.absence}
+                | {r.student_id for r in data.pending}
+            )
+            message = render_end_summary(
+                cohort=label,
+                day=job.day,
+                data=data,
+                students={sid: student(sid) for sid in ids},
+                tags=tags,
+            )
+            return channel_id, message
+        student_ids = await store.history_students(job.cohort_id, job.history_ids)
+        if not student_ids:
+            return SendOutcome(DeliveryStatus.CANCELLED, "no_targets")
+        students = sorted((student(sid) for sid in student_ids), key=lambda s: s.name)
+        message = render_no_checkout_share(
+            cohort=label, today=business_date(now), students=students, tags=tags
+        )
+        return channel_id, message
+
+    async def _post(self, job: SendJob, channel_id: str, message: SlackMessage) -> DeliveryStatus:
         try:
             posted = await self._poster.post(
                 channel_id, message.text, message.blocks, message.color

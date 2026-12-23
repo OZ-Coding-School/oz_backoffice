@@ -1,6 +1,7 @@
 """출결 Slack 알림 발송 서비스 (AT-13a·재설계 R-3a, decisions T21·T58·T86·T87)."""
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -20,6 +21,7 @@ from app.contexts.attendance.domain.delivery import (
     RETRY_AFTER,
     AlertJob,
     SendOutcome,
+    SummaryJob,
     UpdateJob,
 )
 from app.contexts.attendance.domain.enums import (
@@ -33,6 +35,7 @@ from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.messaging import MessagingError, PostedMessage
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import IntervalRow
+from app.contexts.attendance.domain.summaries import EndSummaryData, OutingRow
 from app.core.clock import FixedClock
 from app.shared.time import KST
 from tests.fakes.attendance import FakeDeliveries
@@ -393,3 +396,164 @@ async def test_decided_over_limit_is_drawn_done_with_decider() -> None:
     assert lines[0].startswith("✅ *1회 휴식 제한 초과 알림*")
     assert lines[-2:] == ["• 처리: 경고 처리", "• 처리일시: 12.10 14:00 (<@U7>)"]
     assert world.poster.colors == [DONE_COLOR]
+
+
+# ---------------------------------------------------------------- 기수 × 날짜 요약 (R-4, T89)
+
+
+@dataclass
+class FakeSummaryQueue:
+    jobs: list[SummaryJob] = field(default_factory=list)
+
+    async def enqueue_end_summary(
+        self, cohort_id: uuid.UUID, day: date, *, due_at: datetime, until: datetime, now: datetime
+    ) -> bool:
+        return False
+
+    async def enqueue_no_checkout(
+        self, cohort_id: uuid.UUID, day: date, *, due_at: datetime, until: datetime, now: datetime
+    ) -> int:
+        return 0
+
+    async def claim_summary(self, now: datetime) -> SummaryJob | None:
+        return self.jobs.pop(0) if self.jobs else None
+
+
+@dataclass
+class FakeSummaryStore:
+    data: EndSummaryData = field(default_factory=EndSummaryData)
+    students: list[uuid.UUID] = field(default_factory=list)
+
+    async def end_summary(self, cohort_id: uuid.UUID, day: date) -> EndSummaryData:
+        return self.data
+
+    async def history_students(
+        self, cohort_id: uuid.UUID, history_ids: Sequence[uuid.UUID]
+    ) -> list[uuid.UUID]:
+        return self.students
+
+
+def summary_job(
+    kind: SlackAlertKind, *, until: datetime = NOW + timedelta(minutes=30)
+) -> SummaryJob:
+    return SummaryJob(
+        id=f"s-{kind}",
+        cohort_id=COHORT,
+        notice=kind.value,
+        day=DAY,
+        until=until,
+        history_ids=(uuid.uuid4(),),
+        attempts=1,
+        claimed_at=NOW,
+    )
+
+
+def summary_sender(world: World, queue: FakeSummaryQueue, store: FakeSummaryStore) -> AlertSender:
+    return AlertSender(
+        deliveries=world.deliveries,
+        histories=world.histories,  # type: ignore[arg-type]  # 쓰는 메서드만 구현
+        settings=world.settings,  # type: ignore[arg-type]  # 쓰는 메서드만 구현
+        directory=world.directory,
+        poster=world.poster,
+        clock=world.clock,
+        frontend_base_url="https://bo.example/",
+        summary_queue=queue,
+        summary_store=store,
+    )
+
+
+async def test_end_summary_tags_assistants_and_managers() -> None:
+    world = World()
+    store = FakeSummaryStore(
+        EndSummaryData(
+            outing=(OutingRow(student_id=STUDENT, over_limit_count=1, monthly_warnings=2),)
+        )
+    )
+    queue = FakeSummaryQueue([summary_job(SlackAlertKind.END_SUMMARY)])
+    summary = await summary_sender(world, queue, store).run()
+    assert summary.results == {"SENT": 1}
+    ((channel, _, blocks),) = world.poster.posts
+    lines = blocks[0]["text"]["text"].split("\n")
+    assert channel == "C-ALERT"
+    assert lines[0] == "📋 *AI 개발 7기 2026.12.10(목) 출결 특이사항 정리*  <@U1> <@U9>"
+    assert lines[2] == (
+        f"  • <https://bo.example/admin/attendance/students/{STUDENT}"
+        f"?cohort={COHORT}&date=2026-12-10|홍길동>"
+    )
+    assert world.poster.colors == [PENDING_COLOR]
+    assert world.deliveries.finished == [
+        ("s-END_SUMMARY", SendOutcome(DeliveryStatus.SENT), "C-ALERT", "1765.1")
+    ]
+
+
+async def test_empty_end_summary_is_still_sent() -> None:
+    world = World()
+    queue = FakeSummaryQueue([summary_job(SlackAlertKind.END_SUMMARY)])
+    await summary_sender(world, queue, FakeSummaryStore()).run()
+    ((_, _, blocks),) = world.poster.posts
+    assert blocks[0]["text"]["text"].endswith("\n• 특이사항 없음")
+    assert world.poster.colors == [DONE_COLOR]
+
+
+async def test_no_checkout_share_uses_duplicate_name_suffix() -> None:
+    world = World()
+    other = uuid.uuid4()
+    world.directory = DuplicateDirectory(other=other)
+    queue = FakeSummaryQueue([summary_job(SlackAlertKind.NO_CHECKOUT_SHARE)])
+    await summary_sender(world, queue, FakeSummaryStore(students=[other, STUDENT])).run()
+    ((_, _, blocks),) = world.poster.posts
+    lines = blocks[0]["text"]["text"].split("\n")
+    assert lines[0] == "📋 *AI 개발 7기 2026.12.10(목) 미퇴실자 공유*  <@U1> <@U9>"
+    assert [line.rsplit("|", 1)[1] for line in lines[1:]] == ["홍길동A>", "홍길동B>"]
+
+
+@dataclass
+class DuplicateDirectory(FakeDirectory):
+    other: uuid.UUID = field(default_factory=uuid.uuid4)
+
+    async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]:
+        return [
+            RosterStudent(
+                STUDENT, "홍길동", "IN_PROGRESS", RosterLink(zep_nickname="AIG_07_홍길동A")
+            ),
+            RosterStudent(
+                self.other, "홍길동", "IN_PROGRESS", RosterLink(zep_nickname="AIG_07_홍길동B")
+            ),
+        ]
+
+
+@pytest.mark.parametrize(
+    ("setup", "expected"),
+    [
+        ("alerts_off", SendOutcome(DeliveryStatus.CANCELLED, "alerts_off")),
+        ("kind_off", SendOutcome(DeliveryStatus.CANCELLED, "alerts_off")),
+        ("too_late", SendOutcome(DeliveryStatus.CANCELLED, "too_late")),
+        ("no_channel", SendOutcome(DeliveryStatus.FAILED, "no_channel")),
+        ("no_targets", SendOutcome(DeliveryStatus.CANCELLED, "no_targets")),
+        ("not_summary", SendOutcome(DeliveryStatus.CANCELLED, "not_alert")),
+    ],
+)
+async def test_summary_not_sent(setup: str, expected: SendOutcome) -> None:
+    world = World()
+    kind = SlackAlertKind.NO_CHECKOUT_SHARE
+    until = NOW + timedelta(minutes=30)
+    store = FakeSummaryStore(students=[STUDENT])
+    match setup:
+        case "alerts_off":
+            world.settings.value = AttendanceSettings(cohort_id=COHORT)
+        case "kind_off":
+            world.settings.value = AttendanceSettings(
+                cohort_id=COHORT, slack_alerts_enabled=True, slack_alert_kinds_off=(kind,)
+            )
+        case "too_late":
+            until = NOW - timedelta(seconds=1)
+        case "no_channel":
+            world.directory.channel = None
+        case "no_targets":
+            store.students = []
+        case "not_summary":
+            kind = SlackAlertKind.BREAK_OVER_LIMIT
+    job = summary_job(kind, until=until)
+    await summary_sender(world, FakeSummaryQueue([job]), store).run()
+    assert world.poster.posts == []
+    assert world.deliveries.finished == [(job.id, expected, None, None)]

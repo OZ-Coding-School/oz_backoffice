@@ -4,8 +4,11 @@
 - 결과는 잡을 때 남긴 표시(보낼 때는 `sending_at`, 고칠 때는 `update_due_at`)가 그대로일 때만
   기록한다. 그사이 다른 곳이 바꿨으면(새 고치기 예약 등) 덮어쓰지 않는다.
 - 상태 이력은 행의 `transitions` 배열에 덧붙인다.
+- 기수 × 날짜 요약(종료 요약·미퇴실 공유)과 미퇴실 DM은 보낼 시각과 마지막 시각(`until`)을
+  정해 넣는다(R-4, T89).
 """
 
+import json
 import uuid
 from collections.abc import Sequence
 from datetime import date, datetime
@@ -21,6 +24,7 @@ from app.contexts.attendance.domain.delivery import (
     DmJob,
     SendJob,
     SendOutcome,
+    SummaryJob,
     UpdateJob,
 )
 from app.contexts.attendance.domain.enums import (
@@ -31,6 +35,7 @@ from app.contexts.attendance.domain.enums import (
     SlackAlertKind,
 )
 from app.contexts.attendance.domain.notices import DM_TYPES, NOTICE_END_REASONS, SLACK_ALERT_TYPES
+from app.contexts.attendance.domain.summaries import summary_delivery_id
 from app.contexts.attendance.infrastructure.messaging import CONSOLE_TS
 from app.contexts.attendance.infrastructure.models import AttendanceDeliveryModel
 
@@ -129,8 +134,71 @@ RETURNING d.id, d.cohort_id, d.history_id, d.attempts, d.sending_at
 
 _CLAIM_DM = _CLAIM_ALERT.replace("kind = 'HISTORY_ALERT'", "kind = 'STUDENT_DM'").replace(
     "d.history_id, d.attempts",
-    "d.history_id, d.student_id, d.message->>'notice' AS notice, d.attempts",
+    "d.history_id, d.student_id, d.message->>'notice' AS notice,"
+    " d.message->>'until' AS until, d.attempts",
 )
+
+_CLAIM_SUMMARY = _CLAIM_ALERT.replace("kind = 'HISTORY_ALERT'", "kind = 'DAILY_SUMMARY'").replace(
+    "d.history_id, d.attempts", "d.message, d.attempts"
+)
+
+# 기수 × 날짜 요약 한 건 ($1 id, $2 기수, $3 종류, $4 보낼 시각, $5 문구 값, $6 상태 이력 시각,
+# $7 만든 시각)
+_ENQUEUE_SUMMARY = """
+INSERT INTO attendance_deliveries
+    (id, cohort_id, kind, channel, delivery_revision, message, status, due_at,
+     attempts, transitions, update_attempts, manual_retries, created_at)
+SELECT $1, s.cohort_id, 'DAILY_SUMMARY', 'SLACK', s.delivery_revision, $5::jsonb, 'PENDING',
+       $4, 0, jsonb_build_array(jsonb_build_object('at', $6::text, 'status', 'PENDING')),
+       0, 0, $7
+FROM attendance_settings s
+WHERE s.cohort_id = $2 AND s.slack_alerts_enabled
+  AND NOT ($3::text = ANY(s.slack_alert_kinds_off::text[]))
+ON CONFLICT (id) DO NOTHING
+RETURNING id
+"""
+
+# 미퇴실 공유: 아직 보내지 않았으면 대상 목록을 지금 미퇴실 전부로 고친다
+# ($7 날짜, $8 만든 시각, 나머지는 위와 같음)
+_ENQUEUE_NO_CHECKOUT_SHARE = """
+INSERT INTO attendance_deliveries
+    (id, cohort_id, kind, channel, delivery_revision, message, status, due_at,
+     attempts, transitions, update_attempts, manual_retries, created_at)
+SELECT $1, s.cohort_id, 'DAILY_SUMMARY', 'SLACK', s.delivery_revision,
+       $5::jsonb || jsonb_build_object('history_ids', x.ids), 'PENDING',
+       $4, 0, jsonb_build_array(jsonb_build_object('at', $6::text, 'status', 'PENDING')),
+       0, 0, $8
+FROM attendance_settings s
+CROSS JOIN (
+    SELECT jsonb_agg(h.id::text ORDER BY h.id) AS ids
+    FROM attendance_histories h
+    WHERE h.cohort_id = $2 AND h.attend_date = $7 AND h.type = 'NO_CHECKOUT'
+) x
+WHERE s.cohort_id = $2 AND s.slack_alerts_enabled AND x.ids IS NOT NULL
+  AND NOT ($3::text = ANY(s.slack_alert_kinds_off::text[]))
+ON CONFLICT (id) DO UPDATE SET message = EXCLUDED.message
+    WHERE attendance_deliveries.status = 'PENDING'
+RETURNING id
+"""
+
+# 미퇴실 DM: 히스토리마다 한 번 ($1 기수, $2 날짜, $3 보낼 시각, $4 마지막 시각, $5 이력 시각,
+# $6 만든 시각)
+_ENQUEUE_NO_CHECKOUT_DMS = """
+INSERT INTO attendance_deliveries
+    (id, cohort_id, kind, channel, history_id, student_id, delivery_revision, message, status,
+     due_at, attempts, transitions, update_attempts, manual_retries, created_at)
+SELECT encode(sha256(convert_to('STUDENT_DM:' || h.id::text || ':DISCORD', 'UTF8')), 'hex'),
+       h.cohort_id, 'STUDENT_DM', 'DISCORD', h.id, h.student_id, s.delivery_revision,
+       jsonb_build_object('notice', 'NO_CHECKOUT', 'until', $4::text), 'PENDING',
+       $3, 0, jsonb_build_array(jsonb_build_object('at', $5::text, 'status', 'PENDING')),
+       0, 0, $6
+FROM attendance_histories h
+JOIN attendance_settings s ON s.cohort_id = h.cohort_id AND s.student_dm_enabled
+    AND NOT ('NO_CHECKOUT' = ANY(s.dm_kinds_off::text[]))
+WHERE h.cohort_id = $1 AND h.attend_date = $2 AND h.type = 'NO_CHECKOUT'
+ON CONFLICT (id) DO NOTHING
+RETURNING id
+"""
 
 _RECORD_DM = """
 UPDATE attendance_deliveries
@@ -223,6 +291,69 @@ class TortoiseDeliveryStore:
             attempts=row["attempts"],
             claimed_at=row["sending_at"],
             notice=row["notice"],
+            until=datetime.fromisoformat(row["until"]) if row["until"] else None,
+        )
+
+    async def enqueue_end_summary(
+        self, cohort_id: uuid.UUID, day: date, *, due_at: datetime, until: datetime, now: datetime
+    ) -> bool:
+        kind = SlackAlertKind.END_SUMMARY
+        message = {"notice": kind.value, "day": day.isoformat(), "until": until.isoformat()}
+        rows = await _query(
+            _ENQUEUE_SUMMARY,
+            [
+                summary_delivery_id(kind, cohort_id, day),
+                cohort_id,
+                kind.value,
+                due_at,
+                json.dumps(message),
+                now.isoformat(),
+                now,
+            ],
+        )
+        return bool(rows)
+
+    async def enqueue_no_checkout(
+        self, cohort_id: uuid.UUID, day: date, *, due_at: datetime, until: datetime, now: datetime
+    ) -> int:
+        dms = await _query(
+            _ENQUEUE_NO_CHECKOUT_DMS,
+            [cohort_id, day, due_at, until.isoformat(), now.isoformat(), now],
+        )
+        kind = SlackAlertKind.NO_CHECKOUT_SHARE
+        message = {"notice": kind.value, "day": day.isoformat(), "until": until.isoformat()}
+        await _query(
+            _ENQUEUE_NO_CHECKOUT_SHARE,
+            [
+                summary_delivery_id(kind, cohort_id, day),
+                cohort_id,
+                kind.value,
+                due_at,
+                json.dumps(message),
+                now.isoformat(),
+                day,
+                now,
+            ],
+        )
+        return len(dms)
+
+    async def claim_summary(self, now: datetime) -> SummaryJob | None:
+        rows = await _query(_CLAIM_SUMMARY, [now, now + SEND_LEASE, now.isoformat()])
+        if not rows:
+            return None
+        row = rows[0]
+        message = row["message"]
+        if isinstance(message, str):
+            message = json.loads(message)
+        return SummaryJob(
+            id=row["id"],
+            cohort_id=row["cohort_id"],
+            notice=message["notice"],
+            day=date.fromisoformat(message["day"]),
+            until=datetime.fromisoformat(message["until"]),
+            history_ids=tuple(uuid.UUID(i) for i in message.get("history_ids", [])),
+            attempts=row["attempts"],
+            claimed_at=row["sending_at"],
         )
 
     async def record_dm(self, job: DmJob, content: str) -> None:

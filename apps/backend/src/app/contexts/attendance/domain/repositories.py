@@ -10,6 +10,7 @@ from app.contexts.attendance.domain.delivery import (
     DmJob,
     SendJob,
     SendOutcome,
+    SummaryJob,
     UpdateJob,
 )
 from app.contexts.attendance.domain.enums import HistoryGroup, HistoryType, WarningDecision
@@ -24,6 +25,7 @@ from app.contexts.attendance.domain.state import (
     IntervalRow,
     Presence,
 )
+from app.contexts.attendance.domain.summaries import EndSummaryData
 from app.contexts.attendance.domain.warning import WarningTarget
 
 
@@ -162,6 +164,43 @@ class DeliveryStore(Protocol):
         self, job: UpdateJob, *, error: str | None, retry_at: datetime | None
     ) -> None:
         """성공이면 예약을 지우고, 실패면 다음 시각(없으면 포기). 그사이 새 예약이 있으면 둔다."""
+        ...
+
+
+class SummaryQueue(Protocol):
+    """기수 × 날짜 Slack 요약과 미퇴실 DM 발송 큐 (R-4, T89). `DeliveryStore`와 같은 테이블."""
+
+    async def enqueue_end_summary(
+        self, cohort_id: uuid.UUID, day: date, *, due_at: datetime, until: datetime, now: datetime
+    ) -> bool:
+        """종료 요약을 넣는다 (Slack 알림과 그 종류가 켜진 기수만, 이미 있으면 건너뜀)."""
+        ...
+
+    async def enqueue_no_checkout(
+        self, cohort_id: uuid.UUID, day: date, *, due_at: datetime, until: datetime, now: datetime
+    ) -> int:
+        """그날 미퇴실 히스토리의 수강생 DM과 미퇴실 공유를 넣는다 (켜진 것만).
+
+        DM은 히스토리마다 한 번, 공유는 기수 × 날짜 하나이고 아직 보내지 않았으면 대상 목록을
+        지금 미퇴실 전부로 고친다. 새로 넣은 DM 수."""
+        ...
+
+    async def claim_summary(self, now: datetime) -> SummaryJob | None:
+        """보낼 때가 된 요약 한 건을 잡는다 (SENDING, 시도 + 1, lease)."""
+        ...
+
+
+class SummaryStore(Protocol):
+    """요약에 넣을 값 (R-4)."""
+
+    async def end_summary(self, cohort_id: uuid.UUID, day: date) -> EndSummaryData:
+        """그날 외출 처리 대상 · 결석 처리 대상 · 경고 처리 대기 (월 경고 수는 그날이 있는 달)."""
+        ...
+
+    async def history_students(
+        self, cohort_id: uuid.UUID, history_ids: Sequence[uuid.UUID]
+    ) -> list[uuid.UUID]:
+        """히스토리들의 수강생 (지워진 히스토리는 빠진다)."""
         ...
 
 

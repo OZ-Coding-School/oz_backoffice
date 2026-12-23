@@ -31,6 +31,12 @@ from app.contexts.attendance.domain.state import (
     SlackRef,
     break_calc,
 )
+from app.contexts.attendance.domain.summaries import (
+    AbsenceRow,
+    EndSummaryData,
+    OutingRow,
+    PendingRow,
+)
 from app.contexts.attendance.domain.warning import WarningTarget
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
@@ -660,6 +666,72 @@ class TortoiseWarningStore:
             attendance_break_id__in=ids, type=HistoryType.BREAK_OVER_LIMIT
         ).values_list("id", flat=True)
         return cast(list[uuid.UUID], found)
+
+
+_OUTING_ROWS = """
+SELECT h.student_id,
+       (SELECT count(*) FROM attendance_breaks b
+        WHERE b.student_id = h.student_id AND b.attend_date = h.attend_date
+          AND b.over_limit_at IS NOT NULL) AS over_limit_count,
+       (SELECT count(*) FROM attendance_breaks b
+        WHERE b.student_id = h.student_id AND b.attend_date >= $3 AND b.attend_date < $4
+          AND b.warning_decision = 'WARNED') AS monthly_warnings
+FROM attendance_histories h
+WHERE h.cohort_id = $1 AND h.attend_date = $2 AND h.type = 'OUTING_TARGET'
+ORDER BY h.occurred_at, h.id
+"""
+
+_ABSENCE_ROWS = """
+SELECT h.student_id, COALESCE(d.break_minutes, 0) AS total_break,
+       COALESCE(d.non_participation_minutes, 0) AS non_participation
+FROM attendance_histories h
+LEFT JOIN attendance_days d ON d.student_id = h.student_id AND d.attend_date = h.attend_date
+WHERE h.cohort_id = $1 AND h.attend_date = $2 AND h.type = 'ABSENCE_TARGET'
+ORDER BY h.occurred_at, h.id
+"""
+
+
+class TortoiseSummaryStore:
+    """종료 요약·미퇴실 공유에 넣을 값 (R-4, T89)."""
+
+    async def end_summary(self, cohort_id: uuid.UUID, day: date) -> EndSummaryData:
+        first = day.replace(day=1)
+        db = _db()
+        outing = await db.execute_query_dict(
+            _OUTING_ROWS, [cohort_id, day, first, _next_month(first)]
+        )
+        absence = await db.execute_query_dict(_ABSENCE_ROWS, [cohort_id, day])
+        pending = await AttendanceBreakModel.filter(
+            cohort_id=cohort_id, attend_date=day, warning_decision=WarningDecision.PENDING
+        ).order_by("started_at", "id")
+        return EndSummaryData(
+            outing=tuple(
+                OutingRow(r["student_id"], r["over_limit_count"], r["monthly_warnings"])
+                for r in outing
+            ),
+            absence=tuple(
+                AbsenceRow(r["student_id"], r["total_break"], r["non_participation"])
+                for r in absence
+            ),
+            pending=tuple(
+                PendingRow(
+                    student_id=r.student_id,  # type: ignore[attr-defined]  # FK의 _id 칸
+                    break_start=r.started_at,
+                    minutes=r.minutes,
+                )
+                for r in pending
+            ),
+        )
+
+    async def history_students(
+        self, cohort_id: uuid.UUID, history_ids: Sequence[uuid.UUID]
+    ) -> list[uuid.UUID]:
+        if not history_ids:
+            return []
+        rows = await AttendanceHistoryModel.filter(
+            cohort_id=cohort_id, id__in=list(history_ids)
+        ).values_list("student_id", flat=True)
+        return list(dict.fromkeys(cast(list[uuid.UUID], rows)))
 
 
 def _next_month(first: date) -> date:

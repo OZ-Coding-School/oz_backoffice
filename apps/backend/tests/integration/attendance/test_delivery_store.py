@@ -5,6 +5,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from tortoise.exceptions import IntegrityError
 
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.attendance.domain.alerts import alert_delivery_id
@@ -12,10 +13,13 @@ from app.contexts.attendance.domain.delivery import RETRY_AFTER, SEND_LEASE, Sen
 from app.contexts.attendance.domain.enums import (
     BreakEndReason,
     BreakKind,
+    DeliveryChannel,
     DeliveryKind,
     DeliveryStatus,
     HistoryType,
+    SlackAlertKind,
 )
+from app.contexts.attendance.domain.summaries import summary_delivery_id
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
@@ -387,3 +391,112 @@ async def test_console_messages_are_not_updated() -> None:
     row = await AttendanceDeliveryModel.get(id=delivery_id)
     assert row.update_due_at is None
     assert await STORE.claim_update(NOW) is None
+
+
+# -------------------------------------------- 기수 × 날짜 요약·미퇴실 DM (R-4, T89)
+
+DUE = NOW + timedelta(hours=5)  # 19:00 KST
+UNTIL = DUE + timedelta(minutes=30)
+
+
+async def test_enqueue_end_summary_once_per_cohort_day() -> None:
+    owner = await _owner()
+    off = await _owner(alerts=False)
+    kind_off = await _owner(alerts_off=("END_SUMMARY",))
+    args = {"due_at": DUE, "until": UNTIL, "now": NOW}
+    assert await STORE.enqueue_end_summary(owner[0], DAY, **args) is True
+    assert await STORE.enqueue_end_summary(owner[0], DAY, **args) is False  # 이미 있음
+    assert await STORE.enqueue_end_summary(off[0], DAY, **args) is False
+    assert await STORE.enqueue_end_summary(kind_off[0], DAY, **args) is False
+    row = await AttendanceDeliveryModel.get(
+        id=summary_delivery_id(SlackAlertKind.END_SUMMARY, owner[0], DAY)
+    )
+    assert (row.kind, row.channel, row.status, row.history_id) == (  # type: ignore[attr-defined]
+        DeliveryKind.DAILY_SUMMARY,
+        DeliveryChannel.SLACK,
+        DeliveryStatus.PENDING,
+        None,
+    )
+    assert row.message == {"notice": "END_SUMMARY", "day": "2026-12-10", "until": UNTIL.isoformat()}
+
+    assert await STORE.claim_summary(NOW) is None  # 보낼 때가 아직 아님
+    job = await STORE.claim_summary(DUE)
+    assert job is not None
+    assert (job.cohort_id, job.notice, job.day, job.until, job.history_ids) == (
+        owner[0],
+        "END_SUMMARY",
+        DAY,
+        UNTIL,
+        (),
+    )
+    assert await STORE.claim_alert(DUE) is None  # 즉시 알림과 따로 잡는다
+    assert await STORE.claim_dm(DUE) is None
+
+
+async def test_enqueue_no_checkout_dms_and_share() -> None:
+    owner = await _owner()
+    first = await _history(owner, HistoryType.NO_CHECKOUT)
+    await _history(owner, HistoryType.QR_MISSING)
+    await _history(owner, HistoryType.NO_CHECKOUT, day=DAY - timedelta(days=1))  # 다른 날
+    args = {"due_at": DUE, "until": UNTIL, "now": NOW}
+    assert await STORE.enqueue_no_checkout(owner[0], DAY, **args) == 1
+    assert await STORE.enqueue_no_checkout(owner[0], DAY, **args) == 0  # 히스토리마다 한 번
+
+    dm = await AttendanceDeliveryModel.get(kind=DeliveryKind.STUDENT_DM, history_id=first)
+    assert dm.message == {"notice": "NO_CHECKOUT", "until": UNTIL.isoformat()}
+    assert dm.due_at == DUE
+    share_id = summary_delivery_id(SlackAlertKind.NO_CHECKOUT_SHARE, owner[0], DAY)
+    share = await AttendanceDeliveryModel.get(id=share_id)
+    assert share.message["history_ids"] == [str(first)]
+
+    # 아직 보내지 않은 공유는 지금 미퇴실 전부로 고친다
+    other = make_student(cohort_id=owner[0])
+    await TortoiseStudentRepository().add(other)
+    second = await _history((owner[0], other.id), HistoryType.NO_CHECKOUT)
+    assert await STORE.enqueue_no_checkout(owner[0], DAY, **args) == 1
+    share = await AttendanceDeliveryModel.get(id=share_id)
+    assert sorted(share.message["history_ids"]) == sorted([str(first), str(second)])
+
+    dm_job = await STORE.claim_dm(DUE)
+    assert dm_job is not None
+    assert (dm_job.notice, dm_job.until) == ("NO_CHECKOUT", UNTIL)
+    job = await STORE.claim_summary(DUE)
+    assert job is not None
+    assert set(job.history_ids) == {first, second}
+
+    # 보내는 중(PENDING 아님)이면 공유 대상은 그대로
+    third_student = make_student(cohort_id=owner[0])
+    await TortoiseStudentRepository().add(third_student)
+    await _history((owner[0], third_student.id), HistoryType.NO_CHECKOUT)
+    await STORE.enqueue_no_checkout(owner[0], DAY, **args)
+    share = await AttendanceDeliveryModel.get(id=share_id)
+    assert len(share.message["history_ids"]) == 2
+
+
+async def test_enqueue_no_checkout_follows_switches() -> None:
+    args = {"due_at": DUE, "until": UNTIL, "now": NOW}
+    dm_off = await _owner(dms_off=("NO_CHECKOUT",))
+    await _history(dm_off, HistoryType.NO_CHECKOUT)
+    assert await STORE.enqueue_no_checkout(dm_off[0], DAY, **args) == 0
+    assert await AttendanceDeliveryModel.filter(kind=DeliveryKind.DAILY_SUMMARY).count() == 1
+
+    share_off = await _owner(alerts_off=("NO_CHECKOUT_SHARE",), dms=False)
+    await _history(share_off, HistoryType.NO_CHECKOUT)
+    assert await STORE.enqueue_no_checkout(share_off[0], DAY, **args) == 0
+    assert await AttendanceDeliveryModel.filter(kind=DeliveryKind.DAILY_SUMMARY).count() == 1
+
+
+async def test_summary_delivery_needs_slack_without_history() -> None:
+    owner = await _owner()
+    history_id = await _history(owner)
+    with pytest.raises(IntegrityError):
+        await AttendanceDeliveryModel.create(
+            id="x" * 64,
+            cohort_id=owner[0],
+            kind=DeliveryKind.DAILY_SUMMARY,
+            channel=DeliveryChannel.SLACK,
+            history_id=history_id,
+            delivery_revision=1,
+            message={},
+            due_at=NOW,
+        )

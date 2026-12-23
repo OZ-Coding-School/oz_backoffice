@@ -29,6 +29,8 @@ SLACK_ALERT_LABELS: dict[str, str] = {
     SlackAlertKind.DAILY_BREAK_OVER: "1일 휴식 제한 초과",
     SlackAlertKind.NON_PARTICIPATION: "훈련 불참 발생",
     SlackAlertKind.ABSENCE_TARGET: "결석 처리 대상",
+    SlackAlertKind.END_SUMMARY: "종료 요약",
+    SlackAlertKind.NO_CHECKOUT_SHARE: "미퇴실 공유",
 }
 DM_LABELS: dict[str, str] = {
     DmKind.QR_MISSING: "QR 미스캔",
@@ -41,6 +43,7 @@ DM_LABELS: dict[str, str] = {
     DmKind.ABSENCE_TARGET: "결석 처리 예정",
     DmKind.WARNING_CONFIRMED: "경고 부여 확정",
     DmKind.OUTING_TARGET: "외출 처리 예정",
+    DmKind.NO_CHECKOUT: "미퇴실 자동 결석 안내",
 }
 
 # 히스토리 유형이 곧 종류인 것 (이름이 같다)
@@ -381,6 +384,20 @@ def _outing_target(name: str, v: NoticeValues) -> str:
     return _dm("출결 정정 처리 예정 안내", v, body, notes)
 
 
+def _no_checkout(name: str, v: NoticeValues) -> str:
+    """미퇴실 날(`v.day`) 다음 감시일 09:00에 보낸다 (재설계 문서 21번, T89 ⑥)."""
+    body = [
+        f"{name} 님, {day_label(v.day)}에 HRD-Net 앱에서 퇴실 QR 스캔을 하지않아 HRD-Net "
+        "출결행정시스템 규정상 자동으로 결석처리 되었습니다.",
+        "해당 사항과 관련하여 도움이 필요하신 경우 운영진에게 면담 요청해주세요.",
+    ]
+    notes = (
+        "-# - HRD-Net 앱 퇴실 QR을 스캔하지 않은 경우 HRD-Net 출결행정시스템 규정상 자동으로 "
+        "해당일은 결석처리됩니다.",
+    )
+    return _dm("HRD-Net 앱 퇴실 QR 스캔 미이행으로 인한 자동 결석 처리 안내", v, body, notes)
+
+
 _DM_RENDERERS = {
     DmKind.QR_MISSING: _qr_missing,
     DmKind.ZEP_ABSENT: _zep_absent,
@@ -392,6 +409,7 @@ _DM_RENDERERS = {
     DmKind.ABSENCE_TARGET: _absence_target,
     DmKind.WARNING_CONFIRMED: _warning_confirmed,
     DmKind.OUTING_TARGET: _outing_target,
+    DmKind.NO_CHECKOUT: _no_checkout,
 }
 
 

@@ -7,6 +7,9 @@
 - 하루 마감(AT-11, T55): 받은 날이 이미 지난 날이면(0시 ~ 0시 10분의 전날 조회, 06:00 재조회,
   지난 날 다시 동기화) 받은 뒤 이어서 그날 감시 대상 수강생의 미퇴실 히스토리를 만든다.
   이미 있는 것은 그대로 두고 새로 생긴 것만 더한다.
+- 미퇴실 공유·DM(R-4, T89 ③⑥): 0시 ~ 0시 10분 전날 조회(5분 조회)의 하루 마감 뒤에만 그날
+  미퇴실을 발송 큐에 넣는다. 보낼 때는 다음 감시일 09:00, 30분 안에만. 06:00 재조회·다시
+  동기화로 생긴 미퇴실은 넣지 않는다.
 - 휴식 계산(T84 ②): 오늘 HRD 입실 QR이 새로 오거나 바뀐 수강생은 다음 확인 시각을 지금으로
   당겨 1분 작업이 휴식 계산을 다시 하게 한다.
 
@@ -23,16 +26,23 @@ from datetime import date, datetime, timedelta
 from typing import Protocol
 
 from app.contexts.attendance.application.roster import RosterStudent, build_entries
+from app.contexts.attendance.domain.delivery import SEND_WINDOW
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues, poll_dates
 from app.contexts.attendance.domain.judgement import DayFacts, closing_histories
 from app.contexts.attendance.domain.repositories import (
     AttendanceRecordStore,
     AttendanceSettingsRepository,
     DayHistoryStore,
+    SummaryQueue,
 )
-from app.contexts.attendance.domain.schedule import DaySchedule, is_monitoring_day
+from app.contexts.attendance.domain.schedule import (
+    DaySchedule,
+    is_monitoring_day,
+    next_monitoring_day,
+)
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import HistoryDraft
+from app.contexts.attendance.domain.summaries import no_checkout_send_at
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.core.clock import Clock
 from app.core.uow import UnitOfWork
@@ -108,8 +118,11 @@ class HrdAttendanceSyncService:
         clock: Clock,
         uow: UnitOfWork,
         wake: HrdWake | None = None,
+        summaries: SummaryQueue | None = None,
     ) -> None:
+        """`summaries`가 있으면 5분 조회의 하루 마감 뒤 미퇴실 공유·DM을 큐에 넣는다."""
         self._wake = wake
+        self._summaries = summaries
         self._directory = directory
         self._settings = settings
         self._store = store
@@ -218,6 +231,8 @@ class HrdAttendanceSyncService:
             if day < today:
                 closed = await self._close_day(cohort_id, day, students)
                 result = dataclasses.replace(result, closed=closed)
+                if not recheck:
+                    await self._enqueue_no_checkout(cohort_id, day)
             results.append(result)
         return results
 
@@ -292,6 +307,27 @@ class HrdAttendanceSyncService:
             updated=len(changed),
             unlinked=unlinked,
         )
+
+    async def _enqueue_no_checkout(self, cohort_id: uuid.UUID, day: date) -> None:
+        """그날 미퇴실을 다음 감시일 09:00 미퇴실 공유·DM으로 넣는다 (T89 ③⑥)."""
+        if self._summaries is None:
+            return
+        settings = await self._cohort_settings(cohort_id)
+        holidays = await self._directory.public_holidays(
+            day + timedelta(days=1), day + timedelta(days=31)
+        )
+        send_day = next_monitoring_day(settings, day, holidays)
+        if send_day is None:
+            return
+        due_at = no_checkout_send_at(send_day)
+        async with self._uow:
+            await self._summaries.enqueue_no_checkout(
+                cohort_id,
+                day,
+                due_at=due_at,
+                until=due_at + SEND_WINDOW,
+                now=self._clock.now(),
+            )
 
     async def _cohort_settings(self, cohort_id: uuid.UUID) -> AttendanceSettings:
         """감시 설정이 아직 없는 기수는 기본 일정(T45)으로 본다."""

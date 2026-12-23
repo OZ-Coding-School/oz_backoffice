@@ -370,3 +370,23 @@ def test_outing_target_text_matches_document() -> None:
         "",
     ]
     assert len(lines) == 9
+
+
+def test_no_checkout_text_matches_document() -> None:
+    """재설계 문서 21번 (T89): 미퇴실 날짜를 본문에 쓴다."""
+    text = render_dm(
+        DmKind.NO_CHECKOUT, "홍길동", values(history(HistoryType.NO_CHECKOUT, at=kst(23, 59)))
+    )
+    assert text == (
+        "## [오즈코딩스쿨 2026.12.22(화) HRD-Net 앱 퇴실 QR 스캔 미이행으로 인한 "
+        "자동 결석 처리 안내]\n"
+        "\n"
+        "홍길동 님, 2026.12.22(화)에 HRD-Net 앱에서 퇴실 QR 스캔을 하지않아 HRD-Net "
+        "출결행정시스템 규정상 자동으로 결석처리 되었습니다.\n"
+        "해당 사항과 관련하여 도움이 필요하신 경우 운영진에게 면담 요청해주세요.\n"
+        "\n"
+        "-# - HRD-Net 앱 퇴실 QR을 스캔하지 않은 경우 HRD-Net 출결행정시스템 규정상 자동으로 "
+        "해당일은 결석처리됩니다."
+    )
+    # 즉시 DM이 아니라 09:00 큐에서만 보낸다
+    assert dm_kind(history(HistoryType.NO_CHECKOUT, at=kst(23, 59))) is None

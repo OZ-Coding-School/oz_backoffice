@@ -5,9 +5,12 @@
 - `attendance.hrd.recheck`: 매일 06:00 KST 전날을 다시 받고 이어서 하루 마감 히스토리를 만든다
   (AT-11, T55). 출결 정정 비교·30일 미반영은 출결 재설계에서 없앴다(T82 ①, R-1).
 - `attendance.tick`: 매분 감시 제외 정리, 정상 입실 마감 뒤 휴식 계산 시작, 다음 확인 시각 처리
-  (AT-11, T53 ⑥·T84), 이어서 입실 점검 두 번(QR·ZEP, R-3a). 끝나면 발송을 깨운다.
+  (AT-11, T53 ⑥·T84), 이어서 입실 점검 두 번(QR·ZEP, R-3a), 자정 자동 제재 없음(R-3b),
+  종료 요약 넣기(R-4). 끝나면 발송을 깨운다.
+- 5분 조회가 0시 ~ 0시 10분에 전날을 마감하면 미퇴실 공유·DM을 다음 감시일 09:00으로 넣는다(R-4).
 - `attendance.deliveries.send`: 매분(그리고 ZEP 수신 직후) 수강생 Discord DM과 Slack 운영진 즉시
-  알림 발송, 보낸 메시지 고치기(AT-13a·R-3a, T58·T86·T87). Discord·Slack 설정이 없으면 그쪽은
+  알림·기수 요약 발송, 보낸 메시지 고치기(AT-13a·R-3a·R-4, T58·T86·T87·T89). Discord·Slack 설정이
+  없으면 그쪽은
   건너뛴다. 08:00 아침 요약은 없앴다(T81 ⑧).
 HRD 설정이 없으면 조회는 건너뛴다. 기수마다 따로 처리하고 실패한 기수는
 로그만 남긴다(개인정보 없이 건수).
@@ -21,6 +24,7 @@ import httpx
 from app.composition.attendance_cohorts import AttendanceCohortsComposer
 from app.contexts.attendance.application.alert_sender import AlertSender
 from app.contexts.attendance.application.attendance_tick import AttendanceTickService
+from app.contexts.attendance.application.daily_summary import EndSummaryScheduler
 from app.contexts.attendance.application.dm_sender import StudentDmSender
 from app.contexts.attendance.application.entry_check import EntryCheckService
 from app.contexts.attendance.application.hrd_sync import HrdAttendanceSyncService, HrdSyncResult
@@ -37,6 +41,7 @@ from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
     TortoiseDayHistoryStore,
     TortoiseHistoryStore,
+    TortoiseSummaryStore,
     TortoiseWarningStore,
     TortoiseZepRecordStore,
 )
@@ -75,6 +80,7 @@ def _sync_service(
         clock=clock,
         uow=UnitOfWork(),
         wake=wake,
+        summaries=TortoiseDeliveryStore(),
     )
 
 
@@ -154,7 +160,25 @@ async def attendance_tick() -> None:
         )
     await _entry_checks()
     await _expire_warnings()
+    await _end_summaries()
     await send_attendance_deliveries.kiq()
+
+
+async def _end_summaries() -> None:
+    """정규 일정 종료 1분 뒤 종료 요약을 큐에 넣는다 (R-4, T89). 보내기는 발송 작업이."""
+    clock = SystemClock()
+    service = EndSummaryScheduler(
+        settings=TortoiseAttendanceSettingsRepository(),
+        directory=AttendanceCohortsComposer(
+            AuditRecorder(TortoiseAuditLogRepository(), clock), clock
+        ),
+        queue=TortoiseDeliveryStore(),
+        clock=clock,
+        uow=UnitOfWork(),
+    )
+    added = await service.run()
+    if added:
+        logger.info("출결 종료 요약: %d개 기수를 큐에 넣음", added)
 
 
 async def _expire_warnings() -> None:
@@ -264,6 +288,8 @@ async def send_attendance_deliveries() -> None:
             poster=poster,
             clock=clock,
             frontend_base_url=settings.frontend_base_url,
+            summary_queue=TortoiseDeliveryStore(),
+            summary_store=TortoiseSummaryStore(),
         )
         summary = await sender.run()
     if summary.results or summary.expired or summary.updated or summary.update_failed:

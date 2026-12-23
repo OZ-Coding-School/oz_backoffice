@@ -1049,8 +1049,8 @@ Table attendance_settings {
   cohort_id uuid [not null, unique, ref: - cohorts.id]
   slack_alerts_enabled bool [not null, default: false, note: "과정 Slack 알림 채널로 운영진 알림 (T58 ⑨)"]
   student_dm_enabled bool [not null, default: false, note: "수강생 Discord DM (고정 문구, T58 ⑧⑨·T62 ⑥)"]
-  slack_alert_kinds_off "varchar(30)[]" [not null, default: '{}', note: "끈 Slack 알림 종류 (T87). 전체 스위치가 켜져 있어도 이 종류는 보내지 않는다"]
-  dm_kinds_off "varchar(30)[]" [not null, default: '{}', note: "끈 수강생 DM 종류 (T87·T88 ⑤)"]
+  slack_alert_kinds_off "varchar(30)[]" [not null, default: '{}', note: "끈 Slack 알림 종류 (T87·T89 ①, 종료 요약·미퇴실 공유 포함). 전체 스위치가 켜져 있어도 이 종류는 보내지 않는다"]
+  dm_kinds_off "varchar(30)[]" [not null, default: '{}', note: "끈 수강생 DM 종류 (T87·T88 ⑤·T89 ①)"]
   zep_log_channel_id varchar(32) [null, note: "ZEP 로그 Slack 채널 (여러 기수가 같은 채널 가능, 수신 때 찾는 인덱스)"]
   class_days "smallint[]" [not null, default: '{1,2,3,4,5}', note: "수업 요일 (ISO 1~7)"]
   entry_minute smallint [not null, default: 600, note: "일정 시작 10:00 (T37·T45)"]
@@ -1074,8 +1074,8 @@ Table attendance_settings {
     `break_limit_minutes BETWEEN 10 AND 30` [name: "check_attendance_break_limit"]
     `cardinality(closed_days) <= 366` [name: "check_attendance_closed_days"]
     `revision >= 0 AND delivery_revision >= 0` [name: "check_attendance_revisions"]
-    `slack_alert_kinds_off <@ ARRAY['BREAK_OVER_LIMIT','DAILY_BREAK_OVER','NON_PARTICIPATION','ABSENCE_TARGET']::varchar(30)[]` [name: "check_attendance_settings_alert_kinds"]
-    `dm_kinds_off <@ ARRAY['QR_MISSING','ZEP_ABSENT','CAMERA_OFF','BREAK_OVER_LIMIT','DAILY_BREAK_OVER','BREAK_REMAINING','BREAK_OVERUSE','ABSENCE_TARGET','WARNING_CONFIRMED','OUTING_TARGET']::varchar(30)[]` [name: "check_attendance_settings_dm_kinds"]
+    `slack_alert_kinds_off <@ ARRAY['BREAK_OVER_LIMIT','DAILY_BREAK_OVER','NON_PARTICIPATION','ABSENCE_TARGET','END_SUMMARY','NO_CHECKOUT_SHARE']::varchar(30)[]` [name: "check_attendance_settings_alert_kinds"]
+    `dm_kinds_off <@ ARRAY['QR_MISSING','ZEP_ABSENT','CAMERA_OFF','BREAK_OVER_LIMIT','DAILY_BREAK_OVER','BREAK_REMAINING','BREAK_OVERUSE','ABSENCE_TARGET','WARNING_CONFIRMED','OUTING_TARGET','NO_CHECKOUT']::varchar(30)[]` [name: "check_attendance_settings_dm_kinds"]
   }
 }
 
@@ -1206,7 +1206,7 @@ Table attendance_presences {
 Table attendance_deliveries {
   note: "발송 큐 겸 이력 (원본 outbox, T58). 즉시 알림은 히스토리마다 하나. PENDING → SENDING → SENT·FAILED·UNCERTAIN·CANCELLED, UNCERTAIN은 자동 재발송하지 않는다. 기수 종료 + 90일 뒤 정리 (T6)"
 
-  id varchar(64) [pk, note: "결정적 해시 (중복 발송 방지). 즉시 알림은 sha256('HISTORY_ALERT:' || history_id || ':SLACK'), 수강생 DM은 sha256('STUDENT_DM:' || 히스토리·구간 id 또는 'NO_ENTRY:' 수강생 ':' 날짜 || ':DISCORD')"]
+  id varchar(64) [pk, note: "결정적 해시 (중복 발송 방지). 즉시 알림은 sha256('HISTORY_ALERT:' || history_id || ':SLACK'), 수강생 DM은 sha256('STUDENT_DM:' || 히스토리 id || ':DISCORD')(경고 부여 확정은 뒤에 ':WARNING_CONFIRMED'), 기수 요약은 sha256('DAILY_SUMMARY:' || 종류 || ':' || 기수 || ':' || 날짜 || ':SLACK')"]
   cohort_id uuid [not null, ref: > cohorts.id]
   kind DeliveryKind [not null]
   history_id uuid [null, ref: > attendance_histories.id, note: "즉시 알림·수강생 DM의 히스토리 (ON DELETE CASCADE)"]
@@ -1244,7 +1244,8 @@ Table attendance_deliveries {
     update_due_at
   }
   checks {
-    `kind IN ('HISTORY_ALERT', 'STUDENT_DM')` [name: "check_attendance_delivery_kind"]
+    `kind IN ('HISTORY_ALERT', 'STUDENT_DM', 'DAILY_SUMMARY')` [name: "check_attendance_delivery_kind"]
+    `kind <> 'DAILY_SUMMARY' OR (channel = 'SLACK' AND history_id IS NULL)` [name: "check_attendance_delivery_summary"]
     `(kind = 'STUDENT_DM') = (student_id IS NOT NULL) AND (kind <> 'STUDENT_DM' OR channel = 'DISCORD')` [name: "check_attendance_delivery_student"]
     `kind <> 'HISTORY_ALERT' OR history_id IS NOT NULL` [name: "check_attendance_delivery_history"]
     `update_attempts >= 0` [name: "check_attendance_delivery_update"]
@@ -1553,6 +1554,7 @@ Enum AttendanceHistoryType {
 Enum DeliveryKind {
   HISTORY_ALERT [note: "히스토리 Slack 즉시 알림 (대상 유형·문구는 R-3, T84 ③)"]
   STUDENT_DM [note: "수강생 Discord DM (문구·보내기는 R-3, T84 ③)"]
+  DAILY_SUMMARY [note: "기수 × 날짜 Slack 요약: 종료 요약·미퇴실 공유 (message.notice·day·until, 미퇴실 공유는 history_ids, R-4·T89)"]
 }
 
 Enum DeliveryChannel {

@@ -128,6 +128,8 @@ def _lines(kind: SlackAlertKind, v: NoticeValues) -> tuple[list[str], list[str]]
                 "해당 수강생은 금일 훈련 불참 시간이 일일 소정 훈련 시간의 절반을 초과하여 "
                 "100분의 50미만 출석으로 인한 결석 처리 대상입니다.",
             ]
+        case _:  # 기수 × 날짜 요약은 `summaries`가 그린다
+            return [], []
 
 
 def decided_break(context: AlertContext) -> IntervalRow | None:
