@@ -1,7 +1,7 @@
 # 226. 출결 재설계 R-6a: 입실 점검·외출 처리 예정 DM을 히스토리 없이
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #379
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7 R-6
 - 이전 기록: [225 출결 재설계 R-5e: 휴식 기록의 불참 시작·경고 순번·DM 보낸 시각](225_attendance_redesign_r5e_break_details.md)
 
