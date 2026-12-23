@@ -1,7 +1,7 @@
 # 119. 출결 재설계 FR-2a: 실시간 현황 화면
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 관련 PR: #376
 - 계획: `docs/implement_plans/attendance_frontend.md` FR-2, [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §6
 - 이전 기록: [116 출결 › 실시간 현황 (FA-3)](116_attendance_live.md), [118 FR-1 출결 설정 화면](118_attendance_fr1_settings.md)
 - 백엔드: [222 R-5b](../backend/222_attendance_redesign_r5b_live_notes.md), [224 R-5d](../backend/224_attendance_redesign_r5d_live_status.md)
