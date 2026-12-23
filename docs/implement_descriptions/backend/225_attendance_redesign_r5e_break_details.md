@@ -1,7 +1,7 @@
 # 225. 출결 재설계 R-5e: 휴식 기록의 불참 시작·경고 순번·DM 보낸 시각
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 관련 PR: #377
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §6 R-5, `attendance_backend.md` AT-15
 - 이전 기록: [224 출결 재설계 R-5d: 실시간 현황 HRD-Net 출결·ZEP 수강 상태](224_attendance_redesign_r5d_live_status.md)
 
