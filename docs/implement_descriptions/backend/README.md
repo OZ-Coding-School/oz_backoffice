@@ -225,3 +225,4 @@
 | 221 | [출결 재설계 R-5a: 설정 하루 흐름 보완·이전 기수 설정 복사](221_attendance_redesign_r5a_settings.md) | 완료 (#371) |
 | 222 | [출결 재설계 R-5b: 실시간 현황·수강생 상세 보완과 날짜 메모](222_attendance_redesign_r5b_live_notes.md) | 완료 (#372) |
 | 223 | [출결 재설계 R-5c: 알림 종류별 미리보기·시험 발송](223_attendance_redesign_r5c_notice_previews.md) | 완료 (#373) |
+| 224 | [출결 재설계 R-5d: 실시간 현황 HRD-Net 출결·ZEP 수강 상태](224_attendance_redesign_r5d_live_status.md) | PR 진행 중 |
