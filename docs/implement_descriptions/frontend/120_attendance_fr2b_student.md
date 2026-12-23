@@ -1,6 +1,6 @@
 # 120. 출결 재설계 FR-2b: 수강생 출결 상세 화면
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #378
 - 계획: `docs/implement_plans/attendance_frontend.md` FR-2, [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §6
 - 이전 기록: [117 출결 › 수강생 출결 상세 (FA-4)](117_attendance_student_detail.md), [119 FR-2a 실시간 현황 화면](119_attendance_fr2a_live.md)
@@ -65,6 +65,7 @@ FR-2는 화면별 PR 둘로 나눴다(F171). 이 PR이 FR-2b다. Figma 초안(`A
 - `typecheck`·`lint`·`format:check`·`vitest` 전체(98 파일 · 694)·`build` 통과.
 - E2E: 수강생 출결 상세(새)·실시간 현황·출결 설정 통과.
 - 개발 서버(로컬 백엔드 연결)에서 1440 라이트·다크 확인.
+- CI(Frontend Lint·Test·Build, Frontend E2E) 통과, 사용자 확인 후 병합 (2026-12-23).
 
 ## 확인용 목데이터
 
