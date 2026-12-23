@@ -1,7 +1,7 @@
 # 220. 출결 재설계 R-4: 종료 요약·09:00 미퇴실 공유·미퇴실 자동 결석 DM
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #370
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §6 R-4, `attendance_backend.md` AT-15
 - 이전 기록: [219 출결 재설계 R-3b: 1회 휴식 초과 경고 결정·경고 확정·외출 처리 대상](219_attendance_redesign_r3b_warning.md)
 
