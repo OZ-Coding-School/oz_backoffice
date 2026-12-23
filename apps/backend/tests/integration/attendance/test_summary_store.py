@@ -55,6 +55,11 @@ async def _break(
         minutes=minutes,
         over_limit_at=start + timedelta(minutes=10) if decision else None,
         warning_decision=decision,
+        decided_at=(
+            start + timedelta(minutes=minutes)
+            if decision not in (None, WarningDecision.PENDING)
+            else None
+        ),
     )
 
 
@@ -81,7 +86,6 @@ async def test_end_summary_groups() -> None:
     await _break(cohort_id, outing, hour=1, decision=WarningDecision.NO_SANCTION)
     await _break(cohort_id, outing, hour=0, day=date(2026, 12, 3), decision=WarningDecision.WARNED)
     await _break(cohort_id, outing, hour=0, day=date(2026, 11, 30), decision=WarningDecision.WARNED)
-    await _history(cohort_id, outing, HistoryType.OUTING_TARGET)
     # 결석 처리 대상: 일자 행 누계
     await AttendanceDayModel.create(
         cohort_id=cohort_id,

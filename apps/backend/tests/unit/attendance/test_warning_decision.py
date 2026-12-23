@@ -64,7 +64,6 @@ class FakeWarnings:
     decided: list[tuple[uuid.UUID, WarningDecision, str, uuid.UUID | None]] = field(
         default_factory=list
     )
-    outings: list[uuid.UUID] = field(default_factory=list)
     locked: list[uuid.UUID] = field(default_factory=list)
     expired: list[uuid.UUID] = field(default_factory=list)
     expire_calls: list[tuple[date, str]] = field(default_factory=list)
@@ -95,10 +94,6 @@ class FakeWarnings:
         self.targets[break_id] = dataclasses.replace(
             t, interval=dataclasses.replace(t.interval, warning_decision=decision)
         )
-
-    async def add_outing_target(self, t: WarningTarget, at: datetime) -> bool:
-        self.outings.append(t.interval.id)
-        return True
 
     async def expire_pending(self, before: date, reason: str, at: datetime) -> list[uuid.UUID]:
         self.expire_calls.append((before, reason))
@@ -177,7 +172,6 @@ async def test_warn_first_time() -> None:
     assert reason == "운영진에게 사전 공유 없이 휴식 제한 기준(15분)을 초과한 것으로 확인됨."
     assert (result.monthly_warnings, result.outing_target) == (1, False)
     assert result.decided_at == NOW
-    assert world.warnings.outings == []
     assert world.deliveries.requested == [t.history_id]
     assert (world.uow.commits, world.kicker.kicks) == (1, 1)
 
@@ -190,7 +184,6 @@ async def test_second_warning_in_month_is_outing_target() -> None:
         COHORT, t.interval.id, WarningDecision.WARNED, None, actor_id=ACTOR
     )
     assert (result.monthly_warnings, result.outing_target) == (2, True)
-    assert world.warnings.outings == [t.interval.id]
 
 
 async def test_no_sanction_needs_reason_and_is_not_outing() -> None:
@@ -206,7 +199,6 @@ async def test_no_sanction_needs_reason_and_is_not_outing() -> None:
         COHORT, t.interval.id, WarningDecision.NO_SANCTION, "사전 공유", actor_id=ACTOR
     )
     assert (result.reason, result.outing_target) == ("사전 공유", False)
-    assert world.warnings.outings == []
 
 
 async def test_decided_or_other_day_is_refused() -> None:

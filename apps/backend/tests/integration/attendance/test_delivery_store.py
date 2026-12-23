@@ -9,13 +9,19 @@ from tortoise.exceptions import IntegrityError
 
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
 from app.contexts.attendance.domain.alerts import alert_delivery_id
-from app.contexts.attendance.domain.delivery import RETRY_AFTER, SEND_LEASE, SendOutcome
+from app.contexts.attendance.domain.delivery import (
+    RETRY_AFTER,
+    SEND_LEASE,
+    SendOutcome,
+    entry_dm_id,
+)
 from app.contexts.attendance.domain.enums import (
     BreakEndReason,
     BreakKind,
     DeliveryChannel,
     DeliveryKind,
     DeliveryStatus,
+    DmKind,
     HistoryType,
     SlackAlertKind,
 )
@@ -109,7 +115,6 @@ async def test_enqueue_alert_kinds_of_enabled_cohorts_today() -> None:
     class_end = await _break_end(owner, overflow=5, reason=BreakEndReason.CLASS_END)
     await _break_end(owner, overflow=0, reason=BreakEndReason.RETURNED)  # 불참 없음
     await _break_end(owner, overflow=5, reason=BreakEndReason.EXCLUDED)  # 감시 제외
-    await _history(owner, HistoryType.QR_MISSING)  # DM만
     await _history(owner, HistoryType.ZEP_EXIT)  # 기록 히스토리
     await _history(owner, day=DAY - timedelta(days=1))  # 지난 날
     off = await _owner(alerts=False)
@@ -144,28 +149,22 @@ async def test_enqueue_skips_switched_off_alert_kinds() -> None:
 
 
 async def test_enqueue_dm_kinds_with_student() -> None:
-    owner = await _owner(alerts=False, dms_off=("CAMERA_OFF",))
-    qr = await _history(owner, HistoryType.QR_MISSING)
-    zep = await _history(owner, HistoryType.ZEP_ABSENT)
-    await _history(owner, HistoryType.CAMERA_OFF)  # 꺼진 종류
+    owner = await _owner(alerts=False, dms_off=("BREAK_OVERUSE",))
     over = await _history(owner)
     remaining = await _break_end(owner, overflow=0, reason=BreakEndReason.CLASS_END)
-    overuse = await _break_end(owner, overflow=5, reason=BreakEndReason.RETURNED)
+    await _break_end(owner, overflow=5, reason=BreakEndReason.RETURNED)  # 꺼진 종류
     await _break_end(owner, overflow=0, reason=BreakEndReason.EXCLUDED)
     await _history(owner, HistoryType.NO_CHECKOUT)  # R-4
-    await _history(await _owner(dms=False), HistoryType.QR_MISSING)
+    await _history(await _owner(alerts=False, dms=False))
 
-    assert await STORE.enqueue_dms(DAY, NOW) == 5
+    assert await STORE.enqueue_dms(DAY, NOW) == 2
     assert await STORE.enqueue_dms(DAY, NOW) == 0
     assert await STORE.enqueue_alerts(DAY, NOW) == 0  # Slack은 꺼져 있다
     assert await _notices(DeliveryKind.STUDENT_DM) == {
-        qr: "QR_MISSING",
-        zep: "ZEP_ABSENT",
         over: "BREAK_OVER_LIMIT",
         remaining: "BREAK_REMAINING",
-        overuse: "BREAK_OVERUSE",
     }
-    key = f"STUDENT_DM:{qr}:DISCORD"
+    key = f"STUDENT_DM:{over}:DISCORD"
     row = await AttendanceDeliveryModel.get(id=hashlib.sha256(key.encode()).hexdigest())
     assert row.student_id == owner[1]  # type: ignore[attr-defined]
     assert row.channel.value == "DISCORD"
@@ -185,6 +184,7 @@ async def _over_limit(owner: tuple[uuid.UUID, uuid.UUID], decision: str) -> uuid
         minutes=30,
         over_limit_at=start + timedelta(minutes=15),
         warning_decision=decision,
+        decided_at=None if decision == "PENDING" else start + timedelta(minutes=40),
     )
     return await _history(owner, HistoryType.BREAK_OVER_LIMIT, break_id=row.id)
 
@@ -193,24 +193,32 @@ async def test_warned_over_limit_gets_warning_confirmed_dm() -> None:
     owner = await _owner(alerts=False)
     warned = await _over_limit(owner, "WARNED")
     pending = await _over_limit(owner, "PENDING")
-    outing = await _history(owner, HistoryType.OUTING_TARGET)
+    # 그달 두 번째 경고부터 외출 처리 대상 (T94): 그날 처음 것의 1회 초과 히스토리에 붙인다
+    outing = await _over_limit(owner, "WARNED")
+    third = await _over_limit(owner, "WARNED")
 
-    assert await STORE.enqueue_dms(DAY, NOW) == 4
+    assert await STORE.enqueue_dms(DAY, NOW) == 8
     assert await STORE.enqueue_dms(DAY, NOW) == 0
     rows = await AttendanceDeliveryModel.filter(kind=DeliveryKind.STUDENT_DM)
-    notices = sorted((r.history_id, r.message["notice"]) for r in rows)  # type: ignore[attr-defined]
-    assert notices == sorted(
-        [
-            (warned, "BREAK_OVER_LIMIT"),
-            (warned, "WARNING_CONFIRMED"),
-            (pending, "BREAK_OVER_LIMIT"),
-            (outing, "OUTING_TARGET"),
-        ]
-    )
+    notices = sorted((str(r.history_id), r.message["notice"]) for r in rows)  # type: ignore[attr-defined]
+    expected = [
+        (warned, "BREAK_OVER_LIMIT"),
+        (warned, "WARNING_CONFIRMED"),
+        (pending, "BREAK_OVER_LIMIT"),
+        (outing, "BREAK_OVER_LIMIT"),
+        (outing, "WARNING_CONFIRMED"),
+        (outing, "OUTING_TARGET"),
+        (third, "BREAK_OVER_LIMIT"),
+        (third, "WARNING_CONFIRMED"),
+    ]
+    assert notices == sorted((str(h), n) for h, n in expected)
+    key = f"STUDENT_DM:{outing}:DISCORD:OUTING_TARGET"
+    assert await AttendanceDeliveryModel.exists(id=hashlib.sha256(key.encode()).hexdigest())
     key = f"STUDENT_DM:{warned}:DISCORD:WARNING_CONFIRMED"
     assert await AttendanceDeliveryModel.exists(id=hashlib.sha256(key.encode()).hexdigest())
     claimed: dict[uuid.UUID, set[str | None]] = {}
     while (job := await STORE.claim_dm(NOW)) is not None:
+        assert job.history_id is not None
         claimed.setdefault(job.history_id, set()).add(job.notice)
     assert claimed[warned] == {"BREAK_OVER_LIMIT", "WARNING_CONFIRMED"}
 
@@ -218,9 +226,43 @@ async def test_warned_over_limit_gets_warning_confirmed_dm() -> None:
 async def test_warning_dms_follow_switches() -> None:
     owner = await _owner(alerts=False, dms_off=("WARNING_CONFIRMED", "OUTING_TARGET"))
     warned = await _over_limit(owner, "WARNED")
-    await _history(owner, HistoryType.OUTING_TARGET)
-    assert await STORE.enqueue_dms(DAY, NOW) == 1
-    assert await _notices(DeliveryKind.STUDENT_DM) == {warned: "BREAK_OVER_LIMIT"}
+    second = await _over_limit(owner, "WARNED")
+    assert await STORE.enqueue_dms(DAY, NOW) == 2
+    assert await _notices(DeliveryKind.STUDENT_DM) == {
+        warned: "BREAK_OVER_LIMIT",
+        second: "BREAK_OVER_LIMIT",
+    }
+
+
+async def test_entry_check_dms_without_history() -> None:
+    owner = await _owner(alerts=False, dms_off=("CAMERA_OFF",))
+    other = make_student(cohort_id=owner[0])
+    await TortoiseStudentRepository().add(other)
+    off = await _owner(dms=False)
+    at = NOW - timedelta(hours=4)
+    found = {owner[1]: DmKind.QR_MISSING, other.id: DmKind.CAMERA_OFF}  # 꺼진 종류
+    assert await STORE.enqueue_entry_dms(owner[0], DAY, found, at=at, now=NOW) == 1
+    assert await STORE.enqueue_entry_dms(owner[0], DAY, found, at=at, now=NOW) == 0
+    assert (
+        await STORE.enqueue_entry_dms(off[0], DAY, {off[1]: DmKind.QR_MISSING}, at=at, now=NOW) == 0
+    )
+
+    row = await AttendanceDeliveryModel.get(id=entry_dm_id(DmKind.QR_MISSING, owner[1], DAY))
+    assert (row.history_id, row.student_id, row.kind) == (  # type: ignore[attr-defined]
+        None,
+        owner[1],
+        DeliveryKind.STUDENT_DM,
+    )
+    assert row.message["notice"] == "QR_MISSING"
+    assert await STORE.entry_dm_students(owner[0], DAY, DmKind.QR_MISSING) == {owner[1]}
+    assert await STORE.entry_dm_students(owner[0], DAY, DmKind.ZEP_ABSENT) == set()
+    assert (
+        await STORE.entry_dm_students(owner[0], DAY + timedelta(days=1), DmKind.QR_MISSING) == set()
+    )
+
+    job = await STORE.claim_dm(NOW)
+    assert job is not None
+    assert (job.history_id, job.notice, job.day, job.at) == (None, "QR_MISSING", DAY, at)
 
 
 async def test_alert_and_dm_of_same_history_are_separate() -> None:
@@ -233,7 +275,7 @@ async def test_alert_and_dm_of_same_history_are_separate() -> None:
 
 async def test_claim_dm_and_record_content() -> None:
     owner = await _owner(alerts=False)
-    history_id = await _history(owner, HistoryType.QR_MISSING)
+    history_id = await _history(owner)
     await STORE.enqueue_dms(DAY, NOW)
     assert await STORE.claim_alert(NOW) is None  # 알림과 따로 잡는다
     job = await STORE.claim_dm(NOW)
@@ -246,7 +288,7 @@ async def test_claim_dm_and_record_content() -> None:
     )
     row = await AttendanceDeliveryModel.get(id=job.id)
     assert row.status == DeliveryStatus.SENT
-    assert row.message == {"notice": "QR_MISSING", "content": "본문"}
+    assert row.message == {"notice": "BREAK_OVER_LIMIT", "content": "본문"}
 
 
 async def test_claim_one_at_a_time_and_finish_sent() -> None:
@@ -436,7 +478,7 @@ async def test_enqueue_end_summary_once_per_cohort_day() -> None:
 async def test_enqueue_no_checkout_dms_and_share() -> None:
     owner = await _owner()
     first = await _history(owner, HistoryType.NO_CHECKOUT)
-    await _history(owner, HistoryType.QR_MISSING)
+    await _history(owner, HistoryType.READY)
     await _history(owner, HistoryType.NO_CHECKOUT, day=DAY - timedelta(days=1))  # 다른 날
     args = {"due_at": DUE, "until": UNTIL, "now": NOW}
     assert await STORE.enqueue_no_checkout(owner[0], DAY, **args) == 1

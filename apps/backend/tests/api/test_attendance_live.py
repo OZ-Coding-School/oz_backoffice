@@ -20,7 +20,10 @@ from app.contexts.attendance.domain.enums import (
 )
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow, Presence
-from app.contexts.attendance.infrastructure.models import AttendanceSettingsModel
+from app.contexts.attendance.infrastructure.models import (
+    AttendanceBreakModel,
+    AttendanceSettingsModel,
+)
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseZepRecordStore,
@@ -128,9 +131,23 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
         histories=[
             HistoryDraft(HistoryType.ZEP_ENTER, kst(9, 50)),
             HistoryDraft(HistoryType.READY, kst(9, 52)),
-            HistoryDraft(HistoryType.OUTING_TARGET, kst(14, 0)),
         ],
     )
+    # 외출 처리 대상 (T94): 그달 두 번째 경고가 오늘 휴식
+    for start in (kst(10, 30, date(2026, 12, 1)), kst(11, 0)):
+        await AttendanceBreakModel.create(
+            cohort_id=cohort.id,
+            student_id=kim.id,
+            attend_date=start.date(),
+            kind=BreakKind.CAMERA_OFF,
+            started_at=start,
+            ended_at=start + timedelta(minutes=22),
+            end_reason=BreakEndReason.RETURNED,
+            minutes=22,
+            over_limit_at=start + timedelta(minutes=20),
+            warning_decision=WarningDecision.WARNED,
+            decided_at=start + timedelta(minutes=30),
+        )
     # 확인 필요 (T90 ⑧): 직전 감시일(금요일) 미퇴실, 오늘 결석 처리 대상(김수강은 외출 처리 대상).
     # 그 전 감시일(목요일)의 미퇴실은 세지 않는다
     friday, thursday = date(2026, 12, 11), date(2026, 12, 10)
@@ -214,12 +231,12 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
     )
     assert k["zep_status_since"] is not None
     assert (k["hrd_entry_time"], k["hrd_exit_time"]) == ("09:52", None)
-    assert k["break_minutes"] == 25 + 12  # 끝난 25분 + 14:20부터 지금까지 12분
+    assert k["break_minutes"] == 25 + 22 + 12  # 끝난 25·22분 + 14:20부터 지금까지 12분
     assert k["break_since"] is not None
     assert k["break_limit_minutes"] == 80
     assert (k["non_participation_minutes"], k["needs_check"]) == (0, True)
     assert k["notes"] == {
-        "month_break_warnings": 0,
+        "month_break_warnings": 2,
         "pending_checks": 1,  # 경고 결정 대기
         "outing_target": True,
         "absence_target": False,

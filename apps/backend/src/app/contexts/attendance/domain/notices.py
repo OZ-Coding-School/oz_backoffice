@@ -3,8 +3,10 @@
 순수 함수만 둔다. 문구의 기준은 `docs/출결 관리 시스템 재설계.md`다.
 
 - 알림·DM은 히스토리 하나에 종류 하나씩 붙는다. 예외로 1회 초과를 [경고 처리]하면 그 히스토리에
-  경고 부여 확정 DM이 하나 더 붙는다(R-3b, T88). 휴식 종료는 휴식 행에 따라 갈린다(복귀·수업 종료로
-  닫힌 휴식만, 감시 제외로 닫힌 휴식은 없음, T86 ③).
+  경고 부여 확정 DM(R-3b, T88)과, 그달 2번째 이상 경고면 외출 처리 예정 DM이 더 붙는다(T94 ④).
+  휴식 종료는 휴식 행에 따라 갈린다(복귀·수업 종료로 닫힌 휴식만, 감시 제외로 닫힌 휴식은 없음,
+  T86 ③).
+- 입실 점검 DM(QR 미스캔·ZEP 미입실·카메라 OFF)은 히스토리 없이 수강생·날짜로 보낸다(T94 ③).
 - 값은 히스토리가 생긴 때 기준이다. 휴식 누계·불참 누계는 그날 휴식 행으로 다시 센다
   (휴식마다 분 올림, 불참 = 누계 − 1일 제한, T84 ⑤).
 """
@@ -51,18 +53,14 @@ SLACK_ALERT_TYPES = frozenset(
     {HistoryType.BREAK_OVER_LIMIT, HistoryType.DAILY_BREAK_OVER, HistoryType.ABSENCE_TARGET}
 )
 DM_TYPES = frozenset(
-    {
-        HistoryType.QR_MISSING,
-        HistoryType.ZEP_ABSENT,
-        HistoryType.CAMERA_OFF,
-        HistoryType.BREAK_OVER_LIMIT,
-        HistoryType.DAILY_BREAK_OVER,
-        HistoryType.ABSENCE_TARGET,
-        HistoryType.OUTING_TARGET,
-    }
+    {HistoryType.BREAK_OVER_LIMIT, HistoryType.DAILY_BREAK_OVER, HistoryType.ABSENCE_TARGET}
 )
-# 히스토리 하나에 붙는 두 번째 DM: 1회 초과를 [경고 처리]하면 경고 부여 확정 (T88)
+# 히스토리 없이 수강생·날짜로 보내는 입실 점검 DM (T94 ③)
+ENTRY_CHECK_DMS = frozenset({DmKind.QR_MISSING, DmKind.ZEP_ABSENT, DmKind.CAMERA_OFF})
+# 1회 초과 히스토리에 붙는 DM: [경고 처리]하면 경고 부여 확정 (T88), 그 경고가 그달 2번째
+# 이상이면 외출 처리 예정 (그날 처음 한 번, T94 ④)
 WARNING_NOTICE_TYPE = HistoryType.BREAK_OVER_LIMIT
+WARNING_DMS = frozenset({DmKind.WARNING_CONFIRMED, DmKind.OUTING_TARGET})
 # 월 경고 수를 문구에 쓰는 DM
 WARNING_COUNTED_DMS = frozenset({DmKind.WARNING_CONFIRMED, DmKind.OUTING_TARGET})
 # 휴식 종료 알림·DM을 보내는 끝난 이유 (T86 ③)
@@ -130,6 +128,21 @@ class NoticeValues:
         return self.overflow >= self.break_minutes > 0
 
 
+def day_values(
+    schedule: DaySchedule, *, at: datetime, daily_limit: int, monthly_warnings: int = 0
+) -> NoticeValues:
+    """휴식과 상관없는 값 (입실 점검 DM 등)."""
+    return NoticeValues(
+        day=schedule.day,
+        at=at,
+        entry_deadline=schedule.entry_deadline,
+        break_limit=minutes(schedule.break_limit),
+        daily_limit=daily_limit,
+        half_training=minutes(schedule.training_time / 2),
+        monthly_warnings=monthly_warnings,
+    )
+
+
 def notice_values(
     history: HistoryRecord,
     schedule: DaySchedule,
@@ -139,13 +152,10 @@ def notice_values(
     monthly_warnings: int = 0,
 ) -> NoticeValues:
     """`intervals`는 그날 수강생의 휴식 행 전부 (근거 휴식 포함)."""
-    base = NoticeValues(
-        day=history.attend_date,
+    base = day_values(
+        schedule,
         at=history.occurred_at,
-        entry_deadline=schedule.entry_deadline,
-        break_limit=minutes(schedule.break_limit),
         daily_limit=daily_limit,
-        half_training=minutes(schedule.training_time / 2),
         monthly_warnings=monthly_warnings,
     )
     current = history.interval

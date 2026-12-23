@@ -263,10 +263,6 @@ class WarningStore(Protocol):
         at: datetime,
     ) -> None: ...
 
-    async def add_outing_target(self, target: WarningTarget, at: datetime) -> bool:
-        """그날 '외출 처리 대상' 히스토리 (수강생 × 날짜 하나). 새로 만들었으면 True."""
-        ...
-
     async def expire_pending(self, before: date, reason: str, at: datetime) -> list[uuid.UUID]:
         """`before` 전 날의 결정 대기를 제재 없음으로 바꾸고 그 1회 초과 히스토리 id들."""
         ...

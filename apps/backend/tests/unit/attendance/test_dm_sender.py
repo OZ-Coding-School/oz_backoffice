@@ -102,7 +102,23 @@ class World:
             clock=self.clock,
         )
 
-    def queue(self, type_: HistoryType = HistoryType.QR_MISSING, attempts: int = 1) -> DmJob:
+    def queue(self, kind: DmKind = DmKind.QR_MISSING, attempts: int = 1) -> DmJob:
+        """히스토리 없는 입실 점검 DM (T94 ③)."""
+        job = DmJob(
+            f"dm-entry-{len(self.deliveries.dms)}",
+            COHORT,
+            STUDENT,
+            None,
+            attempts,
+            NOW,
+            notice=kind.value,
+            day=DAY,
+            at=NOW,
+        )
+        self.deliveries.dms.append(job)
+        return job
+
+    def queue_history(self, type_: HistoryType, attempts: int = 1) -> DmJob:
         record = HistoryRecord(
             id=uuid.uuid4(),
             cohort_id=COHORT,
@@ -154,7 +170,12 @@ async def test_console_records_without_sending() -> None:
 )
 async def test_not_sent(setup: str, expected: SendOutcome) -> None:
     world = World()
-    world.queue(HistoryType.ZEP_ENTER if setup == "not_dm" else HistoryType.QR_MISSING)
+    if setup == "not_dm":
+        world.queue_history(HistoryType.ZEP_ENTER)
+    elif setup == "deleted":
+        world.queue_history(HistoryType.DAILY_BREAK_OVER)
+    else:
+        world.queue()
     if setup == "off":
         world.settings.value = AttendanceSettings(cohort_id=COHORT)
     elif setup == "kind_off":
@@ -259,7 +280,7 @@ async def test_warning_dms_follow_their_switches() -> None:
     first = queue_notice(
         world, HistoryType.BREAK_OVER_LIMIT, DmKind.WARNING_CONFIRMED.value, warned
     )
-    second = queue_notice(world, HistoryType.OUTING_TARGET, None, warned)
+    second = queue_notice(world, HistoryType.BREAK_OVER_LIMIT, DmKind.OUTING_TARGET.value, warned)
     await world.sender().run()
     cancelled = SendOutcome(DeliveryStatus.CANCELLED, "dm_off")
     assert world.deliveries.finished == [
@@ -270,10 +291,42 @@ async def test_warning_dms_follow_their_switches() -> None:
 
 async def test_outing_target_dm() -> None:
     world = World()
-    queue_notice(world, HistoryType.OUTING_TARGET, None, over_limit_break(WarningDecision.WARNED))
+    queue_notice(
+        world,
+        HistoryType.BREAK_OVER_LIMIT,
+        DmKind.OUTING_TARGET.value,
+        over_limit_break(WarningDecision.WARNED),
+    )
     await world.sender().run()
     ((_, content),) = world.discord.sent if world.discord else []
     assert "출결 정정 처리 예정 안내" in content
+
+
+async def test_outing_target_dm_needs_warned_break() -> None:
+    """외출 처리 예정은 1회 초과 히스토리에 붙고 그 휴식이 경고 처리일 때만 (T94 ④)."""
+    world = World()
+    job = queue_notice(
+        world,
+        HistoryType.BREAK_OVER_LIMIT,
+        DmKind.OUTING_TARGET.value,
+        over_limit_break(WarningDecision.NO_SANCTION),
+    )
+    await world.sender().run()
+    assert world.deliveries.finished == [
+        (job.id, SendOutcome(DeliveryStatus.CANCELLED, "not_dm"), None, None)
+    ]
+
+
+@pytest.mark.parametrize("notice", [DmKind.OUTING_TARGET.value, None])
+async def test_history_less_dm_only_for_entry_checks(notice: str | None) -> None:
+    """히스토리 없는 DM은 입실 점검 종류만 보낸다 (예전 외출 처리 대상 행 등은 취소)."""
+    world = World()
+    job = DmJob("dm-x", COHORT, STUDENT, None, 1, NOW, notice=notice, day=DAY, at=NOW)
+    world.deliveries.dms.append(job)
+    await world.sender().run()
+    assert world.deliveries.finished == [
+        (job.id, SendOutcome(DeliveryStatus.CANCELLED, "not_dm"), None, None)
+    ]
 
 
 # ---------------------------------------------------------------- 미퇴실 자동 결석 DM (R-4, T89)
@@ -320,7 +373,7 @@ async def test_no_checkout_dm_sends_previous_day_within_window() -> None:
     [
         (datetime(2026, 12, 22, 9, 30, tzinfo=KST), HistoryType.NO_CHECKOUT, False, "too_late"),
         (None, HistoryType.NO_CHECKOUT, False, "too_late"),
-        (datetime(2026, 12, 22, 11, tzinfo=KST), HistoryType.QR_MISSING, False, "not_dm"),
+        (datetime(2026, 12, 22, 11, tzinfo=KST), HistoryType.READY, False, "not_dm"),
         (datetime(2026, 12, 22, 11, tzinfo=KST), HistoryType.NO_CHECKOUT, True, "dm_off"),
     ],
 )

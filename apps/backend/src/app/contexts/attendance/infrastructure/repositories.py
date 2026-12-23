@@ -45,6 +45,7 @@ from app.contexts.attendance.infrastructure.models import (
     AttendancePresenceModel,
     AttendanceSettingsModel,
 )
+from app.contexts.attendance.infrastructure.outing import outing_breaks_sql
 from app.core.persistence import TortoiseRepository
 from app.shared.errors import ConflictError
 from app.shared.ids import new_id
@@ -656,13 +657,6 @@ class TortoiseWarningStore:
             decided_at=at,
         )
 
-    async def add_outing_target(self, target: WarningTarget, at: datetime) -> bool:
-        draft = HistoryDraft(type=HistoryType.OUTING_TARGET, at=at, break_id=target.interval.id)
-        added = await _insert_history(
-            _db(), target.cohort_id, target.student_id, target.attend_date, draft
-        )
-        return added > 0
-
     async def expire_pending(self, before: date, reason: str, at: datetime) -> list[uuid.UUID]:
         rows = await _db().execute_query_dict(_EXPIRE_PENDING, [before, reason, at])
         if not rows:
@@ -674,18 +668,23 @@ class TortoiseWarningStore:
         return cast(list[uuid.UUID], found)
 
 
+# 그날 외출 처리 대상이 된 수강생 (처음 그렇게 된 결정 순, T94 ④)
 _OUTING_ROWS = """
-SELECT h.student_id,
+SELECT o.student_id,
        (SELECT count(*) FROM attendance_breaks b
-        WHERE b.student_id = h.student_id AND b.attend_date = h.attend_date
+        WHERE b.student_id = o.student_id AND b.attend_date = o.attend_date
           AND b.over_limit_at IS NOT NULL) AS over_limit_count,
        (SELECT count(*) FROM attendance_breaks b
-        WHERE b.student_id = h.student_id AND b.attend_date >= $3 AND b.attend_date < $4
+        WHERE b.student_id = o.student_id AND b.attend_date >= $3 AND b.attend_date < $4
           AND b.warning_decision = 'WARNED') AS monthly_warnings
-FROM attendance_histories h
-WHERE h.cohort_id = $1 AND h.attend_date = $2 AND h.type = 'OUTING_TARGET'
-ORDER BY h.occurred_at, h.id
-"""
+FROM (
+    SELECT DISTINCT ON (x.student_id) x.student_id, x.attend_date, x.decided_at, x.id
+    FROM __OUTING__ x
+    WHERE x.cohort_id = $1 AND x.attend_date = $2 AND x.month_n >= 2
+    ORDER BY x.student_id, x.decided_at, x.id
+) o
+ORDER BY o.decided_at, o.id
+""".replace("__OUTING__", outing_breaks_sql("$2"))
 
 _ABSENCE_ROWS = """
 SELECT h.student_id, COALESCE(d.break_minutes, 0) AS total_break,

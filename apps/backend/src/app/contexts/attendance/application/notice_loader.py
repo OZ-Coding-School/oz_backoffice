@@ -1,9 +1,10 @@
 """알림·DM 값 모으기 (R-3a). Slack 알림과 수강생 DM이 같이 쓴다."""
 
-from datetime import timedelta
+import uuid
+from datetime import date, datetime, timedelta
 
 from app.contexts.attendance.domain.history_record import HistoryRecord
-from app.contexts.attendance.domain.notices import NoticeValues, notice_values
+from app.contexts.attendance.domain.notices import NoticeValues, day_values, notice_values
 from app.contexts.attendance.domain.repositories import HistoryStore
 from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.settings import AttendanceSettings
@@ -39,3 +40,18 @@ async def load_values(
         intervals=await histories.day_intervals(history.student_id, day),
         monthly_warnings=warnings,
     )
+
+
+async def load_day_values(
+    histories: HistoryStore,
+    student_id: uuid.UUID,
+    day: date,
+    at: datetime,
+    settings: AttendanceSettings,
+) -> NoticeValues:
+    """히스토리 없는 DM(입실 점검, T94 ③)의 값. 휴식 값은 없다."""
+    schedule = DaySchedule.of(settings, day)
+    daily_limit = await histories.daily_break_limit(student_id, day)
+    if daily_limit is None:
+        daily_limit = minutes(schedule.daily_break_allowance(None))
+    return day_values(schedule, at=at, daily_limit=daily_limit)
