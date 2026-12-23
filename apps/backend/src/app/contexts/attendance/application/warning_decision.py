@@ -2,8 +2,9 @@
 
 화면(수강생 출결 상세)과 Slack 버튼이 같이 쓴다.
 - [제재 없음](사유 필수) / [경고 처리](사유 자동). 휴식이 있었던 날 안에만, 한 번만 고른다.
-- 경고 처리로 그달 경고가 2회 이상이 되면 그날 '외출 처리 대상' 히스토리를 남긴다.
-  수강생 DM(경고 부여 확정·외출 처리 예정)은 발송 작업이 큐에 넣어 보낸다.
+- 경고 처리로 그달 경고가 2회 이상이 되면 그 휴식이 외출 처리 대상이다. 히스토리로 따로 남기지
+  않고 휴식 행에서 계산한다(T94 ④). 수강생 DM(경고 부여 확정·외출 처리 예정)은 발송 작업이 큐에
+  넣어 보낸다.
 - 처리하면 보낸 1회 초과 Slack 알림을 지금 상태(✅·처리 줄)로 다시 그리도록 예약한다.
 - 자정이 지나면 1분 작업이 남은 대기 건을 자동으로 제재 없음으로 바꾼다(`expire_pending`).
 """
@@ -39,7 +40,7 @@ class WarningResult:
     reason: str
     decided_at: datetime
     monthly_warnings: int  # 결정 뒤 그달 경고 처리 수
-    outing_target: bool  # 이번 경고로 그날 외출 처리 대상이 됨
+    outing_target: bool  # 이번 경고로 외출 처리 대상이 됨
 
 
 def month_range(day: date) -> tuple[date, date]:
@@ -95,8 +96,6 @@ class WarningDecisionService:
                 target.student_id, *month_range(target.attend_date)
             )
             outing = is_outing_target(decision, count)
-            if outing:
-                await self._warnings.add_outing_target(target, now)
             if target.history_id is not None:
                 await self._deliveries.request_updates([target.history_id], now)
             self._kick_after_commit()

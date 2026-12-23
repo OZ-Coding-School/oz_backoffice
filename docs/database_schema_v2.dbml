@@ -1148,7 +1148,7 @@ Table attendance_breaks {
 }
 
 Table attendance_histories {
-  note: "ZEP 기록·입실 확인·알림·정정 히스토리 (T83·T84). 확인 처리 칸은 없다(T80). 복합 FK (student_id, attend_date, attendance_break_id) → attendance_breaks (student_id, attend_date, id) (raw SQL fk_attendance_histories_day_break, 같은 날의 휴식만). 영구 보관"
+  note: "ZEP 기록·알림·정정 히스토리 (T83·T84). 입실 점검은 히스토리 없이 DM만, 외출 처리 대상은 휴식의 경고 결정으로 본다(T94 ③④). 확인 처리 칸은 없다(T80). 복합 FK (student_id, attend_date, attendance_break_id) → attendance_breaks (student_id, attend_date, id) (raw SQL fk_attendance_histories_day_break, 같은 날의 휴식만). 영구 보관"
 
   id uuid [pk, note: "default=uuid7 사용"]
   cohort_id uuid [not null, ref: > cohorts.id]
@@ -1165,12 +1165,12 @@ Table attendance_histories {
   indexes {
     (student_id, attend_date)
     (cohort_id, attend_date)
-    (student_id, attend_date, type) [unique, name: "uid_attendance_histories_once", note: "raw SQL 부분 유니크: 하루 한 번 유형(READY·QR_MISSING·ZEP_ABSENT·CAMERA_OFF·DAILY_BREAK_OVER·OUTING_TARGET·ABSENCE_TARGET·NO_CHECKOUT)만"]
+    (student_id, attend_date, type) [unique, name: "uid_attendance_histories_once", note: "raw SQL 부분 유니크: 하루 한 번 유형(READY·DAILY_BREAK_OVER·ABSENCE_TARGET·NO_CHECKOUT)만"]
     (attendance_break_id, type) [unique, name: "uid_attendance_histories_break", note: "raw SQL 부분 유니크: WHERE type IN ('BREAK_START','BREAK_END','BREAK_OVER_LIMIT')"]
     (student_id, type, message_ts) [unique, name: "uid_attendance_histories_message", note: "raw SQL 부분 유니크: WHERE type IN ('ZEP_ENTER','ZEP_EXIT')"]
   }
   checks {
-    `type IN ('ZEP_ENTER','ZEP_EXIT','READY','BREAK_START','BREAK_END','QR_MISSING','ZEP_ABSENT','CAMERA_OFF','BREAK_OVER_LIMIT','DAILY_BREAK_OVER','OUTING_TARGET','ABSENCE_TARGET','NO_CHECKOUT')` [name: "check_attendance_histories_values"]
+    `type IN ('ZEP_ENTER','ZEP_EXIT','READY','BREAK_START','BREAK_END','BREAK_OVER_LIMIT','DAILY_BREAK_OVER','ABSENCE_TARGET','NO_CHECKOUT')` [name: "check_attendance_histories_values"]
   }
 }
 
@@ -1227,10 +1227,10 @@ Table attendance_day_notes {
 Table attendance_deliveries {
   note: "발송 큐 겸 이력 (원본 outbox, T58). 즉시 알림은 히스토리마다 하나. PENDING → SENDING → SENT·FAILED·UNCERTAIN·CANCELLED, UNCERTAIN은 자동 재발송하지 않는다. 기수 종료 + 90일 뒤 정리 (T6)"
 
-  id varchar(64) [pk, note: "결정적 해시 (중복 발송 방지). 즉시 알림은 sha256('HISTORY_ALERT:' || history_id || ':SLACK'), 수강생 DM은 sha256('STUDENT_DM:' || 히스토리 id || ':DISCORD')(경고 부여 확정은 뒤에 ':WARNING_CONFIRMED'), 기수 요약은 sha256('DAILY_SUMMARY:' || 종류 || ':' || 기수 || ':' || 날짜 || ':SLACK')"]
+  id varchar(64) [pk, note: "결정적 해시 (중복 발송 방지). 즉시 알림은 sha256('HISTORY_ALERT:' || history_id || ':SLACK'), 수강생 DM은 sha256('STUDENT_DM:' || 히스토리 id || ':DISCORD')(경고 부여 확정·외출 처리 예정은 뒤에 ':WARNING_CONFIRMED'·':OUTING_TARGET'), 입실 점검 DM은 sha256('STUDENT_DM:ENTRY:' || 종류 || ':' || 수강생 || ':' || 날짜 || ':DISCORD')(T94 ③), 기수 요약은 sha256('DAILY_SUMMARY:' || 종류 || ':' || 기수 || ':' || 날짜 || ':SLACK')"]
   cohort_id uuid [not null, ref: > cohorts.id]
   kind DeliveryKind [not null]
-  history_id uuid [null, ref: > attendance_histories.id, note: "즉시 알림·수강생 DM의 히스토리 (ON DELETE CASCADE)"]
+  history_id uuid [null, ref: > attendance_histories.id, note: "즉시 알림·수강생 DM의 히스토리 (ON DELETE CASCADE). 입실 점검 DM은 NULL이고 message에 day·at"]
   student_id uuid [null, ref: > students.id, note: "수강생 DM을 받는 수강생 (STUDENT_DM이면 필수, ON DELETE CASCADE, T62)"]
   channel DeliveryChannel [not null]
   delivery_revision int [not null, note: "만들 때의 발송 조건 버전"]
@@ -1562,12 +1562,8 @@ Enum AttendanceHistoryType {
   READY [note: "수강 준비 완료: 그날 ZEP 입장 + 카메라 ON 처음 (기록, 하루 한 번)"]
   BREAK_START [note: "휴식 시작 (기록, 휴식마다 하나, T84 ④)"]
   BREAK_END [note: "휴식 종료 (기록, 휴식마다 하나, 불참 분은 휴식 행에, T84 ④⑤)"]
-  QR_MISSING [note: "QR 미스캔 (입실 확인, 하루 한 번)"]
-  ZEP_ABSENT [note: "ZEP 미입실 (입실 확인, 하루 한 번)"]
-  CAMERA_OFF [note: "카메라 OFF (입실 확인, 하루 한 번)"]
   BREAK_OVER_LIMIT [note: "1회 휴식 제한 초과 (알림, 휴식마다 하나)"]
   DAILY_BREAK_OVER [note: "1일 휴식 제한 초과 (알림, 하루 한 번)"]
-  OUTING_TARGET [note: "외출 처리 대상 (정정, 하루 한 번)"]
   ABSENCE_TARGET [note: "결석 처리 대상: 불참 ≥ 소정 훈련 시간 절반 (정정, 하루 한 번)"]
   NO_CHECKOUT [note: "미퇴실 (정정, 하루 한 번)"]
 }

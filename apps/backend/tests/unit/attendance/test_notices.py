@@ -16,7 +16,9 @@ from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.notices import (
     DM_LABELS,
     SLACK_ALERT_LABELS,
+    NoticeValues,
     day_label,
+    day_values,
     dm_kind,
     notice_values,
     render_dm,
@@ -77,9 +79,6 @@ def test_labels_cover_all_kinds() -> None:
 @pytest.mark.parametrize(
     ("record", "slack", "dm"),
     [
-        (history(HistoryType.QR_MISSING), None, DmKind.QR_MISSING),
-        (history(HistoryType.ZEP_ABSENT), None, DmKind.ZEP_ABSENT),
-        (history(HistoryType.CAMERA_OFF), None, DmKind.CAMERA_OFF),
         (
             history(HistoryType.BREAK_OVER_LIMIT),
             SlackAlertKind.BREAK_OVER_LIMIT,
@@ -120,8 +119,7 @@ def test_labels_cover_all_kinds() -> None:
         (history(HistoryType.BREAK_START, row(kst(14), 10, open_=True)), None, None),
         (history(HistoryType.ZEP_ENTER), None, None),
         (history(HistoryType.NO_CHECKOUT), None, None),
-        # 외출 처리 대상은 Slack 알림 없이 DM만 (1회 초과 알림의 안내로 대신한다, T88)
-        (history(HistoryType.OUTING_TARGET), None, DmKind.OUTING_TARGET),
+        (history(HistoryType.READY), None, None),
     ],
 )
 def test_kinds(record: HistoryRecord, slack: SlackAlertKind | None, dm: DmKind | None) -> None:
@@ -196,7 +194,8 @@ def values(record: HistoryRecord, intervals: list[IntervalRow] | None = None):  
 
 def test_qr_missing_text_matches_document() -> None:
     """재설계 문서 7번 + T85 (마감 전에 나가는 문구)."""
-    text = render_dm(DmKind.QR_MISSING, "홍길동", values(history(HistoryType.QR_MISSING)))
+    # 입실 점검 DM은 히스토리 없이 날짜·점검 시각으로 (T94 ③)
+    text = render_dm(DmKind.QR_MISSING, "홍길동", entry_values())
     assert text == (
         "## [오즈코딩스쿨 2026.12.22(화) 출결 안내]\n"
         "\n"
@@ -218,30 +217,32 @@ def test_qr_missing_text_matches_document() -> None:
     )
 
 
+def entry_values() -> NoticeValues:
+    return day_values(SCHEDULE, at=kst(10, 5), daily_limit=80)
+
+
 def lines_of(kind: DmKind, record: HistoryRecord, intervals: list[IntervalRow]) -> list[str]:
     return render_dm(kind, "홍길동", values(record, intervals)).split("\n")
 
 
 @pytest.mark.parametrize(
-    ("kind", "type_", "title", "first"),
+    ("kind", "title", "first"),
     [
         (
             DmKind.ZEP_ABSENT,
-            HistoryType.ZEP_ABSENT,
             "출결 안내",
             "홍길동 님, 정규 일정 시작 시간이 지났음에도 ZEP 미입실 상태로 확인되고 있습니다.",
         ),
         (
             DmKind.CAMERA_OFF,
-            HistoryType.CAMERA_OFF,
             "출결 안내",
             "홍길동 님, 현재 ZEP에는 접속하셨지만 정규 일정 시작 시간이 지났음에도 카메라가 "
             "꺼진 상태로 확인됩니다.",
         ),
     ],
 )
-def test_entry_dm_texts(kind: DmKind, type_: HistoryType, title: str, first: str) -> None:
-    lines = lines_of(kind, history(type_), [])
+def test_entry_dm_texts(kind: DmKind, title: str, first: str) -> None:
+    lines = render_dm(kind, "홍길동", entry_values()).split("\n")
     assert lines[0] == f"## [오즈코딩스쿨 2026.12.22(화) {title}]"
     assert lines[2] == first
 
@@ -354,7 +355,7 @@ def test_warning_confirmed_text_matches_document() -> None:
 
 def test_outing_target_text_matches_document() -> None:
     v = notice_values(
-        history(HistoryType.OUTING_TARGET, at=kst(15)),
+        history(HistoryType.BREAK_OVER_LIMIT, at=kst(15)),
         SCHEDULE,
         daily_limit=80,
         intervals=[],

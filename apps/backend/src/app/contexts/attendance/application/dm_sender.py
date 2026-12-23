@@ -2,7 +2,9 @@
 
 매분 발송 작업과 ZEP 로그 수신 직후에 돈다. 여러 곳에서 함께 돌아도 한 건은 한 곳만 잡는다.
 1. 오늘 히스토리 중 DM 종류가 있는 것을 큐에 넣기 (수강생 DM과 그 종류를 켠 기수만)
-   1회 초과를 [경고 처리]한 휴식은 '경고 부여 확정' DM이 하나 더 들어간다(R-3b, T88).
+   1회 초과를 [경고 처리]한 휴식은 '경고 부여 확정' DM이 하나 더 들어가고(R-3b, T88), 그 경고가
+   그달 2번째 이상이면 '외출 처리 예정' DM도 들어간다(T94 ④).
+   입실 점검 DM은 입실 점검이 히스토리 없이 수강생·날짜로 바로 넣는다(T94 ③).
    미퇴실 DM은 HRD 5분 조회의 하루 마감이 다음 감시일 09:00으로 넣는다(R-4, T89).
 2. 보낼 때가 된 DM을 한 건씩 잡아 그날 기록으로 고정 문구의 값을 채워 보낸다.
    보내지 않는 경우: DM(그 종류)을 껐음·날이 지남·근거 히스토리가 없음 → 취소
@@ -16,9 +18,10 @@ lease가 지난 보내는 중 행은 `AlertSender`가 UNCERTAIN으로 바꾼다(
 import logging
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Protocol
 
-from app.contexts.attendance.application.notice_loader import load_values
+from app.contexts.attendance.application.notice_loader import load_day_values, load_values
 from app.contexts.attendance.application.roster import RosterStudent
 from app.contexts.attendance.domain.delivery import (
     BATCH_SIZE,
@@ -34,7 +37,13 @@ from app.contexts.attendance.domain.enums import (
 )
 from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.messaging import DiscordDirectory, MessagingError
-from app.contexts.attendance.domain.notices import WARNING_COUNTED_DMS, dm_kind, render_dm
+from app.contexts.attendance.domain.notices import (
+    ENTRY_CHECK_DMS,
+    WARNING_COUNTED_DMS,
+    WARNING_DMS,
+    dm_kind,
+    render_dm,
+)
 from app.contexts.attendance.domain.repositories import (
     AttendanceSettingsRepository,
     DeliveryStore,
@@ -133,19 +142,28 @@ class StudentDmSender:
         self, job: DmJob, students: dict[uuid.UUID, RosterStudent]
     ) -> tuple[str, str] | SendOutcome:
         """보낼 (Discord ID, 문구), 보내지 않으면 그 결과."""
-        history = await self._histories.get_history(job.cohort_id, job.history_id)
-        if history is None:
-            return _cancel("history_missing")
-        kind = _kind(job, history)
-        if kind is None:
-            return _cancel("not_dm")
+        history: HistoryRecord | None = None
+        entry_at: datetime | None = None
+        if job.history_id is None:  # 입실 점검 DM (T94 ③)
+            kind = _entry_kind(job)
+            if kind is None or job.day is None or job.at is None:
+                return _cancel("not_dm")
+            day, entry_at = job.day, job.at
+        else:
+            history = await self._histories.get_history(job.cohort_id, job.history_id)
+            if history is None:
+                return _cancel("history_missing")
+            kind = _kind(job, history)
+            if kind is None:
+                return _cancel("not_dm")
+            day = history.attend_date
         settings = await self._settings.get_by_cohort(job.cohort_id)
         if settings is None or not settings.dm_on(kind):
             return _cancel("dm_off")
         if kind is DmKind.NO_CHECKOUT:
             if job.until is None or self._clock.now() > job.until:
                 return _cancel("too_late")
-        elif history.attend_date < business_date(self._clock.now()):
+        elif day < business_date(self._clock.now()):
             return _cancel("day_passed")
         student = students.get(job.student_id)
         if student is None:
@@ -153,20 +171,32 @@ class StudentDmSender:
         user_id = student.link.discord_user_id
         if not user_id:
             return SendOutcome(DeliveryStatus.FAILED, "no_discord_id")
-        values = await load_values(
-            self._histories, history, settings, with_warnings=kind in WARNING_COUNTED_DMS
-        )
+        if history is not None:
+            values = await load_values(
+                self._histories, history, settings, with_warnings=kind in WARNING_COUNTED_DMS
+            )
+        elif entry_at is not None:
+            values = await load_day_values(self._histories, job.student_id, day, entry_at, settings)
+        else:
+            return _cancel("not_dm")
         return user_id, render_dm(kind, student.name, values)
 
 
+def _entry_kind(job: DmJob) -> DmKind | None:
+    if job.notice in ENTRY_CHECK_DMS:
+        return DmKind(job.notice)
+    return None
+
+
 def _kind(job: DmJob, history: HistoryRecord) -> DmKind | None:
-    """큐에 넣을 때 정한 종류. 경고 부여 확정은 그 휴식이 경고 처리일 때만 (T88)."""
+    """큐에 넣을 때 정한 종류."""
     if job.notice == DmKind.NO_CHECKOUT:
         return DmKind.NO_CHECKOUT if history.type is HistoryType.NO_CHECKOUT else None
-    if job.notice == DmKind.WARNING_CONFIRMED:
+    if job.notice in WARNING_DMS:
+        # 경고 부여 확정·외출 처리 예정은 그 휴식이 경고 처리일 때만 (T88·T94 ④)
         interval = history.interval
         warned = interval is not None and interval.warning_decision is WarningDecision.WARNED
-        return DmKind.WARNING_CONFIRMED if warned else None
+        return DmKind(job.notice) if warned else None
     return dm_kind(history)
 
 

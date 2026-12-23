@@ -10309,10 +10309,10 @@ export interface components {
         };
         /**
          * HistoryType
-         * @description 출결 히스토리 유형 (재설계 계획 §4, T80~T84).
+         * @description 출결 히스토리 유형 (재설계 계획 §4, T80~T84). 입실 점검은 히스토리 없이 DM만 (T94 ③).
          * @enum {string}
          */
-        HistoryType: "ZEP_ENTER" | "ZEP_EXIT" | "READY" | "BREAK_START" | "BREAK_END" | "QR_MISSING" | "ZEP_ABSENT" | "CAMERA_OFF" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "OUTING_TARGET" | "ABSENCE_TARGET" | "NO_CHECKOUT";
+        HistoryType: "ZEP_ENTER" | "ZEP_EXIT" | "READY" | "BREAK_START" | "BREAK_END" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "ABSENCE_TARGET" | "NO_CHECKOUT";
         /** HolidayCreate */
         HolidayCreate: {
             /**

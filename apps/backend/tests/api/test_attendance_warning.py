@@ -180,9 +180,12 @@ async def test_second_warning_in_month_becomes_outing_target(
     assert body["reason"].startswith("운영진에게 사전 공유 없이 휴식 제한 기준")
     row = await AttendanceBreakModel.get(id=break_id)
     assert row.decided_by_id is not None  # type: ignore[attr-defined]
-    assert await AttendanceHistoryModel.filter(
-        type=HistoryType.OUTING_TARGET, attendance_break_id=break_id
-    ).exists()
+    # 외출 처리 대상은 히스토리를 따로 만들지 않는다 (T94)
+    assert (
+        not await AttendanceHistoryModel.filter(attendance_break_id=break_id)
+        .exclude(type=HistoryType.BREAK_OVER_LIMIT)
+        .exists()
+    )
 
     again = await client.post(
         url(cohort, break_id), json={"decision": "NO_SANCTION", "reason": "x"}, headers=manager

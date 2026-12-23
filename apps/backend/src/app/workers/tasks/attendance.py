@@ -209,7 +209,7 @@ async def _entry_checks() -> None:
                     AuditRecorder(TortoiseAuditLogRepository(), clock), clock
                 ),
                 records=TortoiseAttendanceRecordStore(),
-                histories=TortoiseDayHistoryStore(),
+                dms=TortoiseDeliveryStore(),
                 zep=TortoiseZepRecordStore(),
                 hrd=hrd if hrd.configured else None,
                 gate=RedisZepCoordinator(redis),
@@ -221,7 +221,7 @@ async def _entry_checks() -> None:
         await redis.aclose()
     if result.qr_checked or result.zep_checked or result.skipped:
         logger.info(
-            "출결 입실 점검: QR %d, ZEP %d, 새 히스토리 %d, 미룸 %d",
+            "출결 입실 점검: QR %d, ZEP %d, 새 DM %d, 미룸 %d",
             result.qr_checked,
             result.zep_checked,
             result.created,

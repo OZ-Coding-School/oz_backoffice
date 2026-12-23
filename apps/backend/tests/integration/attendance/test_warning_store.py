@@ -103,18 +103,6 @@ async def test_decide_only_once_and_counts_warning() -> None:
     assert count == 1
 
 
-async def test_outing_target_once_a_day() -> None:
-    owner = await _owner()
-    first, _ = await _over_limit(owner)
-    second, _ = await _over_limit(owner, hours=2)
-    for break_id in (first, second):
-        target = await STORE.get_target(owner[0], break_id)
-        assert target is not None
-        assert await STORE.add_outing_target(target, NOW) is (break_id == first)
-    rows = await AttendanceHistoryModel.filter(type=HistoryType.OUTING_TARGET)
-    assert [(r.attendance_break_id, r.attend_date) for r in rows] == [(first, DAY)]  # type: ignore[attr-defined]
-
-
 async def test_expire_pending_of_past_days() -> None:
     owner = await _owner()
     old, old_history = await _over_limit(owner, day=DAY - timedelta(days=1))

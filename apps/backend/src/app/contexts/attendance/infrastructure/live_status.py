@@ -4,6 +4,7 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime
 
+from tortoise import connections
 from tortoise.expressions import Q
 
 from app.contexts.attendance.domain.enums import HistoryType, WarningDecision
@@ -16,11 +17,18 @@ from app.contexts.attendance.infrastructure.models import (
     AttendanceHistoryModel,
     AttendancePresenceModel,
 )
+from app.contexts.attendance.infrastructure.outing import outing_breaks_sql
 from app.contexts.attendance.infrastructure.repositories import interval_of, presence_of
 
 
 def _next_month(first: date) -> date:
     return date(first.year + first.month // 12, first.month % 12 + 1, 1)
+
+
+_OUTING_STUDENTS = """
+SELECT DISTINCT o.student_id FROM __OUTING__ o
+WHERE o.cohort_id = $1 AND o.attend_date = $2 AND o.month_n >= 2
+""".replace("__OUTING__", outing_breaks_sql("$2"))
 
 
 class TortoiseLiveStatusStore:
@@ -78,19 +86,21 @@ class TortoiseLiveStatusStore:
         outing: set[uuid.UUID] = set()
         absence: set[uuid.UUID] = set()
         no_checkout: set[uuid.UUID] = set()
-        targets = Q(
-            attend_date=day, type__in=[HistoryType.OUTING_TARGET, HistoryType.ABSENCE_TARGET]
-        )
+        targets = Q(attend_date=day, type=HistoryType.ABSENCE_TARGET)
         if previous_day is not None:
             targets |= Q(attend_date=previous_day, type=HistoryType.NO_CHECKOUT)
         for sid, kind in await AttendanceHistoryModel.filter(
             targets, cohort_id=cohort_id
         ).values_list("student_id", "type"):
             {
-                HistoryType.OUTING_TARGET: outing,
                 HistoryType.ABSENCE_TARGET: absence,
                 HistoryType.NO_CHECKOUT: no_checkout,
             }[HistoryType(kind)].add(sid)
+        # 외출 처리 대상: 그날 경고 처리가 그달 2번째 이상 경고인 수강생 (T94 ④)
+        rows = await connections.get("default").execute_query_dict(
+            _OUTING_STUDENTS, [cohort_id, day]
+        )
+        outing.update(r["student_id"] for r in rows)
 
         events = [p.last_event_at for p in presences.values() if p.last_event_at is not None]
         return LiveDayData(

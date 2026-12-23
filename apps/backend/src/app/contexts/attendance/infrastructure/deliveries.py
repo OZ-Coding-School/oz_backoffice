@@ -10,9 +10,9 @@
 
 import json
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
-from typing import Any
+from typing import Any, cast
 
 from tortoise import connections
 from tortoise.expressions import Q
@@ -26,6 +26,7 @@ from app.contexts.attendance.domain.delivery import (
     SendOutcome,
     SummaryJob,
     UpdateJob,
+    entry_dm_id,
 )
 from app.contexts.attendance.domain.enums import (
     DeliveryKind,
@@ -38,6 +39,7 @@ from app.contexts.attendance.domain.notices import DM_TYPES, NOTICE_END_REASONS,
 from app.contexts.attendance.domain.summaries import summary_delivery_id
 from app.contexts.attendance.infrastructure.messaging import CONSOLE_TS
 from app.contexts.attendance.infrastructure.models import AttendanceDeliveryModel
+from app.contexts.attendance.infrastructure.outing import outing_breaks_sql
 
 # 히스토리 → 종류 (`notices.slack_alert_kind`·`dm_kind`와 같은 규칙).
 # $4: 유형 이름이 곧 종류인 유형, 휴식 종료는 끝난 이유($5)와 불참 분으로 가른다.
@@ -71,8 +73,9 @@ ON CONFLICT (id) DO NOTHING
 RETURNING id
 """
 
-# 수강생 DM은 1회 초과를 [경고 처리]한 휴식의 '경고 부여 확정'이 하나 더 있다(T88).
-# 그 DM의 id는 히스토리 DM id 뒤에 ':WARNING_CONFIRMED'를 붙인다.
+# 수강생 DM은 1회 초과를 [경고 처리]한 휴식의 '경고 부여 확정'(T88)과, 그 경고가 그달 2번째
+# 이상이면 '외출 처리 예정'(수강생·날짜마다 처음 하나, T94 ④)이 더 있다.
+# 그 DM의 id는 히스토리 DM id 뒤에 ':종류'를 붙인다.
 _DM_NOTICES = (
     _NOTICES
     + """
@@ -81,7 +84,16 @@ SELECT h.id, h.cohort_id, h.student_id, 'WARNING_CONFIRMED' AS notice
 FROM attendance_histories h
 JOIN attendance_breaks b ON b.id = h.attendance_break_id
 WHERE h.attend_date = $1 AND h.type = 'BREAK_OVER_LIMIT' AND b.warning_decision = 'WARNED'
-"""
+UNION ALL
+SELECT h.id, h.cohort_id, h.student_id, 'OUTING_TARGET' AS notice
+FROM attendance_histories h
+JOIN (
+    SELECT o.id, row_number() OVER (PARTITION BY o.student_id ORDER BY o.decided_at, o.id) AS day_n
+    FROM __OUTING__ o
+    WHERE o.attend_date = $1 AND o.month_n >= 2
+) t ON t.id = h.attendance_break_id AND t.day_n = 1
+WHERE h.attend_date = $1 AND h.type = 'BREAK_OVER_LIMIT'
+""".replace("__OUTING__", outing_breaks_sql("$1"))
 )
 
 _ENQUEUE_DMS = """
@@ -89,7 +101,8 @@ INSERT INTO attendance_deliveries
     (id, cohort_id, kind, channel, history_id, student_id, delivery_revision, message, status,
      due_at, attempts, transitions, update_attempts, manual_retries, created_at)
 SELECT encode(sha256(convert_to('STUDENT_DM:' || x.id::text || ':DISCORD'
-           || CASE WHEN x.notice = 'WARNING_CONFIRMED' THEN ':WARNING_CONFIRMED' ELSE '' END,
+           || CASE WHEN x.notice IN ('WARNING_CONFIRMED', 'OUTING_TARGET') THEN ':' || x.notice
+                   ELSE '' END,
            'UTF8')), 'hex'),
        x.cohort_id, 'STUDENT_DM', 'DISCORD', x.id, x.student_id, s.delivery_revision,
        jsonb_build_object('notice', x.notice), 'PENDING',
@@ -135,7 +148,8 @@ RETURNING d.id, d.cohort_id, d.history_id, d.attempts, d.sending_at
 _CLAIM_DM = _CLAIM_ALERT.replace("kind = 'HISTORY_ALERT'", "kind = 'STUDENT_DM'").replace(
     "d.history_id, d.attempts",
     "d.history_id, d.student_id, d.message->>'notice' AS notice,"
-    " d.message->>'until' AS until, d.attempts",
+    " d.message->>'until' AS until, d.message->>'day' AS day, d.message->>'at' AS at,"
+    " d.attempts",
 )
 
 _CLAIM_SUMMARY = _CLAIM_ALERT.replace("kind = 'HISTORY_ALERT'", "kind = 'DAILY_SUMMARY'").replace(
@@ -198,6 +212,29 @@ JOIN attendance_settings s ON s.cohort_id = h.cohort_id AND s.student_dm_enabled
 WHERE h.cohort_id = $1 AND h.attend_date = $2 AND h.type = 'NO_CHECKOUT'
 ON CONFLICT (id) DO NOTHING
 RETURNING id
+"""
+
+# 입실 점검 DM: 히스토리 없이 수강생 × 날짜 × 종류 하나 (T94 ③)
+# ($1 id들, $2 기수, $3 수강생들, $4 종류들, $5 문구 값(날짜·시각), $6 보낼 시각, $7 이력 시각)
+_ENQUEUE_ENTRY_DMS = """
+INSERT INTO attendance_deliveries
+    (id, cohort_id, kind, channel, student_id, delivery_revision, message, status,
+     due_at, attempts, transitions, update_attempts, manual_retries, created_at)
+SELECT x.id, s.cohort_id, 'STUDENT_DM', 'DISCORD', x.student_id, s.delivery_revision,
+       $5::jsonb || jsonb_build_object('notice', x.notice), 'PENDING',
+       $6, 0, jsonb_build_array(jsonb_build_object('at', $7::text, 'status', 'PENDING')),
+       0, 0, $6
+FROM unnest($1::text[], $3::uuid[], $4::text[]) AS x(id, student_id, notice)
+JOIN attendance_settings s ON s.cohort_id = $2 AND s.student_dm_enabled
+    AND NOT (x.notice = ANY(s.dm_kinds_off::text[]))
+ON CONFLICT (id) DO NOTHING
+RETURNING id
+"""
+
+_ENTRY_DM_STUDENTS = """
+SELECT student_id FROM attendance_deliveries
+WHERE cohort_id = $1 AND kind = 'STUDENT_DM' AND history_id IS NULL
+  AND message->>'notice' = $2 AND message->>'day' = $3
 """
 
 _RECORD_DM = """
@@ -292,7 +329,41 @@ class TortoiseDeliveryStore:
             claimed_at=row["sending_at"],
             notice=row["notice"],
             until=datetime.fromisoformat(row["until"]) if row["until"] else None,
+            day=date.fromisoformat(row["day"]) if row["day"] else None,
+            at=datetime.fromisoformat(row["at"]) if row["at"] else None,
         )
+
+    async def enqueue_entry_dms(
+        self,
+        cohort_id: uuid.UUID,
+        day: date,
+        found: Mapping[uuid.UUID, DmKind],
+        *,
+        at: datetime,
+        now: datetime,
+    ) -> int:
+        if not found:
+            return 0
+        items = sorted(found.items())
+        rows = await _query(
+            _ENQUEUE_ENTRY_DMS,
+            [
+                [entry_dm_id(kind, sid, day) for sid, kind in items],
+                cohort_id,
+                [sid for sid, _ in items],
+                [kind.value for _, kind in items],
+                json.dumps({"day": day.isoformat(), "at": at.isoformat()}),
+                now,
+                now.isoformat(),
+            ],
+        )
+        return len(rows)
+
+    async def entry_dm_students(
+        self, cohort_id: uuid.UUID, day: date, kind: DmKind
+    ) -> set[uuid.UUID]:
+        rows = await _query(_ENTRY_DM_STUDENTS, [cohort_id, kind.value, day.isoformat()])
+        return {cast(uuid.UUID, r["student_id"]) for r in rows}
 
     async def enqueue_end_summary(
         self, cohort_id: uuid.UUID, day: date, *, due_at: datetime, until: datetime, now: datetime

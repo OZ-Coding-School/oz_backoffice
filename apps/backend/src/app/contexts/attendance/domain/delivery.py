@@ -8,8 +8,10 @@
 - 보낸 메시지 고치기(처리 줄)는 5번까지 1분 간격으로 다시 한다.
 - 수강생 DM(Discord)도 같은 상태·재시도 규칙을 쓴다(R-3a).
 - 종료 요약·미퇴실 공유·미퇴실 DM은 보낼 시각부터 30분 안에만 보낸다(`until`, T89 ②).
+- 입실 점검 DM은 히스토리 없이 수강생 × 날짜 × 종류 하나다(T94 ③).
 """
 
+import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -46,11 +48,13 @@ class DmJob:
     id: str
     cohort_id: uuid.UUID
     student_id: uuid.UUID
-    history_id: uuid.UUID
+    history_id: uuid.UUID | None  # 입실 점검 DM은 히스토리 없이 날짜·시각만 (T94 ③)
     attempts: int
     claimed_at: datetime
     notice: str | None = None  # 큐에 넣을 때 정한 DM 종류 (`DmKind` 값)
     until: datetime | None = None  # 이때까지만 보낸다 (미퇴실 DM, T89 ②)
+    day: date | None = None  # 히스토리 없는 DM의 날짜
+    at: datetime | None = None  # 히스토리 없는 DM의 일이 생긴 시각 (점검 시각)
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,3 +110,9 @@ def update_retry(*, attempts: int, now: datetime) -> datetime | None:
     if attempts >= MAX_UPDATE_ATTEMPTS:
         return None
     return now + RETRY_AFTER
+
+
+def entry_dm_id(kind: str, student_id: uuid.UUID, day: date) -> str:
+    """입실 점검 DM 발송 id: sha256(STUDENT_DM:ENTRY:{종류}:{수강생}:{날짜}:DISCORD)."""
+    raw = f"STUDENT_DM:ENTRY:{kind}:{student_id}:{day.isoformat()}:DISCORD"
+    return hashlib.sha256(raw.encode()).hexdigest()
