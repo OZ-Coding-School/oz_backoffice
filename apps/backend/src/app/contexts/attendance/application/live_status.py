@@ -2,7 +2,7 @@
 
 - 오늘 일정: 감시일 여부·사유, 지금 구간, 기준 시각, 마지막 ZEP 로그·HRD 조회 시각.
 - 연동 경고: 저장된 값만 본다(외부 호출 없음). 빠진 설정이 있을 때만 화면이 띄운다.
-- 수강생: 수강 중인 수강생만, 이름순. 현재 상태는 구간에 따라 서버가 정한다.
+- 수강생: 수강 중인 수강생만, 이름순. HRD-Net 출결 상태·ZEP 수강 상태는 서버가 정한다(T92).
 - 탭(전체·확인 필요)과 검색은 화면이 거른다. 확인 필요는 경고 결정 대기 · 오늘 외출 처리 대상 ·
   오늘 결석 처리 대상 · 직전 감시일 미퇴실(09:00 공유와 같은 대상) 중 하나라도 있는 수강생(T90 ⑧).
 """
@@ -16,17 +16,19 @@ from typing import Literal, Protocol
 from app.contexts.attendance.application.roster import ENROLLED, RosterStudent, build_entries
 from app.contexts.attendance.application.settings_service import AlertStaff, AttendanceCohort
 from app.contexts.attendance.domain.live_status import (
+    HrdStatus,
     LiveDayData,
     LivePhase,
-    LiveStatus,
     StudentDay,
+    ZepStatus,
     break_minutes,
     daily_break_limit,
+    hrd_status,
     live_phase,
     month_warning_count,
     non_participation_minutes,
     ongoing_break_since,
-    student_status,
+    zep_status,
 )
 from app.contexts.attendance.domain.schedule import (
     DaySchedule,
@@ -96,8 +98,9 @@ class LiveStudent:
     student: RosterStudent
     duplicate_name: bool
     paused: bool
-    status: LiveStatus
-    status_since: datetime | None
+    hrd_status: HrdStatus
+    zep_status: ZepStatus
+    zep_status_since: datetime | None
     presence: Presence | None
     hrd_entry_minute: int | None
     hrd_exit_minute: int | None
@@ -249,9 +252,18 @@ class AttendanceLiveService:
             total=len(students),
             monitored=len(monitored),
             ready=sum(s.ready_at is not None for s in monitored),
-            on_break_camera=sum(s.status is LiveStatus.ON_BREAK for s in students),
-            on_break_zep=sum(s.status is LiveStatus.ZEP_AWAY for s in students),
-            absent=sum(s.status is LiveStatus.ABSENT for s in students),
+            on_break_camera=sum(
+                s.zep_status is ZepStatus.ON_BREAK and bool(s.presence and s.presence.online)
+                for s in students
+            ),
+            on_break_zep=sum(
+                s.zep_status is ZepStatus.ON_BREAK and not (s.presence and s.presence.online)
+                for s in students
+            ),
+            absent=sum(
+                s.zep_status is ZepStatus.NOT_ENTERED and now >= schedule.entry_deadline
+                for s in students
+            ),
             hrd_entered=sum(s.hrd_entry_minute is not None for s in students),
             hrd_exited=sum(s.hrd_exit_minute is not None for s in students),
             pending_today=sum(s.pending_today for s in students),
@@ -295,19 +307,15 @@ class AttendanceLiveService:
         hrd = data.hrd.get(sid)
         ready_at = data.ready_at.get(sid)
         presence = data.presences.get(sid)
-        status, since = student_status(
-            phase,
-            schedule,
-            now,
-            StudentDay(
-                presence=presence,
-                ready_at=ready_at,
-                hrd_entry_minute=hrd.entry_minute if hrd else None,
-                hrd_exit_minute=hrd.exit_minute if hrd else None,
-                hrd_known=bool(student.hrd_trainee_id) and data.hrd_fetched_at is not None,
-            ),
-            paused=paused,
+        day = StudentDay(
+            presence=presence,
+            hrd=hrd,
+            hrd_known=bool(student.hrd_trainee_id) and data.hrd_fetched_at is not None,
+            first_entry_at=data.first_entry_at.get(sid),
+            ready_at=ready_at,
         )
+        hrd_now = hrd_status(phase, schedule, now, day, paused=paused)
+        zep_now, zep_since = zep_status(phase, schedule, now, day, hrd_now, paused=paused)
         rows = data.breaks.get(sid, [])
         qr_entry = (
             at_minute(schedule.day, hrd.entry_minute)
@@ -320,8 +328,9 @@ class AttendanceLiveService:
             student=student,
             duplicate_name=duplicate_name,
             paused=paused,
-            status=status,
-            status_since=since,
+            hrd_status=hrd_now,
+            zep_status=zep_now,
+            zep_status_since=zep_since,
             presence=presence,
             hrd_entry_minute=hrd.entry_minute if hrd else None,
             hrd_exit_minute=hrd.exit_minute if hrd else None,

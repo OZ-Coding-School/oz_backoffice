@@ -48,8 +48,9 @@ function student(name: string, extra: Partial<LiveStudent> = {}): LiveStudent {
     student_id: name,
     name,
     zep_nickname: `pd_08_${name}`,
-    status: "ATTENDING",
-    status_since: "2026-12-18T01:01:00Z",
+    hrd_status: "ENTERED",
+    zep_status: "ATTENDING",
+    zep_status_since: "2026-12-18T01:01:00Z",
     zep_online: true,
     zep_changed_at: "2026-12-18T01:01:00Z",
     camera_on: true,
@@ -117,8 +118,8 @@ const LIVE: AttendanceLive = {
   students: [
     student("김하늘"),
     student("이도윤", {
-      status: "ON_BREAK",
-      status_since: "2026-12-18T05:20:00Z",
+      zep_status: "ON_BREAK",
+      zep_status_since: "2026-12-18T05:20:00Z",
       camera_on: false,
       camera_changed_at: "2026-12-18T05:20:00Z",
       break_minutes: 70,
@@ -126,8 +127,9 @@ const LIVE: AttendanceLive = {
     }),
     student("최유나", {
       zep_nickname: null,
-      status: "ABSENT",
-      status_since: "2026-12-18T01:11:00Z",
+      hrd_status: "NOT_ENTERED",
+      zep_status: "NOT_ENTERED",
+      zep_status_since: null,
       zep_online: null,
       zep_changed_at: null,
       camera_on: null,
@@ -192,7 +194,7 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
 
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
-    expect(rows[1]).toHaveTextContent("휴식 중");
+    expect(rows[1]).toHaveTextContent("휴식중");
     expect(rows[1]).toHaveTextContent("14:20부터 · 12분째");
     expect(rows[1]).toHaveTextContent("휴식 경고 2회");
     expect(rows[1]).toHaveTextContent("확인 필요 3건");
@@ -245,7 +247,7 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
     expect(
       statusDetail(
         student("a", {
-          status: "PAUSED",
+          zep_status: "PAUSED",
           paused_from: "2026-12-16",
           paused_until: "2026-12-19",
           pause_reason: "병가",
@@ -254,14 +256,11 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
       ),
     ).toBe("12/16~12/19 · 병가");
     expect(
-      statusDetail(
-        student("b", { status: "CHECKED_OUT", zep_online: false, zep_changed_at: "2026-12-18T04:40:00Z" }),
-        LIVE.today.now,
-      ),
-    ).toBe("13:40 ZEP 퇴장");
-    // HRD-Net 입실이 없으면 ZEP 기록과 상관없이 결석 (T72)
-    expect(statusDetail(student("c", { status: "HRD_ABSENT" }), LIVE.today.now)).toBe("종료까지 HRD-Net 입실 없음");
-    expect(statusDetail(student("d", { status: "HRD_NOT_ENTERED" }), LIVE.today.now)).toBe("HRD-Net 입실 QR 없음");
+      statusDetail(student("b", { zep_status: "LEFT", zep_status_since: "2026-12-18T04:40:00Z" }), LIVE.today.now),
+    ).toBe("13:40부터");
+    expect(statusDetail(student("c", { zep_status: "NOT_ENTERED", zep_status_since: null }), LIVE.today.now)).toBe(
+      null,
+    );
   });
 });
 

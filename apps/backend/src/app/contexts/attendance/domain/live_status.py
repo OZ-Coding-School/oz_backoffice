@@ -1,21 +1,27 @@
-"""실시간 현황: 지금 구간과 수강생 현재 상태 (decisions T69, 계획 AT-14c).
+"""실시간 현황: 지금 구간과 수강생 현재 상태 (decisions T69·T92, 계획 AT-14c·R-5d).
 
 화면이 판정하지 않도록 서버가 '지금 시각이 오늘 일정의 어느 구간인지'와 수강생마다
-구간에 맞는 현재 상태를 계산한다. 저장된 값(현재 상태·그날 히스토리·HRD 값)만 읽는다.
+HRD-Net 출결 상태·ZEP 수강 상태를 계산한다. 저장된 값(현재 상태·그날 히스토리·HRD 값)만 읽는다.
+화면에 보이는 상태만이고 휴식·불참 계산과 알림 판정은 바꾸지 않는다(T92).
 
 - 구간 다섯 (T90 ⑦): 감시일이 아니면 NO_CLASS. 0시 ~ 시작 BEFORE_CLASS,
   시작 ~ 종료(점심 제외) CLASS, 점심 LUNCH, 종료 뒤 AFTER.
-- 입실 완료: 그날 '수강 준비 완료'(READY) 히스토리가 있으면.
-- 수업 전: 지금 ZEP 접속 + 카메라 ON이면 READY, 아니면 BEFORE_ENTRY.
-- 수업 중: 입실 완료 전이면 ZEP 입실 점검 시각(`zep_check_at`)부터 ABSENT, 그 전엔 BEFORE_ENTRY.
-  입실 완료 뒤에는 미접속이면 ZEP_AWAY, 접속했지만 카메라 OFF면 ON_BREAK(휴식은 하나, T84 ①),
-  아니면 ATTENDING. 점심에는 입실 완료면 LUNCH.
-  단 HRD 값을 아는 수강생(HRD 연결 + 오늘 HRD를 받음)이 입실 완료했는데 HRD 입실이 없으면
-  ZEP 상태보다 HRD_NOT_ENTERED (T72).
-- HRD 퇴실이 있으면 수업 중(조퇴)이어도 CHECKED_OUT.
-- 종료 뒤: HRD 값을 아는 수강생에게 HRD 입실이 없으면 ZEP 기록과 상관없이 HRD_ABSENT(결석, T72).
-  그 밖에 입실 완료·HRD 입실이 모두 없으면 미입실 ABSENT(T90 ⑦), 아니면 NOT_CHECKED_OUT.
-- 일시 감시 제외면 구간과 무관하게 PAUSED.
+- 두 상태 모두 감시일이 아니면 NO_CLASS, 일시 감시 제외면 PAUSED.
+- HRD-Net 출결 상태 (HRD 훈련생 ID가 있고 오늘 HRD를 받은 수강생만, 아니면 UNKNOWN):
+  휴가(출결 코드 없이 이름만, T87) · 외출(이름이 외출)이 먼저.
+  입실이 없으면 정상 퇴실 시작 전 NOT_ENTERED · 그 뒤 ABSENT.
+  지각 처리 마감 이후 입실은 ABSENT. 퇴실이 정상 퇴실 시작 전이면 EARLY_LEAVE.
+  퇴실이 없고 정상 퇴실 시작이 지났으면 NOT_CHECKED_OUT. 지각 입실이면 LATE(정상 퇴실이어도).
+  정상 입실이고 퇴실 전이면 ENTERED, 정상 퇴실까지 하면 ATTENDED.
+- ZEP 수강 상태:
+  감시 시작(시작 1시간 전) 전 NOT_ENTERED(그 전 기록은 무시).
+  감시 시작 ~ 정상 입실 마감: 접속 + 카메라 ON이면 READY, 접속만이면 ENTERED, 아니면 NOT_ENTERED.
+  '오늘 들어옴' = 감시 시작 뒤에 접속한 적이 있음. 조퇴(정상 퇴실 시작 전 HRD 퇴실)한 수강생은
+  정상 입실 마감 뒤 언제나, HRD 미입실 수강생은 점심에, 들어온 적이 없으면 NOT_ENTERED,
+  있으면 접속 여부로 ONLINE/LEFT.
+  정상 입실 마감 ~ 종료(점심 제외): 들어온 적이 없으면 NOT_ENTERED, 접속 + 카메라 ON이면 ATTENDING,
+  아니면(카메라 OFF·ZEP 퇴장) ON_BREAK. 점심에는 LUNCH.
+  종료 뒤: 들어온 적이 없으면 NOT_ENTERED, 아니면 ONLINE/LEFT.
 - 오늘 휴식: 휴식 행 분의 합. 진행 중 휴식은 지금까지 계산 구간 안 분(올림, 아직 행이 없으면
   `open_since`부터). 1일 제한은 HRD 입실 QR 시각 기준(T80 ⑤).
 - 오늘 불참: 1일 제한을 넘은 휴식 분(T84 ⑤). 저장된 행의 불참 분과, 진행 중 휴식까지 센
@@ -42,20 +48,32 @@ class LivePhase(StrEnum):
     AFTER = "AFTER"  # 종료 뒤
 
 
-class LiveStatus(StrEnum):
+class HrdStatus(StrEnum):
     NO_CLASS = "NO_CLASS"
     PAUSED = "PAUSED"  # 일시 감시 제외
-    BEFORE_ENTRY = "BEFORE_ENTRY"  # 입실 전
-    READY = "READY"  # 수강 준비 완료 (수업 전)
-    ATTENDING = "ATTENDING"  # 수강 중
-    ON_BREAK = "ON_BREAK"  # 휴식 중 (카메라 OFF)
-    ZEP_AWAY = "ZEP_AWAY"  # ZEP 중도 퇴실
-    ABSENT = "ABSENT"  # 미입실 (ZEP 점검 시각 지남, 종료 뒤엔 ZEP·HRD 입실 모두 없음)
-    HRD_NOT_ENTERED = "HRD_NOT_ENTERED"  # ZEP 입실 완료, HRD-Net 입실 없음 (수업 중, T72)
-    HRD_ABSENT = "HRD_ABSENT"  # 결석: 종료까지 HRD-Net 입실 없음 (T72)
-    LUNCH = "LUNCH"
-    CHECKED_OUT = "CHECKED_OUT"  # HRD-Net 퇴실
-    NOT_CHECKED_OUT = "NOT_CHECKED_OUT"  # HRD-Net 퇴실 전
+    UNKNOWN = "UNKNOWN"  # HRD 값을 모름 (미연결이거나 오늘 아직 받지 못함)
+    VACATION = "VACATION"  # 휴가 (출결 코드 없이 이름만)
+    OUTING = "OUTING"  # 외출
+    NOT_ENTERED = "NOT_ENTERED"  # 미입실 (입실 QR 전)
+    ENTERED = "ENTERED"  # 정상 입실 (퇴실 전)
+    LATE = "LATE"  # 지각
+    EARLY_LEAVE = "EARLY_LEAVE"  # 조퇴 (정상 퇴실 시작 전 퇴실)
+    ABSENT = "ABSENT"  # 결석 (정상 퇴실 시작까지 입실 없음, 지각 처리 마감 뒤 입실)
+    NOT_CHECKED_OUT = "NOT_CHECKED_OUT"  # 미퇴실 (정상 퇴실 시작부터 퇴실 없음)
+    ATTENDED = "ATTENDED"  # 정상 출석
+
+
+class ZepStatus(StrEnum):
+    NO_CLASS = "NO_CLASS"
+    PAUSED = "PAUSED"
+    NOT_ENTERED = "NOT_ENTERED"  # 미입실
+    ENTERED = "ENTERED"  # 입실 완료 (수업 전 접속만)
+    READY = "READY"  # 수강 준비 완료 (수업 전 접속 + 카메라 ON)
+    ATTENDING = "ATTENDING"  # 수강중
+    ON_BREAK = "ON_BREAK"  # 휴식중 (카메라 OFF·ZEP 퇴장)
+    LUNCH = "LUNCH"  # 점심
+    ONLINE = "ONLINE"  # 접속중
+    LEFT = "LEFT"  # 퇴실
 
 
 def live_phase(schedule: DaySchedule, now: datetime, *, monitoring_day: bool) -> LivePhase:
@@ -95,53 +113,96 @@ class StudentDay:
     """수강생 한 명의 오늘 값."""
 
     presence: Presence | None
-    ready_at: datetime | None  # 오늘 '수강 준비 완료' 히스토리 시각
-    hrd_entry_minute: int | None
-    hrd_exit_minute: int | None
-    # HRD 값을 아는지: HRD 훈련생 ID가 있고 오늘 HRD를 받았음.
-    # 모르면 HRD 입실이 없어도 결석으로 보지 않는다
+    hrd: HrdDayValues | None = None
+    # HRD 값을 아는지: HRD 훈련생 ID가 있고 오늘 HRD를 받았음
     hrd_known: bool = False
+    first_entry_at: datetime | None = None  # 오늘 처음 ZEP 입실
+    ready_at: datetime | None = None  # 오늘 '수강 준비 완료' 히스토리 시각
 
 
-def student_status(
+def hrd_status(
+    phase: LivePhase, schedule: DaySchedule, now: datetime, day: StudentDay, *, paused: bool
+) -> HrdStatus:
+    if phase is LivePhase.NO_CLASS:
+        return HrdStatus.NO_CLASS
+    if paused:
+        return HrdStatus.PAUSED
+    if not day.hrd_known:
+        return HrdStatus.UNKNOWN
+    v = day.hrd
+    if v is None:
+        return _no_entry(schedule, now)
+    if v.status_code is None and v.status_name:
+        return HrdStatus.VACATION
+    if v.status_name == "외출":
+        return HrdStatus.OUTING
+    if v.entry_minute is None:
+        return _no_entry(schedule, now)
+    entry = at_minute(schedule.day, v.entry_minute)
+    if entry >= schedule.late_cutoff:
+        return HrdStatus.ABSENT
+    if v.exit_minute is not None and at_minute(schedule.day, v.exit_minute) < (
+        schedule.normal_checkout_from
+    ):
+        return HrdStatus.EARLY_LEAVE
+    if v.exit_minute is None and now >= schedule.normal_checkout_from:
+        return HrdStatus.NOT_CHECKED_OUT
+    if schedule.is_late_entry(entry):
+        return HrdStatus.LATE
+    return HrdStatus.ENTERED if v.exit_minute is None else HrdStatus.ATTENDED
+
+
+def _no_entry(schedule: DaySchedule, now: datetime) -> HrdStatus:
+    return HrdStatus.ABSENT if now >= schedule.normal_checkout_from else HrdStatus.NOT_ENTERED
+
+
+def zep_status(
     phase: LivePhase,
     schedule: DaySchedule,
     now: datetime,
     day: StudentDay,
+    hrd: HrdStatus,
     *,
     paused: bool,
-) -> tuple[LiveStatus, datetime | None]:
-    """현재 상태와 그 상태가 시작된 시각 (모르면 None)."""
+) -> tuple[ZepStatus, datetime | None]:
+    """ZEP 수강 상태와 그 상태가 시작된 시각 (모르면 None)."""
     if phase is LivePhase.NO_CLASS:
-        return LiveStatus.NO_CLASS, None
+        return ZepStatus.NO_CLASS, None
     if paused:
-        return LiveStatus.PAUSED, None
+        return ZepStatus.PAUSED, None
+    p = day.presence or Presence()
+    camera = p.online and p.camera_on
+    if now < schedule.watch_start:
+        return ZepStatus.NOT_ENTERED, None
+    if now < schedule.entry_deadline:
+        if camera:
+            return ZepStatus.READY, p.camera_at
+        if p.online:
+            return ZepStatus.ENTERED, p.online_at
+        return ZepStatus.NOT_ENTERED, None
+    if not _entered_today(schedule, day):
+        return ZepStatus.NOT_ENTERED, None
+    plain = (
+        phase is LivePhase.AFTER
+        or hrd is HrdStatus.EARLY_LEAVE
+        or (phase is LivePhase.LUNCH and hrd in (HrdStatus.NOT_ENTERED, HrdStatus.ABSENT))
+    )
+    if plain:
+        return (ZepStatus.ONLINE if p.online else ZepStatus.LEFT), p.online_at
+    if phase is LivePhase.LUNCH:
+        return ZepStatus.LUNCH, schedule.lunch_start
+    if camera:
+        return ZepStatus.ATTENDING, p.camera_at
+    return ZepStatus.ON_BREAK, p.away_since or p.camera_at or p.online_at
+
+
+def _entered_today(schedule: DaySchedule, day: StudentDay) -> bool:
+    """감시 시작 뒤에 ZEP에 접속한 적이 있음 (그 전 기록은 무시)."""
+    since = schedule.watch_start
     p = day.presence
-    if phase is LivePhase.BEFORE_CLASS:
-        if p is not None and p.online and p.camera_on:
-            return LiveStatus.READY, day.ready_at or p.camera_at
-        return LiveStatus.BEFORE_ENTRY, None
-    if day.hrd_exit_minute is not None:
-        return LiveStatus.CHECKED_OUT, at_minute(schedule.day, day.hrd_exit_minute)
-    if phase in (LivePhase.CLASS, LivePhase.LUNCH):
-        if day.ready_at is None:
-            if now >= schedule.zep_check_at:
-                return LiveStatus.ABSENT, schedule.zep_check_at
-            return LiveStatus.BEFORE_ENTRY, None
-        if day.hrd_known and day.hrd_entry_minute is None:
-            return LiveStatus.HRD_NOT_ENTERED, None
-        if phase is LivePhase.LUNCH:
-            return LiveStatus.LUNCH, schedule.lunch_start
-        if p is None or not p.online:
-            return LiveStatus.ZEP_AWAY, (p.away_since or p.online_at) if p else None
-        if not p.camera_on:
-            return LiveStatus.ON_BREAK, p.away_since or p.camera_at
-        return LiveStatus.ATTENDING, p.camera_at
-    if day.hrd_known and day.hrd_entry_minute is None:
-        return LiveStatus.HRD_ABSENT, schedule.end
-    if day.ready_at is None and day.hrd_entry_minute is None:
-        return LiveStatus.ABSENT, schedule.end
-    return LiveStatus.NOT_CHECKED_OUT, None
+    if p is not None and (p.online or (p.online_at is not None and p.online_at >= since)):
+        return True
+    return any(t is not None and t >= since for t in (day.first_entry_at, day.ready_at))
 
 
 def break_minutes(

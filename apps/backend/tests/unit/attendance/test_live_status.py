@@ -13,16 +13,19 @@ from app.contexts.attendance.application.settings_service import (
     AttendanceCohort,
 )
 from app.contexts.attendance.domain.enums import BreakKind, WarningDecision
+from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.live_status import (
+    HrdStatus,
     LivePhase,
-    LiveStatus,
     StudentDay,
+    ZepStatus,
     break_minutes,
+    hrd_status,
     live_phase,
     month_warning_count,
     non_participation_minutes,
     ongoing_break_since,
-    student_status,
+    zep_status,
 )
 from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.settings import AttendanceSettings
@@ -77,10 +80,13 @@ def test_phase_boundaries(at: datetime, phase: LivePhase) -> None:
 
 def test_no_class_day() -> None:
     assert live_phase(SCHEDULE, kst(11), monitoring_day=False) is LivePhase.NO_CLASS
-    status, _ = student_status(
-        LivePhase.NO_CLASS, SCHEDULE, kst(11), StudentDay(None, None, None, None), paused=False
+    day = StudentDay(None, hrd_known=True)
+    assert hrd_status(LivePhase.NO_CLASS, SCHEDULE, kst(11), day, paused=True) is (
+        HrdStatus.NO_CLASS
     )
-    assert status is LiveStatus.NO_CLASS
+    assert zep_status(
+        LivePhase.NO_CLASS, SCHEDULE, kst(11), day, HrdStatus.NO_CLASS, paused=True
+    ) == (ZepStatus.NO_CLASS, None)
     assert no_class_reason(SETTINGS, date(2026, 12, 13), set()) == "not_class_day"
     assert no_class_reason(SETTINGS, DAY, {DAY}) == "public_holiday"
     closed = AttendanceSettings(cohort_id=uuid.uuid4(), closed_days=(DAY,))
@@ -88,67 +94,133 @@ def test_no_class_day() -> None:
     assert no_class_reason(SETTINGS, DAY, set()) is None
 
 
-def status_at(
+def hrd_at(
     at: datetime,
-    presence: Presence | None = None,
-    ready_at: datetime | None = None,
     entry: int | None = None,
     exit_: int | None = None,
+    *,
+    code: str | None = "02",
+    name: str | None = "입실",
+    known: bool = True,
+    fetched: bool = True,
     paused: bool = False,
-    hrd_known: bool = False,
-) -> tuple[LiveStatus, datetime | None]:
+) -> HrdStatus:
     phase = live_phase(SCHEDULE, at, monitoring_day=True)
-    return student_status(
-        phase,
-        SCHEDULE,
-        at,
-        StudentDay(presence, ready_at, entry, exit_, hrd_known=hrd_known),
-        paused=paused,
-    )
+    values = HrdDayValues(entry, exit_, code, name) if fetched else None
+    return hrd_status(phase, SCHEDULE, at, StudentDay(None, values, known), paused=paused)
 
 
-def test_before_class_ready_or_not() -> None:
+def zep_at(
+    at: datetime,
+    presence: Presence | None = None,
+    *,
+    first_entry: datetime | None = None,
+    ready_at: datetime | None = None,
+    hrd: HrdStatus = HrdStatus.ENTERED,
+    paused: bool = False,
+) -> tuple[ZepStatus, datetime | None]:
+    phase = live_phase(SCHEDULE, at, monitoring_day=True)
+    day = StudentDay(presence, first_entry_at=first_entry, ready_at=ready_at)
+    return zep_status(phase, SCHEDULE, at, day, hrd, paused=paused)
+
+
+def test_hrd_entry_states() -> None:
+    """T92: 정상 입실 10:10까지(10분 59초), 그 뒤 지각, 지각 처리 마감 14:55부터 결석."""
+    assert hrd_at(kst(9, 50)) is HrdStatus.NOT_ENTERED
+    assert hrd_at(kst(14)) is HrdStatus.NOT_ENTERED
+    assert hrd_at(kst(11), 610) is HrdStatus.ENTERED
+    assert hrd_at(kst(11), 611) is HrdStatus.LATE
+    assert hrd_at(kst(15), 894) is HrdStatus.LATE
+    assert hrd_at(kst(15), 895) is HrdStatus.ABSENT
+    # HRD 값을 받지 못했거나 미연결
+    assert hrd_at(kst(11), known=False) is HrdStatus.UNKNOWN
+    assert hrd_at(kst(11), fetched=False) is HrdStatus.NOT_ENTERED
+    assert hrd_at(kst(11), paused=True) is HrdStatus.PAUSED
+
+
+def test_hrd_checkout_states() -> None:
+    """정상 퇴실 시작 18:40 전 퇴실은 조퇴, 18:40부터 퇴실이 없으면 미퇴실."""
+    assert hrd_at(kst(14), 600, 818) is HrdStatus.EARLY_LEAVE
+    assert hrd_at(kst(14), 620, 818) is HrdStatus.EARLY_LEAVE  # 지각보다 조퇴
+    assert hrd_at(kst(18, 39), 600) is HrdStatus.ENTERED
+    assert hrd_at(kst(18, 40), 600) is HrdStatus.NOT_CHECKED_OUT
+    assert hrd_at(kst(18, 40), 620) is HrdStatus.NOT_CHECKED_OUT
+    assert hrd_at(kst(18, 45), 600, 1120) is HrdStatus.ATTENDED
+    assert hrd_at(kst(19), 620, 1131) is HrdStatus.LATE  # 지각은 정상 퇴실해도 지각
+    # 정상 퇴실 시작까지 입실이 없으면 결석
+    assert hrd_at(kst(18, 39)) is HrdStatus.NOT_ENTERED
+    assert hrd_at(kst(18, 40)) is HrdStatus.ABSENT
+    assert hrd_at(kst(18, 40), fetched=False) is HrdStatus.ABSENT
+
+
+def test_hrd_vacation_and_outing_first() -> None:
+    assert hrd_at(kst(11), code=None, name="휴가") is HrdStatus.VACATION
+    assert hrd_at(kst(19), code=None, name="공가") is HrdStatus.VACATION
+    assert hrd_at(kst(14), 600, code="05", name="외출") is HrdStatus.OUTING
+
+
+def test_zep_before_entry_deadline() -> None:
+    """감시 시작 09:00 ~ 정상 입실 마감 10:10: 접속만 입실 완료, 카메라까지 수강 준비 완료."""
     on = Presence(online=True, online_at=kst(9, 40), camera_on=True, camera_at=kst(9, 41))
-    assert status_at(kst(9, 50), on, ready_at=kst(9, 41)) == (LiveStatus.READY, kst(9, 41))
     off = Presence(online=True, online_at=kst(9, 40))
-    assert status_at(kst(9, 50), off) == (LiveStatus.BEFORE_ENTRY, None)
-    assert status_at(kst(1), on, ready_at=kst(0, 30)) == (LiveStatus.READY, kst(0, 30))
-    assert status_at(kst(9, 50), on, paused=True) == (LiveStatus.PAUSED, None)
+    gone = Presence(online=False, online_at=kst(9, 45))
+    assert zep_at(kst(9, 50), on) == (ZepStatus.READY, kst(9, 41))
+    assert zep_at(kst(10, 9), off) == (ZepStatus.ENTERED, kst(9, 40))
+    # 다시 나가면 들어올 때까지 미입실
+    assert zep_at(kst(9, 50), gone, first_entry=kst(9, 40)) == (ZepStatus.NOT_ENTERED, None)
+    assert zep_at(kst(9, 50)) == (ZepStatus.NOT_ENTERED, None)
+    # 감시 시작 전 기록은 무시
+    early = Presence(online=True, online_at=kst(7), camera_on=True, camera_at=kst(7))
+    assert zep_at(kst(8), early) == (ZepStatus.NOT_ENTERED, None)
+    assert zep_at(kst(9, 50), on, paused=True) == (ZepStatus.PAUSED, None)
 
 
-def test_in_class_absent_after_zep_deadline() -> None:
-    assert status_at(kst(10, 10)) == (LiveStatus.BEFORE_ENTRY, None)
-    # ZEP 입실 마감 10:11부터 미입실
-    assert status_at(kst(10, 11)) == (LiveStatus.ABSENT, kst(10, 11))
-    assert status_at(kst(12)) == (LiveStatus.ABSENT, kst(10, 11))
-
-
-def test_in_class_states() -> None:
-    ready = kst(9, 50)
-    on = Presence(online=True, camera_on=True, camera_at=kst(13))
-    assert status_at(kst(14), on, ready) == (LiveStatus.ATTENDING, kst(13))
-    off = Presence(online=True, camera_on=False, camera_at=kst(13, 30))
-    assert status_at(kst(14), off, ready) == (LiveStatus.ON_BREAK, kst(13, 30))
+def test_zep_in_class() -> None:
+    on = Presence(online=True, online_at=kst(9, 50), camera_on=True, camera_at=kst(13))
+    assert zep_at(kst(14), on) == (ZepStatus.ATTENDING, kst(13))
+    off = Presence(online=True, online_at=kst(9, 50), camera_at=kst(13, 30))
+    assert zep_at(kst(14), off) == (ZepStatus.ON_BREAK, kst(13, 30))
     gone = Presence(online=False, online_at=kst(13, 40), away_since=kst(13, 40))
-    assert status_at(kst(14), gone, ready) == (LiveStatus.ZEP_AWAY, kst(13, 40))
+    assert zep_at(kst(14), gone) == (ZepStatus.ON_BREAK, kst(13, 40))
     # 재입실했지만 아직 카메라를 켜지 않음: 퇴장부터 이어진 같은 휴식 (T84 ①)
     back = Presence(online=True, online_at=kst(13, 50), away_since=kst(13, 40))
-    assert status_at(kst(14), back, ready) == (LiveStatus.ON_BREAK, kst(13, 40))
-    assert status_at(kst(14), None, ready) == (LiveStatus.ZEP_AWAY, None)
-    assert status_at(kst(12), on, ready) == (LiveStatus.LUNCH, kst(11, 50))
+    assert zep_at(kst(14), back) == (ZepStatus.ON_BREAK, kst(13, 40))
+    # 오늘 들어온 적이 없음 (감시 시작 전 기록만)
+    assert zep_at(kst(10, 10)) == (ZepStatus.NOT_ENTERED, None)
+    stale = Presence(online=False, online_at=kst(7, 30))
+    assert zep_at(kst(14), stale, first_entry=kst(7)) == (ZepStatus.NOT_ENTERED, None)
+    # 정상 입실 마감 뒤 늦게 들어와도 수강중
+    late = Presence(online=True, online_at=kst(10, 30), camera_on=True, camera_at=kst(10, 31))
+    assert zep_at(kst(11), late) == (ZepStatus.ATTENDING, kst(10, 31))
 
 
-def test_after_class() -> None:
-    assert status_at(kst(19), entry=600, exit_=1131) == (LiveStatus.CHECKED_OUT, kst(18, 51))
-    assert status_at(kst(19), ready_at=kst(9, 50)) == (LiveStatus.NOT_CHECKED_OUT, None)
-    assert status_at(kst(20), entry=600) == (LiveStatus.NOT_CHECKED_OUT, None)
-    # 종료 뒤 ZEP·HRD 입실이 모두 없으면 미입실 (T90 ⑦)
-    assert status_at(kst(20)) == (LiveStatus.ABSENT, kst(18, 50))
-    # 수업 중 HRD 퇴실(조퇴)
-    assert status_at(kst(14), ready_at=kst(9, 50), entry=590, exit_=818) == (
-        LiveStatus.CHECKED_OUT,
-        kst(13, 38),
+def test_zep_lunch_and_exceptions() -> None:
+    on = Presence(online=True, online_at=kst(9, 50), camera_on=True, camera_at=kst(9, 51))
+    gone = Presence(online=False, online_at=kst(11, 55))
+    assert zep_at(kst(12), on) == (ZepStatus.LUNCH, kst(11, 50))
+    assert zep_at(kst(12), gone, first_entry=kst(9, 50)) == (ZepStatus.LUNCH, kst(11, 50))
+    # 점심에 HRD 미입실은 점심이 아니라 접속 여부로
+    assert zep_at(kst(12), on, hrd=HrdStatus.NOT_ENTERED) == (ZepStatus.ONLINE, kst(9, 50))
+    assert zep_at(kst(12), gone, first_entry=kst(9, 50), hrd=HrdStatus.NOT_ENTERED) == (
+        ZepStatus.LEFT,
+        kst(11, 55),
     )
+    assert zep_at(kst(12), hrd=HrdStatus.NOT_ENTERED) == (ZepStatus.NOT_ENTERED, None)
+    # 조퇴는 수업 중에도 접속 여부로 (휴식이 아님)
+    left = Presence(online=False, online_at=kst(13, 40))
+    assert zep_at(kst(14), left, first_entry=kst(9, 50), hrd=HrdStatus.EARLY_LEAVE) == (
+        ZepStatus.LEFT,
+        kst(13, 40),
+    )
+
+
+def test_zep_after_class() -> None:
+    on = Presence(online=True, online_at=kst(9, 50), camera_on=True, camera_at=kst(9, 51))
+    gone = Presence(online=False, online_at=kst(18, 52))
+    assert zep_at(kst(19), on) == (ZepStatus.ONLINE, kst(9, 50))
+    assert zep_at(kst(19), gone, first_entry=kst(9, 50)) == (ZepStatus.LEFT, kst(18, 52))
+    assert zep_at(kst(19), None, ready_at=kst(9, 52)) == (ZepStatus.LEFT, None)
+    assert zep_at(kst(19)) == (ZepStatus.NOT_ENTERED, None)
 
 
 def test_break_minutes_and_warnings() -> None:
@@ -218,36 +290,6 @@ def test_setup_warnings_only_for_used_features() -> None:
         slack_configured=True,
     )
     assert ok == ()
-
-
-def test_hrd_entry_missing_when_hrd_known() -> None:
-    """T72: HRD 값을 아는 수강생은 HRD 입실이 없으면 수업 중 'HRD 미입실', 종료 뒤 '결석'."""
-    ready = kst(9, 52)
-    on = Presence(online=True, camera_on=True, camera_at=kst(9, 54))
-    gone = Presence(online=False, online_at=kst(10, 18), away_since=kst(10, 18))
-    # 수업 중: ZEP 입실 완료여도 HRD 입실이 없으면 ZEP 상태보다 먼저
-    assert status_at(kst(14), on, ready, hrd_known=True) == (LiveStatus.HRD_NOT_ENTERED, None)
-    assert status_at(kst(12), on, ready, hrd_known=True) == (LiveStatus.HRD_NOT_ENTERED, None)
-    assert status_at(kst(14), on, ready, entry=601, hrd_known=True) == (
-        LiveStatus.ATTENDING,
-        kst(9, 54),
-    )
-    # ZEP 입실 완료 전은 지금처럼
-    assert status_at(kst(10, 5), hrd_known=True) == (LiveStatus.BEFORE_ENTRY, None)
-    assert status_at(kst(11), hrd_known=True) == (LiveStatus.ABSENT, kst(10, 11))
-    # 종료 뒤: ZEP 기록과 상관없이 결석
-    assert status_at(kst(18, 55), gone, ready, hrd_known=True) == (
-        LiveStatus.HRD_ABSENT,
-        kst(18, 50),
-    )
-    assert status_at(kst(20), hrd_known=True) == (LiveStatus.HRD_ABSENT, kst(18, 50))
-    assert status_at(kst(19), ready_at=ready, entry=600, hrd_known=True) == (
-        LiveStatus.NOT_CHECKED_OUT,
-        None,
-    )
-    # HRD 값을 모르면 지금처럼 ZEP 기준
-    assert status_at(kst(14), on, ready) == (LiveStatus.ATTENDING, kst(9, 54))
-    assert status_at(kst(19), gone, ready) == (LiveStatus.NOT_CHECKED_OUT, None)
 
 
 def test_non_participation_minutes() -> None:

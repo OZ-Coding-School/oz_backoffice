@@ -206,7 +206,13 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
     students = {s["name"]: s for s in body["students"]}
     assert list(students) == ["김수강", "박제외", "이결석"]
     k = students["김수강"]
-    assert (k["status"], k["zep_online"], k["camera_on"]) == ("ON_BREAK", True, False)
+    assert (k["hrd_status"], k["zep_status"], k["zep_online"], k["camera_on"]) == (
+        "ENTERED",
+        "ON_BREAK",
+        True,
+        False,
+    )
+    assert k["zep_status_since"] is not None
     assert (k["hrd_entry_time"], k["hrd_exit_time"]) == ("09:52", None)
     assert k["break_minutes"] == 25 + 12  # 끝난 25분 + 14:20부터 지금까지 12분
     assert k["break_since"] is not None
@@ -224,11 +230,16 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
         "hrd_unlinked": False,
     }
     lee_row = students["이결석"]
-    assert (lee_row["status"], lee_row["needs_check"]) == ("ABSENT", True)
+    # HRD 미연결이라 HRD 상태는 모름, ZEP에 들어온 적이 없음
+    assert (lee_row["hrd_status"], lee_row["zep_status"], lee_row["needs_check"]) == (
+        "UNKNOWN",
+        "NOT_ENTERED",
+        True,
+    )
     assert (lee_row["notes"]["absence_target"], lee_row["notes"]["no_checkout"]) == (True, True)
     assert students["이결석"]["zep_online"] is None
     p = students["박제외"]
-    assert (p["status"], p["pause_reason"]) == ("PAUSED", "병가")
+    assert (p["hrd_status"], p["zep_status"], p["pause_reason"]) == ("PAUSED", "PAUSED", "병가")
 
 
 async def test_live_requires_permission(client: AsyncClient, settings: Settings) -> None:

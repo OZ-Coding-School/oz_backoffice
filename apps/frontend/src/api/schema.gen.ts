@@ -10635,6 +10635,11 @@ export interface components {
             /** Cohort Number */
             cohort_number: number;
         };
+        /**
+         * HrdStatus
+         * @enum {string}
+         */
+        HrdStatus: "NO_CLASS" | "PAUSED" | "UNKNOWN" | "VACATION" | "OUTING" | "NOT_ENTERED" | "ENTERED" | "LATE" | "EARLY_LEAVE" | "ABSENT" | "NOT_CHECKED_OUT" | "ATTENDED";
         /** HrdSyncRequest */
         HrdSyncRequest: {
             /**
@@ -11005,11 +11010,6 @@ export interface components {
              */
             end_summary: string;
         };
-        /**
-         * LiveStatus
-         * @enum {string}
-         */
-        LiveStatus: "NO_CLASS" | "PAUSED" | "BEFORE_ENTRY" | "READY" | "ATTENDING" | "ON_BREAK" | "ZEP_AWAY" | "ABSENT" | "HRD_NOT_ENTERED" | "HRD_ABSENT" | "LUNCH" | "CHECKED_OUT" | "NOT_CHECKED_OUT";
         /** LiveStudentResponse */
         LiveStudentResponse: {
             /**
@@ -11021,10 +11021,15 @@ export interface components {
             name: string;
             /** Zep Nickname */
             zep_nickname: string | null;
-            /** @description 현재 상태: NO_CLASS · PAUSED 일시 감시 제외 · BEFORE_ENTRY 입실 전 · READY 수강 준비 완료 · ATTENDING 수강 중 · ON_BREAK 휴식 중 · ZEP_AWAY ZEP 중도 퇴실 · ABSENT 미입실(종료 뒤엔 ZEP·HRD 입실 모두 없음) · HRD_NOT_ENTERED HRD-Net 미입실(ZEP 입실 완료, 수업 중) · LUNCH 점심 · CHECKED_OUT 퇴실 · NOT_CHECKED_OUT 퇴실 전 · HRD_ABSENT 결석(종료까지 HRD-Net 입실 없음). HRD_* 는 HRD 훈련생 ID가 있고 오늘 HRD를 받은 수강생만(T72) */
-            status: components["schemas"]["LiveStatus"];
-            /** Status Since */
-            status_since: string | null;
+            /** @description HRD-Net 출결 상태 (T92): NO_CLASS 수업 없음 · PAUSED 감시 제외 · UNKNOWN HRD 값 모름(미연결·오늘 아직 못 받음) · VACATION 휴가 · OUTING 외출 · NOT_ENTERED 미입실 · ENTERED 정상 입실 · LATE 지각 · EARLY_LEAVE 조퇴 · ABSENT 결석 · NOT_CHECKED_OUT 미퇴실 · ATTENDED 정상 출석 */
+            hrd_status: components["schemas"]["HrdStatus"];
+            /** @description ZEP 수강 상태 (T92): NO_CLASS · PAUSED · NOT_ENTERED 미입실 · ENTERED 입실 완료(수업 전 접속만) · READY 수강 준비 완료 · ATTENDING 수강중 · ON_BREAK 휴식중(카메라 OFF·ZEP 퇴장) · LUNCH 점심 · ONLINE 접속중 · LEFT 퇴실 */
+            zep_status: components["schemas"]["ZepStatus"];
+            /**
+             * Zep Status Since
+             * @description ZEP 수강 상태가 시작된 시각
+             */
+            zep_status_since: string | null;
             /**
              * Zep Online
              * @description ZEP 접속 (현재 상태가 없으면 null)
@@ -11111,17 +11116,17 @@ export interface components {
             ready: number;
             /**
              * On Break Camera
-             * @description 휴식 중 (ZEP 접속, 카메라 OFF)
+             * @description ZEP 휴식중 (접속, 카메라 OFF)
              */
             on_break_camera: number;
             /**
              * On Break Zep
-             * @description 휴식 중 (ZEP 퇴장)
+             * @description ZEP 휴식중 (ZEP 퇴장)
              */
             on_break_zep: number;
             /**
              * Absent
-             * @description 미입실 (ZEP 입실 마감 지남)
+             * @description ZEP 미입실 (정상 입실 마감 지남)
              */
             absent: number;
             /**
@@ -14697,6 +14702,11 @@ export interface components {
          * @enum {string}
          */
         WeekendSeType: "WEEKEND" | "WEEKDAY" | "HYBRID";
+        /**
+         * ZepStatus
+         * @enum {string}
+         */
+        ZepStatus: "NO_CLASS" | "PAUSED" | "NOT_ENTERED" | "ENTERED" | "READY" | "ATTENDING" | "ON_BREAK" | "LUNCH" | "ONLINE" | "LEFT";
         /** MentorProfileResponse */
         app__contexts__educator__presentation__mentor_router__MentorProfileResponse: {
             /**
