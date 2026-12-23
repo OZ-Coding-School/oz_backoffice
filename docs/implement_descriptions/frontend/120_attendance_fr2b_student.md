@@ -1,7 +1,7 @@
 # 120. 출결 재설계 FR-2b: 수강생 출결 상세 화면
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 후 기록)
+- 관련 PR: #378
 - 계획: `docs/implement_plans/attendance_frontend.md` FR-2, [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §6
 - 이전 기록: [117 출결 › 수강생 출결 상세 (FA-4)](117_attendance_student_detail.md), [119 FR-2a 실시간 현황 화면](119_attendance_fr2a_live.md)
 - 백엔드: [222 R-5b](../backend/222_attendance_redesign_r5b_live_notes.md), [225 R-5e](../backend/225_attendance_redesign_r5e_break_details.md)
