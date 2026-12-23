@@ -1,7 +1,7 @@
 """attendance 리포지토리 Protocol."""
 
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime
 from typing import Protocol
 
@@ -39,6 +39,10 @@ class AttendanceSettingsRepository(Protocol):
     async def add(self, settings: AttendanceSettings) -> None: ...
 
     async def save(self, settings: AttendanceSettings) -> None: ...
+
+    async def list_by_cohorts(self, cohort_ids: Collection[uuid.UUID]) -> list[AttendanceSettings]:
+        """저장된 설정만 (이전 기수 복사 후보, T90 ②)."""
+        ...
 
 
 class AttendanceRecordStore(Protocol):

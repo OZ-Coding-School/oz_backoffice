@@ -1,6 +1,7 @@
 """설정 변경 이력 요약과 설정 점검 (AT-3b, decisions T29)."""
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
@@ -16,6 +17,7 @@ from app.contexts.attendance.application.settings_service import (
     AlertStaff,
     AlertStaffMember,
     AttendanceCohort,
+    BootcampCohort,
     snapshot,
 )
 from app.contexts.attendance.application.setup_check import AttendanceSetupChecker
@@ -40,6 +42,9 @@ class FakeSettingsRepo:
 
     async def get_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None:
         return self.settings
+
+    async def list_by_cohorts(self, cohort_ids: Collection[uuid.UUID]) -> list[AttendanceSettings]:
+        return []
 
     async def lock_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None:
         return self.settings
@@ -80,6 +85,9 @@ class FakeDirectory:
 
     async def bootcamp_cohort_ids(self, bootcamp_id: uuid.UUID) -> set[uuid.UUID]:
         return {COHORT}
+
+    async def bootcamp_cohorts(self, bootcamp_id: uuid.UUID) -> list[BootcampCohort]:
+        return []
 
     async def set_bootcamp_channel(
         self, bootcamp_id: uuid.UUID, channel_id: str | None, *, actor_id: uuid.UUID

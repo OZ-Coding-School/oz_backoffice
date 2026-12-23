@@ -15,8 +15,11 @@ from app.contexts.attendance.domain.repositories import (
     AttendanceSettingsRepository,
     SummaryQueue,
 )
-from app.contexts.attendance.domain.schedule import DaySchedule, is_monitoring_day
-from app.contexts.attendance.domain.summaries import END_SUMMARY_DELAY
+from app.contexts.attendance.domain.schedule import (
+    END_SUMMARY_DELAY,
+    DaySchedule,
+    is_monitoring_day,
+)
 from app.core.clock import Clock
 from app.core.uow import UnitOfWork
 from app.shared.time import business_date

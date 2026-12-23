@@ -60,3 +60,25 @@ async def create_cohort(code: str | None = None, cohort_number: int = 1) -> Coho
     )
     await TortoiseCohortRepository().add(cohort)
     return cohort
+
+
+async def create_sibling_cohort(
+    cohort: Cohort, cohort_number: int, *, start: date = date(2026, 1, 1)
+) -> Cohort:
+    """`cohort`와 같은 운영과정의 다른 기수 (HRD 회차도 따로 만든다)."""
+    hrd_cohort_of = await TortoiseHrdNetBootcampCohortRepository().get(cohort.hrd_net_cohort_id)
+    assert hrd_cohort_of is not None
+    hrd_cohort = HrdNetBootcampCohort(
+        hrd_net_bootcamp_id=hrd_cohort_of.hrd_net_bootcamp_id, cohort_number=cohort_number
+    )
+    await TortoiseHrdNetBootcampCohortRepository().add(hrd_cohort)
+    sibling = Cohort(
+        id=new_id(),
+        hrd_net_cohort_id=hrd_cohort.id,
+        bootcamp_id=cohort.bootcamp_id,
+        cohort_number=cohort_number,
+        start_date=start,
+        end_date=date(start.year, 6, 30),
+    )
+    await TortoiseCohortRepository().add(sibling)
+    return sibling

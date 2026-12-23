@@ -179,13 +179,17 @@ def test_daily_break_allowance_rounds_training_hours() -> None:
 def test_day_guide_defaults() -> None:
     """기본 10:00~18:50, 점심 11:50~12:50."""
     g = DayGuide.of(settings())
-    assert g.watch_start_minute == 9 * 60
+    assert g.entry_deadline_minute == 10 * 60 + 10
+    assert g.qr_check_minute == 10 * 60 + 5
     assert g.zep_check_minute == 10 * 60 + 11
     assert g.late_entry_from_minute == 10 * 60 + 11
     assert g.late_cutoff_minute == 14 * 60 + 55
     assert g.normal_checkout_from_minute == 18 * 60 + 40
     assert g.training_minutes == 470
     assert g.daily_break_limit_minutes == 80  # 7시간 50분 → 8시간 반올림
+    assert g.break_until_minute == 18 * 60 + 50
+    assert g.end_summary_minute == 18 * 60 + 51  # T89
+    assert g.no_checkout_share_minute == 9 * 60
 
 
 def test_day_guide_lunch_pulls_cutoff_and_edges() -> None:
@@ -204,7 +208,7 @@ def test_day_guide_lunch_pulls_cutoff_and_edges() -> None:
     assert g.daily_break_limit_minutes == 80
 
     late = DayGuide.of(settings(entry_minute=30, exit_minute=24 * 60))
-    assert late.watch_start_minute == 0  # 그날 0시보다 이르지 않음
+    assert late.end_summary_minute == 24 * 60 + 1  # 종료가 24:00이면 다음 날 00:01
 
 
 def test_zep_check_is_after_hrd_entry_deadline() -> None:

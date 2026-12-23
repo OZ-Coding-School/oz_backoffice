@@ -213,6 +213,8 @@ class DaySchedule:
 
 
 # ---------------------------------------------------------------- 설정 화면 '하루 흐름'
+END_SUMMARY_DELAY = timedelta(minutes=1)  # 종료 요약: 정규 일정 종료 1분 뒤 (T89)
+NO_CHECKOUT_SEND_TIME = time(9, 0)  # 미퇴실 공유·DM: 미퇴실 날 다음 감시일 09:00 (T89 ⑥)
 GUIDE_DAY = date(2026, 1, 5)  # 계산에만 쓰는 아무 날 (한국은 일광 절약 시간이 없어 날짜와 무관)
 
 
@@ -221,13 +223,18 @@ class DayGuide:
     """설정으로 계산한 하루 기준 시각 (자정부터 지난 분, 24:00 = 1440).
 
     출결 설정 화면이 저장 전 값으로도 미리 보여 준다(규칙은 `DaySchedule` 하나).
+    '감시 시작'은 내부 HRD 조회 시작으로만 쓰고 보여 주지 않는다(T90 ④).
     """
 
-    watch_start_minute: int  # 감시 시작
+    entry_deadline_minute: int  # 정상 입실 마감 (= 휴식 계산 시작, T80 ②④)
+    qr_check_minute: int  # HRD 입실 QR 점검 (정상 입실 마감 5분 전, T81 ①)
     zep_check_minute: int  # ZEP 입실 점검 (정상 입실 마감 1분 뒤)
     late_entry_from_minute: int  # 이 시각부터 지각
     late_cutoff_minute: int  # 지각 처리 마감 (이후 입실은 결석)
     normal_checkout_from_minute: int  # 이 시각부터 정상 퇴실
+    break_until_minute: int  # 휴식 계산 끝 (정규 일정 종료)
+    end_summary_minute: int  # 종료 요약 (정규 일정 종료 1분 뒤, T89)
+    no_checkout_share_minute: int  # 미퇴실 공유·DM (다음 감시일, T89 ⑥)
     training_minutes: int  # 소정훈련시간 (점심 제외)
     daily_break_limit_minutes: int  # 1일 휴식 제한 (정상 입실 기준)
 
@@ -240,11 +247,15 @@ class DayGuide:
             return int((at - midnight) // timedelta(minutes=1))
 
         return cls(
-            watch_start_minute=minute(s.watch_start),
+            entry_deadline_minute=minute(s.entry_deadline),
+            qr_check_minute=minute(s.qr_check_at),
             zep_check_minute=minute(s.zep_check_at),
             late_entry_from_minute=minute(s.late_entry_from),
             late_cutoff_minute=minute(s.late_cutoff),
             normal_checkout_from_minute=minute(s.normal_checkout_from),
+            break_until_minute=minute(s.end),
+            end_summary_minute=minute(s.end + END_SUMMARY_DELAY),
+            no_checkout_share_minute=NO_CHECKOUT_SEND_TIME.hour * 60 + NO_CHECKOUT_SEND_TIME.minute,
             training_minutes=int(s.training_time // timedelta(minutes=1)),
             daily_break_limit_minutes=int(s.daily_break_allowance(None) // timedelta(minutes=1)),
         )

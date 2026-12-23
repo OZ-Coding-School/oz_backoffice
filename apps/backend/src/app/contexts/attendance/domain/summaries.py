@@ -12,16 +12,15 @@ import hashlib
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 from typing import Any
 
 from app.contexts.attendance.domain.alerts import DONE_COLOR, PENDING_COLOR, SlackMessage
 from app.contexts.attendance.domain.enums import DeliveryChannel, DeliveryKind, SlackAlertKind
 from app.contexts.attendance.domain.notices import day_label, hm
+from app.contexts.attendance.domain.schedule import NO_CHECKOUT_SEND_TIME
 from app.shared.time import KST
 
-END_SUMMARY_DELAY = timedelta(minutes=1)  # 정규 일정 종료 1분 뒤
-NO_CHECKOUT_SEND_TIME = time(9, 0)  # 미퇴실 날 다음 감시일 09:00
 SUMMARY_KINDS = frozenset({SlackAlertKind.END_SUMMARY, SlackAlertKind.NO_CHECKOUT_SHARE})
 
 

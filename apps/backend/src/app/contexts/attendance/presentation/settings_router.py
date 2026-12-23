@@ -50,6 +50,7 @@ from app.contexts.attendance.application.setup_check import (
 )
 from app.contexts.attendance.domain.enums import DmKind, SlackAlertKind
 from app.contexts.attendance.domain.schedule import DayGuide
+from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
 )
@@ -139,6 +140,9 @@ def _minute(text: str) -> int:
 
 
 def _label(minute: int) -> str:
+    """24:00은 그대로, 그보다 늦으면 다음 날 시각 (종료 24:00의 종료 요약 → 00:01)."""
+    if minute > 24 * 60:
+        minute -= 24 * 60
     return f"{minute // 60:02d}:{minute % 60:02d}"
 
 
@@ -215,24 +219,36 @@ class AttendanceAlertStaffResponse(BaseModel):
 
 
 class AttendanceDayGuideResponse(BaseModel):
-    """설정으로 계산한 하루 기준 시각 ("HH:MM", 24:00까지). 규칙은 decisions T36·T39·T45."""
+    """설정으로 계산한 하루 기준 시각 ("HH:MM", 24:00까지). 규칙은 decisions T45·T80·T81·T89."""
 
-    watch_start_time: str = Field(description="감시 시작 (일정 시작 1시간 전)")
-    zep_late_from_time: str = Field(description="ZEP 입실 점검 시각 (정상 입실 마감 + 1분, T80)")
+    entry_deadline_time: str = Field(
+        description="정상 입실 마감 (시작 + 10분). 휴식 계산은 이때부터 (T80 ②④)"
+    )
+    qr_check_time: str = Field(description="HRD 입실 QR 점검 (정상 입실 마감 5분 전, T81 ①)")
+    zep_check_time: str = Field(description="ZEP 입실 점검 (정상 입실 마감 1분 뒤, T81 ①)")
     late_entry_from_time: str = Field(description="이 시각부터 지각 (시작 + 11분)")
     late_cutoff_time: str = Field(description="지각 처리 마감 (이후 입실은 결석)")
     normal_checkout_from_time: str = Field(description="이 시각부터 정상 퇴실 (종료 10분 전)")
+    break_until_time: str = Field(description="휴식 계산 끝 (정규 일정 종료, 점심은 빠짐)")
+    end_summary_time: str = Field(description="종료 요약 Slack (정규 일정 종료 1분 뒤, T89)")
+    no_checkout_share_time: str = Field(
+        description="미퇴실 공유 Slack·미퇴실 DM (미퇴실 날 다음 감시일, T89 ⑥)"
+    )
     training_minutes: int = Field(description="소정훈련시간(분, 점심 제외)")
     daily_break_limit_minutes: int = Field(description="1일 휴식 제한(분, 정상 입실 기준)")
 
     @classmethod
     def of(cls, guide: DayGuide) -> "AttendanceDayGuideResponse":
         return cls(
-            watch_start_time=_label(guide.watch_start_minute),
-            zep_late_from_time=_label(guide.zep_check_minute),
+            entry_deadline_time=_label(guide.entry_deadline_minute),
+            qr_check_time=_label(guide.qr_check_minute),
+            zep_check_time=_label(guide.zep_check_minute),
             late_entry_from_time=_label(guide.late_entry_from_minute),
             late_cutoff_time=_label(guide.late_cutoff_minute),
             normal_checkout_from_time=_label(guide.normal_checkout_from_minute),
+            break_until_time=_label(guide.break_until_minute),
+            end_summary_time=_label(guide.end_summary_minute),
+            no_checkout_share_time=_label(guide.no_checkout_share_minute),
             training_minutes=guide.training_minutes,
             daily_break_limit_minutes=guide.daily_break_limit_minutes,
         )
@@ -304,6 +320,52 @@ class AttendanceSettingsResponse(AttendanceSettingsFields):
                 zep_log=view.zep_log_channel_suggestion,
                 bootcamp_alert=view.bootcamp_channel_suggestion,
             ),
+        )
+
+
+class AttendanceCopySourceResponse(BaseModel):
+    cohort_id: uuid.UUID
+    cohort_number: int
+    start_date: date
+    end_date: date
+    saved_at: datetime | None = Field(description="설정을 마지막으로 저장한 때")
+
+
+class AttendanceCopySourcesResponse(BaseModel):
+    items: list[AttendanceCopySourceResponse] = Field(
+        description="같은 과정에서 설정을 저장한 다른 기수 (종료 포함, 최근 기수부터, T90 ②)"
+    )
+
+
+class AttendanceSettingsCopyResponse(BaseModel):
+    """고른 기수의 설정 중 화면 입력칸에 채울 값 (ZEP 로그 채널·휴강일 제외, 저장하지 않음)."""
+
+    source_cohort_id: uuid.UUID
+    slack_alerts_enabled: bool
+    student_dm_enabled: bool
+    slack_alert_kinds_off: list[SlackAlertKind]
+    dm_kinds_off: list[DmKind]
+    class_days: list[int]
+    entry_time: str
+    exit_time: str
+    lunch_start_time: str
+    lunch_end_time: str
+    break_limit_minutes: int
+
+    @classmethod
+    def of(cls, s: AttendanceSettings) -> "AttendanceSettingsCopyResponse":
+        return cls(
+            source_cohort_id=s.cohort_id,
+            slack_alerts_enabled=s.slack_alerts_enabled,
+            student_dm_enabled=s.student_dm_enabled,
+            slack_alert_kinds_off=list(s.slack_alert_kinds_off),
+            dm_kinds_off=list(s.dm_kinds_off),
+            class_days=list(s.class_days),
+            entry_time=_label(s.entry_minute),
+            exit_time=_label(s.exit_minute),
+            lunch_start_time=_label(s.lunch_start_minute),
+            lunch_end_time=_label(s.lunch_end_minute),
+            break_limit_minutes=s.break_limit_minutes,
         )
 
 
@@ -443,6 +505,46 @@ async def preview_settings(
     """저장하지 않고 고친 값으로 하루 기준 시각을 계산한다. 저장과 같은 검증(422
     `invalid_attendance_settings`)이며 아무것도 바꾸지 않는다."""
     return AttendanceDayGuideResponse.of(await service.preview(cohort_id, body.to_values()))
+
+
+@router.get(
+    "/cohorts/{cohort_id}/attendance/settings/copy-sources",
+    response_model=AttendanceCopySourcesResponse,
+)
+async def list_copy_sources(
+    cohort_id: uuid.UUID, _: CohortManager, service: ServiceDep
+) -> AttendanceCopySourcesResponse:
+    """[이전 기수에서 복사] 후보: 같은 과정에서 설정을 저장한 다른 기수 (T90 ②·③).
+    지금 기수 설정 관리 권한만 본다."""
+    sources = await service.copy_sources(cohort_id)
+    return AttendanceCopySourcesResponse(
+        items=[
+            AttendanceCopySourceResponse(
+                cohort_id=s.cohort.cohort_id,
+                cohort_number=s.cohort.cohort_number,
+                start_date=s.cohort.start_date,
+                end_date=s.cohort.end_date,
+                saved_at=s.saved_at,
+            )
+            for s in sources
+        ]
+    )
+
+
+@router.get(
+    "/cohorts/{cohort_id}/attendance/settings/copy",
+    response_model=AttendanceSettingsCopyResponse,
+)
+async def get_copy_values(
+    cohort_id: uuid.UUID,
+    _: CohortManager,
+    service: ServiceDep,
+    source: Annotated[uuid.UUID, Query(alias="from", description="복사할 기수 id")],
+) -> AttendanceSettingsCopyResponse:
+    """고른 기수의 설정 값 (ZEP 로그 채널·휴강일 제외). 저장하지 않으며 화면은 [저장]으로
+    저장한다. 같은 과정의 다른 기수이고 저장된 설정이 있어야 하며, 아니면 404
+    `attendance_copy_source_not_found`."""
+    return AttendanceSettingsCopyResponse.of(await service.copy_values(cohort_id, source))
 
 
 @router.get("/cohorts/{cohort_id}/attendance/changes", response_model=AttendanceChangePageResponse)

@@ -1,6 +1,7 @@
 """출결 수강생 디스코드 도구 (AT-4b, decisions T10·T31): 서버 멤버·시험 DM."""
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -93,6 +94,9 @@ class Settings:
 
     async def get_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None:
         return self.row
+
+    async def list_by_cohorts(self, cohort_ids: Collection[uuid.UUID]) -> list[AttendanceSettings]:
+        return []
 
     async def lock_by_cohort(self, cohort_id: uuid.UUID) -> AttendanceSettings | None:
         return self.row
