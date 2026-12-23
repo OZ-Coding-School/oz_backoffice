@@ -183,7 +183,7 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
     expect(within(today).getByText("14:32 · 종료까지 4시간 18분")).toBeInTheDocument();
     const marks = within(today).getByRole("list", { name: "오늘 기준 시각" });
     expect(marks).toHaveTextContent("정상 입실 마감 10:10");
-    expect(marks).toHaveTextContent("ZEP 점검 10:11");
+    expect(marks).not.toHaveTextContent("ZEP 점검"); // 표지에서 뺐다 (FR-2b 피드백)
     expect(marks).toHaveTextContent("퇴실 시작 18:40");
     expect(marks).not.toHaveTextContent("퇴실 마감"); // 그날 끝까지 퇴실 QR 정상 (T80)
 

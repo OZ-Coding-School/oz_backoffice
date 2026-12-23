@@ -52,6 +52,7 @@ FR-2는 화면별 PR 둘로 나눴다(F171). 이 PR이 FR-2b다. Figma 초안(`A
 - `student-api.ts`: `useDecideWarning`, `useDayNotes`. `labels.ts`: 경고 결정·메모 오류 문구.
 - 라우트: 탭 `tab=breaks|notes`, 패널 `break`.
 - `staff/nav.ts`: 수강생 출결 상세에서 '실시간 현황' 메뉴가 켜진다(`match`).
+- `components/today-card.tsx`(실시간 현황 오늘 일정): ZEP 점검 표지를 뺐다(사용자 피드백). 표지는 정상 입실 마감 · 지금 · 퇴실 시작이다.
 - 테스트: `student.test.tsx`(경고 결정 제재 없음·경고 처리 409·보기만·메모 쓰기·권한), E2E `admin-attendance-student.spec.ts`(휴식 기록 → 경고 처리).
 
 ## 주요 결정
