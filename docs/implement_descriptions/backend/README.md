@@ -221,3 +221,4 @@
 | 217 | [출결 재설계 R-2: 휴식 통합·1일 제한·불참·결석 대상 판정](217_attendance_redesign_r2_judgement.md) | 완료 (#367) |
 | 218 | [출결 재설계 R-3a: 입실 점검·휴식 알림·수강생 DM](218_attendance_redesign_r3a_alerts.md) | 완료 (#368) |
 | 219 | [출결 재설계 R-3b: 1회 휴식 초과 경고 결정·경고 확정·외출 처리 대상](219_attendance_redesign_r3b_warning.md) | 완료 (#369) |
+| 220 | [출결 재설계 R-4: 종료 요약·09:00 미퇴실 공유·미퇴실 자동 결석 DM](220_attendance_redesign_r4_summary.md) | PR 진행 중 |
