@@ -3748,6 +3748,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/settings/copy-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Copy Sources
+         * @description [이전 기수에서 복사] 후보: 같은 과정에서 설정을 저장한 다른 기수 (T90 ②·③).
+         *     지금 기수 설정 관리 권한만 본다.
+         */
+        get: operations["list_copy_sources_api_v1_admin_cohorts__cohort_id__attendance_settings_copy_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/settings/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Copy Values
+         * @description 고른 기수의 설정 값 (ZEP 로그 채널·휴강일 제외). 저장하지 않으며 화면은 [저장]으로
+         *     저장한다. 같은 과정의 다른 기수이고 저장된 설정이 있어야 하며, 아니면 404
+         *     `attendance_copy_source_not_found`.
+         */
+        get: operations["get_copy_values_api_v1_admin_cohorts__cohort_id__attendance_settings_copy_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/cohorts/{cohort_id}/attendance/changes": {
         parameters: {
             query?: never;
@@ -5867,6 +5910,39 @@ export interface components {
             slack: components["schemas"]["AttendanceSlackStatusResponse"];
             discord: components["schemas"]["AttendanceDiscordStatusResponse"];
         };
+        /** AttendanceCopySourceResponse */
+        AttendanceCopySourceResponse: {
+            /**
+             * Cohort Id
+             * Format: uuid
+             */
+            cohort_id: string;
+            /** Cohort Number */
+            cohort_number: number;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /**
+             * Saved At
+             * @description 설정을 마지막으로 저장한 때
+             */
+            saved_at: string | null;
+        };
+        /** AttendanceCopySourcesResponse */
+        AttendanceCopySourcesResponse: {
+            /**
+             * Items
+             * @description 같은 과정에서 설정을 저장한 다른 기수 (종료 포함, 최근 기수부터, T90 ②)
+             */
+            items: components["schemas"]["AttendanceCopySourceResponse"][];
+        };
         /** AttendanceCreatedChannelResponse */
         AttendanceCreatedChannelResponse: {
             /** Channel Id */
@@ -5889,19 +5965,24 @@ export interface components {
         };
         /**
          * AttendanceDayGuideResponse
-         * @description 설정으로 계산한 하루 기준 시각 ("HH:MM", 24:00까지). 규칙은 decisions T36·T39·T45.
+         * @description 설정으로 계산한 하루 기준 시각 ("HH:MM", 24:00까지). 규칙은 decisions T45·T80·T81·T89.
          */
         AttendanceDayGuideResponse: {
             /**
-             * Watch Start Time
-             * @description 감시 시작 (일정 시작 1시간 전)
+             * Entry Deadline Time
+             * @description 정상 입실 마감 (시작 + 10분). 휴식 계산은 이때부터 (T80 ②④)
              */
-            watch_start_time: string;
+            entry_deadline_time: string;
             /**
-             * Zep Late From Time
-             * @description ZEP 입실 점검 시각 (정상 입실 마감 + 1분, T80)
+             * Qr Check Time
+             * @description HRD 입실 QR 점검 (정상 입실 마감 5분 전, T81 ①)
              */
-            zep_late_from_time: string;
+            qr_check_time: string;
+            /**
+             * Zep Check Time
+             * @description ZEP 입실 점검 (정상 입실 마감 1분 뒤, T81 ①)
+             */
+            zep_check_time: string;
             /**
              * Late Entry From Time
              * @description 이 시각부터 지각 (시작 + 11분)
@@ -5917,6 +5998,21 @@ export interface components {
              * @description 이 시각부터 정상 퇴실 (종료 10분 전)
              */
             normal_checkout_from_time: string;
+            /**
+             * Break Until Time
+             * @description 휴식 계산 끝 (정규 일정 종료, 점심은 빠짐)
+             */
+            break_until_time: string;
+            /**
+             * End Summary Time
+             * @description 종료 요약 Slack (정규 일정 종료 1분 뒤, T89)
+             */
+            end_summary_time: string;
+            /**
+             * No Checkout Share Time
+             * @description 미퇴실 공유 Slack·미퇴실 DM (미퇴실 날 다음 감시일, T89 ⑥)
+             */
+            no_checkout_share_time: string;
             /**
              * Training Minutes
              * @description 소정훈련시간(분, 점심 제외)
@@ -6184,6 +6280,37 @@ export interface components {
             /** Items */
             items: components["schemas"]["AttendanceRosterEntryResponse"][];
             counts: components["schemas"]["AttendanceRosterCounts"];
+        };
+        /**
+         * AttendanceSettingsCopyResponse
+         * @description 고른 기수의 설정 중 화면 입력칸에 채울 값 (ZEP 로그 채널·휴강일 제외, 저장하지 않음).
+         */
+        AttendanceSettingsCopyResponse: {
+            /**
+             * Source Cohort Id
+             * Format: uuid
+             */
+            source_cohort_id: string;
+            /** Slack Alerts Enabled */
+            slack_alerts_enabled: boolean;
+            /** Student Dm Enabled */
+            student_dm_enabled: boolean;
+            /** Slack Alert Kinds Off */
+            slack_alert_kinds_off: components["schemas"]["SlackAlertKind"][];
+            /** Dm Kinds Off */
+            dm_kinds_off: components["schemas"]["DmKind"][];
+            /** Class Days */
+            class_days: number[];
+            /** Entry Time */
+            entry_time: string;
+            /** Exit Time */
+            exit_time: string;
+            /** Lunch Start Time */
+            lunch_start_time: string;
+            /** Lunch End Time */
+            lunch_end_time: string;
+            /** Break Limit Minutes */
+            break_limit_minutes: number;
         };
         /**
          * AttendanceSettingsFields
@@ -22077,6 +22204,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttendanceDayGuideResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_copy_sources_api_v1_admin_cohorts__cohort_id__attendance_settings_copy_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCopySourcesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_copy_values_api_v1_admin_cohorts__cohort_id__attendance_settings_copy_get: {
+        parameters: {
+            query: {
+                /** @description 복사할 기수 id */
+                from: string;
+            };
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceSettingsCopyResponse"];
                 };
             };
             /** @description Validation Error */

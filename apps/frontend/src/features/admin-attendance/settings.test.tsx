@@ -26,11 +26,15 @@ const COHORTS: StaffCohort[] = [
 ];
 
 const GUIDE: DayGuide = {
-  watch_start_time: "09:00",
-  zep_late_from_time: "10:11",
+  entry_deadline_time: "10:10",
+  qr_check_time: "10:05",
+  zep_check_time: "10:11",
   late_entry_from_time: "10:11",
   late_cutoff_time: "14:55",
   normal_checkout_from_time: "18:40",
+  break_until_time: "18:50",
+  end_summary_time: "18:51",
+  no_checkout_share_time: "09:00",
   training_minutes: 470,
   daily_break_limit_minutes: 80,
 };
@@ -96,7 +100,7 @@ function mockApi(opts: { settings?: AttendanceSettings; access?: StaffAccess; pu
       calls.push({ method: "POST", path: "preview", body });
       if (body.entry_time === "19:00")
         return HttpResponse.json(errorBody("invalid_attendance_settings"), { status: 422 });
-      return HttpResponse.json({ ...GUIDE, watch_start_time: "08:00", daily_break_limit_minutes: 90 });
+      return HttpResponse.json({ ...GUIDE, daily_break_limit_minutes: 90 });
     }),
     http.post(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/setup-check"), () =>
       HttpResponse.json({
