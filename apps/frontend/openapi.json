@@ -33700,6 +33700,24 @@
         ],
         "title": "HrdLinkedCohort"
       },
+      "HrdStatus": {
+        "type": "string",
+        "enum": [
+          "NO_CLASS",
+          "PAUSED",
+          "UNKNOWN",
+          "VACATION",
+          "OUTING",
+          "NOT_ENTERED",
+          "ENTERED",
+          "LATE",
+          "EARLY_LEAVE",
+          "ABSENT",
+          "NOT_CHECKED_OUT",
+          "ATTENDED"
+        ],
+        "title": "HrdStatus"
+      },
       "HrdSyncRequest": {
         "properties": {
           "date": {
@@ -34378,25 +34396,6 @@
         "title": "LiveScheduleResponse",
         "description": "오늘 기준 시각 (\"HH:MM\", 24:00까지)."
       },
-      "LiveStatus": {
-        "type": "string",
-        "enum": [
-          "NO_CLASS",
-          "PAUSED",
-          "BEFORE_ENTRY",
-          "READY",
-          "ATTENDING",
-          "ON_BREAK",
-          "ZEP_AWAY",
-          "ABSENT",
-          "HRD_NOT_ENTERED",
-          "HRD_ABSENT",
-          "LUNCH",
-          "CHECKED_OUT",
-          "NOT_CHECKED_OUT"
-        ],
-        "title": "LiveStatus"
-      },
       "LiveStudentResponse": {
         "properties": {
           "student_id": {
@@ -34419,11 +34418,15 @@
             ],
             "title": "Zep Nickname"
           },
-          "status": {
-            "$ref": "#/components/schemas/LiveStatus",
-            "description": "현재 상태: NO_CLASS · PAUSED 일시 감시 제외 · BEFORE_ENTRY 입실 전 · READY 수강 준비 완료 · ATTENDING 수강 중 · ON_BREAK 휴식 중 · ZEP_AWAY ZEP 중도 퇴실 · ABSENT 미입실(종료 뒤엔 ZEP·HRD 입실 모두 없음) · HRD_NOT_ENTERED HRD-Net 미입실(ZEP 입실 완료, 수업 중) · LUNCH 점심 · CHECKED_OUT 퇴실 · NOT_CHECKED_OUT 퇴실 전 · HRD_ABSENT 결석(종료까지 HRD-Net 입실 없음). HRD_* 는 HRD 훈련생 ID가 있고 오늘 HRD를 받은 수강생만(T72)"
+          "hrd_status": {
+            "$ref": "#/components/schemas/HrdStatus",
+            "description": "HRD-Net 출결 상태 (T92): NO_CLASS 수업 없음 · PAUSED 감시 제외 · UNKNOWN HRD 값 모름(미연결·오늘 아직 못 받음) · VACATION 휴가 · OUTING 외출 · NOT_ENTERED 미입실 · ENTERED 정상 입실 · LATE 지각 · EARLY_LEAVE 조퇴 · ABSENT 결석 · NOT_CHECKED_OUT 미퇴실 · ATTENDED 정상 출석"
           },
-          "status_since": {
+          "zep_status": {
+            "$ref": "#/components/schemas/ZepStatus",
+            "description": "ZEP 수강 상태 (T92): NO_CLASS · PAUSED · NOT_ENTERED 미입실 · ENTERED 입실 완료(수업 전 접속만) · READY 수강 준비 완료 · ATTENDING 수강중 · ON_BREAK 휴식중(카메라 OFF·ZEP 퇴장) · LUNCH 점심 · ONLINE 접속중 · LEFT 퇴실"
+          },
+          "zep_status_since": {
             "anyOf": [
               {
                 "type": "string",
@@ -34433,7 +34436,8 @@
                 "type": "null"
               }
             ],
-            "title": "Status Since"
+            "title": "Zep Status Since",
+            "description": "ZEP 수강 상태가 시작된 시각"
           },
           "zep_online": {
             "anyOf": [
@@ -34610,8 +34614,9 @@
           "student_id",
           "name",
           "zep_nickname",
-          "status",
-          "status_since",
+          "hrd_status",
+          "zep_status",
+          "zep_status_since",
           "zep_online",
           "zep_changed_at",
           "camera_on",
@@ -34652,17 +34657,17 @@
           "on_break_camera": {
             "type": "integer",
             "title": "On Break Camera",
-            "description": "휴식 중 (ZEP 접속, 카메라 OFF)"
+            "description": "ZEP 휴식중 (접속, 카메라 OFF)"
           },
           "on_break_zep": {
             "type": "integer",
             "title": "On Break Zep",
-            "description": "휴식 중 (ZEP 퇴장)"
+            "description": "ZEP 휴식중 (ZEP 퇴장)"
           },
           "absent": {
             "type": "integer",
             "title": "Absent",
-            "description": "미입실 (ZEP 입실 마감 지남)"
+            "description": "ZEP 미입실 (정상 입실 마감 지남)"
           },
           "hrd_entered": {
             "type": "integer",
@@ -43052,6 +43057,22 @@
           "HYBRID"
         ],
         "title": "WeekendSeType"
+      },
+      "ZepStatus": {
+        "type": "string",
+        "enum": [
+          "NO_CLASS",
+          "PAUSED",
+          "NOT_ENTERED",
+          "ENTERED",
+          "READY",
+          "ATTENDING",
+          "ON_BREAK",
+          "LUNCH",
+          "ONLINE",
+          "LEFT"
+        ],
+        "title": "ZepStatus"
       },
       "app__contexts__educator__presentation__mentor_router__MentorProfileResponse": {
         "properties": {

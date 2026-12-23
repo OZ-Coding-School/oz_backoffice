@@ -21,7 +21,7 @@ from app.contexts.attendance.application.live_status import (
     NoClassReason,
     WarningCode,
 )
-from app.contexts.attendance.domain.live_status import LivePhase, LiveStatus
+from app.contexts.attendance.domain.live_status import HrdStatus, LivePhase, ZepStatus
 from app.contexts.attendance.domain.schedule import END_SUMMARY_DELAY, DaySchedule
 from app.contexts.attendance.infrastructure.live_status import TortoiseLiveStatusStore
 from app.contexts.attendance.infrastructure.repositories import (
@@ -135,9 +135,9 @@ class LiveSummaryResponse(BaseModel):
     total: int = Field(description="수강 중 수강생 (일시 감시 제외 포함)")
     monitored: int = Field(description="감시 대상 (일시 감시 제외 빼고)")
     ready: int = Field(description="오늘 수강 준비 완료")
-    on_break_camera: int = Field(description="휴식 중 (ZEP 접속, 카메라 OFF)")
-    on_break_zep: int = Field(description="휴식 중 (ZEP 퇴장)")
-    absent: int = Field(description="미입실 (ZEP 입실 마감 지남)")
+    on_break_camera: int = Field(description="ZEP 휴식중 (접속, 카메라 OFF)")
+    on_break_zep: int = Field(description="ZEP 휴식중 (ZEP 퇴장)")
+    absent: int = Field(description="ZEP 미입실 (정상 입실 마감 지남)")
     hrd_entered: int = Field(description="HRD-Net 입실")
     hrd_exited: int = Field(description="HRD-Net 퇴실")
     pending_today: int = Field(description="1회 휴식 초과 경고 결정 대기 (오늘)")
@@ -164,16 +164,18 @@ class LiveStudentResponse(BaseModel):
     student_id: uuid.UUID
     name: str
     zep_nickname: str | None
-    status: LiveStatus = Field(
-        description="현재 상태: NO_CLASS · PAUSED 일시 감시 제외 · BEFORE_ENTRY 입실 "
-        "전 · READY 수강 준비 완료 · ATTENDING 수강 중 · ON_BREAK 휴식 중 · ZEP_AWAY ZEP 중도 퇴실 "
-        "· ABSENT 미입실(종료 뒤엔 ZEP·HRD 입실 모두 없음) · "
-        "HRD_NOT_ENTERED HRD-Net 미입실(ZEP 입실 완료, 수업 중) · LUNCH 점심 · "
-        "CHECKED_OUT 퇴실 · NOT_CHECKED_OUT 퇴실 전 · "
-        "HRD_ABSENT 결석(종료까지 HRD-Net 입실 없음). "
-        "HRD_* 는 HRD 훈련생 ID가 있고 오늘 HRD를 받은 수강생만(T72)"
+    hrd_status: HrdStatus = Field(
+        description="HRD-Net 출결 상태 (T92): NO_CLASS 수업 없음 · PAUSED 감시 제외 · "
+        "UNKNOWN HRD 값 모름(미연결·오늘 아직 못 받음) · VACATION 휴가 · OUTING 외출 · "
+        "NOT_ENTERED 미입실 · ENTERED 정상 입실 · LATE 지각 · EARLY_LEAVE 조퇴 · "
+        "ABSENT 결석 · NOT_CHECKED_OUT 미퇴실 · ATTENDED 정상 출석"
     )
-    status_since: datetime | None
+    zep_status: ZepStatus = Field(
+        description="ZEP 수강 상태 (T92): NO_CLASS · PAUSED · NOT_ENTERED 미입실 · "
+        "ENTERED 입실 완료(수업 전 접속만) · READY 수강 준비 완료 · ATTENDING 수강중 · "
+        "ON_BREAK 휴식중(카메라 OFF·ZEP 퇴장) · LUNCH 점심 · ONLINE 접속중 · LEFT 퇴실"
+    )
+    zep_status_since: datetime | None = Field(description="ZEP 수강 상태가 시작된 시각")
     zep_online: bool | None = Field(description="ZEP 접속 (현재 상태가 없으면 null)")
     zep_changed_at: datetime | None
     camera_on: bool | None = Field(description="카메라 ON (현재 상태가 없으면 null)")
@@ -202,8 +204,9 @@ class LiveStudentResponse(BaseModel):
             student_id=s.student.student_id,
             name=s.student.name,
             zep_nickname=link.zep_nickname,
-            status=s.status,
-            status_since=s.status_since,
+            hrd_status=s.hrd_status,
+            zep_status=s.zep_status,
+            zep_status_since=s.zep_status_since,
             zep_online=p.online if p else None,
             zep_changed_at=p.online_at if p else None,
             camera_on=p.camera_on if p else None,

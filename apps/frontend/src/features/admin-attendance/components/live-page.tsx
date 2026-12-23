@@ -316,10 +316,10 @@ function TimePair({ label, at }: { label: string; at: string | null }) {
 }
 
 function StudentRow({ s, now, cohortId }: { s: LiveStudent; now: string; cohortId: string }) {
-  const status = STATUS[s.status];
+  const status = STATUS[s.zep_status];
   const detail = statusDetail(s, now);
   const chips = noteChips(s);
-  const paused = s.status === "PAUSED";
+  const paused = s.zep_status === "PAUSED";
   const ratio = s.break_limit_minutes ? s.break_minutes / s.break_limit_minutes : 0;
   return (
     <tr className="relative align-middle transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50">

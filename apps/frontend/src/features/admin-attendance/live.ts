@@ -24,17 +24,14 @@ export const NO_CLASS_REASON: Record<string, string> = {
 export const STATUS: Record<LiveStatus, { label: string; variant: Variant }> = {
   NO_CLASS: { label: "수업 없음", variant: "dashed" },
   PAUSED: { label: "감시 제외", variant: "secondary" },
-  BEFORE_ENTRY: { label: "입실 전", variant: "secondary" },
+  NOT_ENTERED: { label: "미입실", variant: "destructive" },
+  ENTERED: { label: "입실 완료", variant: "info" },
   READY: { label: "수강 준비 완료", variant: "success" },
-  ATTENDING: { label: "수강 중", variant: "success" },
-  ON_BREAK: { label: "휴식 중", variant: "warning" },
-  ZEP_AWAY: { label: "ZEP 중도 퇴실", variant: "warning" },
-  ABSENT: { label: "미입실", variant: "destructive" },
-  HRD_NOT_ENTERED: { label: "HRD 미입실", variant: "warning" },
+  ATTENDING: { label: "수강중", variant: "success" },
+  ON_BREAK: { label: "휴식중", variant: "warning" },
   LUNCH: { label: "점심", variant: "secondary" },
-  CHECKED_OUT: { label: "퇴실", variant: "secondary" },
-  NOT_CHECKED_OUT: { label: "퇴실 전", variant: "info" },
-  HRD_ABSENT: { label: "결석", variant: "destructive" },
+  ONLINE: { label: "접속중", variant: "info" },
+  LEFT: { label: "퇴실", variant: "secondary" },
 };
 
 /** 자정부터 분 → "HH:MM" */
@@ -64,20 +61,12 @@ export function minutesBetween(from: string, to: string): number {
 
 /** 현재 상태 아래 한 줄 */
 export function statusDetail(s: LiveStudent, now: string): string | null {
-  const since = s.status_since;
-  switch (s.status) {
+  const since = s.zep_status_since;
+  switch (s.zep_status) {
     case "ON_BREAK":
-    case "ZEP_AWAY":
       return since ? `${hhmm(since)}부터 · ${minutesBetween(since, now)}분째` : null;
-    case "ABSENT":
-      return "ZEP 입실 마감 지남";
-    case "HRD_NOT_ENTERED":
-      return "HRD-Net 입실 QR 없음";
-    case "HRD_ABSENT":
-      return "종료까지 HRD-Net 입실 없음";
-    case "CHECKED_OUT":
-      if (s.zep_online === false && s.zep_changed_at) return `${hhmm(s.zep_changed_at)} ZEP 퇴장`;
-      return since ? `${hhmm(since)} HRD-Net 퇴실` : null;
+    case "NOT_ENTERED":
+      return null;
     case "PAUSED": {
       if (!s.paused_from) return null;
       const range = `${formatKst(s.paused_from, "M/d")}~${s.paused_until ? formatKst(s.paused_until, "M/d") : ""}`;

@@ -244,7 +244,7 @@ function invalidateAll(client: ReturnType<typeof useQueryClient>, cohortId: stri
 
 export type AttendanceLive = components["schemas"]["AttendanceLiveResponse"];
 export type LiveStudent = components["schemas"]["LiveStudentResponse"];
-export type LiveStatus = LiveStudent["status"];
+export type LiveStatus = LiveStudent["zep_status"];
 export type LivePhase = AttendanceLive["today"]["phase"];
 
 /** 실시간 현황 (T69·F170): 오늘 일정·연동 경고·요약·수강생. 창이 보일 때 15초마다 다시 조회 */
