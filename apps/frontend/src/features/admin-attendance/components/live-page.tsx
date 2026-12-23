@@ -15,7 +15,7 @@ import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
 import { attendanceLiveQuery, type AttendanceLive, type LiveStudent } from "../api";
-import { STATUS, filterStudents, hhmm, noteChips, statusDetail, zepDeadline, type LiveFilter } from "../live";
+import { HRD_STATUS, STATUS, filterStudents, hhmm, hrdDetail, noteChips, statusDetail, type LiveFilter } from "../live";
 import { TodayCard } from "./today-card";
 
 export interface LiveSearch {
@@ -162,14 +162,14 @@ function SummaryTiles({ data }: { data: AttendanceLive }) {
         dot="bg-warning"
         value={m.on_break_camera + m.on_break_zep}
         unit="명"
-        hint={`카메라 OFF ${m.on_break_camera} · ZEP 중도 퇴실 ${m.on_break_zep}`}
+        hint={`카메라 OFF ${m.on_break_camera} · ZEP 퇴장 ${m.on_break_zep}`}
       />
       <Tile
         label="미입실"
         dot="bg-destructive"
         value={m.absent}
         unit="명"
-        hint={`ZEP 입실 마감 ${zepDeadline(data.today.schedule.zep_check)} 지남`}
+        hint={`정상 입실 마감 ${data.today.schedule.entry_deadline} 지남`}
       />
       <Tile
         label="HRD-Net 입실"
@@ -181,16 +181,26 @@ function SummaryTiles({ data }: { data: AttendanceLive }) {
       <Tile
         label="확인 필요"
         dot="bg-primary"
-        value={m.pending_today + m.pending_past}
-        unit="건"
-        hint={`오늘 ${m.pending_today} · 지난 날 ${m.pending_past}`}
+        value={m.needs_check}
+        unit="명"
+        hint={`경고 ${m.pending_today + m.pending_past} · 외출 ${m.outing_target} · 결석 ${m.absence_target} · 미퇴실 ${m.no_checkout}`}
       />
     </section>
   );
 }
 
-const COLS = ["w-[12%]", "w-[13%]", "w-[9%]", "w-[8%]", "w-[14%]", "w-[13%]", "w-[11%]", "w-[20%]"];
-const HEAD = ["수강생", "현재 상태", "ZEP", "카메라", "HRD-Net 입실 / 퇴실", "ZEP 입실 완료", "오늘 휴식", "특이사항"];
+const COLS = ["w-[11%]", "w-[10%]", "w-[12%]", "w-[8%]", "w-[8%]", "w-[11%]", "w-[12%]", "w-[13%]", "w-[15%]"];
+const HEAD = [
+  "수강생",
+  "HRD-Net 출결",
+  "ZEP 수강",
+  "ZEP",
+  "카메라",
+  "HRD-Net 입·퇴실",
+  "ZEP 입실 완료",
+  "오늘 휴식 · 불참",
+  "특이사항",
+];
 
 function StudentTable({
   cohortId,
@@ -206,7 +216,7 @@ function StudentTable({
   search: ReactNode;
 }) {
   const rows = filterStudents(data, filter, q);
-  const pending = data.students.filter((s) => s.notes.pending_checks > 0).length;
+  const pending = data.students.filter((s) => s.needs_check).length;
   const tabs: { value: LiveFilter; label: string; n: number }[] = [
     { value: "all", label: "전체", n: data.students.length },
     { value: "pending", label: "확인 필요", n: pending },
@@ -285,8 +295,8 @@ function StudentTable({
           {data.students.length}명 중 {rows.length}명 표시
         </span>
         <span>
-          현재 상태 = 오늘 일정 구간 + ZEP·카메라 · 휴식 = 카메라 OFF 분(수업 시간 안) · 휴식 경고 = 이번 달 1회 휴식
-          초과
+          휴식 = ZEP 퇴장·카메라 OFF(수업 시간 안) · 불참 = 1일 휴식 제한을 넘은 휴식 · 확인 필요 = 경고 결정
+          대기·외출/결석 처리 대상·전날 미퇴실
         </span>
       </div>
     </section>
@@ -300,6 +310,11 @@ function Two({ top, bottom }: { top: ReactNode; bottom: ReactNode }) {
       {bottom}
     </div>
   );
+}
+
+/** 한 줄 (배지 줄과 같은 높이) */
+function Line({ children }: { children: ReactNode }) {
+  return <span className="flex h-5 items-center gap-2">{children}</span>;
 }
 
 function Sub({ children }: { children: ReactNode }) {
@@ -318,11 +333,13 @@ function TimePair({ label, at }: { label: string; at: string | null }) {
 function StudentRow({ s, now, cohortId }: { s: LiveStudent; now: string; cohortId: string }) {
   const status = STATUS[s.zep_status];
   const detail = statusDetail(s, now);
+  const hrd = s.hrd_status === "UNKNOWN" ? null : HRD_STATUS[s.hrd_status];
+  const hrdSub = hrdDetail(s);
   const chips = noteChips(s);
   const paused = s.zep_status === "PAUSED";
   const ratio = s.break_limit_minutes ? s.break_minutes / s.break_limit_minutes : 0;
   return (
-    <tr className="relative align-middle transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50">
+    <tr className="relative align-top transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50">
       <td className="py-3 pr-3 pl-4">
         <Two
           top={
@@ -337,6 +354,22 @@ function StudentRow({ s, now, cohortId }: { s: LiveStudent; now: string; cohortI
             </Link>
           }
           bottom={<Sub>{s.zep_nickname ?? "닉네임 없음"}</Sub>}
+        />
+      </td>
+      <td className="px-3 py-3">
+        <Two
+          top={
+            hrd ? (
+              <Badge variant={hrd.variant} className="w-fit">
+                {hrd.label}
+              </Badge>
+            ) : (
+              <Line>
+                <span className="text-muted-foreground">—</span>
+              </Line>
+            )
+          }
+          bottom={hrdSub ? <Sub>{hrdSub}</Sub> : null}
         />
       </td>
       <td className="px-3 py-3">
@@ -403,27 +436,37 @@ function StudentRow({ s, now, cohortId }: { s: LiveStudent; now: string; cohortI
         {paused ? (
           <span className="text-muted-foreground">—</span>
         ) : (
-          <div className="flex flex-col gap-1.5">
-            <span className="text-body-strong text-foreground tabular-nums">
-              {s.break_minutes} <span className="font-normal text-muted-foreground">/ {s.break_limit_minutes}분</span>
-            </span>
-            <span
-              role="meter"
-              aria-label="오늘 휴식"
-              aria-valuemin={0}
-              aria-valuemax={s.break_limit_minutes}
-              aria-valuenow={s.break_minutes}
-              className="h-1 w-full overflow-hidden rounded-full bg-muted"
-            >
-              <span
-                className={cn(
-                  "block h-full rounded-full",
-                  ratio > 1 ? "bg-destructive" : ratio >= 0.7 ? "bg-warning" : "bg-primary",
-                )}
-                style={{ width: `${Math.min(ratio, 1) * 100}%` }}
-              />
-            </span>
-          </div>
+          <Two
+            top={
+              <Line>
+                <span className="text-body-strong whitespace-nowrap text-foreground tabular-nums">
+                  {s.break_minutes}{" "}
+                  <span className="font-normal text-muted-foreground">/ {s.break_limit_minutes}분</span>
+                </span>
+                <span
+                  role="meter"
+                  aria-label="오늘 휴식"
+                  aria-valuemin={0}
+                  aria-valuemax={s.break_limit_minutes}
+                  aria-valuenow={s.break_minutes}
+                  className="h-1 w-8 shrink-0 overflow-hidden rounded-full bg-muted"
+                >
+                  <span
+                    className={cn(
+                      "block h-full rounded-full",
+                      ratio > 1 ? "bg-destructive" : ratio >= 0.7 ? "bg-warning" : "bg-primary",
+                    )}
+                    style={{ width: `${Math.min(ratio, 1) * 100}%` }}
+                  />
+                </span>
+              </Line>
+            }
+            bottom={
+              s.non_participation_minutes > 0 ? (
+                <span className="text-caption text-destructive-text">불참 {s.non_participation_minutes}분</span>
+              ) : null
+            }
+          />
         )}
       </td>
       <td className="px-3 py-3 pr-4">

@@ -10,7 +10,7 @@ import { renderRoute } from "@/test/render";
 
 import type { AttendanceLive, LiveStudent } from "./api";
 import { TodayCard } from "./components/today-card";
-import { statusDetail } from "./live";
+import { hrdDetail, statusDetail } from "./live";
 
 const ADMIN = makeMe({ name: "김관리", account_type: "STAFF", is_super_admin: false });
 
@@ -110,7 +110,7 @@ const LIVE: AttendanceLive = {
     hrd_exited: 0,
     pending_today: 2,
     pending_past: 1,
-    outing_target: 0,
+    outing_target: 1,
     absence_target: 0,
     no_checkout: 0,
     needs_check: 1,
@@ -122,8 +122,10 @@ const LIVE: AttendanceLive = {
       zep_status_since: "2026-12-18T05:20:00Z",
       camera_on: false,
       camera_changed_at: "2026-12-18T05:20:00Z",
-      break_minutes: 70,
-      notes: { ...NOTES, month_break_warnings: 2, pending_checks: 3 },
+      break_minutes: 92,
+      non_participation_minutes: 12,
+      needs_check: true,
+      notes: { ...NOTES, month_break_warnings: 2, pending_checks: 3, outing_target: true },
     }),
     student("최유나", {
       zep_nickname: null,
@@ -180,24 +182,30 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
     expect(within(today).getByText("지금 수업 중")).toBeInTheDocument();
     expect(within(today).getByText("14:32 · 종료까지 4시간 18분")).toBeInTheDocument();
     const marks = within(today).getByRole("list", { name: "오늘 기준 시각" });
-    // ZEP 미입실 유예가 없어 HRD 입실 마감과 같아 하나로 (T80)
-    expect(marks).toHaveTextContent("HRD·ZEP 입실 마감 10:10");
-    expect(marks).not.toHaveTextContent("HRD 지각");
+    expect(marks).toHaveTextContent("정상 입실 마감 10:10");
+    expect(marks).toHaveTextContent("ZEP 점검 10:11");
     expect(marks).toHaveTextContent("퇴실 시작 18:40");
     expect(marks).not.toHaveTextContent("퇴실 마감"); // 그날 끝까지 퇴실 QR 정상 (T80)
 
     const summary = screen.getByRole("region", { name: "요약" });
-    expect(summary).toHaveTextContent("카메라 OFF 1 · ZEP 중도 퇴실 0");
-    expect(summary).toHaveTextContent("ZEP 입실 마감 10:10 지남");
+    expect(summary).toHaveTextContent("카메라 OFF 1 · ZEP 퇴장 0");
+    expect(summary).toHaveTextContent("정상 입실 마감 10:10 지남");
     expect(summary).toHaveTextContent("14:30 조회 · 퇴실 0");
-    expect(summary).toHaveTextContent("오늘 2 · 지난 날 1");
+    expect(summary).toHaveTextContent("경고 3 · 외출 1 · 결석 0 · 미퇴실 0");
 
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
     expect(rows[1]).toHaveTextContent("휴식중");
     expect(rows[1]).toHaveTextContent("14:20부터 · 12분째");
     expect(rows[1]).toHaveTextContent("휴식 경고 2회");
-    expect(rows[1]).toHaveTextContent("확인 필요 3건");
+    expect(rows[1]).toHaveTextContent("경고 결정 대기");
+    expect(rows[1]).toHaveTextContent("외출 처리 대상");
+    expect(rows[1]).toHaveTextContent("92 / 80분");
+    expect(rows[1]).toHaveTextContent("불참 12분");
+    expect(rows[0]).toHaveTextContent("정상 입실");
+    expect(rows[0]).toHaveTextContent("09:52 입실");
+    expect(rows[0]).toHaveTextContent("수강중");
+    expect(rows[0]).not.toHaveTextContent("불참");
     expect(rows[2]).toHaveTextContent("미입실");
     expect(rows[2]).toHaveTextContent("ZEP 닉네임 확인 필요");
     expect(rows[2]).toHaveTextContent("Discord ID 확인 필요");
@@ -258,9 +266,17 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
     expect(
       statusDetail(student("b", { zep_status: "LEFT", zep_status_since: "2026-12-18T04:40:00Z" }), LIVE.today.now),
     ).toBe("13:40부터");
-    expect(statusDetail(student("c", { zep_status: "NOT_ENTERED", zep_status_since: null }), LIVE.today.now)).toBe(
-      null,
+    expect(
+      statusDetail(
+        student("c", { zep_status: "NOT_ENTERED", zep_status_since: null, zep_entered_at: null }),
+        LIVE.today.now,
+      ),
+    ).toBe("오늘 접속 없음");
+    expect(hrdDetail(student("d", { hrd_status: "UNKNOWN", notes: { ...NOTES, hrd_unlinked: true } }))).toBe(
+      "HRD 미연결",
     );
+    expect(hrdDetail(student("e", { hrd_status: "EARLY_LEAVE", hrd_exit_time: "13:38" }))).toBe("13:38 퇴실");
+    expect(hrdDetail(student("f", { hrd_status: "ABSENT", hrd_entry_time: null }))).toBe("입실 없음");
   });
 });
 
@@ -271,15 +287,5 @@ describe("오늘 일정 막대", () => {
     expect(screen.getByText("수업 종료")).toBeInTheDocument();
     expect(screen.queryByText("퇴실")).not.toBeInTheDocument();
     expect(screen.getByRole("list", { name: "오늘 기준 시각" })).toHaveTextContent("퇴실 시작 18:40");
-  });
-});
-
-describe("오늘 일정 입실 마감 표지", () => {
-  it("ZEP 미입실 유예가 있으면 HRD 입실 마감과 ZEP 입실 마감을 따로 보여 준다", () => {
-    render(<TodayCard today={{ ...LIVE.today, schedule: { ...LIVE.today.schedule, zep_check: "10:16" } }} />);
-    const marks = screen.getByRole("list", { name: "오늘 기준 시각" });
-    expect(marks).toHaveTextContent("HRD 입실 마감 10:10");
-    expect(marks).toHaveTextContent("ZEP 입실 마감 10:15");
-    expect(marks).not.toHaveTextContent("HRD·ZEP");
   });
 });

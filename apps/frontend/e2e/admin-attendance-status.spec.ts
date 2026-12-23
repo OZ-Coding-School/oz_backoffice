@@ -118,6 +118,7 @@ const LIVE = {
       name: "최유나",
       hrd_status: "NOT_ENTERED",
       zep_status: "NOT_ENTERED",
+      needs_check: true,
       notes: { ...NOTES, pending_checks: 1 },
     },
   ],
@@ -141,4 +142,5 @@ test("출결 > 실시간 현황: 현재 기수로 들어가 확인 필요 수강
   await expect(page).toHaveURL(/filter=pending/);
   await expect(page.getByRole("row")).toHaveCount(2);
   await expect(page.getByRole("row").nth(1)).toContainText("미입실");
+  await expect(page.getByRole("row").nth(1)).toContainText("경고 결정 대기");
 });
