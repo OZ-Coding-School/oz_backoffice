@@ -227,3 +227,4 @@
 | 223 | [출결 재설계 R-5c: 알림 종류별 미리보기·시험 발송](223_attendance_redesign_r5c_notice_previews.md) | 완료 (#373) |
 | 224 | [출결 재설계 R-5d: 실시간 현황 HRD-Net 출결·ZEP 수강 상태](224_attendance_redesign_r5d_live_status.md) | 완료 (#375) |
 | 225 | [출결 재설계 R-5e: 휴식 기록의 불참 시작·경고 순번·DM 보낸 시각](225_attendance_redesign_r5e_break_details.md) | 완료 (#377) |
+| 226 | [출결 재설계 R-6a: 입실 점검·외출 처리 예정 DM을 히스토리 없이](226_attendance_redesign_r6a_notice_anchors.md) | PR 진행 중 |
