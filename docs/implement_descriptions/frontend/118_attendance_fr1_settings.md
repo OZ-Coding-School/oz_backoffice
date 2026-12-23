@@ -1,7 +1,7 @@
 # 118. 출결 재설계 FR-1: 출결 설정 화면
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 관련 PR: #374
 - 관련 결정: `docs/decisions.md` **T91**·T90 ②·T80~T83 (F168)
 - 계획: `docs/implement_plans/attendance_frontend.md` FR-1, `attendance_redesign.md` §6 6번
 - 백엔드: [backend/221](../backend/221_attendance_redesign_r5a_settings.md) (#371, 하루 흐름·이전 기수 복사), [backend/223](../backend/223_attendance_redesign_r5c_notice_previews.md) (#373, 알림 미리보기·시험 발송)
