@@ -3,7 +3,7 @@ import { formatMinutes } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
 import type { AttendanceLive } from "../api";
-import { NO_CLASS_REASON, PHASE, hhmm, minuteLabel, toMinute } from "../live";
+import { NO_CLASS_REASON, PHASE, hhmm, toMinute } from "../live";
 
 const DAY = 1440;
 const pct = (minute: number) => `${(Math.min(Math.max(minute, 0), DAY) / DAY) * 100}%`;
@@ -14,8 +14,8 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
   const now = toMinute(hhmm(today.now));
   const m = {
     start: toMinute(s.start),
+    entry: toMinute(s.entry_deadline),
     zep: toMinute(s.zep_check),
-    late: toMinute(s.late_entry_from),
     lunchStart: toMinute(s.lunch_start),
     lunchEnd: toMinute(s.lunch_end),
     end: toMinute(s.end),
@@ -32,24 +32,11 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
     { from: m.lunchEnd, to: m.end, label: "수업", tone: "class" },
     { from: m.end, to: DAY, label: "수업 종료", tone: "after" },
   ].filter((g) => g.to > g.from);
-  // 입실 마감은 '마감'이라 지각·지연이 시작되는 분의 1분 전까지 (10:11부터 지각이면 10:10:59까지 → 10:10)
-  // ZEP 미입실 유예는 HRD 입실 마감에서 세므로(T73) 유예가 0분이면 두 마감이 같아 하나로 합친다
-  const zepDeadline = m.zep - 1;
-  const hrdDeadline = m.late - 1;
-  const entryMarkers =
-    zepDeadline === hrdDeadline
-      ? [
-          {
-            at: hrdDeadline,
-            label: `HRD·ZEP 입실 마감 ${minuteLabel(hrdDeadline)}`,
-            tone: "destructive",
-            align: "center",
-          },
-        ]
-      : [
-          { at: hrdDeadline, label: `HRD 입실 마감 ${minuteLabel(hrdDeadline)}`, tone: "destructive", align: "end" },
-          { at: zepDeadline, label: `ZEP 입실 마감 ${minuteLabel(zepDeadline)}`, tone: "destructive", align: "start" },
-        ];
+  // 정상 입실 마감(HRD QR 마감, ZEP 입실 완료 기준)과 1분 뒤 ZEP 입실 점검 (T80·T92)
+  const entryMarkers = [
+    { at: m.entry, label: `정상 입실 마감 ${s.entry_deadline}`, tone: "destructive", align: "end" },
+    { at: m.zep, label: `ZEP 점검 ${s.zep_check}`, tone: "destructive", align: "start" },
+  ];
   const markers = [
     ...entryMarkers,
     ...(today.monitoring_day ? [{ at: now, label: `지금 ${hhmm(today.now)}`, tone: "now", align: "center" }] : []),
@@ -106,7 +93,6 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
                 g.tone === "class" && "bg-primary/15 text-primary-text",
                 g.tone === "lunch" && "bg-muted text-muted-foreground",
                 g.tone === "after" && "bg-muted/40 text-muted-foreground",
-                today.monitoring_day && g.from >= now && "opacity-50",
               )}
               style={{ width: pct(g.to - g.from) }}
             >
