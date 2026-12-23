@@ -14802,6 +14802,96 @@
         }
       }
     },
+    "/api/v1/integrations/slack/interactions": {
+      "post": {
+        "tags": [
+          "integrations"
+        ],
+        "summary": "Receive Slack Interaction",
+        "operationId": "receive_slack_interaction_api_v1_integrations_slack_interactions_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlackInteractionAck"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/breaks/{break_id}/warning": {
+      "post": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Decide Warning",
+        "description": "1회 휴식 제한 초과 휴식에 [제재 없음] 또는 [경고 처리]를 고른다.\n\n그 휴식이 있었던 날 안에만, 한 번만 고를 수 있다(T88). 이미 처리했으면 409\n`warning_already_decided`, 날이 지났으면 422 `warning_decision_closed`.",
+        "operationId": "decide_warning_api_v1_admin_cohorts__cohort_id__attendance_breaks__break_id__warning_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "break_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Break Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WarningDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarningDecisionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/discord/guilds": {
       "get": {
         "tags": [
@@ -21646,7 +21736,7 @@
                   "$ref": "#/components/schemas/DmKind"
                 },
                 "type": "array",
-                "maxItems": 8
+                "maxItems": 10
               },
               {
                 "type": "null"
@@ -21941,7 +22031,7 @@
                   "$ref": "#/components/schemas/DmKind"
                 },
                 "type": "array",
-                "maxItems": 8
+                "maxItems": 10
               },
               {
                 "type": "null"
@@ -30901,10 +30991,12 @@
           "DAILY_BREAK_OVER",
           "BREAK_REMAINING",
           "BREAK_OVERUSE",
-          "ABSENCE_TARGET"
+          "ABSENCE_TARGET",
+          "WARNING_CONFIRMED",
+          "OUTING_TARGET"
         ],
         "title": "DmKind",
-        "description": "수강생 Discord DM 종류 (재설계 문서 7·8·15~18번, T87 ①). 기수 설정에서 종류별로 끈다."
+        "description": "수강생 Discord DM 종류 (재설계 문서 7·8·15~18번, T87 ①·T88 ⑤). 기수 설정에서 끈다."
       },
       "EmailCodeRequest": {
         "properties": {
@@ -39168,6 +39260,37 @@
         "type": "object",
         "title": "SlackEventAck"
       },
+      "SlackInteractionAck": {
+        "properties": {
+          "response_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Action"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "title": "SlackInteractionAck"
+      },
       "StaffAccessResponse": {
         "properties": {
           "is_super_admin": {
@@ -41890,6 +42013,78 @@
         ],
         "title": "WarningDecision",
         "description": "1회 휴식 제한 초과의 경고 결정 (T82)."
+      },
+      "WarningDecisionRequest": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "NO_SANCTION",
+              "WARNED"
+            ],
+            "title": "Decision",
+            "description": "NO_SANCTION 제재 없음(사유 필수) · WARNED 경고 처리(사유 자동)"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "제재 없음의 사유. 경고 처리는 무시하고 자동 사유를 쓴다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "WarningDecisionRequest"
+      },
+      "WarningDecisionResponse": {
+        "properties": {
+          "break_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Break Id"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/WarningDecision"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Decided At"
+          },
+          "monthly_warnings": {
+            "type": "integer",
+            "title": "Monthly Warnings",
+            "description": "결정 뒤 그 휴식이 있던 달의 경고 처리 수"
+          },
+          "outing_target": {
+            "type": "boolean",
+            "title": "Outing Target",
+            "description": "이번 경고 처리로 그달 경고가 2회 이상이 되어 그날 외출 처리 대상이 됨"
+          }
+        },
+        "type": "object",
+        "required": [
+          "break_id",
+          "decision",
+          "reason",
+          "decided_at",
+          "monthly_warnings",
+          "outing_target"
+        ],
+        "title": "WarningDecisionResponse"
       },
       "WeekendSeType": {
         "type": "string",
