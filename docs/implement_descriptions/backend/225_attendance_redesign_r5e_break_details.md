@@ -1,6 +1,6 @@
 # 225. 출결 재설계 R-5e: 휴식 기록의 불참 시작·경고 순번·DM 보낸 시각
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #377
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §6 R-5, `attendance_backend.md` AT-15
 - 이전 기록: [224 출결 재설계 R-5d: 실시간 현황 HRD-Net 출결·ZEP 수강 상태](224_attendance_redesign_r5d_live_status.md)
@@ -53,6 +53,7 @@ FR-2b 수강생 출결 상세 Figma를 확정했다(T93). 확정한 화면에는
   - 단위: 경고 순번(결정 시각순, 빈 목록), 불참 시작(1일 제한 초과 히스토리 중 가장 이른 것, 휴식 없는 히스토리 제외).
   - API: 지난 날 첫 경고 뒤 오늘 두 번째 경고, ZEP 퇴장 휴식의 불참 시작, 보낸 DM만 시각이 나오고 실패한 DM은 null.
 - 프론트 `typecheck`·수강생 상세 단위 테스트 통과.
+- CI 4개 검사 통과 후 병합 (백엔드 PR은 CI 통과 후 바로 병합).
 
 ## 남은 작업
 
