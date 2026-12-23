@@ -121,3 +121,4 @@
 | 117 | [출결 › 수강생 출결 상세 (FA-4)](117_attendance_student_detail.md) | 완료 (#356) |
 | 118 | [출결 재설계 FR-1: 출결 설정 화면](118_attendance_fr1_settings.md) | 완료 (#374) |
 | 119 | [출결 재설계 FR-2a: 실시간 현황 화면](119_attendance_fr2a_live.md) | 완료 (#376) |
+| 120 | [출결 재설계 FR-2b: 수강생 출결 상세 화면](120_attendance_fr2b_student.md) | PR 진행 중 |
