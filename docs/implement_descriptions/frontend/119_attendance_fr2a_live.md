@@ -1,6 +1,6 @@
 # 119. 출결 재설계 FR-2a: 실시간 현황 화면
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #376
 - 계획: `docs/implement_plans/attendance_frontend.md` FR-2, [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §6
 - 이전 기록: [116 출결 › 실시간 현황 (FA-3)](116_attendance_live.md), [118 FR-1 출결 설정 화면](118_attendance_fr1_settings.md)
@@ -49,6 +49,7 @@ FR-2는 화면별 PR 둘로 나눴다(F171). 이 PR이 FR-2a다. Figma 초안을
 
 - `typecheck`·`lint`·`format:check`·`vitest` 전체·`build`·실시간 현황 E2E 통과.
 - 개발 서버(로컬 백엔드 연결)에서 1440 라이트·다크 확인.
+- 사용자 화면 확인 후 병합 (2026-12-23).
 
 ## 확인용 목데이터
 
