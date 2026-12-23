@@ -15,6 +15,7 @@ from app.contexts.attendance.domain.enums import (
     DeliveryChannel,
     DeliveryKind,
     DeliveryStatus,
+    DmKind,
     HistoryType,
     WarningDecision,
 )
@@ -83,6 +84,11 @@ async def test_settings_one_per_cohort_and_shared_zep_channel() -> None:
 async def test_settings_checks(overrides: dict[str, Any]) -> None:
     with pytest.raises(IntegrityError):
         await _settings(**overrides)
+
+
+async def test_settings_accept_every_dm_kind() -> None:
+    row = await _settings(dm_kinds_off=[k.value for k in DmKind])
+    assert len(row.dm_kinds_off) == 10  # 경고 부여 확정·외출 처리 예정 포함 (T88)
 
 
 async def test_bootcamp_attendance_channel_column() -> None:

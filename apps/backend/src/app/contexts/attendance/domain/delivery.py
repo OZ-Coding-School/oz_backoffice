@@ -47,6 +47,7 @@ class DmJob:
     history_id: uuid.UUID
     attempts: int
     claimed_at: datetime
+    notice: str | None = None  # 큐에 넣을 때 정한 DM 종류 (`DmKind` 값)
 
 
 SendJob = AlertJob | DmJob

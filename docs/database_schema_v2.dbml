@@ -1050,7 +1050,7 @@ Table attendance_settings {
   slack_alerts_enabled bool [not null, default: false, note: "과정 Slack 알림 채널로 운영진 알림 (T58 ⑨)"]
   student_dm_enabled bool [not null, default: false, note: "수강생 Discord DM (고정 문구, T58 ⑧⑨·T62 ⑥)"]
   slack_alert_kinds_off "varchar(30)[]" [not null, default: '{}', note: "끈 Slack 알림 종류 (T87). 전체 스위치가 켜져 있어도 이 종류는 보내지 않는다"]
-  dm_kinds_off "varchar(30)[]" [not null, default: '{}', note: "끈 수강생 DM 종류 (T87)"]
+  dm_kinds_off "varchar(30)[]" [not null, default: '{}', note: "끈 수강생 DM 종류 (T87·T88 ⑤)"]
   zep_log_channel_id varchar(32) [null, note: "ZEP 로그 Slack 채널 (여러 기수가 같은 채널 가능, 수신 때 찾는 인덱스)"]
   class_days "smallint[]" [not null, default: '{1,2,3,4,5}', note: "수업 요일 (ISO 1~7)"]
   entry_minute smallint [not null, default: 600, note: "일정 시작 10:00 (T37·T45)"]
@@ -1075,7 +1075,7 @@ Table attendance_settings {
     `cardinality(closed_days) <= 366` [name: "check_attendance_closed_days"]
     `revision >= 0 AND delivery_revision >= 0` [name: "check_attendance_revisions"]
     `slack_alert_kinds_off <@ ARRAY['BREAK_OVER_LIMIT','DAILY_BREAK_OVER','NON_PARTICIPATION','ABSENCE_TARGET']::varchar(30)[]` [name: "check_attendance_settings_alert_kinds"]
-    `dm_kinds_off <@ ARRAY['QR_MISSING','ZEP_ABSENT','CAMERA_OFF','BREAK_OVER_LIMIT','DAILY_BREAK_OVER','BREAK_REMAINING','BREAK_OVERUSE','ABSENCE_TARGET']::varchar(30)[]` [name: "check_attendance_settings_dm_kinds"]
+    `dm_kinds_off <@ ARRAY['QR_MISSING','ZEP_ABSENT','CAMERA_OFF','BREAK_OVER_LIMIT','DAILY_BREAK_OVER','BREAK_REMAINING','BREAK_OVERUSE','ABSENCE_TARGET','WARNING_CONFIRMED','OUTING_TARGET']::varchar(30)[]` [name: "check_attendance_settings_dm_kinds"]
   }
 }
 
@@ -1123,9 +1123,9 @@ Table attendance_breaks {
   minutes smallint [not null, default: 0, note: "계산 구간(점심 제외) 안 분, 올림"]
   overflow_minutes smallint [not null, default: 0, note: "그중 1일 휴식 제한을 넘어 훈련 불참으로 본 분 (T84 ⑤)"]
   over_limit_at timestamptz [null, note: "1회 휴식 제한을 넘은 시각"]
-  warning_decision AttendanceWarningDecision [null, note: "1회 초과 경고 결정 (넘으면 PENDING으로 넣고 그 뒤는 운영진만 바꿈, T82)"]
-  warning_reason text [null, note: "제재 없음 사유"]
-  decided_by uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
+  warning_decision AttendanceWarningDecision [null, note: "1회 초과 경고 결정 (넘으면 PENDING. 그날 안에 운영진이 한 번만 고르고, 자정까지 대기면 자동 NO_SANCTION, T82·T88)"]
+  warning_reason text [null, note: "제재 없음 사유(자동이면 '당일 미처리로 자동 제재 없음'), 경고 처리는 자동 사유"]
+  decided_by uuid [null, ref: > users.id, note: "처리한 운영진 (자동 제재 없음이면 null). ON DELETE SET NULL"]
   decided_at timestamptz [null]
   start_message_ts varchar(32) [null, note: "시작 근거 Slack 메시지 ts (T28, 채널은 기수 ZEP 로그 채널)"]
   start_message_text text [null]
@@ -1140,6 +1140,7 @@ Table attendance_breaks {
     (cohort_id, attend_date)
     (student_id, attend_date, id) [unique, name: "uid_attendance_breaks_day_id", note: "히스토리의 복합 FK 대상"]
     student_id [unique, name: "uid_attendance_breaks_open", note: "raw SQL 부분 유니크: WHERE ended_at IS NULL (진행 중은 수강생마다 하나)"]
+    attend_date [name: "idx_attendance_breaks_warning_pending", note: "raw SQL 부분 인덱스: WHERE warning_decision = 'PENDING' (자정 자동 제재 없음, T88)"]
   }
   checks {
     `kind IN ('CAMERA_OFF','ZEP_EXIT') AND (end_reason IS NULL OR end_reason IN ('RETURNED','CLASS_END','EXCLUDED')) AND (ended_at IS NULL) = (end_reason IS NULL) AND (ended_at IS NULL OR ended_at >= started_at) AND minutes >= 0 AND overflow_minutes >= 0 AND overflow_minutes <= minutes AND (warning_decision IS NULL OR warning_decision IN ('PENDING','NO_SANCTION','WARNED')) AND (warning_decision IS NULL) = (over_limit_at IS NULL) AND (decided_at IS NULL OR warning_decision IN ('NO_SANCTION','WARNED')) AND (decided_by IS NULL OR decided_at IS NOT NULL)` [name: "check_attendance_breaks"]

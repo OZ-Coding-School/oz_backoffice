@@ -96,3 +96,13 @@ class SlackPoster(Protocol):
         blocks: list[dict[str, Any]],
         color: str | None = None,
     ) -> None: ...
+
+
+class SlackInteractor(Protocol):
+    """Slack 버튼에 답하기 (R-3b, T88). 실패는 `MessagingError`."""
+
+    async def open_view(self, trigger_id: str, view: dict[str, Any]) -> None: ...
+
+    async def post_ephemeral(self, channel_id: str, user_id: str, text: str) -> None:
+        """누른 사람에게만 보이는 안내."""
+        ...

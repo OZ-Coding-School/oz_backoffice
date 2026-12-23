@@ -284,3 +284,18 @@ async def test_color_puts_blocks_in_attachment_without_top_text() -> None:
     edited = parse_qs(update.calls[0].request.content.decode())
     assert json.loads(edited["attachments"][0])[0]["color"] == "#2EB67D"
     assert "blocks" not in edited
+
+
+@respx.mock
+async def test_open_view_and_post_ephemeral() -> None:
+    opened = respx.post(BASE_URL + "views.open").respond(json={"ok": True})
+    ephemeral = respx.post(BASE_URL + "chat.postEphemeral").respond(json={"ok": True})
+    client = await _client([])
+    view = {"type": "modal", "callback_id": "cb"}
+    await client.open_view("trigger-1", view)
+    sent = parse_qs(opened.calls[0].request.content.decode())
+    assert sent["trigger_id"] == ["trigger-1"]
+    assert json.loads(sent["view"][0]) == view
+    await client.post_ephemeral("C9", "U1", "권한 없음")
+    note = parse_qs(ephemeral.calls[0].request.content.decode())
+    assert (note["channel"], note["user"], note["text"]) == (["C9"], ["U1"], ["권한 없음"])

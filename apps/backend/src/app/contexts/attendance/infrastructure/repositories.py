@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, cast
 
 from tortoise import connections
@@ -31,6 +31,7 @@ from app.contexts.attendance.domain.state import (
     SlackRef,
     break_calc,
 )
+from app.contexts.attendance.domain.warning import WarningTarget
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
     AttendanceDayModel,
@@ -199,6 +200,9 @@ def _interval(row: AttendanceBreakModel) -> IntervalRow:
         overflow_minutes=row.overflow_minutes,
         over_limit_at=row.over_limit_at,
         warning_decision=WarningDecision(row.warning_decision) if row.warning_decision else None,
+        warning_reason=row.warning_reason,
+        decided_by_id=row.decided_by_id,  # type: ignore[attr-defined]  # FK의 _id 칸
+        decided_at=row.decided_at,
     )
 
 
@@ -568,3 +572,95 @@ class TortoiseHistoryStore:
             attend_date__lte=end,
             warning_decision=WarningDecision.WARNED,
         ).count()
+
+
+_EXPIRE_PENDING = """
+UPDATE attendance_breaks
+SET warning_decision = 'NO_SANCTION', warning_reason = $2, decided_at = $3, updated_at = $3
+WHERE warning_decision = 'PENDING' AND attend_date < $1
+RETURNING id
+"""
+
+
+class TortoiseWarningStore:
+    """1회 초과 경고 결정 (R-3b, T88)."""
+
+    async def _target(self, row: AttendanceBreakModel) -> WarningTarget:
+        history_id = (
+            await AttendanceHistoryModel.filter(
+                attendance_break_id=row.id, type=HistoryType.BREAK_OVER_LIMIT
+            )
+            .first()
+            .values_list("id", flat=True)
+        )
+        return WarningTarget(
+            cohort_id=row.cohort_id,  # type: ignore[attr-defined]  # FK의 _id 칸
+            student_id=row.student_id,  # type: ignore[attr-defined]
+            attend_date=row.attend_date,
+            interval=_interval(row),
+            history_id=cast(uuid.UUID | None, history_id),
+        )
+
+    async def get_target(self, cohort_id: uuid.UUID, break_id: uuid.UUID) -> WarningTarget | None:
+        row = await AttendanceBreakModel.get_or_none(id=break_id, cohort_id=cohort_id)
+        return None if row is None else await self._target(row)
+
+    async def lock_target(self, cohort_id: uuid.UUID, break_id: uuid.UUID) -> WarningTarget | None:
+        row = await AttendanceBreakModel.get_or_none(id=break_id, cohort_id=cohort_id)
+        if row is None:
+            return None
+        first = row.attend_date.replace(day=1)
+        locked = (
+            await AttendanceBreakModel.filter(
+                Q(id=break_id)
+                | Q(
+                    student_id=row.student_id,  # type: ignore[attr-defined]
+                    attend_date__gte=first,
+                    over_limit_at__isnull=False,
+                )
+            )
+            .filter(attend_date__lt=_next_month(first))
+            .order_by("id")
+            .select_for_update()
+        )
+        mine = next((r for r in locked if r.id == break_id), None)
+        return None if mine is None else await self._target(mine)
+
+    async def decide(
+        self,
+        break_id: uuid.UUID,
+        decision: WarningDecision,
+        reason: str,
+        *,
+        actor_id: uuid.UUID | None,
+        at: datetime,
+    ) -> None:
+        await AttendanceBreakModel.filter(
+            id=break_id, warning_decision=WarningDecision.PENDING
+        ).update(
+            warning_decision=decision,
+            warning_reason=reason,
+            decided_by_id=actor_id,
+            decided_at=at,
+        )
+
+    async def add_outing_target(self, target: WarningTarget, at: datetime) -> bool:
+        draft = HistoryDraft(type=HistoryType.OUTING_TARGET, at=at, break_id=target.interval.id)
+        added = await _insert_history(
+            _db(), target.cohort_id, target.student_id, target.attend_date, draft
+        )
+        return added > 0
+
+    async def expire_pending(self, before: date, reason: str, at: datetime) -> list[uuid.UUID]:
+        rows = await _db().execute_query_dict(_EXPIRE_PENDING, [before, reason, at])
+        if not rows:
+            return []
+        ids = [r["id"] for r in rows]
+        found = await AttendanceHistoryModel.filter(
+            attendance_break_id__in=ids, type=HistoryType.BREAK_OVER_LIMIT
+        ).values_list("id", flat=True)
+        return cast(list[uuid.UUID], found)
+
+
+def _next_month(first: date) -> date:
+    return (first.replace(day=28) + timedelta(days=4)).replace(day=1)

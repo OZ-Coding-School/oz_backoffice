@@ -14,7 +14,7 @@ from app.contexts.attendance.application.settings_service import (
     AlertStaffMember,
     AttendanceCohort,
 )
-from app.contexts.attendance.domain.alerts import PENDING_COLOR
+from app.contexts.attendance.domain.alerts import DONE_COLOR, PENDING_COLOR
 from app.contexts.attendance.domain.delivery import (
     MAX_SEND_ATTEMPTS,
     RETRY_AFTER,
@@ -27,6 +27,7 @@ from app.contexts.attendance.domain.enums import (
     DeliveryStatus,
     HistoryType,
     SlackAlertKind,
+    WarningDecision,
 )
 from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.messaging import MessagingError, PostedMessage
@@ -75,6 +76,9 @@ class FakeSettings:
         return self.value
 
 
+DECIDER = uuid.uuid4()
+
+
 @dataclass
 class FakeDirectory:
     channel: str | None = "C-ALERT"
@@ -102,6 +106,11 @@ class FakeDirectory:
 
     async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]:
         return [RosterStudent(STUDENT, "홍길동", "IN_PROGRESS", RosterLink())]
+
+    async def staff_member(self, user_id: uuid.UUID) -> AlertStaffMember | None:
+        if user_id == DECIDER:
+            return AlertStaffMember(employee_id=uuid.uuid4(), name="김조교", slack_member_id="U7")
+        return None
 
 
 @dataclass
@@ -349,3 +358,38 @@ async def test_update_failure_retries_then_gives_up() -> None:
         ("d1", "message_not_found", NOW + RETRY_AFTER),
         ("d1", "message_not_found", None),
     ]
+
+
+async def test_decided_over_limit_is_drawn_done_with_decider() -> None:
+    """경고 결정 뒤 고치기: ✅·초록, 처리 줄에 처리자 Slack 태그 (T88 ④)."""
+    world = World()
+    interval = IntervalRow(
+        id=uuid.uuid4(),
+        kind=BreakKind.CAMERA_OFF,
+        started_at=NOW - timedelta(minutes=20),
+        start=None,
+        over_limit_at=NOW,
+        warning_decision=WarningDecision.WARNED,
+        warning_reason="자동",
+        decided_by_id=DECIDER,
+        decided_at=NOW,
+    )
+    record = history(type=HistoryType.BREAK_OVER_LIMIT, interval=interval, occurred_at=NOW)
+    world.histories.rows[record.id] = record
+    world.deliveries.updates.append(
+        UpdateJob(
+            id="d1",
+            cohort_id=COHORT,
+            history_id=record.id,
+            channel_id="C-ALERT",
+            ts="1765.1",
+            attempts=1,
+            claimed_until=NOW,
+        )
+    )
+    await world.sender().run()
+    ((_, _, blocks),) = world.poster.edits
+    lines = blocks[0]["text"]["text"].split("\n")
+    assert lines[0].startswith("✅ *1회 휴식 제한 초과 알림*")
+    assert lines[-2:] == ["• 처리: 경고 처리", "• 처리일시: 12.10 14:00 (<@U7>)"]
+    assert world.poster.colors == [DONE_COLOR]

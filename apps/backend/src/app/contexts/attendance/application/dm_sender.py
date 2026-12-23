@@ -2,6 +2,7 @@
 
 매분 발송 작업과 ZEP 로그 수신 직후에 돈다. 여러 곳에서 함께 돌아도 한 건은 한 곳만 잡는다.
 1. 오늘 히스토리 중 DM 종류가 있는 것을 큐에 넣기 (수강생 DM과 그 종류를 켠 기수만)
+   1회 초과를 [경고 처리]한 휴식은 '경고 부여 확정' DM이 하나 더 들어간다(R-3b, T88).
 2. 보낼 때가 된 DM을 한 건씩 잡아 그날 기록으로 고정 문구의 값을 채워 보낸다.
    보내지 않는 경우: DM(그 종류)을 껐음·날이 지남·근거 히스토리가 없음 → 취소,
    수강생 Discord ID가 없음 → 실패(기록만, T58 ⑩).
@@ -23,9 +24,10 @@ from app.contexts.attendance.domain.delivery import (
     SendOutcome,
     failure_outcome,
 )
-from app.contexts.attendance.domain.enums import DeliveryStatus
+from app.contexts.attendance.domain.enums import DeliveryStatus, DmKind, WarningDecision
+from app.contexts.attendance.domain.history_record import HistoryRecord
 from app.contexts.attendance.domain.messaging import DiscordDirectory, MessagingError
-from app.contexts.attendance.domain.notices import dm_kind, render_dm
+from app.contexts.attendance.domain.notices import WARNING_COUNTED_DMS, dm_kind, render_dm
 from app.contexts.attendance.domain.repositories import (
     AttendanceSettingsRepository,
     DeliveryStore,
@@ -127,7 +129,7 @@ class StudentDmSender:
         history = await self._histories.get_history(job.cohort_id, job.history_id)
         if history is None:
             return _cancel("history_missing")
-        kind = dm_kind(history)
+        kind = _kind(job, history)
         if kind is None:
             return _cancel("not_dm")
         settings = await self._settings.get_by_cohort(job.cohort_id)
@@ -141,8 +143,19 @@ class StudentDmSender:
         user_id = student.link.discord_user_id
         if not user_id:
             return SendOutcome(DeliveryStatus.FAILED, "no_discord_id")
-        values = await load_values(self._histories, history, settings)
+        values = await load_values(
+            self._histories, history, settings, with_warnings=kind in WARNING_COUNTED_DMS
+        )
         return user_id, render_dm(kind, student.name, values)
+
+
+def _kind(job: DmJob, history: HistoryRecord) -> DmKind | None:
+    """큐에 넣을 때 정한 종류. 경고 부여 확정은 그 휴식이 경고 처리일 때만 (T88)."""
+    if job.notice == DmKind.WARNING_CONFIRMED:
+        interval = history.interval
+        warned = interval is not None and interval.warning_decision is WarningDecision.WARNED
+        return DmKind.WARNING_CONFIRMED if warned else None
+    return dm_kind(history)
 
 
 def _cancel(reason: str) -> SendOutcome:

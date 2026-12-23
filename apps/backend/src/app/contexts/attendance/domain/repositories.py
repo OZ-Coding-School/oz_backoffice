@@ -12,7 +12,7 @@ from app.contexts.attendance.domain.delivery import (
     SendOutcome,
     UpdateJob,
 )
-from app.contexts.attendance.domain.enums import HistoryGroup, HistoryType
+from app.contexts.attendance.domain.enums import HistoryGroup, HistoryType, WarningDecision
 from app.contexts.attendance.domain.history_record import HistoryQuery, HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.schedule import DaySchedule
@@ -24,6 +24,7 @@ from app.contexts.attendance.domain.state import (
     IntervalRow,
     Presence,
 )
+from app.contexts.attendance.domain.warning import WarningTarget
 
 
 class AttendanceSettingsRepository(Protocol):
@@ -194,4 +195,35 @@ class ZepRecordStore(Protocol):
         """현재 상태 upsert(None이면 삭제, T53 ⑥), 휴식 행 upsert(id, 경고 결정은 대기로만
         처음 넣는다), 히스토리 추가(유일 제약에 걸리면 건너뜀, 새로 만든 히스토리 id를 돌려준다),
         `totals`가 있으면 일자 행의 휴식 값(없으면 행을 만든다)."""
+        ...
+
+
+class WarningStore(Protocol):
+    """1회 휴식 제한 초과의 경고 결정 (R-3b, T88)."""
+
+    async def get_target(self, cohort_id: uuid.UUID, break_id: uuid.UUID) -> WarningTarget | None:
+        """그 기수의 휴식 (잠그지 않음). 1회 제한을 넘지 않았어도 돌려준다."""
+        ...
+
+    async def lock_target(self, cohort_id: uuid.UUID, break_id: uuid.UUID) -> WarningTarget | None:
+        """UoW 안에서. 같은 수강생의 그달 1회 초과 휴식을 id 순서로 모두 잠그고 그 휴식을 준다
+        (같은 수강생의 결정이 겹쳐도 그달 경고 수를 바르게 센다)."""
+        ...
+
+    async def decide(
+        self,
+        break_id: uuid.UUID,
+        decision: WarningDecision,
+        reason: str,
+        *,
+        actor_id: uuid.UUID | None,
+        at: datetime,
+    ) -> None: ...
+
+    async def add_outing_target(self, target: WarningTarget, at: datetime) -> bool:
+        """그날 '외출 처리 대상' 히스토리 (수강생 × 날짜 하나). 새로 만들었으면 True."""
+        ...
+
+    async def expire_pending(self, before: date, reason: str, at: datetime) -> list[uuid.UUID]:
+        """`before` 전 날의 결정 대기를 제재 없음으로 바꾸고 그 1회 초과 히스토리 id들."""
         ...

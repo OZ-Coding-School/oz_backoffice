@@ -104,8 +104,12 @@ class IntervalRow:
     minutes: int = 0  # 계산 구간(점심 제외) 안 분, 올림
     overflow_minutes: int = 0  # 그중 1일 제한을 넘어 훈련 불참으로 본 분 (T84 ⑤)
     over_limit_at: datetime | None = None  # 1회 제한을 넘은 시각
-    # 경고 결정 (1회 제한을 넘으면 대기). 결정은 운영진만 바꾼다 (R-3)
+    # 경고 결정 (1회 제한을 넘으면 대기). 결정은 운영진이 하거나 자정에 자동 제재 없음 (T88).
+    # ZEP 저장은 결정 칸을 덮어쓰지 않는다(COALESCE)
     warning_decision: WarningDecision | None = None
+    warning_reason: str | None = None
+    decided_by_id: uuid.UUID | None = None  # 자동 제재 없음이면 None
+    decided_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
