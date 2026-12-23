@@ -62,7 +62,7 @@ function monthDays(): MonthDay[] {
   });
 }
 
-function month(viewer = { can_check: true }): StudentMonth {
+function month(viewer = { can_check: true }, today = "2026-12-18"): StudentMonth {
   return {
     student: {
       student_id: SID,
@@ -82,7 +82,7 @@ function month(viewer = { can_check: true }): StudentMonth {
       month_break_warnings: 2,
     },
     month: "2026-12",
-    today: "2026-12-18",
+    today,
     days: monthDays(),
     summary: {
       class_days: 22,
@@ -191,14 +191,21 @@ const HISTORIES: History[] = [
   history(),
 ];
 
-function mockApi({ viewer, failMonth = false }: { viewer?: StudentMonth["viewer"]; failMonth?: boolean } = {}) {
+function mockApi({
+  viewer,
+  failMonth = false,
+  today,
+  day = DAY,
+}: { viewer?: StudentMonth["viewer"]; failMonth?: boolean; today?: string; day?: StudentDay } = {}) {
   server.use(
     http.get(apiUrl("/api/v1/me/staff-access"), () => HttpResponse.json(ACCESS)),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}"), () =>
-      failMonth ? HttpResponse.json(errorBody("internal_error"), { status: 500 }) : HttpResponse.json(month(viewer)),
+      failMonth
+        ? HttpResponse.json(errorBody("internal_error"), { status: 500 })
+        : HttpResponse.json(month(viewer, today)),
     ),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}"), () =>
-      HttpResponse.json(DAY),
+      HttpResponse.json(day),
     ),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/histories"), () =>
       HttpResponse.json({
@@ -267,7 +274,139 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
     expect(within(day).queryByText("ZEP 입장")).not.toBeInTheDocument();
 
     await user.click(within(day).getByRole("tab", { name: /휴식 기록/ }));
-    expect(await within(day).findByText("1회 제한 10분 초과 · 경고 결정 대기")).toBeInTheDocument();
+    expect(await within(day).findByText("1회 휴식 제한 초과 · 경고 결정 대기")).toBeInTheDocument();
+    expect(day).toHaveTextContent("· 2회 · 불참 0분 · 점심·수업 외 시간은 빼요");
+  });
+
+  it("그날의 경고 결정: 제재 없음은 사유를 적어야 결정한다 (T93)", async () => {
+    let body: unknown = null;
+    mockApi({ today: "2026-12-17" });
+    server.use(
+      http.post(
+        apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/breaks/{break_id}/warning"),
+        async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json({
+            break_id: "b1",
+            decision: "NO_SANCTION",
+            reason: "카메라 늦게 켬",
+            decided_at: "2026-12-17T06:00:00Z",
+            monthly_warnings: 2,
+            outing_target: false,
+          });
+        },
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute(`${URL}&tab=breaks&break=b1`);
+    const panel = await screen.findByRole("dialog");
+    expect(within(panel).getByText("1회 휴식 제한 초과")).toBeInTheDocument();
+    expect(panel).toHaveTextContent("경고 처리하면 3회 → 외출 처리 대상");
+    const submit = within(panel).getByRole("button", { name: "결정" });
+    expect(submit).toBeDisabled();
+
+    await user.click(within(panel).getByRole("radio", { name: /제재 없음/ }));
+    expect(submit).toBeDisabled();
+    await user.type(within(panel).getByLabelText("사유 (필수)"), "카메라 늦게 켬");
+    await user.click(submit);
+    await waitFor(() => expect(body).toEqual({ decision: "NO_SANCTION", reason: "카메라 늦게 켬" }));
+  });
+
+  it("경고 처리는 사유 없이 결정하고, 이미 결정했으면 409 문구를 보여 준다", async () => {
+    mockApi({ today: "2026-12-17" });
+    server.use(
+      http.post(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/breaks/{break_id}/warning"), () =>
+        HttpResponse.json(errorBody("warning_already_decided"), { status: 409 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute(`${URL}&tab=breaks&break=b1`);
+    const panel = await screen.findByRole("dialog");
+    await user.click(within(panel).getByRole("radio", { name: /경고 처리/ }));
+    expect(within(panel).queryByLabelText("사유 (필수)")).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "결정" }));
+    expect(await within(panel).findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("지난 날·결정한 휴식은 보기만 한다", async () => {
+    const decided: StudentDay = {
+      ...DAY,
+      breaks: DAY.breaks.map((b) => ({
+        ...b,
+        warning_decision: "WARNED" as const,
+        warning_reason: "1회 휴식 제한 초과로 경고",
+        decided_by_name: "김조교",
+        decided_at: "2026-12-17T06:00:00Z",
+        monthly_warning_count: 2,
+      })),
+    };
+    mockApi({ day: decided });
+    const user = userEvent.setup();
+    renderRoute(`${URL}&tab=breaks`);
+    const day = await screen.findByRole("region", { name: "고른 날" });
+    expect(await within(day).findByText("1회 휴식 제한 초과 · 경고 1회 부여(월 누적 2회)")).toBeInTheDocument();
+    await user.click(within(day).getByRole("button", { name: /휴식 경고 결정 열기/ }));
+    const panel = await screen.findByRole("dialog");
+    expect(panel).toHaveTextContent("2회째 경고");
+    expect(panel).toHaveTextContent("김조교");
+    expect(within(panel).queryByRole("radio")).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "결정" })).not.toBeInTheDocument();
+  });
+
+  it("메모: 남기고, 내 메모만 수정·삭제할 수 있다", async () => {
+    let created: unknown = null;
+    const withNotes: StudentDay = {
+      ...DAY,
+      notes: [
+        {
+          id: "n1",
+          body: "DM으로 확인함",
+          author_id: "u1",
+          author_name: "김운영",
+          created_at: "2026-12-17T05:45:00Z",
+          updated_at: "2026-12-17T05:45:00Z",
+          mine: true,
+        },
+        {
+          id: "n2",
+          body: "전날 미퇴실 공유 받음",
+          author_id: "u2",
+          author_name: "박매니저",
+          created_at: "2026-12-17T07:10:00Z",
+          updated_at: "2026-12-17T07:10:00Z",
+          mine: false,
+        },
+      ],
+    };
+    mockApi({ day: withNotes });
+    server.use(
+      http.post(
+        apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}/notes"),
+        async ({ request }) => {
+          created = await request.json();
+          return HttpResponse.json(withNotes.notes[0]!, { status: 201 });
+        },
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute(`${URL}&tab=notes`);
+    const list = await screen.findByRole("list", { name: "메모" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("내 메모");
+    expect(within(items[0]!).getByRole("button", { name: "수정" })).toBeInTheDocument();
+    expect(within(items[1]!).queryByRole("button", { name: "수정" })).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("새 메모"), "오후 다시 확인");
+    expect(screen.getByText("8 / 1,000")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "메모 남기기" }));
+    await waitFor(() => expect(created).toEqual({ body: "오후 다시 확인" }));
+  });
+
+  it("조회 권한만 있으면 메모를 쓰지 못한다", async () => {
+    mockApi({ viewer: { can_check: false } });
+    renderRoute(`${URL}&tab=notes`);
+    expect(await screen.findByText("이 날의 메모가 없어요")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "메모 남기기" })).not.toBeInTheDocument();
   });
 
   it("히스토리 패널은 보기만 한다 (처리 버튼 없음, T82)", async () => {

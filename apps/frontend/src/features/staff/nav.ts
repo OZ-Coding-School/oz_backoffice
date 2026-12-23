@@ -109,6 +109,8 @@ const MODULES: StaffModule[] = [
         label: "실시간 현황",
         icon: Activity,
         permissions: ["attendance.monitor.read"],
+        // 수강생 출결 상세는 실시간 현황에서 들어간다 (T93)
+        match: /^\/admin\/attendance\/students\//,
       },
       {
         to: "/admin/attendance/settings",

@@ -130,3 +130,57 @@ export function useSaveRosterLink(cohortId: string, studentId: string) {
     },
   });
 }
+
+export type DayNote = StudentDay["notes"][number];
+export type WarningBody = components["schemas"]["WarningDecisionRequest"];
+
+/** 1회 휴식 초과 경고 결정: 제재 없음(사유 필수)·경고 처리(사유 자동), 그날 안에 한 번만 (R-3b, T88) */
+export function useDecideWarning(cohortId: string, studentId: string) {
+  const invalidate = useInvalidateStudent(cohortId, studentId);
+  return useMutation({
+    mutationFn: ({ breakId, body }: { breakId: string; body: WarningBody }) =>
+      unwrap(
+        api.POST("/api/v1/admin/cohorts/{cohort_id}/attendance/breaks/{break_id}/warning", {
+          params: { path: { cohort_id: cohortId, break_id: breakId } },
+          body,
+        }),
+      ),
+    onSuccess: invalidate,
+  });
+}
+
+/** 날짜 메모 쓰기·고치기·지우기 (수강생 × 날짜, 1,000자, 내 메모만 고치고 지움, R-5b) */
+export function useDayNotes(cohortId: string, studentId: string, day: string) {
+  const invalidate = useInvalidateStudent(cohortId, studentId);
+  const path = { cohort_id: cohortId, student_id: studentId, day };
+  const create = useMutation({
+    mutationFn: (body: string) =>
+      unwrap(
+        api.POST("/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}/notes", {
+          params: { path },
+          body: { body },
+        }),
+      ),
+    onSuccess: invalidate,
+  });
+  const update = useMutation({
+    mutationFn: ({ noteId, body }: { noteId: string; body: string }) =>
+      unwrap(
+        api.PATCH("/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}/notes/{note_id}", {
+          params: { path: { ...path, note_id: noteId } },
+          body: { body },
+        }),
+      ),
+    onSuccess: invalidate,
+  });
+  const remove = useMutation({
+    mutationFn: (noteId: string) =>
+      unwrap(
+        api.DELETE("/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}/notes/{note_id}", {
+          params: { path: { ...path, note_id: noteId } },
+        }),
+      ),
+    onSuccess: invalidate,
+  });
+  return { create, update, remove };
+}

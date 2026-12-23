@@ -15,7 +15,6 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
   const m = {
     start: toMinute(s.start),
     entry: toMinute(s.entry_deadline),
-    zep: toMinute(s.zep_check),
     lunchStart: toMinute(s.lunch_start),
     lunchEnd: toMinute(s.lunch_end),
     end: toMinute(s.end),
@@ -32,13 +31,9 @@ export function TodayCard({ today }: { today: AttendanceLive["today"] }) {
     { from: m.lunchEnd, to: m.end, label: "수업", tone: "class" },
     { from: m.end, to: DAY, label: "수업 종료", tone: "after" },
   ].filter((g) => g.to > g.from);
-  // 정상 입실 마감(HRD QR 마감, ZEP 입실 완료 기준)과 1분 뒤 ZEP 입실 점검 (T80·T92)
-  const entryMarkers = [
-    { at: m.entry, label: `정상 입실 마감 ${s.entry_deadline}`, tone: "destructive", align: "end" },
-    { at: m.zep, label: `ZEP 점검 ${s.zep_check}`, tone: "destructive", align: "start" },
-  ];
+  // 정상 입실 마감(HRD QR 마감, ZEP 입실 완료 기준, T80·T92). ZEP 점검 표지는 뺐다 (FR-2b 피드백)
   const markers = [
-    ...entryMarkers,
+    { at: m.entry, label: `정상 입실 마감 ${s.entry_deadline}`, tone: "destructive", align: "center" },
     ...(today.monitoring_day ? [{ at: now, label: `지금 ${hhmm(today.now)}`, tone: "now", align: "center" }] : []),
     { at: m.checkout, label: `퇴실 시작 ${s.normal_checkout_from}`, tone: "warning", align: "center" },
   ];

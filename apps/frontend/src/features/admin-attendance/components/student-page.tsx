@@ -20,7 +20,7 @@ import { studentMonthQuery, type MonthDay, type StudentHeader, type StudentMonth
 import { LinkSheet } from "./link-sheet";
 import { StudentDayCard } from "./student-day";
 
-export type DayTab = "histories" | "breaks";
+export type DayTab = "histories" | "breaks" | "notes";
 
 export interface StudentSearch {
   cohort: string;
@@ -29,6 +29,8 @@ export interface StudentSearch {
   tab?: Exclude<DayTab, "histories">;
   check?: "pending";
   history?: string;
+  /** 경고 결정 패널을 연 휴식 (T93) */
+  break?: string;
   panel?: "link";
 }
 
@@ -93,7 +95,16 @@ export function StudentAttendancePage({ studentId, search }: { studentId: string
         <MonthCalendar data={data} studentId={studentId} search={search} selected={day} />
         <MonthSummary data={data} />
       </div>
-      <StudentDayCard cohortId={cohortId} studentId={studentId} studentName={s.name} day={day} search={search} />
+      <StudentDayCard
+        cohortId={cohortId}
+        studentId={studentId}
+        studentName={s.name}
+        day={day}
+        today={data.today}
+        monthWarnings={s.month_break_warnings}
+        canManage={data.viewer.can_check}
+        search={search}
+      />
       {canEditLink ? (
         <LinkSheet
           open={search.panel === "link"}
@@ -109,7 +120,7 @@ export function StudentAttendancePage({ studentId, search }: { studentId: string
 
 function Field({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
   return (
-    <div className="grid min-h-10 grid-cols-[120px_minmax(0,1fr)] items-center gap-3 border-b border-border/70 last:border-b-0">
+    <div className="grid min-h-10 grid-cols-[136px_minmax(0,1fr)] items-center gap-3 border-b border-border/70 last:border-b-0">
       <dt className="flex items-center gap-1 text-body text-muted-foreground">
         {label}
         {help ? <HelpTip label={label}>{help}</HelpTip> : null}
@@ -176,7 +187,7 @@ function InfoCard({
           </Field>
           <Field
             label="이번 달 휴식 경고"
-            help="이번 달 1회 휴식 초과·경고를 붙인 ZEP 퇴실 수예요. 취소한 경고는 빼요."
+            help="이번 달 1회 휴식 제한을 넘어 경고 처리한 수예요. 그달 2회부터 외출 처리 대상이에요."
           >
             {s.month_break_warnings}회
           </Field>
@@ -251,7 +262,13 @@ function MonthCalendar({
 }) {
   const weeks = calendarWeeks(data.days);
   const [y, m] = data.month.split("-");
-  const move = (n: number) => ({ ...search, month: shiftMonth(data.month, n), date: undefined, history: undefined });
+  const move = (n: number) => ({
+    ...search,
+    month: shiftMonth(data.month, n),
+    date: undefined,
+    history: undefined,
+    break: undefined,
+  });
   return (
     <Card label="달력">
       <div className="flex items-center gap-2">
@@ -270,7 +287,7 @@ function MonthCalendar({
         </Button>
       </div>
       <p className="-mt-2 text-body-sm text-muted-foreground">
-        날마다 HRD-Net 출결과 확인할 일·출결 정정을 보여 줘요. 날짜를 누르면 아래에서 그날 기록을 볼 수 있어요.
+        날마다 HRD-Net 출결과 경고 결정 대기·메모를 보여 줘요. 날짜를 누르면 아래에서 그날 기록을 볼 수 있어요.
       </p>
       <table className="w-full table-fixed border-collapse">
         <thead>
@@ -299,7 +316,7 @@ function MonthCalendar({
                     d={d}
                     today={data.today}
                     selected={selected === d.date}
-                    link={{ ...search, month: data.month, date: d.date, history: undefined }}
+                    link={{ ...search, month: data.month, date: d.date, history: undefined, break: undefined }}
                     studentId={studentId}
                   />
                 ) : (
@@ -372,6 +389,11 @@ function DayCell({
             경고 결정 {d.pending_warnings}
           </Badge>
         ) : null}
+        {d.note_count > 0 ? (
+          <Badge variant="secondary" className="w-fit">
+            메모 {d.note_count}
+          </Badge>
+        ) : null}
       </Link>
     </td>
   );
@@ -437,11 +459,14 @@ function MonthSummary({ data }: { data: StudentMonth }) {
         ) : null}
       </div>
       <div className="flex flex-col gap-2">
-        <SummaryRow label="확인 필요">
+        <SummaryRow label="경고 결정 대기" help="1회 휴식 제한을 넘어 경고 처리 여부를 아직 고르지 않은 휴식이에요.">
           <Badge variant="violet">{s.pending_total}건</Badge>
           <span className="text-caption font-normal text-muted-foreground">오늘 {s.pending_today}</span>
         </SummaryRow>
-        <SummaryRow label="휴식 경고" help="이달 1회 휴식 초과·경고를 붙인 ZEP 퇴실 수예요. 취소한 경고는 빼요.">
+        <SummaryRow
+          label="휴식 경고"
+          help="이달 1회 휴식 제한을 넘어 경고 처리한 수예요. 그달 2회부터 외출 처리 대상이에요."
+        >
           {s.break_warnings}회
         </SummaryRow>
         <SummaryRow label="하루 휴식" help="입실을 마친 수업일만 계산해요.">
@@ -456,6 +481,7 @@ function MonthSummary({ data }: { data: StudentMonth }) {
             </>
           )}
         </SummaryRow>
+        <SummaryRow label="메모">이번 달 {data.days.reduce((n, d) => n + d.note_count, 0)}개</SummaryRow>
       </div>
     </Card>
   );
