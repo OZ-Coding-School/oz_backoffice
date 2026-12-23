@@ -1,6 +1,6 @@
 # 222. 출결 재설계 R-5b: 실시간 현황·수강생 상세 보완과 날짜 메모
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #372
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §2 조회 API·§6 R-5, `attendance_backend.md` AT-15
 - 이전 기록: [221 출결 재설계 R-5a: 설정 하루 흐름 보완·이전 기수 설정 복사](221_attendance_redesign_r5a_settings.md)
@@ -91,6 +91,8 @@ R-5의 두 번째 PR이다(T90 ①).
     - 실시간 현황: 새 기준 시각, 직전 감시일(그 전 감시일의 미퇴실은 세지 않음), 외출·결석 처리 대상, 확인 필요 수.
 - 마이그레이션 77: `aerich upgrade` → `aerich migrate`("No changes detected") → `downgrade -v 77` → `upgrade` 확인. DBML 파서 검증(테이블 61개).
 - 프론트엔드: typecheck·lint·format·단위 테스트(98파일 688건)·build·출결 E2E 2건 통과.
+- CI(#372): 변경 감지·백엔드·프론트엔드 검사·E2E 모두 통과.
+- 사용자 확인: 오늘 일정 막대에서 수업 종료와 퇴실 시작 표지가 겹쳐 보이던 것을 고쳤다(수업은 종료 시각까지, 퇴실 시작은 표지만). ZEP incoming-webhook 메시지 형식(이모지·굵게·`[HH:MM]`)도 파서가 처리함을 확인했다.
 
 ## 남은 작업
 
