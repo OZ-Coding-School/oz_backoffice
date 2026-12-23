@@ -244,6 +244,15 @@ class DayBreakResponse(BaseModel):
         description="경고 결정한 사람 (자정 자동 제재 없음·결정 전이면 null)"
     )
     decided_at: datetime | None = Field(description="경고 결정 시각")
+    overflow_started_at: datetime | None = Field(
+        description="1일 휴식 제한을 넘어 훈련 불참이 시작된 시각 (불참이 없으면 null)"
+    )
+    monthly_warning_count: int | None = Field(
+        description="경고 처리면 결정 시점 기준 그달 몇 번째 경고인지 (아니면 null)"
+    )
+    dm_sent_at: datetime | None = Field(
+        description="1회 휴식 초과 DM을 보낸 시각 (보내지 않았거나 실패하면 null)"
+    )
     histories: list[BreakHistoryRefResponse] = Field(description="이 구간을 근거로 한 히스토리")
 
     @classmethod
@@ -262,6 +271,9 @@ class DayBreakResponse(BaseModel):
             warning_reason=r.warning_reason,
             decided_by_name=b.decided_by_name,
             decided_at=r.decided_at,
+            overflow_started_at=b.overflow_started_at,
+            monthly_warning_count=b.monthly_warning_count,
+            dm_sent_at=b.dm_sent_at,
             histories=[
                 BreakHistoryRefResponse(id=h.id, type=h.type, occurred_at=h.occurred_at)
                 for h in b.histories

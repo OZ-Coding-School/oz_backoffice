@@ -25672,6 +25672,44 @@
             "title": "Decided At",
             "description": "경고 결정 시각"
           },
+          "overflow_started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overflow Started At",
+            "description": "1일 휴식 제한을 넘어 훈련 불참이 시작된 시각 (불참이 없으면 null)"
+          },
+          "monthly_warning_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Warning Count",
+            "description": "경고 처리면 결정 시점 기준 그달 몇 번째 경고인지 (아니면 null)"
+          },
+          "dm_sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dm Sent At",
+            "description": "1회 휴식 초과 DM을 보낸 시각 (보내지 않았거나 실패하면 null)"
+          },
           "histories": {
             "items": {
               "$ref": "#/components/schemas/BreakHistoryRefResponse"
@@ -25695,6 +25733,9 @@
           "warning_reason",
           "decided_by_name",
           "decided_at",
+          "overflow_started_at",
+          "monthly_warning_count",
+          "dm_sent_at",
           "histories"
         ],
         "title": "DayBreakResponse"

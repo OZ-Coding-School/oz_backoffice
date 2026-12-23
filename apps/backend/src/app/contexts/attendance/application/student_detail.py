@@ -35,7 +35,9 @@ from app.contexts.attendance.domain.student_detail import (
     day_break_count,
     day_break_minutes,
     hrd_counts,
+    overflow_started_at,
     warning_count,
+    warning_sequence,
     zep_sessions,
 )
 from app.core.clock import Clock
@@ -119,6 +121,9 @@ class BreakEntry:
     over_minutes: int  # 1회 제한을 넘은 분
     histories: list[HistoryRef]  # 이 구간을 근거로 한 히스토리
     decided_by_name: str | None  # 경고 결정한 사람 (자동 제재 없음이면 None)
+    overflow_started_at: datetime | None = None  # 훈련 불참이 시작된 시각 (T93)
+    monthly_warning_count: int | None = None  # 경고 처리면 결정 시점 그달 경고 수 (T93)
+    dm_sent_at: datetime | None = None  # 1회 휴식 초과 DM을 보낸 시각 (T93)
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,6 +253,8 @@ class StudentAttendanceService:
         for h in records.histories:
             if h.break_id is not None:
                 by_break.setdefault(h.break_id, []).append(h)
+        overflow_at = overflow_started_at(records.histories)
+        sequence = warning_sequence(records.month_warned)
         return StudentDayView(
             day=day,
             no_class_reason=no_class_reason(settings, day, holidays),
@@ -271,6 +278,9 @@ class StudentAttendanceService:
                     over_minutes=max(0, r.minutes - limit),
                     histories=by_break.get(r.id, []),
                     decided_by_name=names.get(r.decided_by_id) if r.decided_by_id else None,
+                    overflow_started_at=overflow_at.get(r.id) if r.overflow_minutes > 0 else None,
+                    monthly_warning_count=sequence.get(r.id),
+                    dm_sent_at=records.over_limit_dm_sent_at.get(r.id),
                 )
                 for r in records.breaks
             ],

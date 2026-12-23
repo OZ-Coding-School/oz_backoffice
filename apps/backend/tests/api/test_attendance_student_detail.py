@@ -13,11 +13,19 @@ from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepo
 from app.contexts.attendance.domain.enums import (
     BreakEndReason,
     BreakKind,
+    DeliveryChannel,
+    DeliveryKind,
+    DeliveryStatus,
     HistoryType,
     WarningDecision,
 )
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow
+from app.contexts.attendance.infrastructure.models import (
+    AttendanceBreakModel,
+    AttendanceDeliveryModel,
+    AttendanceHistoryModel,
+)
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceRecordStore,
     TortoiseZepRecordStore,
@@ -278,3 +286,63 @@ async def test_student_detail_permissions(client: AsyncClient, settings: Setting
     assert (await client.get(url(other, kim.id), headers=elsewhere)).status_code == 404
     day = await client.get(url(other, kim.id, "/days/2026-12-17"), headers=elsewhere)
     assert day.status_code == 404
+
+
+async def test_student_day_break_details(
+    app: FastAPI, client: AsyncClient, settings: Settings
+) -> None:
+    """불참 시작 시각·그달 경고 순번·1회 휴식 초과 DM 보낸 시각 (T93)."""
+    app.state.clock = FixedClock(kst(20, 0))
+    cohort = await create_cohort("SD", cohort_number=9)
+    kim, camera, away = await _setup(cohort)
+    reader = await _reader(settings, cohort)
+    # 그달 첫 경고(12/16)가 먼저 결정됐고, 오늘 카메라 휴식이 두 번째 경고
+    wed = date(2026, 12, 16)
+    earlier = await AttendanceBreakModel.get(attend_date=wed, student_id=kim.id)
+    await AttendanceBreakModel.filter(id=earlier.id).update(
+        warning_decision=WarningDecision.WARNED,
+        over_limit_at=kst(11, 20, wed),
+        decided_at=kst(12, 0, wed),
+    )
+    await AttendanceBreakModel.filter(id=camera.id).update(decided_at=kst(15, 0))
+    # ZEP 퇴장 휴식이 하루 제한을 넘어 15:30부터 불참
+    await AttendanceBreakModel.filter(id=away.id).update(overflow_minutes=12)
+    await AttendanceHistoryModel.create(
+        id=uuid.uuid4(),
+        cohort_id=cohort.id,
+        student_id=kim.id,
+        attend_date=DAY,
+        type=HistoryType.DAILY_BREAK_OVER,
+        occurred_at=kst(15, 30),
+        attendance_break_id=away.id,
+    )
+    # 카메라 휴식의 1회 초과 DM은 보냈고, ZEP 퇴장 휴식의 DM은 실패
+    for brk, status in ((camera, DeliveryStatus.SENT), (away, DeliveryStatus.FAILED)):
+        history = await AttendanceHistoryModel.get(
+            attendance_break_id=brk.id, type=HistoryType.BREAK_OVER_LIMIT
+        )
+        await AttendanceDeliveryModel.create(
+            id=uuid.uuid4().hex,
+            cohort_id=cohort.id,
+            kind=DeliveryKind.STUDENT_DM,
+            history_id=history.id,
+            student_id=kim.id,
+            channel=DeliveryChannel.DISCORD,
+            delivery_revision=1,
+            message={"notice": "BREAK_OVER_LIMIT"},
+            status=status,
+            due_at=kst(14, 40),
+            transitions=[
+                {"at": kst(14, 40).isoformat(), "status": "PENDING"},
+                {"at": kst(14, 41).isoformat(), "status": status.value},
+            ],
+        )
+
+    body = (await client.get(url(cohort, kim.id, "/days/2026-12-17"), headers=reader)).json()
+    first, second = body["breaks"]
+    assert first["monthly_warning_count"] == 2
+    assert first["overflow_started_at"] is None
+    assert datetime.fromisoformat(first["dm_sent_at"]) == kst(14, 41)
+    assert second["monthly_warning_count"] is None
+    assert datetime.fromisoformat(second["overflow_started_at"]) == kst(15, 30)
+    assert second["dm_sent_at"] is None
