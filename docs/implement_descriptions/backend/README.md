@@ -222,3 +222,4 @@
 | 218 | [출결 재설계 R-3a: 입실 점검·휴식 알림·수강생 DM](218_attendance_redesign_r3a_alerts.md) | 완료 (#368) |
 | 219 | [출결 재설계 R-3b: 1회 휴식 초과 경고 결정·경고 확정·외출 처리 대상](219_attendance_redesign_r3b_warning.md) | 완료 (#369) |
 | 220 | [출결 재설계 R-4: 종료 요약·09:00 미퇴실 공유·미퇴실 자동 결석 DM](220_attendance_redesign_r4_summary.md) | 완료 (#370) |
+| 221 | [출결 재설계 R-5a: 설정 하루 흐름 보완·이전 기수 설정 복사](221_attendance_redesign_r5a_settings.md) | PR 진행 중 |
