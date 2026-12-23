@@ -23,12 +23,8 @@ export const HISTORY_TYPE: Record<HistoryType, string> = {
   READY: "수강 준비 완료",
   BREAK_START: "휴식 시작",
   BREAK_END: "휴식 종료",
-  QR_MISSING: "QR 미스캔",
-  ZEP_ABSENT: "ZEP 미입실",
-  CAMERA_OFF: "카메라 OFF",
   BREAK_OVER_LIMIT: "1회 휴식 제한 초과",
   DAILY_BREAK_OVER: "1일 휴식 제한 초과",
-  OUTING_TARGET: "외출 처리 대상",
   ABSENCE_TARGET: "결석 처리 대상",
   NO_CHECKOUT: "미퇴실",
 };
