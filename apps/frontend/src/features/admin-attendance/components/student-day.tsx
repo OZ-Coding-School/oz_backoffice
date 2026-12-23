@@ -116,7 +116,7 @@ export function StudentDayCard({
               onChange={(v) => go({ check: v === "pending" ? "pending" : undefined })}
               options={[
                 { value: "all", label: "전체" },
-                { value: "pending", label: "기록 제외" },
+                { value: "pending", label: "확인 필요" },
               ]}
             />
           ) : null}
@@ -125,7 +125,7 @@ export function StudentDayCard({
           <Loaded query={histories}>
             {(items) => (
               <HistoryTable
-                items={search.check === "pending" ? items.filter((h) => h.group !== "RECORD") : items}
+                items={search.check === "pending" ? items.filter((h) => h.check !== null) : items}
                 onOpen={(id) => go({ history: id })}
               />
             )}

@@ -108,6 +108,7 @@ const DAY = {
       ended_at: "2026-12-18T05:38:00Z",
       minutes: 18,
       end_reason: "RETURNED",
+      returned_by: "CAMERA_ON",
       overflow_minutes: 0,
       over_minutes: 8,
       warning_decision: "PENDING",
@@ -137,7 +138,7 @@ test("출결 > 수강생 출결 상세: 휴식 기록에서 1회 초과 휴식�
   );
   await page.route("**/api/v1/admin/cohorts/c8/attendance/histories?**", (route) =>
     route.fulfill({
-      json: { items: [], counts: { record: 0, entry_check: 0, alert: 0, correction: 0 }, next_cursor: null },
+      json: { items: [], next_cursor: null },
     }),
   );
   await page.route("**/api/v1/admin/cohorts/c8/students/s1", (route) =>

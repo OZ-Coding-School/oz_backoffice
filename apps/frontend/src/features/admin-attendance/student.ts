@@ -7,7 +7,6 @@ import type {
   DayBreak,
   DaySegment,
   History,
-  HistoryGroup,
   HistoryType,
   MonthDay,
   StudentDay,
@@ -16,25 +15,32 @@ import type {
 
 type Variant = NonNullable<BadgeProps["variant"]>;
 
-/** 히스토리 유형 (T83·T84) */
+/** 히스토리 유형 10가지 (T94) */
 export const HISTORY_TYPE: Record<HistoryType, string> = {
-  ZEP_ENTER: "ZEP 입장",
-  ZEP_EXIT: "ZEP 퇴장",
+  HRD_ENTERED: "HRD 입실 완료",
+  HRD_EXITED: "HRD 퇴실 완료",
+  ZEP_ENTERED: "ZEP 입실 완료",
   READY: "수강 준비 완료",
   BREAK_START: "휴식 시작",
   BREAK_END: "휴식 종료",
   BREAK_OVER_LIMIT: "1회 휴식 제한 초과",
   DAILY_BREAK_OVER: "1일 휴식 제한 초과",
-  ABSENCE_TARGET: "결석 처리 대상",
+  ABSENCE_TARGET: "훈련 불참 시간 결석 기준 초과",
   NO_CHECKOUT: "미퇴실",
 };
 
-/** 히스토리 묶음 (T83) */
-export const HISTORY_GROUP: Record<HistoryGroup, { label: string; variant: Variant }> = {
-  RECORD: { label: "기록", variant: "secondary" },
-  ENTRY_CHECK: { label: "입실 확인", variant: "info" },
-  ALERT: { label: "알림", variant: "warning" },
-  CORRECTION: { label: "정정 필요", variant: "violet" },
+/** 히스토리 유형 배지 색 (묶음 없이 유형별, T94 ⑥ — 화면은 FR-3에서 다듬는다) */
+const HISTORY_VARIANT: Record<HistoryType, Variant> = {
+  HRD_ENTERED: "info",
+  HRD_EXITED: "info",
+  ZEP_ENTERED: "secondary",
+  READY: "secondary",
+  BREAK_START: "secondary",
+  BREAK_END: "secondary",
+  BREAK_OVER_LIMIT: "warning",
+  DAILY_BREAK_OVER: "warning",
+  ABSENCE_TARGET: "violet",
+  NO_CHECKOUT: "violet",
 };
 
 /** 1회 휴식 제한 초과 경고 결정 (T82, 결정은 R-3) */
@@ -99,7 +105,7 @@ export function historyLines(h: History): { main: string; sub: string | null } {
 
 /** 히스토리 구분 배지 */
 export function historyBadge(h: History): { label: string; variant: Variant } {
-  return HISTORY_GROUP[h.group];
+  return { label: HISTORY_TYPE[h.type], variant: HISTORY_VARIANT[h.type] };
 }
 
 // ------------------------------------------------------------ 달력
