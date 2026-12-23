@@ -60,6 +60,29 @@ def warning_count(rows: Iterable[IntervalRow]) -> int:
     return sum(r.warning_decision is WarningDecision.WARNED for r in rows)
 
 
+def warning_sequence(warned: Iterable[tuple[uuid.UUID, datetime]]) -> dict[uuid.UUID, int]:
+    """그달 경고 처리한 휴식마다 결정 시점 기준 그달 몇 번째 경고인지 (결정 시각순, T93).
+
+    `warned`는 그달 경고 처리한 휴식의 (id, 결정 시각)이다.
+    """
+    ordered = sorted(warned, key=lambda w: (w[1], w[0]))
+    return {break_id: i for i, (break_id, _) in enumerate(ordered, start=1)}
+
+
+def overflow_started_at(histories: Iterable[HistoryRef]) -> dict[uuid.UUID, datetime]:
+    """휴식마다 1일 휴식 제한을 넘어 훈련 불참이 시작된 시각 (T93).
+
+    그 휴식을 근거로 한 '1일 휴식 제한 초과' 히스토리의 시각이다.
+    """
+    out: dict[uuid.UUID, datetime] = {}
+    for h in histories:
+        if h.type is not HistoryType.DAILY_BREAK_OVER or h.break_id is None:
+            continue
+        if h.break_id not in out or h.occurred_at < out[h.break_id]:
+            out[h.break_id] = h.occurred_at
+    return out
+
+
 def zep_sessions(histories: Sequence[HistoryRef]) -> list[Segment]:
     """ZEP 접속 구간 (입장 히스토리 → 퇴장 히스토리)."""
     out: list[Segment] = []
@@ -155,3 +178,7 @@ class DayRecords:
     histories: list[HistoryRef]
     breaks: list[IntervalRow]
     notes: list[DayNote] = field(default_factory=list)  # 쓴 순서 (T90 ⑥)
+    # 그날이 든 달에 경고 처리한 휴식의 (id, 결정 시각) (T93)
+    month_warned: list[tuple[uuid.UUID, datetime]] = field(default_factory=list)
+    # 휴식마다 1회 휴식 초과 DM을 보낸 시각 (보낸 것만, T93)
+    over_limit_dm_sent_at: dict[uuid.UUID, datetime] = field(default_factory=dict)

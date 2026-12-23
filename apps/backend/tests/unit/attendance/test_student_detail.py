@@ -17,7 +17,9 @@ from app.contexts.attendance.domain.student_detail import (
     day_break_count,
     day_break_minutes,
     hrd_counts,
+    overflow_started_at,
     warning_count,
+    warning_sequence,
     zep_sessions,
 )
 from app.shared.time import KST
@@ -137,3 +139,21 @@ def test_break_stats() -> None:
     assert (stats.average, stats.maximum) == (35, 55)
     assert break_stats([20, 65]).average == 43  # 42.5 → 43
     assert break_stats([]).average is None
+
+
+def test_warning_sequence_orders_by_decision_time() -> None:
+    a, b, c = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    assert warning_sequence([(b, at(15)), (a, at(11)), (c, at(16))]) == {a: 1, b: 2, c: 3}
+    assert warning_sequence([]) == {}
+
+
+def test_overflow_started_at_takes_daily_over_history() -> None:
+    brk, other = uuid.uuid4(), uuid.uuid4()
+    histories = [
+        HistoryRef(uuid.uuid4(), HistoryType.BREAK_OVER_LIMIT, at(16, 40), brk),
+        HistoryRef(uuid.uuid4(), HistoryType.DAILY_BREAK_OVER, at(16, 42), brk),
+        HistoryRef(uuid.uuid4(), HistoryType.DAILY_BREAK_OVER, at(16, 50), brk),
+        HistoryRef(uuid.uuid4(), HistoryType.DAILY_BREAK_OVER, at(17, 0), None),
+        HistoryRef(uuid.uuid4(), HistoryType.BREAK_END, at(17, 5), other),
+    ]
+    assert overflow_started_at(histories) == {brk: at(16, 42)}

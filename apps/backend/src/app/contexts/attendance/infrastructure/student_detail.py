@@ -4,7 +4,9 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime
 
-from app.contexts.attendance.domain.enums import HistoryType, WarningDecision
+from tortoise import connections
+
+from app.contexts.attendance.domain.enums import DmKind, HistoryType, WarningDecision
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import IntervalRow
 from app.contexts.attendance.domain.student_detail import DayRecords, HistoryRef, MonthRecords
@@ -24,6 +26,19 @@ def _hrd(row: AttendanceDayModel) -> HrdDayValues:
         status_code=row.hrd_status_code,
         status_name=row.hrd_status_name,
     )
+
+
+# 휴식의 '1회 휴식 제한 초과' 히스토리로 보낸 수강생 DM이 보내진 시각 (상태 이력의 SENT, T93)
+_OVER_LIMIT_DM_SENT = """
+SELECT h.attendance_break_id AS break_id, MIN(t->>'at') AS sent_at
+FROM attendance_deliveries d
+JOIN attendance_histories h ON h.id = d.history_id
+CROSS JOIN LATERAL jsonb_array_elements(d.transitions) t
+WHERE d.history_id = ANY($1::uuid[]) AND d.kind = 'STUDENT_DM'
+  AND d.message->>'notice' = $2 AND d.status = 'SENT' AND t->>'status' = 'SENT'
+  AND h.attendance_break_id IS NOT NULL
+GROUP BY h.attendance_break_id
+"""
 
 
 class TortoiseStudentAttendanceStore:
@@ -90,10 +105,32 @@ class TortoiseStudentAttendanceStore:
             interval_of(r)
             for r in await AttendanceBreakModel.filter(**scope).order_by("started_at")
         ]
+        first = day.replace(day=1)
+        end = date(first.year + first.month // 12, first.month % 12 + 1, 1)
+        month_warned = [
+            (break_id, at)
+            for break_id, at in await AttendanceBreakModel.filter(
+                cohort_id=cohort_id,
+                student_id=student_id,
+                attend_date__gte=first,
+                attend_date__lt=end,
+                warning_decision=WarningDecision.WARNED,
+                decided_at__isnull=False,
+            ).values_list("id", "decided_at")
+        ]
+        over_limit = [h.id for h in histories if h.type is HistoryType.BREAK_OVER_LIMIT]
+        dm_sent: dict[uuid.UUID, datetime] = {}
+        if over_limit:
+            for r in await connections.get("default").execute_query_dict(
+                _OVER_LIMIT_DM_SENT, [over_limit, DmKind.BREAK_OVER_LIMIT.value]
+            ):
+                dm_sent[r["break_id"]] = datetime.fromisoformat(r["sent_at"])
         return DayRecords(
             hrd=_hrd(row) if row else None,
             hrd_fetched_at=row.hrd_fetched_at if row else None,
             histories=histories,
             breaks=breaks,
             notes=await TortoiseDayNoteStore().of_day(cohort_id, student_id, day),
+            month_warned=month_warned,
+            over_limit_dm_sent_at=dm_sent,
         )

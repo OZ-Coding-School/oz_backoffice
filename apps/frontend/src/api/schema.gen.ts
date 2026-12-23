@@ -7722,6 +7722,21 @@ export interface components {
              */
             decided_at: string | null;
             /**
+             * Overflow Started At
+             * @description 1일 휴식 제한을 넘어 훈련 불참이 시작된 시각 (불참이 없으면 null)
+             */
+            overflow_started_at: string | null;
+            /**
+             * Monthly Warning Count
+             * @description 경고 처리면 결정 시점 기준 그달 몇 번째 경고인지 (아니면 null)
+             */
+            monthly_warning_count: number | null;
+            /**
+             * Dm Sent At
+             * @description 1회 휴식 초과 DM을 보낸 시각 (보내지 않았거나 실패하면 null)
+             */
+            dm_sent_at: string | null;
+            /**
              * Histories
              * @description 이 구간을 근거로 한 히스토리
              */
