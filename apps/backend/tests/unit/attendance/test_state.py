@@ -13,6 +13,7 @@ from app.contexts.attendance.domain.enums import (
     ONCE_PER_DAY,
     BreakEndReason,
     BreakKind,
+    BreakReturn,
     HistoryType,
     WarningDecision,
 )
@@ -127,7 +128,7 @@ def test_minutes_rounds_up() -> None:
 
 def test_ready_and_no_break() -> None:
     day = ready_day()
-    assert day.types() == [H.ZEP_ENTER, H.READY]
+    assert day.types() == [H.ZEP_ENTERED, H.READY]
     assert day.presence is not None
     assert day.presence.ready_at == kst(9, 55)
     out = day.tick(kst(18, 50))
@@ -167,6 +168,7 @@ def test_camera_off_then_on_is_one_break_over_limit() -> None:
     # 1회 제한 20분(기본)을 넘은 순간
     assert (row.over_limit_at, row.warning_decision) == (kst(10, 50), WarningDecision.PENDING)
     assert day.types()[2:] == [H.BREAK_START, H.BREAK_OVER_LIMIT, H.BREAK_END]
+    assert row.returned_by is BreakReturn.CAMERA_ON
     assert day.at(H.BREAK_OVER_LIMIT) == kst(10, 50)
     assert out.returned == (row.id,)
     assert row.start is not None  # 근거 메시지
@@ -187,7 +189,32 @@ def test_exit_and_reenter_keeps_same_break_until_camera_on() -> None:
         8,
     )
     assert row.over_limit_at is None
-    assert day.types()[2:] == [H.ZEP_EXIT, H.BREAK_START, H.ZEP_ENTER, H.BREAK_END]
+    # 입장·퇴장은 히스토리가 아니다 (T94 ②), 재입실은 복귀 근거로 남긴다 (T95 ④)
+    assert day.types()[2:] == [H.BREAK_START, H.BREAK_END]
+    assert row.returned_by is BreakReturn.ZEP_REENTRY
+
+
+def test_camera_off_break_ended_after_reentry_is_reentry() -> None:
+    day = ready_day()
+    day.event(OFF, kst(10, 30))
+    day.event(EXIT, kst(10, 32))
+    day.event(ENTER, kst(10, 35))
+    day.event(ON, kst(10, 36))
+    row = day.one()
+    assert (row.kind, row.returned_by) == (BreakKind.CAMERA_OFF, BreakReturn.ZEP_REENTRY)
+
+
+def test_zep_entered_once_after_watch_start() -> None:
+    """T95 ②: 감시 시작(정규 시작 1시간 전) 전 입장은 ZEP 입실 완료가 아니다."""
+    day = Day()
+    day.event(ENTER, kst(8, 50))
+    day.event(EXIT, kst(8, 55))
+    assert day.types() == []
+    day.event(ENTER, kst(9, 0))
+    day.event(EXIT, kst(9, 10))
+    day.event(ENTER, kst(9, 20))
+    assert day.types() == [H.ZEP_ENTERED]
+    assert day.at(H.ZEP_ENTERED) == kst(9, 0)
 
 
 def test_reenter_without_camera_does_not_end_break() -> None:
@@ -283,7 +310,7 @@ def test_not_monitoring_day_only_records() -> None:
     out = day.event(OFF, kst(10, 30))
     assert day.rows == {}
     assert out.totals is None
-    assert day.types() == [H.ZEP_ENTER, H.READY]
+    assert day.types() == [H.ZEP_ENTERED, H.READY]
 
 
 def test_earlier_or_same_event_is_ignored() -> None:
@@ -331,4 +358,6 @@ def test_close_now_ends_break_as_excluded() -> None:
         BreakEndReason.EXCLUDED,
         15,
     )
+    assert row.returned_by is None
     assert out.due is None
+    assert H.BREAK_END not in day.types()  # 감시 제외로 닫으면 종료는 남기지 않는다 (T94 ⑤)

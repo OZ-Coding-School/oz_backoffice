@@ -330,7 +330,7 @@ async def test_poll_during_day_does_not_close() -> None:
 
 async def test_poll_after_midnight_closes_yesterday_once() -> None:
     store, histories = FakeStore(), FakeHistories()
-    histories.has(KIM, MON, HistoryType.ZEP_ENTER, HistoryType.READY)
+    histories.has(KIM, MON, HistoryType.ZEP_ENTERED, HistoryType.READY)
     source = FakeSource([row("1", MON, "01", 600), row("2", MON, "02")])  # 이오즈는 입실 QR 없음
     (result,) = only(await service(kst(TUE, 0, 0), store, source, histories=histories).poll())
     assert result.closed == 1
@@ -342,7 +342,7 @@ async def test_poll_after_midnight_closes_yesterday_once() -> None:
 
 async def test_recheck_adds_only_new_closing_histories() -> None:
     store, histories = FakeStore(), FakeHistories()
-    histories.has(KIM, MON, HistoryType.ZEP_ENTER, HistoryType.READY)
+    histories.has(KIM, MON, HistoryType.ZEP_ENTERED, HistoryType.READY)
     source = FakeSource([row("1", MON, "01", 600)])
     await service(kst(TUE, 0, 0), store, source, histories=histories).poll()
     (result,) = only(await service(kst(TUE, 6), store, source, histories=histories).recheck_daily())

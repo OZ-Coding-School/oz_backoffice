@@ -236,7 +236,7 @@ class StudentAttendanceService:
         schedule = DaySchedule.of(settings, day)
         records = await self._store.day(cohort_id, student_id, day)
         first_entry = next(
-            (h.occurred_at for h in records.histories if h.type is HistoryType.ZEP_ENTER), None
+            (h.occurred_at for h in records.histories if h.type is HistoryType.ZEP_ENTERED), None
         )
         entry_minute = records.hrd.entry_minute if records.hrd is not None else None
         qr_entry = at_minute(day, entry_minute) if entry_minute is not None else None
@@ -247,7 +247,9 @@ class StudentAttendanceService:
             r.decided_by_id for r in records.breaks if r.decided_by_id
         }
         names = await self._directory.user_names(people) if people else {}
-        sessions = zep_sessions(records.histories)
+        # 정규 일정이 끝나기 전이면 접속이 이어지는 중이다
+        sessions_end = schedule.end if self._clock.now() >= schedule.end else None
+        sessions = zep_sessions(first_entry, records.breaks, sessions_end)
         limit = settings.break_limit_minutes
         by_break: dict[uuid.UUID, list[HistoryRef]] = {}
         for h in records.histories:

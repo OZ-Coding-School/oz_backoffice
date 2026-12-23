@@ -117,7 +117,7 @@ def test_labels_cover_all_kinds() -> None:
             None,
         ),
         (history(HistoryType.BREAK_START, row(kst(14), 10, open_=True)), None, None),
-        (history(HistoryType.ZEP_ENTER), None, None),
+        (history(HistoryType.ZEP_ENTERED), None, None),
         (history(HistoryType.NO_CHECKOUT), None, None),
         (history(HistoryType.READY), None, None),
     ],

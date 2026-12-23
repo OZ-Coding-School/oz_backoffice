@@ -284,7 +284,7 @@ async def test_not_sent(setup: str, expected: SendOutcome) -> None:
         )
     elif setup == "not_alert":
         world.histories.rows.clear()
-        world.queue(history(type=HistoryType.ZEP_ENTER))
+        world.queue(history(type=HistoryType.ZEP_ENTERED))
         world.deliveries.alerts.pop(0)
     elif setup == "no_settings":
         world.settings.value = None

@@ -34,6 +34,7 @@ from app.contexts.attendance.domain.day_note import NOTE_MAX_LENGTH, DayNote
 from app.contexts.attendance.domain.enums import (
     BreakEndReason,
     BreakKind,
+    BreakReturn,
     HistoryType,
     WarningDecision,
 )
@@ -234,6 +235,9 @@ class DayBreakResponse(BaseModel):
     ended_at: datetime | None = Field(description="진행 중이면 null")
     minutes: int = Field(description="수업 시간 안(점심 제외) 분, 올림")
     end_reason: BreakEndReason | None = Field(description="끝난 이유 (진행 중이면 null)")
+    returned_by: BreakReturn | None = Field(
+        description="복귀 근거: CAMERA_ON 카메라 ON · ZEP_REENTRY ZEP 재입실 (복귀가 아니면 null)"
+    )
     overflow_minutes: int = Field(description="1일 휴식 제한을 넘어 훈련 불참으로 보는 분")
     over_minutes: int = Field(description="1회 제한을 넘은 분")
     warning_decision: WarningDecision | None = Field(
@@ -265,6 +269,7 @@ class DayBreakResponse(BaseModel):
             ended_at=r.ended_at,
             minutes=r.minutes,
             end_reason=r.end_reason,
+            returned_by=r.returned_by,
             overflow_minutes=r.overflow_minutes,
             over_minutes=b.over_minutes,
             warning_decision=r.warning_decision,

@@ -171,7 +171,7 @@ async def test_console_records_without_sending() -> None:
 async def test_not_sent(setup: str, expected: SendOutcome) -> None:
     world = World()
     if setup == "not_dm":
-        world.queue_history(HistoryType.ZEP_ENTER)
+        world.queue_history(HistoryType.ZEP_ENTERED)
     elif setup == "deleted":
         world.queue_history(HistoryType.DAILY_BREAK_OVER)
     else:

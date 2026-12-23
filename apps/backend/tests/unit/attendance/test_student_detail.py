@@ -77,20 +77,30 @@ def test_warning_count_only_warned() -> None:
     assert warning_count(rows) == 2
 
 
-def test_zep_sessions_pair_entries_and_exits() -> None:
-    histories = [
-        ref(HistoryType.READY, at(9, 58)),
-        ref(HistoryType.ZEP_EXIT, at(15, 5)),
-        ref(HistoryType.ZEP_ENTER, at(9, 52)),
-        ref(HistoryType.ZEP_ENTER, at(15, 40)),
+def test_zep_sessions_from_entered_minus_zep_exit_breaks() -> None:
+    """T94 ②: 입장·퇴장 히스토리 없이 ZEP 입실 완료와 ZEP 퇴장으로 시작한 휴식으로 만든다."""
+    rows = [
+        row(BreakKind.CAMERA_OFF, at(11), 20),  # 카메라 OFF는 접속 중
+        row(BreakKind.ZEP_EXIT, at(15, 5), 35),
     ]
-    assert zep_sessions(histories) == [
+    assert zep_sessions(at(9, 52), rows, at(18, 50)) == [
         Segment(SegmentKind.ZEP_ONLINE, at(9, 52), at(15, 5)),
-        Segment(SegmentKind.ZEP_ONLINE, at(15, 40), None),
+        Segment(SegmentKind.ZEP_ONLINE, at(15, 40), at(18, 50)),
     ]
-    closed = [ref(HistoryType.ZEP_ENTER, at(9)), ref(HistoryType.ZEP_EXIT, at(19))]
-    assert zep_sessions(closed) == [Segment(SegmentKind.ZEP_ONLINE, at(9), at(19))]
-    assert zep_sessions([ref(HistoryType.ZEP_EXIT, at(9))]) == []
+    assert zep_sessions(at(9, 52), rows, None)[-1] == Segment(
+        SegmentKind.ZEP_ONLINE, at(15, 40), None
+    )
+    # 나간 채 끝나지 않은 휴식이면 그 뒤로는 접속이 아니다
+    gone = [row(BreakKind.ZEP_EXIT, at(16), 0, open_=True)]
+    assert zep_sessions(at(9, 52), gone, None) == [
+        Segment(SegmentKind.ZEP_ONLINE, at(9, 52), at(16))
+    ]
+    # 입실 전에 끝난 휴식(계산 시작부터 미접속)은 건너뛴다
+    before = [row(BreakKind.ZEP_EXIT, at(10, 10), 5)]
+    assert zep_sessions(at(10, 15), before, at(18, 50)) == [
+        Segment(SegmentKind.ZEP_ONLINE, at(10, 15), at(18, 50))
+    ]
+    assert zep_sessions(None, rows, at(18, 50)) == []
 
 
 def test_camera_segments_skip_breaks_and_end_with_last_session() -> None:

@@ -13,6 +13,7 @@ from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepo
 from app.contexts.attendance.domain.enums import (
     BreakEndReason,
     BreakKind,
+    BreakReturn,
     HistoryType,
     WarningDecision,
 )
@@ -38,6 +39,7 @@ from app.contexts.attendance.infrastructure.repositories import (
     TortoiseDayHistoryStore,
     TortoiseHistoryStore,
     TortoiseZepRecordStore,
+    interval_of,
 )
 from tests.factories.academy import create_cohort, make_student
 
@@ -152,10 +154,10 @@ async def test_day_history_store() -> None:
     student, other = await _student(), await _student()
     histories = TortoiseDayHistoryStore()
     ready = HistoryDraft(HistoryType.READY, T0)
-    enter = HistoryDraft(HistoryType.ZEP_ENTER, T0, message=SlackRef("0.1", "입장"))
+    enter = HistoryDraft(HistoryType.ZEP_ENTERED, T0, message=SlackRef("0.1", "입장"))
     await _save(student, histories=[enter, ready])
     assert await histories.history_types(student.cohort_id, DAY) == {
-        student.id: {HistoryType.ZEP_ENTER, HistoryType.READY}
+        student.id: {HistoryType.ZEP_ENTERED, HistoryType.READY}
     }
     assert await histories.history_types(student.cohort_id, DAY + timedelta(days=1)) == {}
     no_checkout = HistoryDraft(HistoryType.NO_CHECKOUT, T0 + timedelta(hours=9))
@@ -227,26 +229,27 @@ async def test_upsert_keeps_staff_warning_decision() -> None:
     assert (saved.warning_decision, saved.over_limit_at) == (WarningDecision.NO_SANCTION, over_at)
 
 
-async def test_message_histories_once_per_message() -> None:
+async def test_zep_entered_once_per_day() -> None:
     student = await _student()
 
     def drafts() -> list[HistoryDraft]:  # 다시 받은 이벤트처럼 id가 새로 생긴다
-        return [
-            HistoryDraft(HistoryType.ZEP_ENTER, T0, message=SlackRef("0.1", "입장")),
-            HistoryDraft(HistoryType.ZEP_EXIT, T0, message=SlackRef("3.3", "퇴장")),
-        ]
+        return [HistoryDraft(HistoryType.ZEP_ENTERED, T0, message=SlackRef("0.1", "입장"))]
 
     first_batch = drafts()
     assert await _save(student, histories=first_batch) == {h.id for h in first_batch}
-    assert await _save(student, histories=drafts()) == set()  # 유일 제약에 걸려 새로 만든 것 없음
-    rows = await AttendanceHistoryModel.filter(student_id=student.id).order_by("type")
-    assert [(r.type, r.message_ts) for r in rows] == [
-        (HistoryType.ZEP_ENTER, "0.1"),
-        (HistoryType.ZEP_EXIT, "3.3"),
-    ]
-    other_exit = HistoryDraft(HistoryType.ZEP_EXIT, T0, message=SlackRef("4.4", "퇴장"))
-    assert await _save(student, histories=[other_exit]) == {other_exit.id}
-    assert await AttendanceHistoryModel.filter(type=HistoryType.ZEP_EXIT).count() == 2
+    assert await _save(student, histories=drafts()) == set()  # 하루 한 번
+    assert await AttendanceHistoryModel.filter(type=HistoryType.ZEP_ENTERED).count() == 1
+
+
+async def test_break_returned_by_round_trip() -> None:
+    student = await _student()
+    row = camera_off(
+        ended_at=T0 + timedelta(minutes=10), minutes=10, returned_by=BreakReturn.ZEP_REENTRY
+    )
+    await _save(student, breaks=[row])
+    saved = await AttendanceBreakModel.get(id=row.id)
+    assert saved.returned_by == BreakReturn.ZEP_REENTRY
+    assert interval_of(saved).returned_by is BreakReturn.ZEP_REENTRY
 
 
 async def test_day_totals_upsert() -> None:

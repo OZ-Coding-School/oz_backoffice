@@ -273,20 +273,23 @@ async def test_break_decider_cleared_when_user_deleted() -> None:
 
 async def test_history_once_per_day_types() -> None:
     owner = await _student()
-    for type_ in (HistoryType.READY, HistoryType.ABSENCE_TARGET, HistoryType.NO_CHECKOUT):
+    once = (
+        HistoryType.HRD_ENTERED,
+        HistoryType.HRD_EXITED,
+        HistoryType.ZEP_ENTERED,
+        HistoryType.READY,
+        HistoryType.ABSENCE_TARGET,
+        HistoryType.NO_CHECKOUT,
+    )
+    for type_ in once:
         await _history(owner, type=type_)
         with pytest.raises(IntegrityError):
             await _history(owner, type=type_, occurred_at=NOW.replace(minute=5))
     await _history(owner, attend_date=date(2026, 12, 3))  # 다른 날은 따로
 
 
-async def test_history_per_message_and_per_break() -> None:
+async def test_history_per_break() -> None:
     owner = await _student()
-    await _history(owner, type=HistoryType.ZEP_EXIT, message_ts="1.1")
-    await _history(owner, type=HistoryType.ZEP_EXIT, message_ts="1.2")  # 퇴장은 여러 번
-    with pytest.raises(IntegrityError):
-        await _history(owner, type=HistoryType.ZEP_EXIT, message_ts="1.1")
-    await _history(owner, type=HistoryType.ZEP_ENTER, message_ts="1.1")  # 유형이 다르면 따로
     first = await _break(owner, ended_at=NOW, end_reason=BreakEndReason.RETURNED)
     second = await _break(owner, started_at=NOW.replace(minute=30))
     for type_ in (HistoryType.BREAK_START, HistoryType.BREAK_END, HistoryType.BREAK_OVER_LIMIT):
