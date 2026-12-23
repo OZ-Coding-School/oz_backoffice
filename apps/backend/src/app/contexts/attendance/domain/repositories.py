@@ -13,7 +13,7 @@ from app.contexts.attendance.domain.delivery import (
     SummaryJob,
     UpdateJob,
 )
-from app.contexts.attendance.domain.enums import HistoryGroup, HistoryType, WarningDecision
+from app.contexts.attendance.domain.enums import HistoryType, WarningDecision
 from app.contexts.attendance.domain.history_record import HistoryQuery, HistoryRecord
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.schedule import DaySchedule
@@ -90,15 +90,16 @@ class HistoryStore(Protocol):
         self, cohort_id: uuid.UUID, query: HistoryQuery
     ) -> list[HistoryRecord]: ...
 
-    async def count_histories(
-        self, cohort_id: uuid.UUID, query: HistoryQuery
-    ) -> dict[HistoryGroup, int]:
-        """묶음(커서·묶음 조건 빼고)별 건수."""
-        ...
-
     async def get_history(
-        self, cohort_id: uuid.UUID, history_id: uuid.UUID, *, lock: bool = False
-    ) -> HistoryRecord | None: ...
+        self,
+        cohort_id: uuid.UUID,
+        history_id: uuid.UUID,
+        *,
+        lock: bool = False,
+        details: bool = False,
+    ) -> HistoryRecord | None:
+        """`details`면 근거 휴식의 그달 경고 순번과 보낸 알림도 붙인다 (조회 화면)."""
+        ...
 
     async def history_by_break(
         self, break_id: uuid.UUID, type: HistoryType

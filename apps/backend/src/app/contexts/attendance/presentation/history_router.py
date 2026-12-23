@@ -4,6 +4,7 @@ GET  /admin/cohorts/{cohort_id}/attendance/histories                    목록 (
 GET  /admin/cohorts/{cohort_id}/attendance/histories/{history_id}       단건 (monitor.read)
 
 히스토리 처리(`…/check`)는 없앴다(T82 ②). 1회 휴식 제한 초과의 경고 결정은 근거 휴식에 있다.
+묶음은 없고(T94 ⑥) 항목마다 보낸 알림(`deliveries`)과 확인 필요(`check`)를 준다.
 """
 
 import uuid
@@ -20,14 +21,20 @@ from app.contexts.attendance.application.history_query import (
     HistoryView,
 )
 from app.contexts.attendance.domain.enums import (
-    HISTORY_GROUPS,
     BreakEndReason,
     BreakKind,
-    HistoryGroup,
+    BreakReturn,
+    DeliveryKind,
+    DeliveryStatus,
     HistoryType,
     WarningDecision,
 )
-from app.contexts.attendance.domain.history_record import HistoryQuery
+from app.contexts.attendance.domain.history_record import (
+    HistoryCheck,
+    HistoryDelivery,
+    HistoryQuery,
+    history_check,
+)
 from app.contexts.attendance.domain.state import IntervalRow
 from app.contexts.attendance.infrastructure.repositories import TortoiseHistoryStore
 from app.contexts.identity.domain.entities import User
@@ -57,6 +64,9 @@ class HistoryIntervalResponse(BaseModel):
     end_reason: BreakEndReason | None = Field(
         description="RETURNED 복귀 · CLASS_END 수업 종료 · EXCLUDED 감시 제외"
     )
+    returned_by: BreakReturn | None = Field(
+        description="복귀 근거: CAMERA_ON 카메라 ON · ZEP_REENTRY ZEP 재입실 (복귀가 아니면 null)"
+    )
     minutes: int = Field(description="계산 구간(점심 제외) 안의 분, 올림")
     overflow_minutes: int = Field(description="그중 1일 제한을 넘어 훈련 불참으로 본 분")
     over_limit_at: datetime | None = Field(description="1회 휴식 제한을 넘은 시각")
@@ -72,11 +82,23 @@ class HistoryIntervalResponse(BaseModel):
             started_at=row.started_at,
             ended_at=row.ended_at,
             end_reason=row.end_reason,
+            returned_by=row.returned_by,
             minutes=row.minutes,
             overflow_minutes=row.overflow_minutes,
             over_limit_at=row.over_limit_at,
             warning_decision=row.warning_decision,
         )
+
+
+class HistoryDeliveryResponse(BaseModel):
+    kind: DeliveryKind = Field(description="HISTORY_ALERT Slack 알림 · STUDENT_DM 수강생 DM")
+    notice: str | None = Field(description="알림 종류 (Slack 알림·DM 종류 값)")
+    status: DeliveryStatus
+    sent_at: datetime | None = Field(description="보낸 시각 (보내지 않았으면 null)")
+
+    @classmethod
+    def of(cls, d: HistoryDelivery) -> "HistoryDeliveryResponse":
+        return cls(kind=d.kind, notice=d.notice, status=d.status, sent_at=d.sent_at)
 
 
 class HistoryResponse(BaseModel):
@@ -85,28 +107,23 @@ class HistoryResponse(BaseModel):
     student_name: str
     attend_date: date
     type: HistoryType
-    group: HistoryGroup = Field(
-        description="RECORD 기록 · ENTRY_CHECK 입실 점검 · ALERT 알림 · CORRECTION 정정 필요"
+    occurred_at: datetime = Field(
+        description="일이 생긴 시각 (이벤트·제한에 닿은 시각·HRD 시각 등)"
     )
-    occurred_at: datetime = Field(description="일이 생긴 시각 (이벤트·제한에 닿은 시각 등)")
     message_text: str | None = Field(description="근거 ZEP 로그 메시지")
     interval: HistoryIntervalResponse | None = Field(description="근거 휴식")
-
-
-class HistoryCounts(BaseModel):
-    record: int = Field(description="기록")
-    entry_check: int = Field(description="입실 점검")
-    alert: int = Field(description="알림")
-    correction: int = Field(description="정정 필요")
-
-    @classmethod
-    def of(cls, counts: dict[HistoryGroup, int]) -> "HistoryCounts":
-        return cls(**{g.value.lower(): counts.get(g, 0) for g in HistoryGroup})
+    warning_order: int | None = Field(
+        description="근거 휴식이 경고 처리면 그달 몇 번째 경고인지 (2 이상이면 외출 처리 대상)"
+    )
+    check: HistoryCheck | None = Field(
+        description="확인 필요: WARNING_DECISION 경고 결정(근거 휴식의 결정 상태) · "
+        "HRD_CHECK HRD 확인 필요 · 할 일이 없는 유형은 null"
+    )
+    deliveries: list[HistoryDeliveryResponse] = Field(description="이 히스토리로 보낸 알림")
 
 
 class HistoryPageResponse(BaseModel):
     items: list[HistoryResponse]
-    counts: HistoryCounts = Field(description="묶음 조건만 빼고 같은 조건의 건수")
     next_cursor: uuid.UUID | None
 
 
@@ -118,10 +135,12 @@ def history_response(view: HistoryView) -> HistoryResponse:
         student_name=view.student_name,
         attend_date=r.attend_date,
         type=r.type,
-        group=HISTORY_GROUPS[r.type],
         occurred_at=r.occurred_at,
         message_text=r.message.text if r.message else None,
         interval=HistoryIntervalResponse.of(r.interval) if r.interval is not None else None,
+        warning_order=r.warning_order,
+        check=history_check(r.type),
+        deliveries=[HistoryDeliveryResponse.of(d) for d in r.deliveries],
     )
 
 
@@ -134,7 +153,6 @@ async def list_histories(
     to: date | None = None,
     student_id: uuid.UUID | None = None,
     type: Annotated[list[HistoryType] | None, Query()] = None,  # 쿼리 이름
-    group: HistoryGroup | None = None,
     cursor: uuid.UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> HistoryPageResponse:
@@ -145,14 +163,12 @@ async def list_histories(
             end=to,
             student_id=student_id,
             types=tuple(type or ()),
-            group=group,
             before=cursor,
             limit=limit,
         ),
     )
     return HistoryPageResponse(
         items=[history_response(v) for v in page.items],
-        counts=HistoryCounts.of(page.counts),
         next_cursor=page.next_cursor,
     )
 

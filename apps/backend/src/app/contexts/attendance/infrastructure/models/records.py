@@ -17,6 +17,7 @@ from tortoise import fields, models
 from app.contexts.attendance.domain.enums import (
     BreakEndReason,
     BreakKind,
+    BreakReturn,
     HistoryType,
     WarningDecision,
 )
@@ -66,6 +67,8 @@ class AttendanceBreakModel(models.Model):
     started_at = fields.DatetimeField()
     ended_at = fields.DatetimeField(null=True)  # 진행 중이면 NULL
     end_reason = fields.CharEnumField(BreakEndReason, max_length=20, null=True)
+    # 복귀로 끝날 때의 근거 (카메라 ON·ZEP 재입실, T95 ④). 복귀가 아니면 없음
+    returned_by = fields.CharEnumField(BreakReturn, max_length=20, null=True)
     minutes = fields.SmallIntField(default=0)  # 수업 시간 안(점심 제외) 분, 올림
     # 일일 휴식 제한을 넘어 훈련 불참으로 보는 분 (T84 ⑤)
     overflow_minutes = fields.SmallIntField(default=0)

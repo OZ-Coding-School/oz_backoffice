@@ -46,9 +46,9 @@ class TortoiseLiveStatusStore:
         for sid, kind, at in await AttendanceHistoryModel.filter(
             cohort_id=cohort_id,
             attend_date=day,
-            type__in=[HistoryType.ZEP_ENTER, HistoryType.READY],
+            type__in=[HistoryType.ZEP_ENTERED, HistoryType.READY],
         ).values_list("student_id", "type", "occurred_at"):
-            target = first_entry if kind == HistoryType.ZEP_ENTER else ready
+            target = first_entry if kind == HistoryType.ZEP_ENTERED else ready
             if sid not in target or at < target[sid]:
                 target[sid] = at
 

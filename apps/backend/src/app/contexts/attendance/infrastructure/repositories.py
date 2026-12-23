@@ -1,8 +1,9 @@
 """attendance 리포지토리 구현 (Tortoise)."""
 
 import uuid
+from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 
 from tortoise import connections
@@ -10,15 +11,20 @@ from tortoise.exceptions import IntegrityError
 from tortoise.expressions import Q
 
 from app.contexts.attendance.domain.enums import (
-    HISTORY_GROUPS,
     ONCE_PER_DAY,
     BreakEndReason,
     BreakKind,
-    HistoryGroup,
+    BreakReturn,
+    DeliveryKind,
+    DeliveryStatus,
     HistoryType,
     WarningDecision,
 )
-from app.contexts.attendance.domain.history_record import HistoryQuery, HistoryRecord
+from app.contexts.attendance.domain.history_record import (
+    HistoryDelivery,
+    HistoryQuery,
+    HistoryRecord,
+)
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.schedule import DaySchedule, at_minute
 from app.contexts.attendance.domain.settings import AttendanceSettings
@@ -128,6 +134,54 @@ def _hrd_columns(values: HrdDayValues) -> dict[str, Any]:
     }
 
 
+# HRD 입실·퇴실 완료 히스토리 (T94 ①·T95 ①): 수강생·날짜마다 한 건, 시각이 바뀌면 고친다
+_MOVE_HRD_HISTORIES = """
+UPDATE "attendance_histories" h
+SET "occurred_at" = v.at, "updated_at" = now()
+FROM unnest($3::uuid[], $4::timestamptz[]) AS v(student_id, at)
+WHERE h."student_id" = v.student_id AND h."attend_date" = $1 AND h."type" = $2
+  AND h."occurred_at" <> v.at
+"""
+
+_ADD_HRD_HISTORIES = """
+INSERT INTO "attendance_histories" (
+    "id", "cohort_id", "student_id", "attend_date", "type", "occurred_at",
+    "created_at", "updated_at")
+SELECT v.id, $1, v.student_id, $2, $3, v.at, now(), now()
+FROM unnest($4::uuid[], $5::uuid[], $6::timestamptz[]) AS v(id, student_id, at)
+ON CONFLICT DO NOTHING
+"""
+
+_DROP_HRD_HISTORIES = """
+DELETE FROM "attendance_histories"
+WHERE "attend_date" = $1 AND "type" = $2 AND "student_id" = ANY($3::uuid[])
+"""
+
+
+async def _sync_hrd_histories(
+    cohort_id: uuid.UUID, day: date, values: Mapping[uuid.UUID, HrdDayValues]
+) -> None:
+    """HRD 입실·퇴실 시각을 히스토리에 맞춘다 (없어진 시각은 지운다)."""
+    db = _db()
+    minutes = (
+        (HistoryType.HRD_ENTERED, {sid: v.entry_minute for sid, v in values.items()}),
+        (HistoryType.HRD_EXITED, {sid: v.exit_minute for sid, v in values.items()}),
+    )
+    for type_, by_student in minutes:
+        found = {sid: at_minute(day, m) for sid, m in by_student.items() if m is not None}
+        gone = [str(sid) for sid in values if sid not in found]
+        if found:
+            sids = [str(sid) for sid in found]
+            ats = list(found.values())
+            await db.execute_query(_MOVE_HRD_HISTORIES, [day, type_.value, sids, ats])
+            ids = [str(new_id()) for _ in sids]
+            await db.execute_query(
+                _ADD_HRD_HISTORIES, [cohort_id, day, type_.value, ids, sids, ats]
+            )
+        if gone:
+            await db.execute_query(_DROP_HRD_HISTORIES, [day, type_.value, gone])
+
+
 class TortoiseAttendanceRecordStore:
     async def hrd_values(self, cohort_id: uuid.UUID, day: date) -> dict[uuid.UUID, HrdDayValues]:
         rows = await AttendanceDayModel.filter(cohort_id=cohort_id, attend_date=day).values(
@@ -181,6 +235,8 @@ class TortoiseAttendanceRecordStore:
             await AttendanceDayModel.filter(student_id=student_id, attend_date=day).update(
                 **_hrd_columns(values)
             )
+        if created or changed:
+            await _sync_hrd_histories(cohort_id, day, {**created, **changed})
         if seen:
             rows = AttendanceDayModel.filter(
                 cohort_id=cohort_id, attend_date=day, student_id__in=seen
@@ -209,6 +265,7 @@ def _interval(row: AttendanceBreakModel) -> IntervalRow:
         ended_at=row.ended_at,
         end=_ref(row.end_message_ts, row.end_message_text),
         end_reason=BreakEndReason(row.end_reason) if row.end_reason else None,
+        returned_by=BreakReturn(row.returned_by) if row.returned_by else None,
         minutes=row.minutes,
         overflow_minutes=row.overflow_minutes,
         over_limit_at=row.over_limit_at,
@@ -270,11 +327,12 @@ INSERT INTO "attendance_breaks" (
     "id", "cohort_id", "student_id", "attend_date", "kind", "started_at", "ended_at",
     "end_reason", "minutes", "overflow_minutes", "over_limit_at", "warning_decision",
     "start_message_ts", "start_message_text", "end_message_ts", "end_message_text",
-    "created_at", "updated_at")
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now(), now())
+    "returned_by", "created_at", "updated_at")
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, now(), now())
 ON CONFLICT ("id") DO UPDATE SET
     "ended_at" = EXCLUDED."ended_at",
     "end_reason" = EXCLUDED."end_reason",
+    "returned_by" = EXCLUDED."returned_by",
     "minutes" = EXCLUDED."minutes",
     "overflow_minutes" = EXCLUDED."overflow_minutes",
     "over_limit_at" = COALESCE("attendance_breaks"."over_limit_at", EXCLUDED."over_limit_at"),
@@ -431,6 +489,7 @@ class TortoiseZepRecordStore:
                     b.start.text if b.start else None,
                     b.end.ts if b.end else None,
                     b.end.text if b.end else None,
+                    b.returned_by.value if b.returned_by else None,
                 ],
             )
         if totals is not None:
@@ -480,7 +539,13 @@ class TortoiseZepRecordStore:
         )
 
 
-def _history(row: AttendanceHistoryModel, interval: IntervalRow | None) -> HistoryRecord:
+def _history(
+    row: AttendanceHistoryModel,
+    interval: IntervalRow | None,
+    *,
+    warning_order: int | None = None,
+    deliveries: tuple[HistoryDelivery, ...] = (),
+) -> HistoryRecord:
     return HistoryRecord(
         id=row.id,
         cohort_id=row.cohort_id,  # type: ignore[attr-defined]  # FK의 _id 칸
@@ -490,21 +555,70 @@ def _history(row: AttendanceHistoryModel, interval: IntervalRow | None) -> Histo
         occurred_at=row.occurred_at,
         message=_ref(row.message_ts, row.message_text),
         interval=interval,
+        warning_order=warning_order,
+        deliveries=deliveries,
     )
 
 
-async def _history_records(rows: Sequence[AttendanceHistoryModel]) -> list[HistoryRecord]:
-    """근거 휴식을 IN 쿼리로 붙인다."""
+# 경고 처리한 휴식마다 그달 몇 번째 경고인지 (결정 시각순, `outing_breaks_sql`과 같은 기준)
+_WARNING_ORDERS = """
+SELECT b.id,
+       (SELECT count(*) FROM attendance_breaks w
+        WHERE w.student_id = b.student_id AND w.warning_decision = 'WARNED'
+          AND w.attend_date >= date_trunc('month', b.attend_date)::date
+          AND w.attend_date <= b.attend_date
+          AND (w.decided_at, w.id) <= (b.decided_at, b.id)) AS n
+FROM attendance_breaks b
+WHERE b.id = ANY($1::uuid[]) AND b.warning_decision = 'WARNED'
+"""
+
+# 히스토리로 보낸 알림과 보낸 시각 (상태 이력의 처음 SENT)
+_HISTORY_DELIVERIES = """
+SELECT d.history_id, d.kind, d.message->>'notice' AS notice, d.status,
+       (SELECT MIN(t->>'at') FROM jsonb_array_elements(d.transitions) t
+        WHERE t->>'status' = 'SENT') AS sent_at
+FROM attendance_deliveries d
+WHERE d.history_id = ANY($1::uuid[])
+ORDER BY d.due_at, d.id
+"""
+
+
+async def _history_records(
+    rows: Sequence[AttendanceHistoryModel], *, details: bool = False
+) -> list[HistoryRecord]:
+    """근거 휴식을 IN 쿼리로 붙인다. `details`면 경고 순번·보낸 알림도 (목록·단건 조회)."""
     ids = {r.attendance_break_id for r in rows if r.attendance_break_id}  # type: ignore[attr-defined]
     breaks = {b.id: _interval(b) for b in await AttendanceBreakModel.filter(id__in=ids)}
-    return [
-        _history(r, breaks.get(r.attendance_break_id))  # type: ignore[attr-defined]
-        for r in rows
-    ]
-
-
-def _group_types(group: HistoryGroup) -> list[str]:
-    return [t.value for t, g in HISTORY_GROUPS.items() if g is group]
+    orders: dict[uuid.UUID, int] = {}
+    deliveries: dict[uuid.UUID, list[HistoryDelivery]] = defaultdict(list)
+    if details and rows:
+        db = _db()
+        warned = [str(i) for i, b in breaks.items() if b.warning_decision is WarningDecision.WARNED]
+        if warned:
+            for r in await db.execute_query_dict(_WARNING_ORDERS, [warned]):
+                orders[r["id"]] = int(r["n"])
+        for r in await db.execute_query_dict(_HISTORY_DELIVERIES, [[str(h.id) for h in rows]]):
+            sent = r["sent_at"]
+            deliveries[r["history_id"]].append(
+                HistoryDelivery(
+                    kind=DeliveryKind(r["kind"]),
+                    notice=r["notice"],
+                    status=DeliveryStatus(r["status"]),
+                    sent_at=datetime.fromisoformat(sent).astimezone(UTC) if sent else None,
+                )
+            )
+    out = []
+    for r in rows:
+        break_id = r.attendance_break_id  # type: ignore[attr-defined]
+        out.append(
+            _history(
+                r,
+                breaks.get(break_id),
+                warning_order=orders.get(break_id) if break_id else None,
+                deliveries=tuple(deliveries.get(r.id, ())),
+            )
+        )
+    return out
 
 
 class TortoiseHistoryStore:
@@ -524,8 +638,6 @@ class TortoiseHistoryStore:
         self, cohort_id: uuid.UUID, query: HistoryQuery
     ) -> list[HistoryRecord]:
         rows = self._base(cohort_id, query)
-        if query.group is not None:
-            rows = rows.filter(type__in=_group_types(query.group))
         if query.before is not None:
             cursor = await AttendanceHistoryModel.get_or_none(id=query.before, cohort_id=cohort_id)
             if cursor is not None:
@@ -534,19 +646,15 @@ class TortoiseHistoryStore:
                     | Q(occurred_at=cursor.occurred_at, id__lt=cursor.id)
                 )
         found = await rows.order_by("-occurred_at", "-id").limit(query.limit)
-        return await _history_records(list(found))
-
-    async def count_histories(
-        self, cohort_id: uuid.UUID, query: HistoryQuery
-    ) -> dict[HistoryGroup, int]:
-        rows = await self._base(cohort_id, query).values_list("type", flat=True)
-        counts = dict.fromkeys(HistoryGroup, 0)
-        for t in rows:
-            counts[HISTORY_GROUPS[HistoryType(t)]] += 1
-        return counts
+        return await _history_records(list(found), details=True)
 
     async def get_history(
-        self, cohort_id: uuid.UUID, history_id: uuid.UUID, *, lock: bool = False
+        self,
+        cohort_id: uuid.UUID,
+        history_id: uuid.UUID,
+        *,
+        lock: bool = False,
+        details: bool = False,
     ) -> HistoryRecord | None:
         rows = AttendanceHistoryModel.filter(id=history_id, cohort_id=cohort_id)
         if lock:
@@ -554,7 +662,7 @@ class TortoiseHistoryStore:
         row = await rows.first()
         if row is None:
             return None
-        (record,) = await _history_records([row])
+        (record,) = await _history_records([row], details=details)
         return record
 
     async def history_by_break(

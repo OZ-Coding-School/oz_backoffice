@@ -4,9 +4,10 @@
 
 - 하루 휴식: 휴식 구간(퇴장·카메라 OFF 하나, T84) 분의 합(수업 시간 안, 올림 — 행의 `minutes`).
   횟수도 같은 구간 수다. 하루 제한은 HRD QR 입실 기준 1일 휴식 제한.
-- 하루 흐름: ZEP 접속은 ZEP 입장 히스토리에서 시작해 ZEP 퇴장 히스토리에서 끝난다.
-  카메라 ON은 수강 준비 완료부터 휴식·ZEP 퇴실 구간을 뺀 나머지이고, 마지막 ZEP 접속이 끝난
-  때 끝난다. 끝을 모르면(진행 중이거나 기록이 없음) `end`가 None이다.
+- 하루 흐름(T94 ②): 입장·퇴장 히스토리는 없다. ZEP 접속은 'ZEP 입실 완료'부터 정규 일정 종료까지에서
+  ZEP 퇴장으로 시작한 휴식을 뺀 나머지다(카메라 OFF로 시작해 나갔다 온 휴식은 나간 시각을 몰라
+  접속으로 둔다). 카메라 ON은 수강 준비 완료부터 휴식 구간을 뺀 나머지이고, 마지막 ZEP 접속이
+  끝난 때 끝난다. 끝을 모르면(진행 중) `end`가 None이다.
 """
 
 import uuid
@@ -17,12 +18,9 @@ from datetime import date, datetime
 from enum import StrEnum
 
 from app.contexts.attendance.domain.day_note import DayNote
-from app.contexts.attendance.domain.enums import HistoryType, WarningDecision
+from app.contexts.attendance.domain.enums import BreakKind, HistoryType, WarningDecision
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import IntervalRow
-
-ZEP_STARTS = frozenset({HistoryType.ZEP_ENTER})
-ZEP_ENDS = frozenset({HistoryType.ZEP_EXIT})
 
 
 class SegmentKind(StrEnum):
@@ -83,18 +81,27 @@ def overflow_started_at(histories: Iterable[HistoryRef]) -> dict[uuid.UUID, date
     return out
 
 
-def zep_sessions(histories: Sequence[HistoryRef]) -> list[Segment]:
-    """ZEP 접속 구간 (입장 히스토리 → 퇴장 히스토리)."""
+def zep_sessions(
+    entered_at: datetime | None, rows: Sequence[IntervalRow], end: datetime | None
+) -> list[Segment]:
+    """ZEP 접속 구간: ZEP 입실 완료부터 `end`(정규 일정 종료, 진행 중이면 None)까지에서
+    ZEP 퇴장으로 시작한 휴식을 뺀 나머지."""
+    if entered_at is None:
+        return []
     out: list[Segment] = []
-    opened: datetime | None = None
-    for h in sorted(histories, key=lambda h: h.occurred_at):
-        if h.type in ZEP_STARTS and opened is None:
-            opened = h.occurred_at
-        elif h.type in ZEP_ENDS and opened is not None:
-            out.append(Segment(SegmentKind.ZEP_ONLINE, opened, h.occurred_at))
-            opened = None
-    if opened is not None:
-        out.append(Segment(SegmentKind.ZEP_ONLINE, opened, None))
+    cursor: datetime | None = entered_at
+    for row in sorted(rows, key=lambda r: r.started_at):
+        if cursor is None:
+            return out
+        if row.kind is not BreakKind.ZEP_EXIT:
+            continue
+        if row.ended_at is not None and row.ended_at <= cursor:
+            continue
+        if row.started_at > cursor:
+            out.append(Segment(SegmentKind.ZEP_ONLINE, cursor, row.started_at))
+        cursor = row.ended_at
+    if cursor is not None and (end is None or end > cursor):
+        out.append(Segment(SegmentKind.ZEP_ONLINE, cursor, end))
     return out
 
 

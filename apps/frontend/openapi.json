@@ -14726,22 +14726,6 @@
             }
           },
           {
-            "name": "group",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/HistoryGroup"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Group"
-            }
-          },
-          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -23522,6 +23506,15 @@
         "title": "BreakKind",
         "description": "휴식이 시작된 원인 (T80 ③). 휴식은 하나의 종류이고 이 칸은 원인만 남긴다."
       },
+      "BreakReturn": {
+        "type": "string",
+        "enum": [
+          "CAMERA_ON",
+          "ZEP_REENTRY"
+        ],
+        "title": "BreakReturn",
+        "description": "휴식이 복귀로 끝날 때의 근거 (T95 ④). 휴식은 접속 + 카메라 ON에서만 끝난다."
+      },
       "BulkReactivateRequest": {
         "properties": {
           "assignment_ids": {
@@ -25614,6 +25607,17 @@
             ],
             "description": "끝난 이유 (진행 중이면 null)"
           },
+          "returned_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BreakReturn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "복귀 근거: CAMERA_ON 카메라 ON · ZEP_REENTRY ZEP 재입실 (복귀가 아니면 null)"
+          },
           "overflow_minutes": {
             "type": "integer",
             "title": "Overflow Minutes",
@@ -25727,6 +25731,7 @@
           "ended_at",
           "minutes",
           "end_reason",
+          "returned_by",
           "overflow_minutes",
           "over_minutes",
           "warning_decision",
@@ -25915,6 +25920,28 @@
           "reason"
         ],
         "title": "DeactivateRequest"
+      },
+      "DeliveryKind": {
+        "type": "string",
+        "enum": [
+          "HISTORY_ALERT",
+          "STUDENT_DM",
+          "DAILY_SUMMARY"
+        ],
+        "title": "DeliveryKind"
+      },
+      "DeliveryStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "SENDING",
+          "SENT",
+          "FAILED",
+          "UNCERTAIN",
+          "CANCELLED"
+        ],
+        "title": "DeliveryStatus",
+        "description": "발송 상태 머신 (원본 outbox): pending → sending → sent | failed | uncertain | cancelled.\n\nuncertain(전달 여부 불명)은 자동 재발송하지 않고 운영진 확인 처리로만 바꾼다."
       },
       "DepartmentCreateRequest": {
         "properties": {
@@ -32489,48 +32516,58 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
-      "HistoryCounts": {
+      "HistoryCheck": {
+        "type": "string",
+        "enum": [
+          "WARNING_DECISION",
+          "HRD_CHECK"
+        ],
+        "title": "HistoryCheck",
+        "description": "운영진이 확인할 일 (T94 ⑥). 할 일이 있는 유형만."
+      },
+      "HistoryDeliveryResponse": {
         "properties": {
-          "record": {
-            "type": "integer",
-            "title": "Record",
-            "description": "기록"
+          "kind": {
+            "$ref": "#/components/schemas/DeliveryKind",
+            "description": "HISTORY_ALERT Slack 알림 · STUDENT_DM 수강생 DM"
           },
-          "entry_check": {
-            "type": "integer",
-            "title": "Entry Check",
-            "description": "입실 점검"
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice",
+            "description": "알림 종류 (Slack 알림·DM 종류 값)"
           },
-          "alert": {
-            "type": "integer",
-            "title": "Alert",
-            "description": "알림"
+          "status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
           },
-          "correction": {
-            "type": "integer",
-            "title": "Correction",
-            "description": "정정 필요"
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At",
+            "description": "보낸 시각 (보내지 않았으면 null)"
           }
         },
         "type": "object",
         "required": [
-          "record",
-          "entry_check",
-          "alert",
-          "correction"
+          "kind",
+          "notice",
+          "status",
+          "sent_at"
         ],
-        "title": "HistoryCounts"
-      },
-      "HistoryGroup": {
-        "type": "string",
-        "enum": [
-          "RECORD",
-          "ENTRY_CHECK",
-          "ALERT",
-          "CORRECTION"
-        ],
-        "title": "HistoryGroup",
-        "description": "히스토리 묶음 (재설계 계획 §4)."
+        "title": "HistoryDeliveryResponse"
       },
       "HistoryIntervalResponse": {
         "properties": {
@@ -32570,6 +32607,17 @@
               }
             ],
             "description": "RETURNED 복귀 · CLASS_END 수업 종료 · EXCLUDED 감시 제외"
+          },
+          "returned_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BreakReturn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "복귀 근거: CAMERA_ON 카메라 ON · ZEP_REENTRY ZEP 재입실 (복귀가 아니면 null)"
           },
           "minutes": {
             "type": "integer",
@@ -32613,6 +32661,7 @@
           "started_at",
           "ended_at",
           "end_reason",
+          "returned_by",
           "minutes",
           "overflow_minutes",
           "over_limit_at",
@@ -32628,10 +32677,6 @@
             },
             "type": "array",
             "title": "Items"
-          },
-          "counts": {
-            "$ref": "#/components/schemas/HistoryCounts",
-            "description": "묶음 조건만 빼고 같은 조건의 건수"
           },
           "next_cursor": {
             "anyOf": [
@@ -32649,7 +32694,6 @@
         "type": "object",
         "required": [
           "items",
-          "counts",
           "next_cursor"
         ],
         "title": "HistoryPageResponse"
@@ -32678,15 +32722,11 @@
           "type": {
             "$ref": "#/components/schemas/HistoryType"
           },
-          "group": {
-            "$ref": "#/components/schemas/HistoryGroup",
-            "description": "RECORD 기록 · ENTRY_CHECK 입실 점검 · ALERT 알림 · CORRECTION 정정 필요"
-          },
           "occurred_at": {
             "type": "string",
             "format": "date-time",
             "title": "Occurred At",
-            "description": "일이 생긴 시각 (이벤트·제한에 닿은 시각 등)"
+            "description": "일이 생긴 시각 (이벤트·제한에 닿은 시각·HRD 시각 등)"
           },
           "message_text": {
             "anyOf": [
@@ -32710,6 +32750,37 @@
               }
             ],
             "description": "근거 휴식"
+          },
+          "warning_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning Order",
+            "description": "근거 휴식이 경고 처리면 그달 몇 번째 경고인지 (2 이상이면 외출 처리 대상)"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HistoryCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "확인 필요: WARNING_DECISION 경고 결정(근거 휴식의 결정 상태) · HRD_CHECK HRD 확인 필요 · 할 일이 없는 유형은 null"
+          },
+          "deliveries": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryDeliveryResponse"
+            },
+            "type": "array",
+            "title": "Deliveries",
+            "description": "이 히스토리로 보낸 알림"
           }
         },
         "type": "object",
@@ -32719,18 +32790,21 @@
           "student_name",
           "attend_date",
           "type",
-          "group",
           "occurred_at",
           "message_text",
-          "interval"
+          "interval",
+          "warning_order",
+          "check",
+          "deliveries"
         ],
         "title": "HistoryResponse"
       },
       "HistoryType": {
         "type": "string",
         "enum": [
-          "ZEP_ENTER",
-          "ZEP_EXIT",
+          "HRD_ENTERED",
+          "HRD_EXITED",
+          "ZEP_ENTERED",
           "READY",
           "BREAK_START",
           "BREAK_END",
@@ -32740,7 +32814,7 @@
           "NO_CHECKOUT"
         ],
         "title": "HistoryType",
-        "description": "출결 히스토리 유형 (재설계 계획 §4, T80~T84). 입실 점검은 히스토리 없이 DM만 (T94 ③)."
+        "description": "출결 히스토리 유형 10가지 (T94·T95). 수강생의 하루를 차례로 보여 준다.\n\n입실 점검은 히스토리 없이 DM만, 외출 처리 대상은 1회 초과의 경고 결정으로 본다 (T94)."
       },
       "HolidayCreate": {
         "properties": {

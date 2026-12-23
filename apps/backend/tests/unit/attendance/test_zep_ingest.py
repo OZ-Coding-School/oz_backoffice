@@ -149,7 +149,7 @@ async def test_applies_event_and_stores_state() -> None:
     env = Env()
     assert await env.send(enter(), kst(9, 50)) is IngestOutcome.APPLIED
     assert await env.send(on("oz_01_김오즈"), kst(9, 55)) is IngestOutcome.APPLIED  # 대소문자 무시
-    assert env.records.types(DAY) == [H.ZEP_ENTER, H.READY]
+    assert env.records.types(DAY) == [H.ZEP_ENTERED, H.READY]
     presence = env.records.presences[KIM][1]
     assert presence.online
     assert presence.camera_on
@@ -161,11 +161,12 @@ async def test_applies_event_and_stores_state() -> None:
 
 
 async def test_events_any_time_are_recorded() -> None:
-    """24시간 기록 (T80 ⑦): 그날 0시부터·수업 뒤에도."""
+    """24시간 받는다 (T80 ⑦): 그날 0시부터·수업 뒤에도. 감시 시작 전 입장은 ZEP 입실 완료가 아니고
+    퇴장은 히스토리가 아니다 (T94·T95)."""
     env = Env()
     assert await env.send(on(), kst(0, 5)) is IngestOutcome.APPLIED
     assert await env.send(EXIT, kst(22)) is IngestOutcome.APPLIED
-    assert env.records.types(DAY) == [H.ZEP_ENTER, H.READY, H.ZEP_EXIT]
+    assert env.records.types(DAY) == [H.READY]
     assert env.records.rows == {}  # 수업 시간 밖이라 휴식이 아니다
 
 
@@ -213,7 +214,7 @@ async def test_non_monitoring_day_records_without_breaks(env: Env, day: date) ->
     """감시일이 아닌 날도 기록은 남기고 휴식은 계산하지 않는다 (T80 ⑦)."""
     assert await env.send(enter(), kst(10, day=day)) is IngestOutcome.APPLIED
     assert await env.send(OFF, kst(10, 5, day=day)) is IngestOutcome.APPLIED
-    assert env.records.types(day) == [H.ZEP_ENTER]
+    assert env.records.types(day) == [H.ZEP_ENTERED]
     assert env.records.rows == {}
     assert (KIM, day) not in env.records.totals
 
@@ -257,7 +258,7 @@ async def test_out_of_order_event_is_not_saved() -> None:
     env = Env()
     await env.send(on(), kst(10))
     assert await env.send(enter(), kst(10)) is IngestOutcome.OUT_OF_ORDER
-    assert env.records.types(DAY) == [H.ZEP_ENTER, H.READY]
+    assert env.records.types(DAY) == [H.ZEP_ENTERED, H.READY]
 
 
 # ---------------------------------------------------------------- 현재 상태·휴식

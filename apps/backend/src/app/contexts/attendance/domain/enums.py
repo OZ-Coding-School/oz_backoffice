@@ -29,47 +29,37 @@ class WarningDecision(StrEnum):
     WARNED = "WARNED"  # 경고 처리
 
 
-class HistoryGroup(StrEnum):
-    """히스토리 묶음 (재설계 계획 §4)."""
+class BreakReturn(StrEnum):
+    """휴식이 복귀로 끝날 때의 근거 (T95 ④). 휴식은 접속 + 카메라 ON에서만 끝난다."""
 
-    RECORD = "RECORD"  # 기록
-    ENTRY_CHECK = "ENTRY_CHECK"  # 입실 점검 (T94 ③ 뒤로 유형 없음, R-6b에서 묶음을 없앤다)
-    ALERT = "ALERT"  # 알림
-    CORRECTION = "CORRECTION"  # 정정 필요
+    CAMERA_ON = "CAMERA_ON"  # 접속한 채 카메라 ON
+    ZEP_REENTRY = "ZEP_REENTRY"  # 휴식 중 나갔다가 ZEP 재입실 뒤 카메라 ON
 
 
 class HistoryType(StrEnum):
-    """출결 히스토리 유형 (재설계 계획 §4, T80~T84). 입실 점검은 히스토리 없이 DM만 (T94 ③)."""
+    """출결 히스토리 유형 10가지 (T94·T95). 수강생의 하루를 차례로 보여 준다.
 
-    # 기록
-    ZEP_ENTER = "ZEP_ENTER"  # ZEP 입장 (24시간)
-    ZEP_EXIT = "ZEP_EXIT"  # ZEP 퇴장 (24시간)
+    입실 점검은 히스토리 없이 DM만, 외출 처리 대상은 1회 초과의 경고 결정으로 본다 (T94).
+    """
+
+    HRD_ENTERED = "HRD_ENTERED"  # HRD 입실 완료 (HRD 조회에서 입실 시각 확인, 바뀌면 시각을 고침)
+    HRD_EXITED = "HRD_EXITED"  # HRD 퇴실 완료
+    ZEP_ENTERED = "ZEP_ENTERED"  # ZEP 입실 완료 (감시 시작 뒤 그날 처음 입장)
     READY = "READY"  # 수강 준비 완료 (그날 처음 ZEP 접속 + 카메라 ON)
-    BREAK_START = "BREAK_START"  # 휴식 시작
-    BREAK_END = "BREAK_END"  # 휴식 종료 (복귀·수업 종료, 불참으로 본 분, T84)
-    # 알림
-    BREAK_OVER_LIMIT = "BREAK_OVER_LIMIT"  # 1회 휴식 제한 초과 (경고 결정)
+    BREAK_START = "BREAK_START"  # 휴식 시작 (근거는 휴식 원인)
+    BREAK_END = "BREAK_END"  # 휴식 종료 (근거는 복귀 근거·수업 종료, 감시 제외면 만들지 않음)
+    BREAK_OVER_LIMIT = "BREAK_OVER_LIMIT"  # 1회 휴식 제한 초과 (경고 결정·외출 처리 대상)
     DAILY_BREAK_OVER = "DAILY_BREAK_OVER"  # 1일 휴식 제한 초과
-    # 정정 필요 (외출 처리 대상은 1회 초과의 경고 결정으로 본다, T94 ④)
-    ABSENCE_TARGET = "ABSENCE_TARGET"  # 결석 처리 대상 (불참 ≥ 소정 절반)
+    ABSENCE_TARGET = "ABSENCE_TARGET"  # 훈련 불참 시간 결석 기준 초과 (불참 ≥ 소정 절반)
     NO_CHECKOUT = "NO_CHECKOUT"  # 미퇴실 (00:10 조회)
 
-
-HISTORY_GROUPS: dict[HistoryType, HistoryGroup] = {
-    HistoryType.ZEP_ENTER: HistoryGroup.RECORD,
-    HistoryType.ZEP_EXIT: HistoryGroup.RECORD,
-    HistoryType.READY: HistoryGroup.RECORD,
-    HistoryType.BREAK_START: HistoryGroup.RECORD,
-    HistoryType.BREAK_END: HistoryGroup.RECORD,
-    HistoryType.BREAK_OVER_LIMIT: HistoryGroup.ALERT,
-    HistoryType.DAILY_BREAK_OVER: HistoryGroup.ALERT,
-    HistoryType.ABSENCE_TARGET: HistoryGroup.CORRECTION,
-    HistoryType.NO_CHECKOUT: HistoryGroup.CORRECTION,
-}
 
 # 수강생·날짜마다 한 번만 만드는 히스토리 (DB 부분 유일 인덱스와 같게)
 ONCE_PER_DAY = frozenset(
     {
+        HistoryType.HRD_ENTERED,
+        HistoryType.HRD_EXITED,
+        HistoryType.ZEP_ENTERED,
         HistoryType.READY,
         HistoryType.DAILY_BREAK_OVER,
         HistoryType.ABSENCE_TARGET,

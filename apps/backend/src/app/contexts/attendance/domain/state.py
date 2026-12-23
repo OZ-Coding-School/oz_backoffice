@@ -5,8 +5,9 @@
 둔다. 날짜가 바뀌어도 이어진다. 출결 값은 HRD를 따르고(T80 ①) 여기서는 휴식·불참과 참고
 히스토리만 만든다.
 
-- **24시간 기록**(T80 ⑦): ZEP 입장·퇴장은 언제든 '입장'·'퇴장' 히스토리로 남기고, 그날 처음 접속 +
+- **입실 기록**(T94·T95): 감시 시작 뒤 그날 처음 입장이면 'ZEP 입실 완료'(한 번), 그날 처음 접속 +
   카메라 ON이면 '수강 준비 완료'. 전날부터 카메라를 켠 채면 그날 0시를 준비 시각으로 본다.
+  입장·퇴장마다 히스토리를 남기지 않는다(휴식의 원인·복귀 근거로 본다).
 - **휴식**(T80 ③·T84 ①): 접속 + 카메라 ON이 아닌 동안이 휴식이다. ZEP 퇴장 또는 카메라 OFF로
   시작하고, 접속 + 카메라 ON이 될 때 끝난다(재입장만 하면 같은 휴식이 이어진다). 원인은 휴식 행의
   `kind`에만 남긴다.
@@ -18,7 +19,9 @@
   넘은 분은 훈련 불참이다(T80 ⑤). 휴식 행·'휴식 종료'에 그 휴식의 불참 분을 적는다(T84 ⑤).
 - **결석 처리 대상**: 불참이 소정훈련시간의 절반 이상이 되는 순간(하루 한 번).
 - **휴식 종료**(T84 ④): 복귀(접속 + 카메라 ON)하거나 정규 일정 종료 시각이 되면 휴식을 닫고
-  '휴식 종료'를 남긴다. 하차·일시 감시 제외면 1분 작업이 발견한 시각에 닫는다(`close_now`).
+  '휴식 종료'를 남긴다. 복귀면 휴식이 시작된 뒤 다시 접속했는지로 근거(카메라 ON·ZEP 재입실)를
+  휴식 행에 적는다(T95 ④). 하차·일시 감시 제외면 1분 작업이 발견한 시각에 닫고 '휴식 종료'는
+  남기지 않는다(`close_now`, T94 ⑤).
 - **순서**: 마지막으로 반영한 이벤트 시각보다 이르거나 같은 이벤트는 버린다. 이벤트를 반영하기
   전에 그 시각까지의 시간 기준 처리를 먼저 한다(1분 작업이 늦어도 결과가 같다).
 """
@@ -33,6 +36,7 @@ from app.contexts.attendance.domain.enums import (
     ONCE_PER_DAY,
     BreakEndReason,
     BreakKind,
+    BreakReturn,
     HistoryType,
     WarningDecision,
 )
@@ -101,6 +105,7 @@ class IntervalRow:
     ended_at: datetime | None = None
     end: SlackRef | None = None
     end_reason: BreakEndReason | None = None
+    returned_by: BreakReturn | None = None  # 복귀로 끝날 때의 근거 (T95 ④)
     minutes: int = 0  # 계산 구간(점심 제외) 안 분, 올림
     overflow_minutes: int = 0  # 그중 1일 제한을 넘어 훈련 불참으로 본 분 (T84 ⑤)
     over_limit_at: datetime | None = None  # 1회 제한을 넘은 시각
@@ -373,16 +378,29 @@ def _close(run: _Run, at: datetime, message: SlackRef | None, reason: BreakEndRe
     if row is None:
         return
     ended_at = max(until, row.started_at)
-    row = run.write(dataclasses.replace(row, ended_at=ended_at, end=message, end_reason=reason))
-    run.closed += row.minutes
-    run.add(
-        HistoryDraft(
-            HistoryType.BREAK_END,
-            row.ended_at or until,
-            break_id=row.id,
-            message=message,
+    returned_by = None
+    if reason is BreakEndReason.RETURNED:
+        # 휴식이 시작된 뒤 다시 접속했으면 재입실로 돌아온 것이다
+        online_at = run.p.online_at
+        reentered = online_at is not None and online_at > row.started_at
+        returned_by = BreakReturn.ZEP_REENTRY if reentered else BreakReturn.CAMERA_ON
+    row = run.write(
+        dataclasses.replace(
+            row, ended_at=ended_at, end=message, end_reason=reason, returned_by=returned_by
         )
     )
+    run.closed += row.minutes
+    if (
+        reason is not BreakEndReason.EXCLUDED
+    ):  # 하차·감시 제외로 닫으면 종료는 남기지 않는다 (T94 ⑤)
+        run.add(
+            HistoryDraft(
+                HistoryType.BREAK_END,
+                row.ended_at or until,
+                break_id=row.id,
+                message=message,
+            )
+        )
     if reason is BreakEndReason.RETURNED:
         run.returned.append(row.id)
 
@@ -439,7 +457,8 @@ def _go_off(run: _Run, event: ZepEvent, kind: BreakKind) -> None:
 
 
 def _enter(run: _Run, event: ZepEvent) -> None:
-    run.add(HistoryDraft(HistoryType.ZEP_ENTER, event.at, message=event.message))
+    if event.at >= run.schedule.watch_start:  # 감시 시작 뒤 그날 처음 입장 (T95 ②)
+        run.add(HistoryDraft(HistoryType.ZEP_ENTERED, event.at, message=event.message))
     was = run.p
     if was.active:
         # 접속한 채 다시 온 입장: ZEP는 카메라가 꺼진 채 시작한다
@@ -452,7 +471,6 @@ def _enter(run: _Run, event: ZepEvent) -> None:
 
 
 def _exit(run: _Run, event: ZepEvent) -> None:
-    run.add(HistoryDraft(HistoryType.ZEP_EXIT, event.at, message=event.message))
     if not run.p.online:
         return  # 이미 나가 있음
     if run.p.active:

@@ -129,7 +129,7 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
         ),
         breaks=[_camera_off(kst(10, 30), 25), _camera_off(kst(14, 20), 11, open_=True)],
         histories=[
-            HistoryDraft(HistoryType.ZEP_ENTER, kst(9, 50)),
+            HistoryDraft(HistoryType.ZEP_ENTERED, kst(9, 50)),
             HistoryDraft(HistoryType.READY, kst(9, 52)),
         ],
     )

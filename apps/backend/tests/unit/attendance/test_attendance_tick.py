@@ -129,7 +129,7 @@ def env(fake_redis: FakeAsyncRedis) -> Env:
 async def test_full_day_with_ticks(env: Env) -> None:
     assert await env.event("enter", kst(THU, 9, 55)) is IngestOutcome.APPLIED
     await env.event("on", kst(THU, 9, 56))
-    assert env.store.types(THU) == [H.ZEP_ENTER, H.READY]
+    assert env.store.types(THU) == [H.ZEP_ENTERED, H.READY]
     await env.event("off", kst(THU, 10, 30))
     assert await env.due() == kst(THU, 10, 31)  # 1분을 세면 휴식 행을 만든다
 
@@ -204,7 +204,7 @@ async def test_non_monitoring_day_is_not_counted(env: Env) -> None:
     result = await env.tick(kst(SAT, 11))
     assert result.seeded == 0
     assert env.store.rows == {}
-    assert env.store.types(SAT) == [H.ZEP_ENTER, H.READY]
+    assert env.store.types(SAT) == [H.ZEP_ENTERED, H.READY]
     assert await env.due() is None
 
 

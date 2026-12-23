@@ -115,7 +115,7 @@ async def test_enqueue_alert_kinds_of_enabled_cohorts_today() -> None:
     class_end = await _break_end(owner, overflow=5, reason=BreakEndReason.CLASS_END)
     await _break_end(owner, overflow=0, reason=BreakEndReason.RETURNED)  # 불참 없음
     await _break_end(owner, overflow=5, reason=BreakEndReason.EXCLUDED)  # 감시 제외
-    await _history(owner, HistoryType.ZEP_EXIT)  # 기록 히스토리
+    await _history(owner, HistoryType.ZEP_ENTERED)  # 기록 히스토리
     await _history(owner, day=DAY - timedelta(days=1))  # 지난 날
     off = await _owner(alerts=False)
     await _history(off)

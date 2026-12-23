@@ -140,7 +140,7 @@ async def test_message_is_judged_and_saved(
         HistoryType.BREAK_START,
         HistoryType.BREAK_END,
         HistoryType.READY,
-        HistoryType.ZEP_ENTER,
+        HistoryType.ZEP_ENTERED,
     ]
     breaks = await AttendanceBreakModel.all()
     assert [(b.minutes, b.end_reason) for b in breaks] == [(10, BreakEndReason.RETURNED)]

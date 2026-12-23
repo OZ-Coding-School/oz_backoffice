@@ -5,8 +5,10 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepository
+from app.contexts.attendance.domain.enums import HistoryType
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
-from app.contexts.attendance.infrastructure.models import AttendanceDayModel
+from app.contexts.attendance.domain.schedule import at_minute
+from app.contexts.attendance.infrastructure.models import AttendanceDayModel, AttendanceHistoryModel
 from app.contexts.attendance.infrastructure.repositories import TortoiseAttendanceRecordStore
 from tests.factories.academy import create_cohort, make_student
 
@@ -51,3 +53,35 @@ async def test_save_hrd_creates_updates_and_stamps() -> None:
     assert rows[park.id].hrd_first_fetched_at == later  # HRD 값은 이번에 처음
     assert {r.hrd_fetched_at for r in rows.values()} == {later}
     assert {r.hrd_rechecked_at for r in rows.values()} == {later}
+
+
+async def test_save_hrd_keeps_entry_and_exit_histories() -> None:
+    """T94 ①·T95 ①: HRD 입실·퇴실 완료는 하루 한 건, 시각이 바뀌면 고치고 없어지면 지운다."""
+    cohort = await create_cohort()
+    kim = make_student(cohort_id=cohort.id)
+    await TortoiseStudentRepository().add(kim)
+    store = TortoiseAttendanceRecordStore()
+
+    async def histories() -> dict[HistoryType, datetime]:
+        rows = await AttendanceHistoryModel.filter(student_id=kim.id, attend_date=DAY)
+        return {HistoryType(r.type): r.occurred_at for r in rows}
+
+    await store.save_hrd(
+        cohort.id, DAY, created={kim.id: PRESENT}, changed={}, seen=[], now=NOW, recheck=False
+    )
+    assert await histories() == {HistoryType.HRD_ENTERED: at_minute(DAY, 600)}
+
+    done = HrdDayValues(598, 1135, "01", "출석")  # 입실 시각도 바뀜
+    await store.save_hrd(
+        cohort.id, DAY, created={}, changed={kim.id: done}, seen=[kim.id], now=NOW, recheck=False
+    )
+    assert await histories() == {
+        HistoryType.HRD_ENTERED: at_minute(DAY, 598),
+        HistoryType.HRD_EXITED: at_minute(DAY, 1135),
+    }
+    assert await AttendanceHistoryModel.filter(student_id=kim.id).count() == 2
+
+    await store.save_hrd(
+        cohort.id, DAY, created={}, changed={kim.id: ABSENT}, seen=[kim.id], now=NOW, recheck=False
+    )
+    assert await histories() == {}

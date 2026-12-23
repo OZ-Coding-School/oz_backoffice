@@ -113,7 +113,7 @@ async def _setup(cohort: Cohort) -> tuple[Student, IntervalRow, IntervalRow]:
         presence=None,
         breaks=[_interval(BreakKind.CAMERA_OFF, kst(11, 0, wed), 20)],
         histories=[
-            HistoryDraft(HistoryType.ZEP_ENTER, kst(9, 50, wed)),
+            HistoryDraft(HistoryType.ZEP_ENTERED, kst(9, 50, wed)),
             HistoryDraft(HistoryType.READY, kst(9, 55, wed)),
         ],
     )
@@ -127,15 +127,13 @@ async def _setup(cohort: Cohort) -> tuple[Student, IntervalRow, IntervalRow]:
         presence=None,
         breaks=[camera, away],
         histories=[
-            draft(HistoryType.ZEP_ENTER, kst(9, 52)),
+            draft(HistoryType.ZEP_ENTERED, kst(9, 52)),
             draft(HistoryType.READY, kst(9, 58)),
             draft(HistoryType.BREAK_START, kst(14, 20), camera.id),
             draft(HistoryType.BREAK_OVER_LIMIT, kst(14, 40), camera.id),
             draft(HistoryType.BREAK_END, kst(14, 48), camera.id),
-            draft(HistoryType.ZEP_EXIT, kst(15, 5)),
             draft(HistoryType.BREAK_START, kst(15, 5), away.id),
             draft(HistoryType.BREAK_OVER_LIMIT, kst(15, 25), away.id),
-            draft(HistoryType.ZEP_ENTER, kst(15, 40)),
             draft(HistoryType.BREAK_END, kst(15, 42), away.id),
         ],
     )
@@ -243,7 +241,7 @@ async def test_student_day(app: FastAPI, client: AsyncClient, settings: Settings
     # 시각은 UTC로 나간다 (KST − 9시간)
     assert segments == [
         ("ZEP_ONLINE", "00:52", "06:05"),
-        ("ZEP_ONLINE", "06:40", None),
+        ("ZEP_ONLINE", "06:42", None),  # 나간 휴식이 끝난 때부터 (재입실 시각은 남기지 않음)
         ("CAMERA_ON", "00:58", "05:20"),
         ("CAMERA_ON", "05:48", "06:05"),
         ("CAMERA_ON", "06:42", None),

@@ -12,11 +12,16 @@ from app.contexts.academy.infrastructure.repositories import TortoiseStudentRepo
 from app.contexts.attendance.domain.enums import (
     BreakEndReason,
     BreakKind,
+    DeliveryChannel,
+    DeliveryKind,
+    DeliveryStatus,
     HistoryType,
     WarningDecision,
 )
 from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow, Presence, SlackRef
 from app.contexts.attendance.infrastructure.models import (
+    AttendanceBreakModel,
+    AttendanceDeliveryModel,
     AttendanceHistoryModel,
 )
 from app.contexts.attendance.infrastructure.repositories import TortoiseZepRecordStore
@@ -95,7 +100,7 @@ async def _day(student: Student) -> tuple[IntervalRow, IntervalRow]:
         presence=Presence(online=True, online_at=kst(14, 30), ready_at=kst(9, 55)),
         breaks=[camera, exit_],
         histories=[
-            draft(HistoryType.ZEP_ENTER, kst(9, 54), message=SlackRef("0.1", "입장")),
+            draft(HistoryType.ZEP_ENTERED, kst(9, 54), message=SlackRef("0.1", "입장")),
             draft(HistoryType.READY, kst(9, 55)),
             draft(HistoryType.BREAK_START, kst(10, 30), camera.id),
             draft(HistoryType.BREAK_OVER_LIMIT, kst(10, 50), camera.id),
@@ -137,15 +142,16 @@ async def test_list_counts_filters_and_cursor(client: AsyncClient, settings: Set
         "BREAK_OVER_LIMIT",
         "BREAK_START",
         "READY",
-        "ZEP_ENTER",
+        "ZEP_ENTERED",
     ]
-    assert body["counts"] == {"record": 6, "entry_check": 0, "alert": 2, "correction": 0}
+    assert "counts" not in body  # 묶음은 없다 (T94 ⑥)
     assert body["next_cursor"] is None
     end = body["items"][0]
-    assert (end["student_name"], end["group"], end["message_text"]) == (
+    assert (end["student_name"], end["message_text"], end["check"], end["deliveries"]) == (
         "김수강",
-        "RECORD",
         "카메라 ON",
+        None,
+        [],
     )
     assert end["interval"] == {
         "id": end["interval"]["id"],
@@ -153,20 +159,17 @@ async def test_list_counts_filters_and_cursor(client: AsyncClient, settings: Set
         "started_at": "2026-12-10T04:59:00Z",
         "ended_at": "2026-12-10T05:30:00Z",
         "end_reason": "RETURNED",
+        "returned_by": None,
         "minutes": 31,
         "overflow_minutes": 11,
         "over_limit_at": None,
         "warning_decision": None,
     }
 
-    alerts = await client.get(url(cohort), params={"group": "ALERT"}, headers=reader)
-    assert [i["type"] for i in alerts.json()["items"]] == ["DAILY_BREAK_OVER", "BREAK_OVER_LIMIT"]
-    assert alerts.json()["counts"]["record"] == 6  # 건수는 묶음 조건을 빼고
-
     typed = await client.get(
-        url(cohort), params=[("type", "READY"), ("type", "ZEP_ENTER")], headers=reader
+        url(cohort), params=[("type", "READY"), ("type", "ZEP_ENTERED")], headers=reader
     )
-    assert [i["type"] for i in typed.json()["items"]] == ["READY", "ZEP_ENTER"]
+    assert [i["type"] for i in typed.json()["items"]] == ["READY", "ZEP_ENTERED"]
     other_day = await client.get(url(cohort), params={"from": "2026-12-11"}, headers=reader)
     assert other_day.json()["items"] == []
 
@@ -174,7 +177,7 @@ async def test_list_counts_filters_and_cursor(client: AsyncClient, settings: Set
     cursor = first.json()["next_cursor"]
     assert cursor == first.json()["items"][-1]["id"]
     rest = await client.get(url(cohort), params={"limit": 5, "cursor": cursor}, headers=reader)
-    assert [i["type"] for i in rest.json()["items"]] == ["BREAK_START", "READY", "ZEP_ENTER"]
+    assert [i["type"] for i in rest.json()["items"]] == ["BREAK_START", "READY", "ZEP_ENTERED"]
     assert rest.json()["next_cursor"] is None
 
 
@@ -191,6 +194,7 @@ async def test_detail_and_not_found(client: AsyncClient, admin: dict[str, str]) 
     assert res.json()["interval"]["id"] == str(camera.id)
     assert res.json()["interval"]["kind"] == "CAMERA_OFF"
     assert res.json()["interval"]["warning_decision"] == "PENDING"
+    assert (res.json()["check"], res.json()["warning_order"]) == ("WARNING_DECISION", None)
     missing = await client.get(url(other, over.id), headers=admin)
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "attendance_history_not_found"
@@ -219,3 +223,66 @@ async def test_check_api_is_gone(client: AsyncClient, admin: dict[str, str]) -> 
     reentry = await _history(kim, HistoryType.BREAK_OVER_LIMIT)
     res = await client.post(url(cohort, reentry.id, "/check"), json={}, headers=admin)
     assert res.status_code in (404, 405)
+
+
+async def test_check_warning_order_and_deliveries(
+    client: AsyncClient, admin: dict[str, str]
+) -> None:
+    """T94 ⑥: 확인 필요·그달 경고 순번(2부터 외출 처리 대상)·보낸 알림을 함께 준다."""
+    cohort = await create_cohort("AH", cohort_number=7)
+    kim = await _student(cohort)
+    camera, _ = await _day(kim)
+    earlier = _interval(
+        BreakKind.CAMERA_OFF,
+        kst(10, 30, day=DAY.replace(day=3)),
+        30,
+        over_limit_at=kst(10, 50, day=DAY.replace(day=3)),
+        warning_decision=WarningDecision.WARNED,
+    )
+    await TortoiseZepRecordStore().save_zep(
+        cohort.id, kim.id, DAY.replace(day=3), presence=None, breaks=[earlier], histories=[]
+    )
+    await AttendanceBreakModel.filter(id=earlier.id).update(
+        decided_at=kst(11, day=DAY.replace(day=3))
+    )
+    await AttendanceBreakModel.filter(id=camera.id).update(
+        warning_decision=WarningDecision.WARNED, decided_at=kst(12)
+    )
+    over = await _history(kim, HistoryType.BREAK_OVER_LIMIT)
+    await AttendanceDeliveryModel.create(
+        id="dm-1",
+        cohort_id=cohort.id,
+        kind=DeliveryKind.STUDENT_DM,
+        history_id=over.id,
+        student_id=kim.id,
+        channel=DeliveryChannel.DISCORD,
+        delivery_revision=1,
+        message={"notice": "BREAK_OVER_LIMIT"},
+        status=DeliveryStatus.SENT,
+        due_at=kst(10, 50),
+        transitions=[
+            {"at": kst(10, 50).isoformat(), "status": "PENDING"},
+            {"at": kst(10, 51).isoformat(), "status": "SENT"},
+        ],
+    )
+    res = await client.get(url(cohort, over.id), headers=admin)
+    body = res.json()
+    assert (body["check"], body["warning_order"]) == ("WARNING_DECISION", 2)
+    assert body["deliveries"] == [
+        {
+            "kind": "STUDENT_DM",
+            "notice": "BREAK_OVER_LIMIT",
+            "status": "SENT",
+            "sent_at": "2026-12-10T01:51:00Z",
+        }
+    ]
+    absence = await AttendanceHistoryModel.create(
+        cohort_id=cohort.id,
+        student_id=kim.id,
+        attend_date=DAY,
+        type=HistoryType.ABSENCE_TARGET,
+        occurred_at=kst(15),
+    )
+    listed = await client.get(url(cohort), params={"type": "ABSENCE_TARGET"}, headers=admin)
+    (item,) = listed.json()["items"]
+    assert (item["id"], item["check"], item["deliveries"]) == (str(absence.id), "HRD_CHECK", [])

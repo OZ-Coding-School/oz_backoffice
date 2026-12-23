@@ -6942,6 +6942,12 @@ export interface components {
          * @enum {string}
          */
         BreakKind: "CAMERA_OFF" | "ZEP_EXIT";
+        /**
+         * BreakReturn
+         * @description 휴식이 복귀로 끝날 때의 근거 (T95 ④). 휴식은 접속 + 카메라 ON에서만 끝난다.
+         * @enum {string}
+         */
+        BreakReturn: "CAMERA_ON" | "ZEP_REENTRY";
         /** BulkReactivateRequest */
         BulkReactivateRequest: {
             /** Assignment Ids */
@@ -7694,6 +7700,8 @@ export interface components {
             minutes: number;
             /** @description 끝난 이유 (진행 중이면 null) */
             end_reason: components["schemas"]["BreakEndReason"] | null;
+            /** @description 복귀 근거: CAMERA_ON 카메라 ON · ZEP_REENTRY ZEP 재입실 (복귀가 아니면 null) */
+            returned_by: components["schemas"]["BreakReturn"] | null;
             /**
              * Overflow Minutes
              * @description 1일 휴식 제한을 넘어 훈련 불참으로 보는 분
@@ -7831,6 +7839,19 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /**
+         * DeliveryKind
+         * @enum {string}
+         */
+        DeliveryKind: "HISTORY_ALERT" | "STUDENT_DM" | "DAILY_SUMMARY";
+        /**
+         * DeliveryStatus
+         * @description 발송 상태 머신 (원본 outbox): pending → sending → sent | failed | uncertain | cancelled.
+         *
+         *     uncertain(전달 여부 불명)은 자동 재발송하지 않고 운영진 확인 처리로만 바꾼다.
+         * @enum {string}
+         */
+        DeliveryStatus: "PENDING" | "SENDING" | "SENT" | "FAILED" | "UNCERTAIN" | "CANCELLED";
         /** DepartmentCreateRequest */
         DepartmentCreateRequest: {
             /** Name */
@@ -10197,35 +10218,28 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** HistoryCounts */
-        HistoryCounts: {
-            /**
-             * Record
-             * @description 기록
-             */
-            record: number;
-            /**
-             * Entry Check
-             * @description 입실 점검
-             */
-            entry_check: number;
-            /**
-             * Alert
-             * @description 알림
-             */
-            alert: number;
-            /**
-             * Correction
-             * @description 정정 필요
-             */
-            correction: number;
-        };
         /**
-         * HistoryGroup
-         * @description 히스토리 묶음 (재설계 계획 §4).
+         * HistoryCheck
+         * @description 운영진이 확인할 일 (T94 ⑥). 할 일이 있는 유형만.
          * @enum {string}
          */
-        HistoryGroup: "RECORD" | "ENTRY_CHECK" | "ALERT" | "CORRECTION";
+        HistoryCheck: "WARNING_DECISION" | "HRD_CHECK";
+        /** HistoryDeliveryResponse */
+        HistoryDeliveryResponse: {
+            /** @description HISTORY_ALERT Slack 알림 · STUDENT_DM 수강생 DM */
+            kind: components["schemas"]["DeliveryKind"];
+            /**
+             * Notice
+             * @description 알림 종류 (Slack 알림·DM 종류 값)
+             */
+            notice: string | null;
+            status: components["schemas"]["DeliveryStatus"];
+            /**
+             * Sent At
+             * @description 보낸 시각 (보내지 않았으면 null)
+             */
+            sent_at: string | null;
+        };
         /** HistoryIntervalResponse */
         HistoryIntervalResponse: {
             /**
@@ -10244,6 +10258,8 @@ export interface components {
             ended_at: string | null;
             /** @description RETURNED 복귀 · CLASS_END 수업 종료 · EXCLUDED 감시 제외 */
             end_reason: components["schemas"]["BreakEndReason"] | null;
+            /** @description 복귀 근거: CAMERA_ON 카메라 ON · ZEP_REENTRY ZEP 재입실 (복귀가 아니면 null) */
+            returned_by: components["schemas"]["BreakReturn"] | null;
             /**
              * Minutes
              * @description 계산 구간(점심 제외) 안의 분, 올림
@@ -10266,8 +10282,6 @@ export interface components {
         HistoryPageResponse: {
             /** Items */
             items: components["schemas"]["HistoryResponse"][];
-            /** @description 묶음 조건만 빼고 같은 조건의 건수 */
-            counts: components["schemas"]["HistoryCounts"];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -10291,12 +10305,10 @@ export interface components {
              */
             attend_date: string;
             type: components["schemas"]["HistoryType"];
-            /** @description RECORD 기록 · ENTRY_CHECK 입실 점검 · ALERT 알림 · CORRECTION 정정 필요 */
-            group: components["schemas"]["HistoryGroup"];
             /**
              * Occurred At
              * Format: date-time
-             * @description 일이 생긴 시각 (이벤트·제한에 닿은 시각 등)
+             * @description 일이 생긴 시각 (이벤트·제한에 닿은 시각·HRD 시각 등)
              */
             occurred_at: string;
             /**
@@ -10306,13 +10318,27 @@ export interface components {
             message_text: string | null;
             /** @description 근거 휴식 */
             interval: components["schemas"]["HistoryIntervalResponse"] | null;
+            /**
+             * Warning Order
+             * @description 근거 휴식이 경고 처리면 그달 몇 번째 경고인지 (2 이상이면 외출 처리 대상)
+             */
+            warning_order: number | null;
+            /** @description 확인 필요: WARNING_DECISION 경고 결정(근거 휴식의 결정 상태) · HRD_CHECK HRD 확인 필요 · 할 일이 없는 유형은 null */
+            check: components["schemas"]["HistoryCheck"] | null;
+            /**
+             * Deliveries
+             * @description 이 히스토리로 보낸 알림
+             */
+            deliveries: components["schemas"]["HistoryDeliveryResponse"][];
         };
         /**
          * HistoryType
-         * @description 출결 히스토리 유형 (재설계 계획 §4, T80~T84). 입실 점검은 히스토리 없이 DM만 (T94 ③).
+         * @description 출결 히스토리 유형 10가지 (T94·T95). 수강생의 하루를 차례로 보여 준다.
+         *
+         *     입실 점검은 히스토리 없이 DM만, 외출 처리 대상은 1회 초과의 경고 결정으로 본다 (T94).
          * @enum {string}
          */
-        HistoryType: "ZEP_ENTER" | "ZEP_EXIT" | "READY" | "BREAK_START" | "BREAK_END" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "ABSENCE_TARGET" | "NO_CHECKOUT";
+        HistoryType: "HRD_ENTERED" | "HRD_EXITED" | "ZEP_ENTERED" | "READY" | "BREAK_START" | "BREAK_END" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "ABSENCE_TARGET" | "NO_CHECKOUT";
         /** HolidayCreate */
         HolidayCreate: {
             /**
@@ -23060,7 +23086,6 @@ export interface operations {
                 to?: string | null;
                 student_id?: string | null;
                 type?: components["schemas"]["HistoryType"][] | null;
-                group?: components["schemas"]["HistoryGroup"] | null;
                 cursor?: string | null;
                 limit?: number;
             };

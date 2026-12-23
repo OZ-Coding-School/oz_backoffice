@@ -1120,6 +1120,7 @@ Table attendance_breaks {
   started_at timestamptz [not null]
   ended_at timestamptz [null, note: "진행 중이면 null"]
   end_reason AttendanceBreakEndReason [null, note: "끝난 이유 (끝났을 때만)"]
+  returned_by AttendanceBreakReturn [null, note: "복귀 근거 (end_reason = RETURNED일 때만, 휴식 시작 뒤 다시 접속했으면 ZEP_REENTRY, T95 ④)"]
   minutes smallint [not null, default: 0, note: "계산 구간(점심 제외) 안 분, 올림"]
   overflow_minutes smallint [not null, default: 0, note: "그중 1일 휴식 제한을 넘어 훈련 불참으로 본 분 (T84 ⑤)"]
   over_limit_at timestamptz [null, note: "1회 휴식 제한을 넘은 시각"]
@@ -1144,18 +1145,19 @@ Table attendance_breaks {
   }
   checks {
     `kind IN ('CAMERA_OFF','ZEP_EXIT') AND (end_reason IS NULL OR end_reason IN ('RETURNED','CLASS_END','EXCLUDED')) AND (ended_at IS NULL) = (end_reason IS NULL) AND (ended_at IS NULL OR ended_at >= started_at) AND minutes >= 0 AND overflow_minutes >= 0 AND overflow_minutes <= minutes AND (warning_decision IS NULL OR warning_decision IN ('PENDING','NO_SANCTION','WARNED')) AND (warning_decision IS NULL) = (over_limit_at IS NULL) AND (decided_at IS NULL OR warning_decision IN ('NO_SANCTION','WARNED')) AND (decided_by IS NULL OR decided_at IS NOT NULL)` [name: "check_attendance_breaks"]
+    `(returned_by IS NULL OR returned_by IN ('CAMERA_ON','ZEP_REENTRY')) AND (returned_by IS NULL OR end_reason = 'RETURNED')` [name: "check_attendance_breaks_returned"]
   }
 }
 
 Table attendance_histories {
-  note: "ZEP 기록·알림·정정 히스토리 (T83·T84). 입실 점검은 히스토리 없이 DM만, 외출 처리 대상은 휴식의 경고 결정으로 본다(T94 ③④). 확인 처리 칸은 없다(T80). 복합 FK (student_id, attend_date, attendance_break_id) → attendance_breaks (student_id, attend_date, id) (raw SQL fk_attendance_histories_day_break, 같은 날의 휴식만). 영구 보관"
+  note: "수강생의 하루를 차례로 보여 주는 히스토리 10가지 (T94·T95). 묶음 없음. 입실 점검은 히스토리 없이 DM만, 외출 처리 대상은 휴식의 경고 결정으로 본다(T94 ③④). ZEP 입장·퇴장마다 남기지 않는다. HRD 입실·퇴실 완료는 HRD 시각이 바뀌면 고친다. 확인 처리 칸은 없다(T80). 복합 FK (student_id, attend_date, attendance_break_id) → attendance_breaks (student_id, attend_date, id) (raw SQL fk_attendance_histories_day_break, 같은 날의 휴식만). 영구 보관"
 
   id uuid [pk, note: "default=uuid7 사용"]
   cohort_id uuid [not null, ref: > cohorts.id]
   student_id uuid [not null, ref: > students.id]
   attend_date date [not null, note: "한국 날짜"]
   type AttendanceHistoryType [not null]
-  occurred_at timestamptz [not null, note: "일이 생긴 시각 (이벤트·제한에 닿은 시각 등)"]
+  occurred_at timestamptz [not null, note: "일이 생긴 시각 (이벤트·제한에 닿은 시각·HRD 입실/퇴실 시각 등)"]
   attendance_break_id uuid [null, ref: > attendance_breaks.id, note: "근거 휴식 (휴식 시작·종료·1회 초과)"]
   message_ts varchar(32) [null, note: "근거 Slack 메시지 ts (T28)"]
   message_text text [null]
@@ -1165,12 +1167,11 @@ Table attendance_histories {
   indexes {
     (student_id, attend_date)
     (cohort_id, attend_date)
-    (student_id, attend_date, type) [unique, name: "uid_attendance_histories_once", note: "raw SQL 부분 유니크: 하루 한 번 유형(READY·DAILY_BREAK_OVER·ABSENCE_TARGET·NO_CHECKOUT)만"]
+    (student_id, attend_date, type) [unique, name: "uid_attendance_histories_once", note: "raw SQL 부분 유니크: 하루 한 번 유형(HRD_ENTERED·HRD_EXITED·ZEP_ENTERED·READY·DAILY_BREAK_OVER·ABSENCE_TARGET·NO_CHECKOUT)만"]
     (attendance_break_id, type) [unique, name: "uid_attendance_histories_break", note: "raw SQL 부분 유니크: WHERE type IN ('BREAK_START','BREAK_END','BREAK_OVER_LIMIT')"]
-    (student_id, type, message_ts) [unique, name: "uid_attendance_histories_message", note: "raw SQL 부분 유니크: WHERE type IN ('ZEP_ENTER','ZEP_EXIT')"]
   }
   checks {
-    `type IN ('ZEP_ENTER','ZEP_EXIT','READY','BREAK_START','BREAK_END','BREAK_OVER_LIMIT','DAILY_BREAK_OVER','ABSENCE_TARGET','NO_CHECKOUT')` [name: "check_attendance_histories_values"]
+    `type IN ('HRD_ENTERED','HRD_EXITED','ZEP_ENTERED','READY','BREAK_START','BREAK_END','BREAK_OVER_LIMIT','DAILY_BREAK_OVER','ABSENCE_TARGET','NO_CHECKOUT')` [name: "check_attendance_histories_values"]
   }
 }
 
@@ -1557,15 +1558,21 @@ Enum AttendanceWarningDecision {
 }
 
 Enum AttendanceHistoryType {
-  ZEP_ENTER [note: "ZEP 입장 (기록)"]
-  ZEP_EXIT [note: "ZEP 퇴장 (기록)"]
-  READY [note: "수강 준비 완료: 그날 ZEP 입장 + 카메라 ON 처음 (기록, 하루 한 번)"]
-  BREAK_START [note: "휴식 시작 (기록, 휴식마다 하나, T84 ④)"]
-  BREAK_END [note: "휴식 종료 (기록, 휴식마다 하나, 불참 분은 휴식 행에, T84 ④⑤)"]
-  BREAK_OVER_LIMIT [note: "1회 휴식 제한 초과 (알림, 휴식마다 하나)"]
-  DAILY_BREAK_OVER [note: "1일 휴식 제한 초과 (알림, 하루 한 번)"]
-  ABSENCE_TARGET [note: "결석 처리 대상: 불참 ≥ 소정 훈련 시간 절반 (정정, 하루 한 번)"]
-  NO_CHECKOUT [note: "미퇴실 (정정, 하루 한 번)"]
+  HRD_ENTERED [note: "HRD 입실 완료: HRD 조회에서 입실 시각 확인 (하루 한 번, 시각이 바뀌면 고침, T95 ①)"]
+  HRD_EXITED [note: "HRD 퇴실 완료 (하루 한 번, 시각이 바뀌면 고침)"]
+  ZEP_ENTERED [note: "ZEP 입실 완료: 감시 시작 뒤 그날 처음 입장 (하루 한 번, T95 ②)"]
+  READY [note: "수강 준비 완료: 그날 ZEP 입장 + 카메라 ON 처음 (하루 한 번)"]
+  BREAK_START [note: "휴식 시작 (휴식마다 하나, 근거는 휴식 원인 kind)"]
+  BREAK_END [note: "휴식 종료 (휴식마다 하나, 근거는 returned_by·end_reason, 감시 제외로 닫으면 만들지 않음 T94 ⑤)"]
+  BREAK_OVER_LIMIT [note: "1회 휴식 제한 초과 (휴식마다 하나, 경고 결정·그달 2번째 경고부터 외출 처리 대상)"]
+  DAILY_BREAK_OVER [note: "1일 휴식 제한 초과 (하루 한 번)"]
+  ABSENCE_TARGET [note: "훈련 불참 시간 결석 기준 초과: 불참 ≥ 소정 훈련 시간 절반 (하루 한 번)"]
+  NO_CHECKOUT [note: "미퇴실 (하루 한 번)"]
+}
+
+Enum AttendanceBreakReturn {
+  CAMERA_ON [note: "접속한 채 카메라 ON"]
+  ZEP_REENTRY [note: "휴식 중 나갔다가 ZEP 재입실 뒤 카메라 ON"]
 }
 
 Enum DeliveryKind {
