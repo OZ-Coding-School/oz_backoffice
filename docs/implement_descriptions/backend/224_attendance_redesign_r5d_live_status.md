@@ -1,6 +1,6 @@
 # 224. 출결 재설계 R-5d: 실시간 현황 HRD-Net 출결·ZEP 수강 상태
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #375
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §6 R-5, `attendance_backend.md` AT-15
 - 이전 기록: [223 출결 재설계 R-5c: 알림 종류별 미리보기·시험 발송](223_attendance_redesign_r5c_notice_previews.md)
