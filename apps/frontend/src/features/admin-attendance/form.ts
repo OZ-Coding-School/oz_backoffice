@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { AttendanceSettings, AttendanceSettingsFields } from "./api";
+import type { AttendanceSettings, AttendanceSettingsFields, CopyValues, DmKind, SlackAlertKind } from "./api";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$|^24:00$/;
 const time = z.string().regex(TIME, "00:00~24:00 형식으로 넣어 주세요.");
@@ -9,6 +9,9 @@ const time = z.string().regex(TIME, "00:00~24:00 형식으로 넣어 주세요."
 export const settingsSchema = z.object({
   slackAlerts: z.boolean(),
   studentDm: z.boolean(),
+  /** 꺼 둔 알림 종류 (T91 ①). 전체 스위치와 따로 저장한다 */
+  slackKindsOff: z.array(z.string()),
+  dmKindsOff: z.array(z.string()),
   zepChannel: z.string().nullable(),
   bootcampChannel: z.string().nullable(),
   classDays: z.array(z.number().int().min(1).max(7)).min(1, "수업 요일을 하나 이상 골라 주세요."),
@@ -25,6 +28,8 @@ export function settingsForm(s: AttendanceSettings): SettingsForm {
   return {
     slackAlerts: s.slack_alerts_enabled,
     studentDm: s.student_dm_enabled,
+    slackKindsOff: [...s.slack_alert_kinds_off].sort(),
+    dmKindsOff: [...s.dm_kinds_off].sort(),
     zepChannel: s.zep_log_channel_id ?? null,
     bootcampChannel: s.bootcamp_slack_channel_id ?? null,
     classDays: [...s.class_days].sort(),
@@ -34,6 +39,23 @@ export function settingsForm(s: AttendanceSettings): SettingsForm {
     lunchEnd: s.lunch_end_time,
     breakLimit: breakLimitOf(s.break_limit_minutes),
     closedDays: [...s.closed_days].sort(),
+  };
+}
+
+/** 이전 기수 설정을 지금 폼에 채운다. ZEP 로그 채널·과정 알림 채널·휴강일은 그대로 둔다 (T90 ②) */
+export function applyCopy(current: SettingsForm, c: CopyValues): SettingsForm {
+  return {
+    ...current,
+    slackAlerts: c.slack_alerts_enabled,
+    studentDm: c.student_dm_enabled,
+    slackKindsOff: [...c.slack_alert_kinds_off].sort(),
+    dmKindsOff: [...c.dm_kinds_off].sort(),
+    classDays: [...c.class_days].sort(),
+    entry: c.entry_time,
+    exit: c.exit_time,
+    lunchStart: c.lunch_start_time,
+    lunchEnd: c.lunch_end_time,
+    breakLimit: breakLimitOf(c.break_limit_minutes),
   };
 }
 
@@ -47,6 +69,9 @@ export function settingsFields(v: SettingsForm): AttendanceSettingsFields {
   return {
     slack_alerts_enabled: v.slackAlerts,
     student_dm_enabled: v.studentDm,
+    // 폼 값은 서버가 준 종류 이름에서만 나온다
+    slack_alert_kinds_off: [...v.slackKindsOff].sort() as SlackAlertKind[],
+    dm_kinds_off: [...v.dmKindsOff].sort() as DmKind[],
     zep_log_channel_id: v.zepChannel,
     class_days: [...v.classDays].sort(),
     entry_time: v.entry,
@@ -56,12 +81,6 @@ export function settingsFields(v: SettingsForm): AttendanceSettingsFields {
     closed_days: [...v.closedDays].sort(),
     break_limit_minutes: Number(v.breakLimit),
   };
-}
-
-/** "HH:MM" + 분 → "HH:MM" (24:00까지) */
-export function addMinutes(t: string, minutes: number): string {
-  const total = Math.min(Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + minutes, 24 * 60);
-  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
 /** 시각 칸 형식이 모두 맞을 때만 미리 계산을 부른다 */

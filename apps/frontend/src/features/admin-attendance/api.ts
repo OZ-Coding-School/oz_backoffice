@@ -18,6 +18,8 @@ export const attendanceKeys = {
     ["admin-attendance", "preview", cohortId, fields] as const,
   changes: (cohortId: string) => ["admin-attendance", "changes", cohortId] as const,
   setupCheck: (cohortId: string) => ["admin-attendance", "setup-check", cohortId] as const,
+  notices: (cohortId: string) => ["admin-attendance", "notices", cohortId] as const,
+  copySources: (cohortId: string) => ["admin-attendance", "copy-sources", cohortId] as const,
   slackChannels: () => ["admin-attendance", "slack-channels"] as const,
   bootcampChannels: () => ["admin-attendance", "bootcamp-channel"] as const,
   bootcampChannel: (bootcampId: string) => ["admin-attendance", "bootcamp-channel", bootcampId] as const,
@@ -161,14 +163,72 @@ export function useCreateChannel(cohortId: string) {
   });
 }
 
-/** 시험 DM: 종류별 예시 문구를 요청한 운영진 본인에게 `[테스트]`로 (T91) */
-export function useSendTestDm(cohortId: string) {
+export type SlackAlertKind = components["schemas"]["SlackAlertKind"];
+export type DmKind = components["schemas"]["DmKind"];
+export type NoticePreviews = components["schemas"]["NoticePreviewsResponse"];
+export type SlackNoticePreview = components["schemas"]["SlackNoticePreviewResponse"];
+export type CopySource = components["schemas"]["AttendanceCopySourceResponse"];
+export type CopyValues = components["schemas"]["AttendanceSettingsCopyResponse"];
+
+/** 알림 종류별 미리보기: 저장된 설정으로 실제 발송 코드가 채운 예시 (T91 ②) */
+export function noticePreviewsQuery(cohortId: string) {
+  return queryOptions({
+    queryKey: attendanceKeys.notices(cohortId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/admin/cohorts/{cohort_id}/attendance/notice-previews", {
+          params: { path: { cohort_id: cohortId } },
+        }),
+      ),
+  });
+}
+
+/** Slack 시험 발송: 과정 알림 채널로 `[테스트]`, 태그 없음 (T91 ③) */
+export function useSendSlackTest(cohortId: string) {
   return useMutation({
-    mutationFn: () =>
+    mutationFn: (kind: SlackAlertKind) =>
+      unwrap(
+        api.POST("/api/v1/admin/cohorts/{cohort_id}/attendance/slack/test", {
+          params: { path: { cohort_id: cohortId } },
+          body: { kind },
+        }),
+      ),
+  });
+}
+
+/** DM 시험 발송: 종류별 예시 문구를 요청한 운영진 본인에게 `[테스트]`로 (T91 ④) */
+export function useSendDmTest(cohortId: string) {
+  return useMutation({
+    mutationFn: (kind: DmKind) =>
       unwrap(
         api.POST("/api/v1/admin/cohorts/{cohort_id}/attendance/discord/test", {
           params: { path: { cohort_id: cohortId } },
-          body: { kind: "QR_MISSING" },
+          body: { kind },
+        }),
+      ),
+  });
+}
+
+/** 이전 기수 복사: 같은 과정에서 설정을 저장한 기수 (T90 ②) */
+export function copySourcesQuery(cohortId: string) {
+  return queryOptions({
+    queryKey: attendanceKeys.copySources(cohortId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/admin/cohorts/{cohort_id}/attendance/settings/copy-sources", {
+          params: { path: { cohort_id: cohortId } },
+        }),
+      ),
+  });
+}
+
+/** 고른 기수의 설정 값 (저장하지 않음, ZEP 로그 채널·휴강일 제외) */
+export function useCopyValues(cohortId: string) {
+  return useMutation({
+    mutationFn: (from: string) =>
+      unwrap(
+        api.GET("/api/v1/admin/cohorts/{cohort_id}/attendance/settings/copy", {
+          params: { path: { cohort_id: cohortId }, query: { from } },
         }),
       ),
   });
@@ -179,6 +239,7 @@ function invalidateAll(client: ReturnType<typeof useQueryClient>, cohortId: stri
   void client.invalidateQueries({ queryKey: attendanceKeys.settings(cohortId) });
   void client.invalidateQueries({ queryKey: attendanceKeys.changes(cohortId) });
   void client.invalidateQueries({ queryKey: attendanceKeys.setupCheck(cohortId) });
+  void client.invalidateQueries({ queryKey: attendanceKeys.notices(cohortId) });
 }
 
 export type AttendanceLive = components["schemas"]["AttendanceLiveResponse"];

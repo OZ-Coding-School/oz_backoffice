@@ -32,8 +32,12 @@ const ACCESS = {
   ],
 };
 const GUIDE = {
-  watch_start_time: "09:00",
-  zep_late_from_time: "10:11",
+  entry_deadline_time: "10:10",
+  qr_check_time: "10:05",
+  zep_check_time: "10:11",
+  break_until_time: "18:50",
+  end_summary_time: "18:51",
+  no_checkout_share_time: "09:00",
   late_entry_from_time: "10:11",
   late_cutoff_time: "14:55",
   normal_checkout_from_time: "18:40",
@@ -64,7 +68,7 @@ const SETTINGS = {
   channel_suggestions: { zep_log: "pd-8기-zep-monitoring", bootcamp_alert: "pd-출결알림" },
 };
 
-test("출결 > 출결 설정: 현재 기수 설정에 들어가 처음 저장한다 (FA-1)", async ({ page }) => {
+test("출결 > 출결 설정: 현재 기수 설정에 들어가 알림 종류를 고르고 처음 저장한다 (FA-1·FR-1)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   let saved: Record<string, unknown> | null = null;
   await page.route("**/api/v1/auth/refresh", (route) =>
@@ -95,7 +99,14 @@ test("출결 > 출결 설정: 현재 기수 설정에 들어가 처음 저장한
 
   await page.getByRole("button", { name: "토" }).click();
   await expect(page.getByLabel("1일 휴식 제한", { exact: true })).toHaveText("90분");
+  // 세부 알림 설정: DM 종류 하나 끄기 (T91)
+  await page
+    .getByRole("button", { name: /세부 알림 설정/ })
+    .nth(1)
+    .click();
+  await page.getByRole("switch", { name: "잔여 휴식 안내" }).click();
+  await expect(page.getByRole("button", { name: /세부 알림 설정/ }).nth(1)).toContainText("잔여 휴식 안내 꺼짐");
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("출결 설정을 저장했어요")).toBeVisible();
-  expect(saved).toMatchObject({ class_days: [1, 2, 3, 4, 5, 6], revision: 0 });
+  expect(saved).toMatchObject({ class_days: [1, 2, 3, 4, 5, 6], dm_kinds_off: ["BREAK_REMAINING"], revision: 0 });
 });
