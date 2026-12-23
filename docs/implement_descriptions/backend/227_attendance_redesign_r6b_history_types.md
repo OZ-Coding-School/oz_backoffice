@@ -1,6 +1,6 @@
 # 227. 출결 재설계 R-6b: 히스토리 유형 10가지·알림·확인 필요
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #380
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7 R-6
 - 이전 기록: [226 출결 재설계 R-6a: 입실 점검·외출 처리 예정 DM을 히스토리 없이](226_attendance_redesign_r6a_notice_anchors.md)
@@ -63,6 +63,7 @@ T94로 히스토리를 10가지로 다시 정리하기로 했다. R-6a에서 입
 - 마이그레이션: 개발 DB에서 upgrade → `aerich migrate` "No changes detected" → downgrade → upgrade. 개발 DB 결과 HRD 입실 932·퇴실 901·ZEP 입실 완료 32, 복귀 근거 카메라 ON 22·재입실 6.
 - DBML 파서 검증 통과.
 - 프론트 `typecheck`·`lint`·`format:check`·`vitest`·`build`·출결 E2E 통과. 전체 vitest에서 부하로 다른 기능 테스트가 가끔 시간 초과로 실패하지만 따로 돌리면 통과한다.
+- CI(#380) 백엔드·프론트·E2E 통과.
 
 ## 남은 작업
 
