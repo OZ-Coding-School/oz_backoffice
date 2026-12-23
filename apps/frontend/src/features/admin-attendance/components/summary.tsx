@@ -8,7 +8,7 @@ import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
 import { setupCheckQuery, type DayGuide } from "../api";
-import { addMinutes, hoursLabel } from "../form";
+import { hoursLabel } from "../form";
 
 /** 준비 상태 (T29): 저장된 설정 기준 점검 5가지. 열 때 한 번, [다시 점검] */
 export function ReadinessCard({ cohortId }: { cohortId: string }) {
@@ -110,14 +110,19 @@ export function DayFlowCard({
   /** 미리 계산이 실패했거나 기다리는 중 */
   stale: boolean;
 }) {
+  // 시간 순서 (T81·T89·T91 ⑥): 전날 미퇴실 공유는 그날 맨 위
   const steps: [string, string, string, Tone][] = guide
     ? [
+        [guide.no_checkout_share_time, "전날 미퇴실 공유", "Slack 공유 · 미퇴실 자동 결석 DM", "watch"],
         [entry, "수업 시작", "", "class"],
-        [addMinutes(guide.late_entry_from_time, -1), "정상 입실 마감", `${guide.late_entry_from_time}부터 지각`, "ok"],
+        [guide.qr_check_time, "QR 점검", "HRD 입실 QR이 없으면 DM", "watch"],
+        [guide.entry_deadline_time, "정상 입실 마감", `${guide.late_entry_from_time}부터 지각 · 휴식 계산 시작`, "ok"],
+        [guide.zep_check_time, "ZEP 점검", "ZEP 미입실·카메라 OFF면 DM", "watch"],
         [lunchStart, "점심", `~ ${lunchEnd} · 계산에서 빠짐`, "rest"],
         [guide.late_cutoff_time, "지각 처리 마감", "이후 입실은 결석", "edge"],
         [guide.normal_checkout_from_time, "정상 퇴실 시작", "종료 10분 전", "ok"],
-        [exit, "수업 종료", "그날 안 퇴실 QR은 정상", "class"],
+        [exit, "수업 종료", "휴식 계산 끝 · 그날 안 퇴실 QR은 정상", "class"],
+        [guide.end_summary_time, "종료 요약", "Slack 출결 특이사항 정리", "watch"],
       ]
     : [];
   return (
@@ -150,10 +155,11 @@ export function DayFlowCard({
           <Spinner />
         </div>
       )}
-      <dl className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
+      <dl className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
         {[
           ["1회 휴식", `${breakLimit}분`],
           ["1일 휴식", guide ? `${guide.daily_break_limit_minutes}분` : "-"],
+          ["소정 훈련", guide ? hoursLabel(guide.training_minutes) : "-"],
         ].map(([k, v]) => (
           <div key={k} className="flex flex-col">
             <dt className="text-caption text-muted-foreground">{k}</dt>
@@ -161,9 +167,6 @@ export function DayFlowCard({
           </div>
         ))}
       </dl>
-      {guide ? (
-        <p className="text-caption text-muted-foreground">소정 훈련 시간 {hoursLabel(guide.training_minutes)}</p>
-      ) : null}
     </section>
   );
 }

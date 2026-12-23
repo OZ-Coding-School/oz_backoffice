@@ -119,3 +119,4 @@
 | 115 | [설정 › 외부 연결 (FA-2)](115_integrations.md) | 완료 (#349) |
 | 116 | [출결 › 실시간 현황 (FA-3)](116_attendance_live.md) | 완료 (#353) |
 | 117 | [출결 › 수강생 출결 상세 (FA-4)](117_attendance_student_detail.md) | 완료 (#356) |
+| 118 | [출결 재설계 FR-1: 출결 설정 화면](118_attendance_fr1_settings.md) | 완료 (#374) |

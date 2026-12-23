@@ -1,17 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "@tanstack/react-router";
-import {
-  Bell,
-  CalendarClock,
-  CalendarOff,
-  CircleCheck,
-  Coffee,
-  Hash,
-  Send,
-  SlidersHorizontal,
-  TriangleAlert,
-} from "lucide-react";
+import { CalendarClock, CalendarOff, CircleCheck, Copy, Coffee, Hash, SlidersHorizontal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Controller, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
@@ -29,7 +19,6 @@ import { HelpTip } from "@/components/ui/help-tip";
 import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
 import { DiscardDialog } from "@/features/admin-org/components/shared";
 import { hasPermissionIn, staffAccessQuery, type StaffAccess } from "@/features/staff/api";
 import { useDebounced } from "@/lib/use-debounced";
@@ -42,13 +31,22 @@ import {
   useCreateChannel,
   useSaveAttendanceSettings,
   useSaveBootcampChannel,
-  useSendTestDm,
   type AttendanceSettings,
   type AttendanceSettingsFields,
 } from "../api";
-import { settingsFields, settingsForm, settingsSchema, timesValid, type SettingsForm } from "../form";
+import {
+  applyCopy,
+  hoursLabel,
+  settingsFields,
+  settingsForm,
+  settingsSchema,
+  timesValid,
+  type SettingsForm,
+} from "../form";
 import { WEEKDAYS, errorMessage } from "../labels";
+import { AlertsCard } from "./alerts-card";
 import { ChangesSheet } from "./changes-sheet";
+import { CopyDialog } from "./copy-dialog";
 import { ChannelPicker } from "./channel-picker";
 import { ClosedDayChips, ClosedDaysAdd } from "./closed-days";
 import { ChangesCard, DayFlowCard, ReadinessCard } from "./summary";
@@ -58,11 +56,9 @@ const FORM_ID = "attendance-settings-form";
 const HELP = {
   classTime: "HRD-Net 기준과 같아요. 시작 10분 뒤까지 정상 입실, 종료 10분 전부터 정상 퇴실이에요.",
   lunch: "점심시간은 휴식·훈련 시간 계산에서 빠져요.",
-  breakLimit: "카메라를 끈 한 번의 시간이 이 시간을 넘으면 '1회 휴식 초과'예요.",
+  breakLimit: "ZEP 퇴장이나 카메라 OFF 한 번이 이 시간을 넘으면 '1회 휴식 초과'예요.",
   dailyBreak: "소정 훈련 시간에 맞춰 규정대로 계산돼요. 지각한 날은 입실 완료 뒤 시간으로 다시 계산해요.",
-  closedDays: "수업 요일이어도 휴강일에는 출결을 기록하거나 알리지 않아요.",
-  staff: "담당 배정에서 정해져요. Slack 멤버 ID가 없는 사람은 알림에서 태그하지 못해요.",
-  testDm: "QR 미스캔 안내 예시를 내 디스코드 DM으로 보내요.",
+  closedDays: "수업 요일이어도 휴강일에는 출결을 조회하거나 알리지 않아요.",
 };
 
 /** 출결 설정 (FA-1, Figma `출결 설정 (FA-1 2차 초안)`, T19·T45·T58·T65·F169) */
@@ -98,7 +94,6 @@ export function SettingsPage({
         settings={data}
         canManage={can("attendance.settings.manage")}
         canManageBootcamp={!!access.data && managesBootcamp(access.data, data.bootcamp_id)}
-        canTestDm={can("attendance.settings.manage")}
         onOpenChanges={() => onChangesOpen(true)}
       />
       <ChangesSheet cohortId={cohortId} title={title} open={changesOpen} onClose={() => onChangesOpen(false)} />
@@ -119,14 +114,12 @@ function SettingsEditor({
   settings,
   canManage,
   canManageBootcamp,
-  canTestDm,
   onOpenChanges,
 }: {
   cohortId: string;
   settings: AttendanceSettings;
   canManage: boolean;
   canManageBootcamp: boolean;
-  canTestDm: boolean;
   onOpenChanges: () => void;
 }) {
   const client = useQueryClient();
@@ -134,6 +127,7 @@ function SettingsEditor({
   const saveBootcamp = useSaveBootcampChannel(cohortId);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<SettingsForm | null>(null);
+  const [copyOpen, setCopyOpen] = useState(false);
   const initial = settingsForm(settings);
   const form = useForm<SettingsForm>({ resolver: zodResolver(settingsSchema), defaultValues: initial });
   const values = useWatch({ control: form.control }) as SettingsForm;
@@ -191,6 +185,14 @@ function SettingsEditor({
       <PageHeader
         icon={SlidersHorizontal}
         title="출결 설정"
+        actions={
+          canManage ? (
+            <Button type="button" variant="outline" onClick={() => setCopyOpen(true)}>
+              <Copy aria-hidden />
+              이전 기수에서 복사
+            </Button>
+          ) : null
+        }
         meta={
           settings.updated_at ? (
             <span className="inline-flex items-center gap-1">
@@ -214,9 +216,21 @@ function SettingsEditor({
         <form id={FORM_ID} aria-label="출결 설정" noValidate onSubmit={(e) => void onSubmit(e)}>
           <fieldset disabled={!canManage} className="flex min-w-0 flex-col gap-6">
             <ScheduleCard form={form} previewError={previewError} />
-            <BreakCard form={form} dailyBreak={guide?.daily_break_limit_minutes} stale={stale} />
+            <BreakCard
+              form={form}
+              dailyBreak={guide?.daily_break_limit_minutes}
+              trainingMinutes={guide?.training_minutes}
+              stale={stale}
+            />
             <ClosedDaysCard form={form} />
-            <AlertsCard form={form} settings={settings} cohortId={cohortId} canTestDm={canTestDm} />
+            <AlertsCard
+              form={form}
+              settings={settings}
+              cohortId={cohortId}
+              guide={guide}
+              canManage={canManage}
+              dirty={dirty}
+            />
             <ChannelsCard
               form={form}
               settings={settings}
@@ -259,6 +273,17 @@ function SettingsEditor({
           const v = confirm;
           setConfirm(null);
           if (v) void persist(v);
+        }}
+      />
+      <CopyDialog
+        cohortId={cohortId}
+        open={copyOpen}
+        onClose={() => setCopyOpen(false)}
+        onApply={(c, label) => {
+          // 폼에만 채우고 저장 막대로 바뀐 것을 확인한 뒤 저장한다
+          form.reset(applyCopy(form.getValues(), c), { keepDefaultValues: true });
+          setCopyOpen(false);
+          toast.success(`${label} 설정을 불러왔어요`, { description: "확인한 뒤 저장해 주세요." });
         }}
       />
       <DiscardDialog blocker={blocker} />
@@ -372,15 +397,26 @@ function ScheduleCard({ form, previewError }: { form: UseFormReturn<SettingsForm
 function BreakCard({
   form,
   dailyBreak,
+  trainingMinutes,
   stale,
 }: {
   form: UseFormReturn<SettingsForm>;
   dailyBreak: number | undefined;
+  trainingMinutes: number | undefined;
   stale: boolean;
 }) {
   return (
-    <SectionCard rows icon={Coffee} title="ZEP·휴식 기준" description="ZEP 입실과 카메라 OFF를 보는 기준이에요.">
-      <Row title="1회 휴식 제한" help={HELP.breakLimit}>
+    <SectionCard
+      rows
+      icon={Coffee}
+      title="ZEP·휴식 기준"
+      description="ZEP 퇴장·카메라 OFF를 휴식으로 보고 훈련 불참을 계산해요."
+    >
+      <Row
+        title="1회 휴식 제한"
+        help={HELP.breakLimit}
+        description="넘으면 Slack [제재 없음]·[경고 처리] · 경고 2회째부터 외출 대상"
+      >
         <Controller
           control={form.control}
           name="breakLimit"
@@ -395,7 +431,15 @@ function BreakCard({
           )}
         />
       </Row>
-      <Row title="1일 휴식 제한" help={HELP.dailyBreak}>
+      <Row
+        title="1일 휴식 제한"
+        help={HELP.dailyBreak}
+        description={
+          trainingMinutes === undefined
+            ? "넘은 휴식은 훈련 불참"
+            : `소정 훈련 ${hoursLabel(trainingMinutes)} × 10분 · 넘은 휴식은 훈련 불참`
+        }
+      >
         <Badge variant="secondary">자동 계산</Badge>
         <span
           aria-label="1일 휴식 제한"
@@ -418,95 +462,13 @@ function ClosedDaysCard({ form }: { form: UseFormReturn<SettingsForm> }) {
           icon={CalendarOff}
           title="휴강일"
           help={HELP.closedDays}
-          description="법정공휴일은 따로 넣지 않아도 돼요."
+          description="HRD 조회·알림을 쉬어요. 법정공휴일은 따로 넣지 않아도 돼요."
           action={<ClosedDaysAdd value={field.value} onChange={field.onChange} />}
         >
           <ClosedDayChips value={field.value} onChange={field.onChange} />
         </SectionCard>
       )}
     />
-  );
-}
-
-function AlertsCard({
-  form,
-  settings,
-  cohortId,
-  canTestDm,
-}: {
-  form: UseFormReturn<SettingsForm>;
-  settings: AttendanceSettings;
-  cohortId: string;
-  canTestDm: boolean;
-}) {
-  const staff = [
-    ...settings.alert_staff.assistants.map((s) => ({ ...s, role: "조교" })),
-    ...settings.alert_staff.managers.map((s) => ({ ...s, role: "매니저" })),
-  ];
-  const toggle = (name: "slackAlerts" | "studentDm", label: string, description: string) => (
-    <Row title={label} description={description}>
-      <Controller
-        control={form.control}
-        name={name}
-        render={({ field }) => <Switch aria-label={label} checked={field.value} onCheckedChange={field.onChange} />}
-      />
-    </Row>
-  );
-  return (
-    <SectionCard rows icon={Bell} title="알림" description="확인이 필요한 출결을 알리는 방법이에요.">
-      {toggle("slackAlerts", "Slack 운영진 알림", "과정 알림 채널 · 즉시 알림 + 매일 08:00 요약")}
-      {toggle("studentDm", "수강생 Discord DM", "수강생 본인에게 정해진 문구로 바로 알려요")}
-      <Row title="알림 담당" help={HELP.staff}>
-        {staff.length ? (
-          <ul aria-label="알림 담당" className="flex max-w-90 flex-wrap justify-end gap-1.5">
-            {staff.map((s) => (
-              <li
-                key={`${s.role}-${s.employee_id}`}
-                title={s.slack_member_id ? undefined : "Slack 멤버 ID가 없어 태그하지 못해요"}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-body-sm",
-                  s.slack_member_id
-                    ? "border-border bg-muted text-foreground"
-                    : "border-destructive/50 bg-destructive/5 text-destructive-text",
-                )}
-              >
-                {s.slack_member_id ? null : <TriangleAlert aria-label="Slack ID 없음" className="size-3.5" />}
-                <span className="text-caption text-muted-foreground">{s.role}</span>
-                {s.name}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <span className="text-body-sm text-muted-foreground">담당 조교·매니저가 없어요</span>
-        )}
-      </Row>
-      {canTestDm ? <TestDmRow cohortId={cohortId} /> : null}
-    </SectionCard>
-  );
-}
-
-function TestDmRow({ cohortId }: { cohortId: string }) {
-  const send = useSendTestDm(cohortId);
-  return (
-    <Row title="시험 DM" help={HELP.testDm}>
-      <Button
-        type="button"
-        variant="outline"
-        disabled={send.isPending}
-        onClick={() =>
-          send.mutate(undefined, {
-            onSuccess: (r) =>
-              r.sent
-                ? toast.success("내 디스코드 DM으로 보냈어요")
-                : toast.info("디스코드 발송이 꺼져 있어 보내지 않았어요"),
-            onError: (e) => toast.error(errorMessage(e instanceof ApiError ? e.code : undefined, "보내지 못했어요.")),
-          })
-        }
-      >
-        <Send aria-hidden />
-        보내기
-      </Button>
-    </Row>
   );
 }
 
