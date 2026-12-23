@@ -3,7 +3,10 @@
 GET /admin/cohorts/{cohort_id}/attendance/students/{student_id}?month=YYYY-MM
     수강생 연결 정보·그달 달력·요약·보는 사람이 할 수 있는 일 (monitor.read)
 GET /admin/cohorts/{cohort_id}/attendance/students/{student_id}/days/{date}
-    고른 날 기준 시각·HRD·ZEP·휴식 합계·하루 흐름 구간·휴식 기록 (monitor.read)
+    고른 날 기준 시각·HRD·ZEP·휴식 합계·하루 흐름 구간·휴식 기록·메모 (monitor.read)
+POST   …/days/{date}/notes              메모 쓰기 (monitor.manage, T90 ⑤⑥)
+PATCH  …/days/{date}/notes/{note_id}    메모 고치기 (작성자 본인)
+DELETE …/days/{date}/notes/{note_id}    메모 지우기 (작성자 본인, 행 삭제)
 
 히스토리·출결 정정은 기존 목록 API에 `student_id`·`from`·`to`를 넘겨 읽는다.
 """
@@ -12,11 +15,12 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, cast
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, status
 from pydantic import BaseModel, Field
 
 from app.contexts.access.application.permissions import PermissionTarget
 from app.contexts.access.presentation.dependencies import PermissionCheckerDep, require_permission
+from app.contexts.attendance.application.day_notes import DayNoteDirectory, DayNoteService
 from app.contexts.attendance.application.live_status import NoClassReason
 from app.contexts.attendance.application.student_detail import (
     BreakEntry,
@@ -26,6 +30,7 @@ from app.contexts.attendance.application.student_detail import (
     StudentDetailDirectory,
     StudentMonthView,
 )
+from app.contexts.attendance.domain.day_note import NOTE_MAX_LENGTH, DayNote
 from app.contexts.attendance.domain.enums import (
     BreakEndReason,
     BreakKind,
@@ -34,21 +39,28 @@ from app.contexts.attendance.domain.enums import (
 )
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.student_detail import SegmentKind
+from app.contexts.attendance.infrastructure.day_notes import TortoiseDayNoteStore
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
 )
 from app.contexts.attendance.infrastructure.student_detail import TortoiseStudentAttendanceStore
 from app.contexts.attendance.presentation.live_router import LiveScheduleResponse
 from app.contexts.attendance.presentation.roster_router import AttendanceRosterEntryResponse
+from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.identity.domain.entities import User
 from app.core.clock import Clock
 from app.core.dependencies import get_clock
+from app.core.uow import UnitOfWork
 from app.shared.errors import BusinessRuleViolation
 
 router = APIRouter(prefix="/admin", tags=["admin-attendance"])
 
 MonitorReader = Annotated[
     User, Depends(require_permission("attendance.monitor.read", cohort_param="cohort_id"))
+]
+
+MonitorManager = Annotated[
+    User, Depends(require_permission("attendance.monitor.manage", cohort_param="cohort_id"))
 ]
 
 
@@ -64,6 +76,21 @@ def get_student_attendance_service(
 
 
 ServiceDep = Annotated[StudentAttendanceService, Depends(get_student_attendance_service)]
+
+
+def get_day_note_service(
+    request: Request, clock: Annotated[Clock, Depends(get_clock)]
+) -> DayNoteService:
+    return DayNoteService(
+        directory=cast("DayNoteDirectory", request.app.state.attendance_cohorts),
+        store=TortoiseDayNoteStore(),
+        audit=cast("AuditRecorder", request.app.state.audit_recorder),
+        clock=clock,
+        uow=UnitOfWork(),
+    )
+
+
+NoteServiceDep = Annotated[DayNoteService, Depends(get_day_note_service)]
 
 
 def _minute(minute: int | None) -> str | None:
@@ -112,6 +139,7 @@ class MonthDayResponse(BaseModel):
     holiday_name: str | None = Field(description="법정공휴일 이름")
     hrd: StudentHrdValuesResponse | None
     pending_warnings: int = Field(description="경고 결정 대기 휴식 수 (1회 휴식 초과)")
+    note_count: int = Field(description="그날 메모 수")
 
     @classmethod
     def of(cls, d: MonthDay) -> "MonthDayResponse":
@@ -122,6 +150,7 @@ class MonthDayResponse(BaseModel):
             holiday_name=d.holiday_name,
             hrd=StudentHrdValuesResponse.of(d.hrd),
             pending_warnings=d.pending_warnings,
+            note_count=d.note_count,
         )
 
 
@@ -210,6 +239,11 @@ class DayBreakResponse(BaseModel):
     warning_decision: WarningDecision | None = Field(
         description="1회 휴식 초과 경고 결정 (대기·제재 없음·경고 처리, 넘지 않았으면 null)"
     )
+    warning_reason: str | None = Field(description="경고 결정 사유 (결정 전이면 null)")
+    decided_by_name: str | None = Field(
+        description="경고 결정한 사람 (자정 자동 제재 없음·결정 전이면 null)"
+    )
+    decided_at: datetime | None = Field(description="경고 결정 시각")
     histories: list[BreakHistoryRefResponse] = Field(description="이 구간을 근거로 한 히스토리")
 
     @classmethod
@@ -225,11 +259,45 @@ class DayBreakResponse(BaseModel):
             overflow_minutes=r.overflow_minutes,
             over_minutes=b.over_minutes,
             warning_decision=r.warning_decision,
+            warning_reason=r.warning_reason,
+            decided_by_name=b.decided_by_name,
+            decided_at=r.decided_at,
             histories=[
                 BreakHistoryRefResponse(id=h.id, type=h.type, occurred_at=h.occurred_at)
                 for h in b.histories
             ],
         )
+
+
+class DayNoteResponse(BaseModel):
+    id: uuid.UUID
+    body: str
+    author_id: uuid.UUID | None = Field(description="작성자 (계정이 지워지면 null)")
+    author_name: str | None
+    created_at: datetime
+    updated_at: datetime
+    mine: bool = Field(description="보는 사람이 쓴 메모 (고치기·지우기 가능)")
+
+    @classmethod
+    def of(
+        cls, note: DayNote, *, viewer_id: uuid.UUID, names: dict[uuid.UUID, str]
+    ) -> "DayNoteResponse":
+        return cls(
+            id=note.id,
+            body=note.body,
+            author_id=note.author_id,
+            author_name=names.get(note.author_id) if note.author_id else None,
+            created_at=note.created_at,
+            updated_at=note.updated_at,
+            mine=note.author_id == viewer_id,
+        )
+
+
+class DayNoteRequest(BaseModel):
+    body: str = Field(
+        max_length=NOTE_MAX_LENGTH * 2,
+        description=f"메모 (앞뒤 공백을 빼고 1~{NOTE_MAX_LENGTH:,}자)",
+    )
 
 
 class StudentAttendanceDayResponse(BaseModel):
@@ -247,9 +315,10 @@ class StudentAttendanceDayResponse(BaseModel):
     break_count: int = Field(description="휴식 횟수")
     segments: list[DaySegmentResponse] = Field(description="하루 흐름 막대 구간")
     breaks: list[DayBreakResponse] = Field(description="휴식 기록 (카메라 OFF·ZEP 퇴실 구간)")
+    notes: list[DayNoteResponse] = Field(description="그날 메모 (쓴 순서)")
 
     @classmethod
-    def of(cls, v: StudentDayView) -> "StudentAttendanceDayResponse":
+    def of(cls, v: StudentDayView, viewer_id: uuid.UUID) -> "StudentAttendanceDayResponse":
         return cls(
             date=v.day,
             class_day=v.no_class_reason is None,
@@ -267,6 +336,7 @@ class StudentAttendanceDayResponse(BaseModel):
                 DaySegmentResponse(kind=s.kind, start=s.start, end=s.end) for s in v.segments
             ],
             breaks=[DayBreakResponse.of(b) for b in v.breaks],
+            notes=[DayNoteResponse.of(n, viewer_id=viewer_id, names=v.user_names) for n in v.notes],
         )
 
 
@@ -299,9 +369,76 @@ async def get_student_month(
     response_model=StudentAttendanceDayResponse,
     summary="수강생 출결 상세 (하루)",
     description="고른 날의 기준 시각, HRD-Net 입실·퇴실, ZEP 입실·수강 준비 완료, 휴식 합계, "
-    "하루 흐름 구간과 휴식 기록.",
+    "하루 흐름 구간, 휴식 기록과 메모.",
 )
 async def get_student_day(
-    cohort_id: uuid.UUID, student_id: uuid.UUID, day: date, _: MonitorReader, service: ServiceDep
+    cohort_id: uuid.UUID,
+    student_id: uuid.UUID,
+    day: date,
+    user: MonitorReader,
+    service: ServiceDep,
 ) -> StudentAttendanceDayResponse:
-    return StudentAttendanceDayResponse.of(await service.day(cohort_id, student_id, day))
+    return StudentAttendanceDayResponse.of(await service.day(cohort_id, student_id, day), user.id)
+
+
+async def _note_response(request: Request, note: DayNote, viewer_id: uuid.UUID) -> DayNoteResponse:
+    directory = cast("StudentDetailDirectory", request.app.state.attendance_cohorts)
+    names = await directory.user_names({note.author_id}) if note.author_id else {}
+    return DayNoteResponse.of(note, viewer_id=viewer_id, names=names)
+
+
+@router.post(
+    "/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}/notes",
+    response_model=DayNoteResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="출결 메모 쓰기",
+    description="수강생의 그날 메모를 남긴다. 한 날짜에 여러 개, 1~1,000자.",
+)
+async def create_day_note(
+    cohort_id: uuid.UUID,
+    student_id: uuid.UUID,
+    day: date,
+    body: DayNoteRequest,
+    user: MonitorManager,
+    notes: NoteServiceDep,
+    request: Request,
+) -> DayNoteResponse:
+    note = await notes.create(cohort_id, student_id, day, body.body, actor_id=user.id)
+    return await _note_response(request, note, user.id)
+
+
+@router.patch(
+    "/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}/notes/{note_id}",
+    response_model=DayNoteResponse,
+    summary="출결 메모 고치기",
+    description="작성자 본인만 고친다 (최고 관리자도 본인 것만).",
+)
+async def update_day_note(
+    cohort_id: uuid.UUID,
+    student_id: uuid.UUID,
+    day: date,
+    note_id: uuid.UUID,
+    body: DayNoteRequest,
+    user: MonitorManager,
+    notes: NoteServiceDep,
+    request: Request,
+) -> DayNoteResponse:
+    note = await notes.update(cohort_id, student_id, day, note_id, body.body, actor_id=user.id)
+    return await _note_response(request, note, user.id)
+
+
+@router.delete(
+    "/cohorts/{cohort_id}/attendance/students/{student_id}/days/{day}/notes/{note_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="출결 메모 지우기",
+    description="작성자 본인만 지운다. 행을 지우고 감사 로그에 남긴다.",
+)
+async def delete_day_note(
+    cohort_id: uuid.UUID,
+    student_id: uuid.UUID,
+    day: date,
+    note_id: uuid.UUID,
+    user: MonitorManager,
+    notes: NoteServiceDep,
+) -> None:
+    await notes.delete(cohort_id, student_id, day, note_id, actor_id=user.id)

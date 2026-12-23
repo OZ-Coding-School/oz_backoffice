@@ -149,3 +149,26 @@ class AttendancePresenceModel(models.Model):
 
     class Meta:
         table = "attendance_presences"
+
+
+class AttendanceDayNoteModel(models.Model):
+    """수강생 × 날짜 메모 (T90 ⑤⑥). 여러 개, 작성자 본인만 고치거나 지운다."""
+
+    id = fields.UUIDField(primary_key=True, default=new_id)
+    cohort: fields.ForeignKeyRelation[Any] = fields.ForeignKeyField(
+        "models.CohortModel", related_name=False, on_delete=fields.RESTRICT
+    )
+    student: fields.ForeignKeyRelation[Any] = fields.ForeignKeyField(
+        "models.StudentModel", related_name=False, on_delete=fields.RESTRICT
+    )
+    attend_date = fields.DateField()  # 한국 날짜
+    body = fields.TextField()  # 1~1,000자 (CHECK)
+    author: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
+        "models.UserModel", related_name=False, null=True, on_delete=fields.SET_NULL
+    )
+    created_at = fields.DatetimeField(auto_now_add=True)
+    updated_at = fields.DatetimeField(auto_now=True)
+
+    class Meta:
+        table = "attendance_day_notes"
+        indexes = (("student", "attend_date"),)
