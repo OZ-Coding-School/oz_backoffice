@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState } from "@/components/error-state";
@@ -13,41 +13,37 @@ import { Spinner } from "@/components/ui/spinner";
 import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
-import { NO_CLASS_REASON, hhmm, minuteLabel } from "../live";
-import {
-  BREAK_END_REASON,
-  HISTORY_TYPE,
-  WARNING_DECISION,
-  barStyle,
-  historyBadge,
-  historyLines,
-  hrdVariant,
-  markStyle,
-  scheduleBars,
-  segmentBars,
-  shiftDay,
-  timelineRange,
-  toMinuteOrNull,
-} from "../student";
+import { NO_CLASS_REASON, hhmm } from "../live";
+import { HISTORY_TYPE, breakNote, historyBadge, historyLines, hrdVariant, shiftDay } from "../student";
 import { dayHistoriesQuery, studentDayQuery, type DayBreak, type History, type StudentDay } from "../student-api";
+import { DayNotes } from "./day-notes";
+import { DayTimeline } from "./day-timeline";
 import { HistorySheet } from "./history-sheet";
+import { WarningSheet } from "./warning-sheet";
 import type { DayTab, StudentSearch } from "./student-page";
 
 const PATH = "/admin/attendance/students/$studentId";
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
 
-/** 고른 날 카드: 기준 시각 · HRD/ZEP/휴식 · 하루 흐름 · 히스토리/휴식 기록 탭 */
+/** 고른 날 카드: 기준 시각 · HRD/ZEP/휴식 · 하루 흐름 · 히스토리/휴식 기록/메모 탭 (T93) */
 export function StudentDayCard({
   cohortId,
   studentId,
   studentName,
   day,
+  today,
+  monthWarnings,
+  canManage,
   search,
 }: {
   cohortId: string;
   studentId: string;
   studentName: string;
   day: string;
+  today: string;
+  monthWarnings: number;
+  /** 경고 결정·메모 쓰기 (`attendance.monitor.manage`) */
+  canManage: boolean;
   search: StudentSearch;
 }) {
   const navigate = useNavigate();
@@ -58,7 +54,7 @@ export function StudentDayCard({
   const tab: DayTab = search.tab ?? "histories";
   const move = (n: number) => {
     const next = shiftDay(day, n);
-    return { ...search, date: next, month: next.slice(0, 7), history: undefined };
+    return { ...search, date: next, month: next.slice(0, 7), history: undefined, break: undefined };
   };
   const wd = WEEKDAY[new Date(`${day}T00:00:00Z`).getUTCDay()];
 
@@ -95,14 +91,20 @@ export function StudentDayCard({
           <DayTimeline day={detail.data} />
         </>
       )}
-      <div className="flex flex-col gap-3">
+      <div className="-mx-6 flex flex-col gap-3 border-t border-border px-6 pt-4">
         <div className="flex items-center gap-3">
-          <div role="tablist" aria-label="그날 기록" className="flex gap-1 border-b border-border">
-            <TabButton active={tab === "histories"} onClick={() => go({ tab: undefined })}>
-              히스토리 {histories.data?.length ?? ""}
+          <div role="tablist" aria-label="그날 기록" className="flex gap-1">
+            <TabButton active={tab === "histories"} onClick={() => go({ tab: undefined, break: undefined })}>
+              히스토리 <Count>{histories.data?.length}</Count>
             </TabButton>
             <TabButton active={tab === "breaks"} onClick={() => go({ tab: "breaks", check: undefined })}>
-              휴식 기록 {detail.data?.breaks.length ?? ""}
+              휴식 기록 <Count>{detail.data?.breaks.length}</Count>
+            </TabButton>
+            <TabButton
+              active={tab === "notes"}
+              onClick={() => go({ tab: "notes", check: undefined, break: undefined })}
+            >
+              메모 <Count>{detail.data?.notes.length}</Count>
             </TabButton>
           </div>
           <span className="flex-1" />
@@ -128,8 +130,21 @@ export function StudentDayCard({
               />
             )}
           </Loaded>
+        ) : tab === "breaks" ? (
+          <Loaded query={detail}>{(d) => <BreakTable day={d} onOpen={(id) => go({ break: id })} />}</Loaded>
         ) : (
-          <Loaded query={detail}>{(d) => <BreakTable breaks={d.breaks} onOpen={(id) => go({ history: id })} />}</Loaded>
+          <Loaded query={detail}>
+            {(d) => (
+              <DayNotes
+                key={d.date}
+                cohortId={cohortId}
+                studentId={studentId}
+                day={d.date}
+                notes={d.notes}
+                canWrite={canManage}
+              />
+            )}
+          </Loaded>
         )}
       </div>
       <HistorySheet
@@ -139,8 +154,22 @@ export function StudentDayCard({
         day={detail.data}
         onClose={() => go({ history: undefined })}
       />
+      <WarningSheet
+        cohortId={cohortId}
+        studentId={studentId}
+        studentName={studentName}
+        brk={detail.data?.breaks.find((b) => b.id === search.break)}
+        today={today}
+        monthWarnings={monthWarnings}
+        canDecide={canManage}
+        onClose={() => go({ break: undefined })}
+      />
     </section>
   );
+}
+
+function Count({ children }: { children: number | undefined }) {
+  return <span className="ml-1 tabular-nums opacity-70">{children ?? ""}</span>;
 }
 
 function Loaded<T>({
@@ -168,8 +197,8 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        "-mb-px border-b-2 px-3 pb-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        active ? "border-primary text-body-strong text-foreground" : "border-transparent text-muted-foreground",
+        "rounded-lg px-3 py-1.5 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active ? "bg-primary/10 text-body-strong text-primary-text" : "text-muted-foreground hover:bg-accent/50",
       )}
     >
       {children}
@@ -205,6 +234,7 @@ function Stat({ label, help, children }: { label: string; help: string; children
 function DayStats({ day }: { day: StudentDay }) {
   const ratio = day.break_limit_minutes ? Math.min(1, day.break_minutes / day.break_limit_minutes) : 0;
   const over = day.break_minutes > day.break_limit_minutes;
+  const overflow = day.breaks.reduce((sum, b) => sum + b.overflow_minutes, 0);
   return (
     <div className="grid grid-cols-3 gap-4">
       <Stat label="HRD-Net" help="HRD-Net에 기록된 출결이에요. 당일 값은 퇴실 전까지 바뀔 수 있어요.">
@@ -230,12 +260,15 @@ function DayStats({ day }: { day: StudentDay }) {
           수강 준비 완료 {day.ready_at ? hhmm(day.ready_at) : "—"}
         </span>
       </Stat>
-      <Stat label="휴식" help="수업 시간 안 카메라 OFF와 휴식으로 처리한 ZEP 퇴실이에요. 점심은 빼요.">
-        <span className="text-body-strong text-foreground">
+      <Stat
+        label="휴식"
+        help="수업 시간 안 ZEP 퇴장·카메라 OFF 시간이에요. 점심은 빼요. 1일 제한을 넘은 휴식은 훈련 불참이에요."
+      >
+        <span className="text-body-strong text-foreground tabular-nums">
           {day.break_minutes}
           <span className="font-normal text-muted-foreground">
             {" "}
-            / {day.break_limit_minutes}분 · {day.break_count}회
+            / {day.break_limit_minutes}분 · {day.break_count}회 · 불참 {overflow}분
           </span>
         </span>
         <span className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -249,146 +282,19 @@ function DayStats({ day }: { day: StudentDay }) {
   );
 }
 
-function DayTimeline({ day }: { day: StudentDay }) {
-  const range = timelineRange(day);
-  // 끝나지 않은 구간은 지금까지 그린다 (화면을 연 시각 기준)
-  const [now] = useState(() => new Date().toISOString());
-  const zep = segmentBars(day.segments, ["ZEP_ONLINE", "ZEP_EXIT"], day, now);
-  // ZEP 퇴실 중에는 카메라도 꺼진 것이라 카메라 줄에는 OFF로 함께 그린다
-  const camera = segmentBars(day.segments, ["CAMERA_ON", "CAMERA_OFF", "ZEP_EXIT"], day, now);
-  const entry = toMinuteOrNull(day.hrd?.entry_time);
-  const exit = toMinuteOrNull(day.hrd?.exit_time);
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-1">
-        <h3 className="text-body-strong text-foreground">하루 흐름</h3>
-        <HelpTip label="하루 흐름">ZEP 접속·카메라는 받은 로그로 그려요. HRD-Net은 입실·퇴실 시각이에요.</HelpTip>
-        <span className="flex-1" />
-        <Legend />
-      </div>
-      <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
-        <TrackLabel>일정</TrackLabel>
-        <Track>
-          {scheduleBars(day).map((b, i) => (
-            <span
-              key={i}
-              className={cn(
-                "absolute inset-y-0 flex items-center truncate border-r border-card px-1 text-caption",
-                b.kind === "class" && "bg-primary/15 text-primary-text",
-                (b.kind === "before" || b.kind === "lunch") && "bg-muted text-muted-foreground",
-                b.kind === "checkout" && "bg-warning/15 text-warning-text",
-              )}
-              style={barStyle(b, range)}
-            >
-              {b.label}
-            </span>
-          ))}
-        </Track>
-        <TrackLabel>ZEP</TrackLabel>
-        <Track
-          label={`ZEP 접속 ${zep.filter((b) => b.kind === "ZEP_ONLINE").length}구간 · ZEP 퇴실 ${zep.filter((b) => b.kind === "ZEP_EXIT").length}구간`}
-        >
-          {zep.map((b, i) => (
-            <span
-              key={i}
-              className={cn("absolute inset-y-1 rounded-sm", b.kind === "ZEP_EXIT" ? "bg-destructive" : "bg-success")}
-              style={barStyle(b, range)}
-            />
-          ))}
-        </Track>
-        <TrackLabel>카메라</TrackLabel>
-        <Track label={`카메라 ${camera.length}구간`}>
-          {camera.map((b, i) => (
-            <span
-              key={i}
-              className={cn(
-                "absolute inset-y-1 rounded-sm",
-                b.kind === "CAMERA_ON" && "bg-primary",
-                (b.kind === "CAMERA_OFF" || b.kind === "ZEP_EXIT") && "bg-warning",
-              )}
-              style={barStyle(b, range)}
-            />
-          ))}
-        </Track>
-        <TrackLabel>HRD-Net</TrackLabel>
-        <Track label={`HRD-Net 입실 ${day.hrd?.entry_time ?? "없음"} 퇴실 ${day.hrd?.exit_time ?? "없음"}`}>
-          {entry !== null ? (
-            <span
-              className="absolute inset-y-1 rounded-sm bg-info/40"
-              style={barStyle({ from: entry, to: exit ?? entry + 1 }, range)}
-            />
-          ) : null}
-          {[entry, exit].map((m, i) =>
-            m === null ? null : (
-              <span
-                key={i}
-                className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-info-text"
-                style={markStyle(m, range)}
-              />
-            ),
-          )}
-        </Track>
-        <span />
-        <div aria-hidden className="relative h-5">
-          {range.hours.map((m) => (
-            <span
-              key={m}
-              className="absolute top-0 -translate-x-1/2 text-caption text-muted-foreground tabular-nums"
-              style={markStyle(m, range)}
-            >
-              {minuteLabel(m).slice(0, 2)}
-            </span>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Legend() {
-  const items = [
-    { label: "접속", className: "bg-success" },
-    { label: "ZEP 퇴실", className: "bg-destructive" },
-    { label: "카메라 ON", className: "bg-primary" },
-    { label: "카메라 OFF", className: "bg-warning" },
-    { label: "HRD 입실~퇴실", className: "bg-info/40" },
-  ];
-  return (
-    <ul aria-label="범례" className="flex flex-wrap gap-3">
-      {items.map((i) => (
-        <li key={i.label} className="flex items-center gap-1 text-caption text-muted-foreground">
-          <span aria-hidden className={cn("size-2.5 rounded-sm", i.className)} />
-          {i.label}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function TrackLabel({ children }: { children: ReactNode }) {
-  return <span className="text-caption text-muted-foreground">{children}</span>;
-}
-
-function Track({ children, label }: { children: ReactNode; label?: string }) {
-  return (
-    <div
-      role={label ? "img" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-      className="relative h-6 overflow-hidden rounded-md border border-border bg-muted/30"
-    >
-      {children}
-    </div>
-  );
-}
-
 const TH = "px-3 py-2 text-left text-caption-strong text-muted-foreground";
 const TD = "px-3 py-2.5 align-middle";
 
-function Table({ head, children }: { head: string[]; children: ReactNode }) {
+/** `widths`: 칸 너비 (마지막 칸은 남은 폭). table-fixed는 첫 줄로 너비를 정하므로 colgroup에 둔다 */
+function Table({ head, widths, children }: { head: string[]; widths: string[]; children: ReactNode }) {
   return (
     <div className="overflow-hidden rounded-xl border border-border">
       <table className="w-full table-fixed border-collapse">
+        <colgroup>
+          {head.map((h, i) => (
+            <col key={h} className={widths[i]} />
+          ))}
+        </colgroup>
         <thead className="bg-muted/50">
           <tr>
             {head.map((h, i) => (
@@ -425,14 +331,14 @@ function RowOpen({ label, onClick, children }: { label: string; onClick: () => v
 function HistoryTable({ items, onOpen }: { items: History[]; onOpen: (id: string) => void }) {
   if (!items.length) return <Empty title="히스토리가 없어요" />;
   return (
-    <Table head={["시각", "유형", "내용", "구분"]}>
+    <Table head={["시각", "유형", "내용", "구분"]} widths={["w-20", "w-44", "", "w-36"]}>
       {items.map((h) => {
         const lines = historyLines(h);
         const badge = historyBadge(h);
         return (
           <tr key={h.id} className="relative transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50">
-            <td className={cn(TD, "w-20 text-body-sm text-foreground tabular-nums")}>{hhmm(h.occurred_at)}</td>
-            <td className={cn(TD, "w-44 text-body-strong text-foreground")}>
+            <td className={cn(TD, "text-body-sm text-foreground tabular-nums")}>{hhmm(h.occurred_at)}</td>
+            <td className={cn(TD, "text-body-strong text-foreground")}>
               <RowOpen label={`${HISTORY_TYPE[h.type]} ${hhmm(h.occurred_at)} 열기`} onClick={() => onOpen(h.id)}>
                 {HISTORY_TYPE[h.type]}
               </RowOpen>
@@ -443,7 +349,7 @@ function HistoryTable({ items, onOpen }: { items: History[]; onOpen: (id: string
                 {lines.sub ? <span className="truncate text-caption text-muted-foreground">{lines.sub}</span> : null}
               </span>
             </td>
-            <td className={cn(TD, "w-36")}>
+            <td className={TD}>
               <Badge variant={badge.variant}>{badge.label}</Badge>
             </td>
           </tr>
@@ -455,49 +361,46 @@ function HistoryTable({ items, onOpen }: { items: History[]; onOpen: (id: string
 
 const BREAK_KIND: Record<DayBreak["kind"], string> = { CAMERA_OFF: "카메라 OFF", ZEP_EXIT: "ZEP 퇴장" };
 
-function breakNote(b: DayBreak): string {
-  const notes: string[] = [];
-  if (b.over_minutes > 0) notes.push(`1회 제한 ${b.over_minutes}분 초과`);
-  if (b.warning_decision) notes.push(WARNING_DECISION[b.warning_decision]);
-  if (b.overflow_minutes > 0) notes.push(`훈련 불참 ${b.overflow_minutes}분`);
-  if (b.end_reason && b.end_reason !== "RETURNED") notes.push(BREAK_END_REASON[b.end_reason]);
-  return notes.join(" · ") || "—";
-}
-
-function BreakTable({ breaks, onOpen }: { breaks: DayBreak[]; onOpen: (historyId: string) => void }) {
-  if (!breaks.length) return <Empty title="휴식 기록이 없어요" />;
+/** 휴식 기록 (T93): 시작 ~ 끝 · 판별 근거 · 휴식 소요 시간 · 특이사항(글). 1회 초과 행은 경고 결정 패널 */
+function BreakTable({ day, onOpen }: { day: StudentDay; onOpen: (breakId: string) => void }) {
+  if (!day.breaks.length) return <Empty title="휴식 기록이 없어요" />;
+  const overflow = day.breaks.reduce((sum, b) => sum + b.overflow_minutes, 0);
   return (
-    <Table head={["시작~끝", "종류", "길이", "특이사항", "관련 히스토리"]}>
-      {breaks.map((b) => (
-        <tr key={b.id}>
-          <td className={cn(TD, "w-32 text-body-sm text-foreground tabular-nums")}>
-            {hhmm(b.started_at)}~{b.ended_at ? hhmm(b.ended_at) : "진행 중"}
-          </td>
-          <td className={cn(TD, "w-28")}>
-            <Badge variant={b.kind === "ZEP_EXIT" ? "destructive" : "warning"}>{BREAK_KIND[b.kind]}</Badge>
-          </td>
-          <td className={cn(TD, "w-20 text-body-sm text-foreground tabular-nums")}>{b.minutes}분</td>
-          <td className={cn(TD, "text-body-sm text-foreground")}>{breakNote(b)}</td>
-          <td className={cn(TD, "w-56")}>
-            <span className="flex flex-wrap gap-1">
-              {b.histories.length ? (
-                b.histories.map((h) => (
-                  <button
-                    key={h.id}
-                    type="button"
-                    onClick={() => onOpen(h.id)}
-                    className="rounded text-caption text-primary-text outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {HISTORY_TYPE[h.type]} {hhmm(h.occurred_at)}
-                  </button>
-                ))
-              ) : (
-                <span className="text-caption text-muted-foreground">—</span>
+    <div className="flex flex-col gap-2">
+      <Table head={["시작 ~ 끝", "판별 근거", "휴식 소요 시간", "특이사항"]} widths={["w-36", "w-32", "w-32", ""]}>
+        {day.breaks.map((b) => {
+          const range = `${hhmm(b.started_at)} ~ ${b.ended_at ? hhmm(b.ended_at) : "진행 중"}`;
+          return (
+            <tr
+              key={b.id}
+              className={cn(
+                "relative",
+                b.warning_decision && "transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50",
               )}
-            </span>
-          </td>
-        </tr>
-      ))}
-    </Table>
+            >
+              <td className={cn(TD, "text-body-sm text-foreground tabular-nums")}>
+                {b.warning_decision ? (
+                  <RowOpen label={`${range} 휴식 경고 결정 열기`} onClick={() => onOpen(b.id)}>
+                    {range}
+                  </RowOpen>
+                ) : (
+                  range
+                )}
+              </td>
+              <td className={cn(TD, "text-body-sm text-foreground")}>{BREAK_KIND[b.kind]}</td>
+              <td className={cn(TD, "text-body-sm text-foreground tabular-nums")}>{b.minutes}분</td>
+              <td className={cn(TD, "text-body-sm text-foreground")}>{breakNote(b)}</td>
+            </tr>
+          );
+        })}
+      </Table>
+      <p className="flex items-center gap-1 px-1 text-caption text-muted-foreground">
+        하루 휴식
+        <span className="text-caption-strong text-foreground tabular-nums">
+          {day.break_minutes} / {day.break_limit_minutes}분
+        </span>
+        · {day.break_count}회 · 불참 {overflow}분 · 점심·수업 외 시간은 빼요
+      </p>
+    </div>
   );
 }

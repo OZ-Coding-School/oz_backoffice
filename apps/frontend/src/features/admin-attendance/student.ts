@@ -4,6 +4,7 @@ import { formatKst } from "@/lib/datetime";
 import { toMinute } from "./live";
 import type {
   BreakEndReason,
+  DayBreak,
   DaySegment,
   History,
   HistoryGroup,
@@ -152,26 +153,29 @@ export interface Bar {
   label?: string;
 }
 
-/** 하루 흐름 막대 범위: 시작 1시간 전 시(時) ~ 종료 다음 시(時) + 1시간 */
-export function timelineRange(day: StudentDay): { from: number; to: number; hours: number[] } {
+/** 하루 흐름 막대 범위: 시작 1시간 전 시(時) ~ 종료 다음 시(時) + 1시간, 눈금은 1시간·30분 */
+export function timelineRange(day: StudentDay): { from: number; to: number; hours: number[]; halves: number[] } {
   const from = Math.max(0, Math.floor(toMinute(day.schedule.start) / 60) * 60 - 60);
   const to = Math.min(1440, Math.ceil(toMinute(day.schedule.end) / 60) * 60 + 60);
   const hours: number[] = [];
-  for (let m = from; m <= to; m += 60) hours.push(m);
-  return { from, to, hours };
+  const halves: number[] = [];
+  for (let m = from; m <= to; m += 60) {
+    hours.push(m);
+    if (m + 30 < to) halves.push(m + 30);
+  }
+  return { from, to, hours, halves };
 }
 
-/** 일정 줄: 수업 전 · 수업 · 점심 · 수업 · 퇴실(정상 퇴실 시작 ~ 종료) */
-export function scheduleBars(day: StudentDay): (Bar & { kind: "before" | "class" | "lunch" | "checkout" })[] {
+/** 일정 줄: 수업 전 · 수업 · 점심 · 수업 · 수업 종료 (T93) */
+export function scheduleBars(day: StudentDay): (Bar & { kind: "before" | "class" | "lunch" | "after" })[] {
   const s = day.schedule;
   const m = (t: string) => toMinute(t);
   return [
     { kind: "before" as const, from: Math.max(0, m(s.start) - 60), to: m(s.start), label: "수업 전" },
     { kind: "class" as const, from: m(s.start), to: m(s.lunch_start), label: "수업" },
     { kind: "lunch" as const, from: m(s.lunch_start), to: m(s.lunch_end), label: "점심" },
-    // 퇴실 QR은 종료 10분 전부터 정상이라 퇴실 구간은 그때부터
-    { kind: "class" as const, from: m(s.lunch_end), to: m(s.normal_checkout_from), label: "수업" },
-    { kind: "checkout" as const, from: m(s.normal_checkout_from), to: m(s.end), label: "퇴실" },
+    { kind: "class" as const, from: m(s.lunch_end), to: m(s.end), label: "수업" },
+    { kind: "after" as const, from: m(s.end), to: Math.min(1440, m(s.end) + 60), label: "수업 종료" },
   ].filter((b) => b.to > b.from);
 }
 
@@ -191,6 +195,39 @@ export function segmentBars(
       to: s.end ? dayMinute(s.end, day.date) : Math.max(open, dayMinute(s.start, day.date)),
     }))
     .filter((b) => b.to > b.from);
+}
+
+/** 휴식 막대: 휴식 전체 + 1일 제한을 넘은 뒤(훈련 불참) 꼬리 (T93) */
+export function breakBars(
+  breaks: DayBreak[],
+  day: StudentDay,
+  now: string,
+): { id: string; kind: DayBreak["kind"]; from: number; to: number; overflowFrom: number | null }[] {
+  const open = formatKst(now, "yyyy-MM-dd") === day.date ? dayMinute(now, day.date) : 1440;
+  return breaks
+    .map((b) => {
+      const from = dayMinute(b.started_at, day.date);
+      const to = b.ended_at ? dayMinute(b.ended_at, day.date) : Math.max(open, from);
+      const overflowFrom = b.overflow_started_at ? dayMinute(b.overflow_started_at, day.date) : null;
+      return { id: b.id, kind: b.kind, from, to, overflowFrom };
+    })
+    .filter((b) => b.to > b.from);
+}
+
+/** 휴식 기록 특이사항 (글만, T93) */
+export function breakNote(b: DayBreak): string {
+  const notes: string[] = [];
+  if (b.warning_decision) {
+    const decision =
+      b.warning_decision === "PENDING"
+        ? "경고 결정 대기"
+        : b.warning_decision === "WARNED"
+          ? `경고 1회 부여(월 누적 ${b.monthly_warning_count ?? 1}회)`
+          : "별도 제재 없음으로 처리됨";
+    notes.push(`1회 휴식 제한 초과 · ${decision}`);
+  }
+  if (b.overflow_minutes > 0) notes.push("1일 휴식 제한 초과");
+  return notes.join(" / ") || "—";
 }
 
 /** 막대 위치 (범위 안 %) */
