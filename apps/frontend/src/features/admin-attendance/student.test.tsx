@@ -184,6 +184,40 @@ function history(extra: Partial<History> = {}): History {
   };
 }
 
+const H3 = "0193d5c0-0000-7000-8000-0000000000a3";
+
+/** 1일 휴식 제한 초과: Slack 보냄(저장된 메시지) · DM 실패(본문 있음) */
+const DAILY = history({
+  id: H3,
+  type: "DAILY_BREAK_OVER",
+  check: null,
+  occurred_at: "2026-12-17T07:42:00Z",
+  interval: null,
+  deliveries: [
+    {
+      kind: "HISTORY_ALERT",
+      notice: "DAILY_BREAK_OVER",
+      status: "SENT",
+      sent_at: "2026-12-17T07:42:10Z",
+      slack: {
+        text: "1일 휴식 제한 초과 알림",
+        blocks: [{ type: "section", text: { type: "mrkdwn", text: "*1일 휴식 제한 초과 알림*  <@U1>" } }],
+        color: "#f59e0b",
+        mention_names: { U1: "김조교" },
+      },
+      dm_content: null,
+    },
+    {
+      kind: "STUDENT_DM",
+      notice: "DAILY_BREAK_OVER",
+      status: "FAILED",
+      sent_at: null,
+      slack: null,
+      dm_content: "**[1일 휴식 제한 초과 안내]**\n이도윤 님, 오늘 휴식 시간을 모두 썼어요.",
+    },
+  ],
+});
+
 const HISTORIES: History[] = [
   history({
     id: H2,
@@ -200,7 +234,14 @@ function mockApi({
   failMonth = false,
   today,
   day = DAY,
-}: { viewer?: StudentMonth["viewer"]; failMonth?: boolean; today?: string; day?: StudentDay } = {}) {
+  histories = HISTORIES,
+}: {
+  viewer?: StudentMonth["viewer"];
+  failMonth?: boolean;
+  today?: string;
+  day?: StudentDay;
+  histories?: History[];
+} = {}) {
   server.use(
     http.get(apiUrl("/api/v1/me/staff-access"), () => HttpResponse.json(ACCESS)),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}"), () =>
@@ -213,12 +254,12 @@ function mockApi({
     ),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/histories"), () =>
       HttpResponse.json({
-        items: [...HISTORIES].reverse(),
+        items: [...histories].reverse(),
         next_cursor: null,
       }),
     ),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/histories/{history_id}"), ({ params }) => {
-      const h = HISTORIES.find((x) => x.id === params.history_id)!;
+      const h = histories.find((x) => x.id === params.history_id)!;
       return HttpResponse.json(h);
     }),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/students/{student_id}"), () =>
@@ -410,12 +451,34 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
     expect(screen.queryByRole("button", { name: "메모 남기기" })).not.toBeInTheDocument();
   });
 
-  it("히스토리 패널은 보기만 한다 (처리 버튼 없음, T82)", async () => {
-    mockApi();
-    renderRoute(`${URL}&history=${H1}`);
+  it("히스토리 표: 유형·내용·알림·확인 필요, 1회 초과 행은 경고 결정 패널 (F172)", async () => {
+    mockApi({ histories: [...HISTORIES, DAILY] });
+    const user = userEvent.setup();
+    renderRoute(URL);
+    const day = await screen.findByRole("region", { name: "고른 날" });
+    const rows = await within(day).findAllByRole("row");
+    expect(rows).toHaveLength(4);
+    expect(rows[2]).toHaveTextContent("결정 대기 · 이번 달 경고 2회");
+    expect(rows[3]).toHaveTextContent("하루 휴식 80분 넘음 · 이때부터 훈련 불참");
+    expect(rows[3]).toHaveTextContent("Slack ✓");
+    expect(rows[3]).toHaveTextContent("DM 실패");
+
+    await user.click(within(day).getByRole("button", { name: "1회 휴식 제한 초과 14:21 열기" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("경고 결정");
+  });
+
+  it("히스토리 패널: 히스토리 정보와 보낸 알림을 Slack·Discord 메시지 모양으로 보여 준다 (T96)", async () => {
+    mockApi({ histories: [...HISTORIES, DAILY] });
+    renderRoute(`${URL}&history=${H3}`);
     const panel = await screen.findByRole("dialog");
-    expect(await within(panel).findByText("휴식 (ZEP 퇴장)")).toBeInTheDocument();
-    expect(within(panel).queryByRole("radio")).not.toBeInTheDocument();
+    expect(await within(panel).findByText("하루 휴식 누계가 80분을 넘은 때")).toBeInTheDocument();
+    const slack = within(panel).getByRole("article", { name: "Slack 1일 휴식 초과" });
+    expect(within(slack).getByText("보냄")).toBeInTheDocument();
+    expect(within(slack).getByText("@김조교")).toBeInTheDocument();
+    const dm = within(panel).getByRole("article", { name: "DM 1일 휴식 초과" });
+    expect(within(dm).getByText("실패")).toBeInTheDocument();
+    expect(within(dm).getByText("[1일 휴식 제한 초과 안내]")).toBeInTheDocument();
+    expect(within(dm).getByText(/수강생의 Discord 연결을 확인해 주세요/)).toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: "처리하기" })).not.toBeInTheDocument();
   });
 

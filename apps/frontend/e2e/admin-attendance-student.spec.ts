@@ -170,3 +170,69 @@ test("출결 > 수강생 출결 상세: 휴식 기록에서 1회 초과 휴식�
   await expect(page.getByText("경고 처리했어요 · 이번 달 2회 · 외출 처리 대상")).toBeVisible();
   expect(decided).toEqual({ decision: "WARNED" });
 });
+
+const DAILY_HISTORY = {
+  id: "h-daily",
+  student_id: "s1",
+  student_name: "이도윤",
+  attend_date: "2026-12-18",
+  type: "DAILY_BREAK_OVER",
+  occurred_at: "2026-12-18T07:42:00Z",
+  message_text: null,
+  warning_order: null,
+  check: null,
+  interval: null,
+  deliveries: [
+    {
+      kind: "HISTORY_ALERT",
+      notice: "DAILY_BREAK_OVER",
+      status: "SENT",
+      sent_at: "2026-12-18T07:42:10Z",
+      slack: {
+        text: "1일 휴식 제한 초과 알림",
+        blocks: [{ type: "section", text: { type: "mrkdwn", text: "*1일 휴식 제한 초과 알림*  <@U1>" } }],
+        color: "#f59e0b",
+        mention_names: { U1: "김조교" },
+      },
+      dm_content: null,
+    },
+    {
+      kind: "STUDENT_DM",
+      notice: "DAILY_BREAK_OVER",
+      status: "SENT",
+      sent_at: "2026-12-18T07:42:12Z",
+      slack: null,
+      dm_content: "**[1일 휴식 제한 초과 안내]**\n이도윤 님, 오늘 휴식 시간을 모두 썼어요.",
+    },
+  ],
+};
+
+test("출결 > 수강생 출결 상세: 히스토리 행을 누르면 보낸 알림을 메시지 모양으로 본다 (FR-3)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/api/v1/auth/refresh", (route) =>
+    route.fulfill({ json: { access_token: "t", expires_at: new Date(Date.now() + 900_000).toISOString() } }),
+  );
+  await page.route("**/api/v1/me", (route) => route.fulfill({ json: ADMIN }));
+  await page.route("**/api/v1/me/staff-access", (route) => route.fulfill({ json: ACCESS }));
+  await page.route("**/api/v1/admin/cohorts/c8/attendance/students/s1?**", (route) => route.fulfill({ json: MONTH }));
+  await page.route("**/api/v1/admin/cohorts/c8/attendance/students/s1/days/2026-12-18", (route) =>
+    route.fulfill({ json: DAY }),
+  );
+  await page.route("**/api/v1/admin/cohorts/c8/attendance/histories?**", (route) =>
+    route.fulfill({ json: { items: [DAILY_HISTORY], next_cursor: null } }),
+  );
+  await page.route("**/api/v1/admin/cohorts/c8/attendance/histories/h-daily", (route) =>
+    route.fulfill({ json: DAILY_HISTORY }),
+  );
+  await page.route("**/api/v1/admin/cohorts/c8/students/s1", (route) =>
+    route.fulfill({ status: 403, json: { error: { code: "forbidden", message: "권한이 없어요" } } }),
+  );
+
+  await page.goto("/admin/attendance/students/s1?cohort=c8&date=2026-12-18");
+  const day = page.getByRole("region", { name: "고른 날" });
+  await expect(day.getByText("Slack ✓")).toBeVisible();
+  await day.getByRole("button", { name: "1일 휴식 제한 초과 16:42 열기" }).click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByRole("article", { name: "Slack 1일 휴식 초과" })).toContainText("@김조교");
+  await expect(panel.getByRole("article", { name: "DM 1일 휴식 초과" })).toContainText("[1일 휴식 제한 초과 안내]");
+});

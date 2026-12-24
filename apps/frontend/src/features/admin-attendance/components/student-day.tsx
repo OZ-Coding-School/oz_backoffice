@@ -14,7 +14,16 @@ import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
 import { NO_CLASS_REASON, hhmm } from "../live";
-import { HISTORY_TYPE, breakNote, historyBadge, historyLines, hrdVariant, shiftDay } from "../student";
+import {
+  HISTORY_TYPE,
+  breakNote,
+  deliveryChip,
+  historyBadge,
+  historyCheck,
+  historyContent,
+  hrdVariant,
+  shiftDay,
+} from "../student";
 import { dayHistoriesQuery, studentDayQuery, type DayBreak, type History, type StudentDay } from "../student-api";
 import { DayNotes } from "./day-notes";
 import { DayTimeline } from "./day-timeline";
@@ -126,7 +135,11 @@ export function StudentDayCard({
             {(items) => (
               <HistoryTable
                 items={search.check === "pending" ? items.filter((h) => h.check !== null) : items}
-                onOpen={(id) => go({ history: id })}
+                day={detail.data}
+                monthWarnings={monthWarnings}
+                onOpen={(h) =>
+                  h.type === "BREAK_OVER_LIMIT" && h.interval ? go({ break: h.interval.id }) : go({ history: h.id })
+                }
               />
             )}
           </Loaded>
@@ -328,34 +341,99 @@ function RowOpen({ label, onClick, children }: { label: string; onClick: () => v
   );
 }
 
-function HistoryTable({ items, onOpen }: { items: History[]; onOpen: (id: string) => void }) {
+/**
+ * 히스토리 표 (F172): 시각 · 유형(색 배지) · 내용 · 알림 · 확인 필요, 그날 이른 시각 먼저.
+ * 행을 누르면 1회 휴식 제한 초과는 경고 결정 패널, 그 밖은 히스토리 패널.
+ */
+function HistoryTable({
+  items,
+  day,
+  monthWarnings,
+  onOpen,
+}: {
+  items: History[];
+  day: StudentDay | undefined;
+  monthWarnings: number;
+  onOpen: (h: History) => void;
+}) {
   if (!items.length) return <Empty title="히스토리가 없어요" />;
   return (
-    <Table head={["시각", "유형", "내용", "구분"]} widths={["w-20", "w-44", "", "w-36"]}>
-      {items.map((h) => {
-        const lines = historyLines(h);
-        const badge = historyBadge(h);
-        return (
-          <tr key={h.id} className="relative transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50">
-            <td className={cn(TD, "text-body-sm text-foreground tabular-nums")}>{hhmm(h.occurred_at)}</td>
-            <td className={cn(TD, "text-body-strong text-foreground")}>
-              <RowOpen label={`${HISTORY_TYPE[h.type]} ${hhmm(h.occurred_at)} 열기`} onClick={() => onOpen(h.id)}>
-                {HISTORY_TYPE[h.type]}
-              </RowOpen>
-            </td>
-            <td className={TD}>
-              <span className="flex flex-col gap-0.5">
-                <span className="truncate text-body-sm text-foreground">{lines.main}</span>
-                {lines.sub ? <span className="truncate text-caption text-muted-foreground">{lines.sub}</span> : null}
-              </span>
-            </td>
-            <td className={TD}>
-              <Badge variant={badge.variant}>{badge.label}</Badge>
-            </td>
-          </tr>
-        );
-      })}
-    </Table>
+    <div className="flex flex-col gap-2">
+      <Table head={["시각", "유형", "내용", "알림", "확인 필요"]} widths={["w-20", "w-48", "", "w-40", "w-36"]}>
+        {items.map((h) => {
+          const badge = historyBadge(h);
+          const content = historyContent(h, {
+            brk: day?.breaks.find((b) => b.id === h.interval?.id),
+            limit: day?.break_limit_minutes,
+            monthWarnings,
+          });
+          const check = historyCheck(h);
+          return (
+            <tr
+              key={h.id}
+              className={cn(
+                "relative transition-colors hover:bg-sidebar-accent dark:hover:bg-muted/50",
+                check?.pending && "bg-warning-subtle",
+              )}
+            >
+              <td className={cn(TD, "text-body-sm text-foreground tabular-nums")}>{hhmm(h.occurred_at)}</td>
+              <td className={TD}>
+                <RowOpen label={`${HISTORY_TYPE[h.type]} ${hhmm(h.occurred_at)} 열기`} onClick={() => onOpen(h)}>
+                  <Badge variant={badge.variant}>{badge.label}</Badge>
+                </RowOpen>
+              </td>
+              <td className={cn(TD, "truncate text-body-sm text-foreground")}>
+                {content.main ? (
+                  <>
+                    {content.lead ? <span className="mr-1.5 text-muted-foreground">{content.lead}</span> : null}
+                    <span className="font-semibold">{content.main}</span>
+                    {content.rest ? <span className="text-muted-foreground"> · {content.rest}</span> : null}
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                )}
+              </td>
+              <td className={TD}>
+                {h.deliveries.length ? (
+                  <span className="flex flex-wrap gap-1">
+                    {h.deliveries.map((d, i) => {
+                      const chip = deliveryChip(d);
+                      return (
+                        <span
+                          key={i}
+                          className={cn(
+                            "rounded-md border px-1.5 text-caption-strong whitespace-nowrap",
+                            chip.tone === "failed"
+                              ? "border-destructive/40 bg-destructive-subtle text-destructive-text"
+                              : chip.tone === "ok"
+                                ? "border-border bg-card text-foreground"
+                                : "border-border bg-muted text-muted-foreground",
+                          )}
+                        >
+                          {chip.label}
+                        </span>
+                      );
+                    })}
+                  </span>
+                ) : (
+                  <span className="text-body-sm text-muted-foreground">—</span>
+                )}
+              </td>
+              <td className={TD}>
+                {check ? (
+                  <Badge variant={check.pending ? "warning" : "secondary"}>{check.label}</Badge>
+                ) : (
+                  <span className="text-body-sm text-muted-foreground">—</span>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </Table>
+      <p className="px-1 text-caption text-muted-foreground">
+        행을 누르면 오른쪽 패널에 근거·알림 문구가 열려요. 1회 휴식 제한 초과는 경고 결정 패널로 열려요.
+      </p>
+    </div>
   );
 }
 
