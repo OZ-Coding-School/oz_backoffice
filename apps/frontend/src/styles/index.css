@@ -52,6 +52,11 @@
   --info: #2563eb;
   --info-subtle: #eff6ff;
   --info-text: #2563eb;
+  /* 출결 히스토리 유형 색 (F172: HRD 퇴실 완료 연두 · ZEP 입실 완료 청록) */
+  --lime: #65a30d;
+  --lime-text: #4d7c0f;
+  --teal: #0d9488;
+  --teal-text: #0f766e;
 
   --sidebar: #fafafa;
   --sidebar-foreground: #3f3f46;
@@ -117,6 +122,10 @@
   --info: #3b82f6;
   --info-subtle: #1f2a3d;
   --info-text: #60a5fa;
+  --lime: #84cc16;
+  --lime-text: #a3e635;
+  --teal: #14b8a6;
+  --teal-text: #2dd4bf;
 
   --sidebar: #27272a;
   --sidebar-foreground: #d4d4d8;
@@ -187,6 +196,10 @@
   --color-info: var(--info);
   --color-info-subtle: var(--info-subtle);
   --color-info-text: var(--info-text);
+  --color-lime: var(--lime);
+  --color-lime-text: var(--lime-text);
+  --color-teal: var(--teal);
+  --color-teal-text: var(--teal-text);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
