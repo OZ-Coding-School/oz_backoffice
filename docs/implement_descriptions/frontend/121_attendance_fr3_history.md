@@ -1,7 +1,7 @@
 # 121. 출결 재설계 FR-3: 수강생 출결 상세 히스토리 표·패널
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 관련 PR: #382
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7 R-6 순서 4
 - 이전 기록: [120 FR-2b 수강생 출결 상세 화면](120_attendance_fr2b_student.md), 백엔드 [228 R-6c 보낸 알림 문구](../backend/228_attendance_redesign_r6c_delivery_content.md)
 
