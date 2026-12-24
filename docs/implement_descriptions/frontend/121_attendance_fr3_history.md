@@ -1,6 +1,6 @@
 # 121. 출결 재설계 FR-3: 수강생 출결 상세 히스토리 표·패널
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #382
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7 R-6 순서 4
 - 이전 기록: [120 FR-2b 수강생 출결 상세 화면](120_attendance_fr2b_student.md), 백엔드 [228 R-6c 보낸 알림 문구](../backend/228_attendance_redesign_r6c_delivery_content.md)
@@ -58,6 +58,7 @@ R-6a·R-6b로 히스토리를 10가지 유형으로 다시 정리했고, R-6c로
   - 출결 상세 테스트: 표의 내용·알림·확인 필요, 1회 초과 행 → 경고 결정 패널, 히스토리 패널의 Slack·DM 메시지와 실패 안내.
 - E2E `admin-attendance-student.spec.ts`에 히스토리 행 → 보낸 알림 메시지 모양을 추가했다(2개 통과).
 - 개발 서버(1440, 라이트·다크)에서 실제 백엔드 응답으로 표와 패널을 확인했다.
+- CI(#382) 통과, 사용자 화면 확인 후 병합.
 
 ## 확인용 목데이터 (개발 DB)
 
