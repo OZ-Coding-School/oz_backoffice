@@ -1,7 +1,7 @@
 # 228. 출결 재설계 R-6c: 히스토리 단건 응답에 보낸 알림 문구
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 관련 PR: #381
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7 R-6
 - 이전 기록: [227 출결 재설계 R-6b: 히스토리 유형 10가지·알림·확인 필요](227_attendance_redesign_r6b_history_types.md)
 
