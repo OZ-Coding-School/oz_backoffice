@@ -77,10 +77,9 @@ function hm(at: string): string {
   return formatKst(at, "HH:mm");
 }
 
-/** 히스토리 내용 한 줄 (F172): `lead`(흐린 앞말) · `main`(굵게) · `rest`(덧붙임). 내용이 없으면 main이 null */
+/** 히스토리 내용 한 줄 (F172): `main`(굵게) · `rest`(덧붙임) */
 export interface HistoryContent {
-  lead: string | null;
-  main: string | null;
+  main: string;
   rest: string | null;
 }
 
@@ -111,16 +110,15 @@ export function historyContent(
   const join = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ") || null;
   switch (h.type) {
     case "HRD_ENTERED":
-      return { lead: "HRD-Net", main: `입실 ${hm(h.occurred_at)}`, rest: null };
+      return { main: `HRD-Net 입실 ${hm(h.occurred_at)}`, rest: null };
     case "HRD_EXITED":
-      return { lead: "HRD-Net", main: `퇴실 ${hm(h.occurred_at)}`, rest: null };
+      return { main: `HRD-Net 퇴실 ${hm(h.occurred_at)}`, rest: null };
     case "ZEP_ENTERED":
-      return { lead: null, main: null, rest: null };
+      return { main: "오늘 ZEP 최초 입실", rest: null };
     case "READY":
-      return { lead: null, main: "ZEP 접속 + 카메라 ON", rest: null };
+      return { main: "오늘 ZEP 최초 입실 후 카메라 켜기 완료", rest: null };
     case "BREAK_START":
       return {
-        lead: null,
         main: i?.kind === "ZEP_EXIT" ? "ZEP 중도퇴실로 인한 휴식 시작" : "ZEP 카메라 꺼짐으로 인한 휴식 시작",
         rest: null,
       };
@@ -131,7 +129,6 @@ export function historyContent(
           ? END_CAUSE[i.end_reason]
           : null;
       return {
-        lead: null,
         main: by ? `${by}${ro(by)} 인한 휴식 종료` : HISTORY_TYPE[h.type],
         rest: i ? join([`${i.minutes}분`, i.overflow_minutes > 0 && `불참 ${i.overflow_minutes}분`]) : null,
       };
@@ -140,13 +137,11 @@ export function historyContent(
       const d = i?.warning_decision;
       if (d === "NO_SANCTION")
         return {
-          lead: null,
           main: "제재 없음",
           rest: join([ctx.brk?.warning_reason && `"${ctx.brk.warning_reason}"`, ctx.brk?.decided_by_name]),
         };
       if (d === "WARNED")
         return {
-          lead: null,
           main: "경고 처리",
           rest: join([
             h.warning_order ? `그달 ${h.warning_order}번째 경고` : null,
@@ -155,21 +150,19 @@ export function historyContent(
           ]),
         };
       return {
-        lead: null,
         main: "결정 대기",
         rest: ctx.monthWarnings !== undefined ? `이번 달 경고 ${ctx.monthWarnings}회` : null,
       };
     }
     case "DAILY_BREAK_OVER":
       return {
-        lead: null,
         main: ctx.limit !== undefined ? `하루 휴식 ${ctx.limit}분 넘음` : "하루 휴식 제한 넘음",
         rest: "이때부터 훈련 불참",
       };
     case "ABSENCE_TARGET":
-      return { lead: null, main: "결석 처리 대상", rest: "훈련 불참이 소정 시간 절반 이상" };
+      return { main: "결석 처리 대상", rest: "훈련 불참이 소정 시간 절반 이상" };
     case "NO_CHECKOUT":
-      return { lead: null, main: "HRD-Net 퇴실 기록 없음", rest: null };
+      return { main: "HRD-Net 퇴실 기록 없음", rest: null };
   }
 }
 

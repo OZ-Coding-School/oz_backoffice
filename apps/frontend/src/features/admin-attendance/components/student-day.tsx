@@ -383,15 +383,8 @@ function HistoryTable({
                 </RowOpen>
               </td>
               <td className={cn(TD, "truncate text-body-sm text-foreground")}>
-                {content.main ? (
-                  <>
-                    {content.lead ? <span className="mr-1.5 text-muted-foreground">{content.lead}</span> : null}
-                    <span className="font-semibold">{content.main}</span>
-                    {content.rest ? <span className="text-muted-foreground"> · {content.rest}</span> : null}
-                  </>
-                ) : (
-                  <span className="text-muted-foreground">—</span>
-                )}
+                <span className="font-semibold">{content.main}</span>
+                {content.rest ? <span className="text-muted-foreground"> · {content.rest}</span> : null}
               </td>
               <td className={TD}>
                 {h.deliveries.length ? (

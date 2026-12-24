@@ -537,7 +537,6 @@ describe("히스토리 내용 문구 (F172 피드백)", () => {
       "ZEP 카메라 꺼짐으로 인한 휴식 시작",
     );
     expect(historyContent({ ...base, type: "BREAK_END" })).toEqual({
-      lead: null,
       main: "ZEP 재입실로 인한 휴식 종료",
       rest: "30분",
     });
@@ -547,7 +546,7 @@ describe("히스토리 내용 문구 (F172 피드백)", () => {
         type: "BREAK_END",
         interval: { ...iv, returned_by: "CAMERA_ON", overflow_minutes: 5 },
       }),
-    ).toEqual({ lead: null, main: "ZEP 카메라 켜짐으로 인한 휴식 종료", rest: "30분 · 불참 5분" });
+    ).toEqual({ main: "ZEP 카메라 켜짐으로 인한 휴식 종료", rest: "30분 · 불참 5분" });
     expect(
       historyContent({
         ...base,
@@ -555,5 +554,18 @@ describe("히스토리 내용 문구 (F172 피드백)", () => {
         interval: { ...iv, returned_by: null, end_reason: "CLASS_END" },
       }).main,
     ).toBe("수업 종료로 인한 휴식 종료");
+  });
+
+  it("ZEP·HRD 문구는 앞말 없이 한 덩어리 (F172 피드백)", () => {
+    expect(historyContent({ ...base, type: "ZEP_ENTERED", interval: null }).main).toBe("오늘 ZEP 최초 입실");
+    expect(historyContent({ ...base, type: "READY", interval: null }).main).toBe(
+      "오늘 ZEP 최초 입실 후 카메라 켜기 완료",
+    );
+    expect(
+      historyContent({ ...base, type: "HRD_ENTERED", occurred_at: "2026-12-17T00:56:00Z", interval: null }),
+    ).toEqual({
+      main: "HRD-Net 입실 09:56",
+      rest: null,
+    });
   });
 });
