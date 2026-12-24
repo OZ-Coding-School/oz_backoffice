@@ -8,7 +8,7 @@ import { apiUrl, errorBody } from "@/mocks/api";
 import { server } from "@/mocks/node";
 import { renderRoute } from "@/test/render";
 
-import { calendarWeeks, monthOf, shiftDay, shiftMonth } from "./student";
+import { calendarWeeks, historyContent, monthOf, shiftDay, shiftMonth } from "./student";
 import type { History, MonthDay, StudentDay, StudentMonth } from "./student-api";
 
 const ADMIN = makeMe({ name: "김운영", account_type: "STAFF", is_super_admin: false });
@@ -501,5 +501,59 @@ describe("수강생 출결 상세 도우미", () => {
     expect(weeks[0]?.slice(0, 2)).toEqual([null, null]);
     expect(weeks[0]?.[2]?.date).toBe("2026-12-01");
     expect(weeks.every((w) => w.length === 7)).toBe(true);
+  });
+});
+
+describe("히스토리 내용 문구 (F172 피드백)", () => {
+  const base: History = {
+    id: "h",
+    student_id: "s",
+    student_name: "이도윤",
+    attend_date: "2026-12-17",
+    type: "BREAK_START",
+    occurred_at: "2026-12-17T05:00:00Z",
+    message_text: null,
+    warning_order: null,
+    check: null,
+    deliveries: [],
+    interval: {
+      id: "b1",
+      kind: "ZEP_EXIT",
+      started_at: "2026-12-17T05:00:00Z",
+      ended_at: "2026-12-17T05:30:00Z",
+      end_reason: "RETURNED",
+      returned_by: "ZEP_REENTRY",
+      minutes: 30,
+      overflow_minutes: 0,
+      over_limit_at: null,
+      warning_decision: null,
+    },
+  };
+  const iv = base.interval!;
+
+  it("휴식 시작·종료는 원인으로 인한 문구", () => {
+    expect(historyContent(base).main).toBe("ZEP 중도퇴실로 인한 휴식 시작");
+    expect(historyContent({ ...base, interval: { ...iv, kind: "CAMERA_OFF" } }).main).toBe(
+      "ZEP 카메라 꺼짐으로 인한 휴식 시작",
+    );
+    expect(historyContent({ ...base, type: "BREAK_END" })).toEqual({
+      lead: null,
+      main: "ZEP 재입실로 인한 휴식 종료",
+      rest: "30분",
+    });
+    expect(
+      historyContent({
+        ...base,
+        type: "BREAK_END",
+        interval: { ...iv, returned_by: "CAMERA_ON", overflow_minutes: 5 },
+      }),
+    ).toEqual({ lead: null, main: "ZEP 카메라 켜짐으로 인한 휴식 종료", rest: "30분 · 불참 5분" });
+    expect(
+      historyContent({
+        ...base,
+        type: "BREAK_END",
+        interval: { ...iv, returned_by: null, end_reason: "CLASS_END" },
+      }).main,
+    ).toBe("수업 종료로 인한 휴식 종료");
   });
 });

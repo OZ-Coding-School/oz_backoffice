@@ -84,10 +84,20 @@ export interface HistoryContent {
   rest: string | null;
 }
 
-const RETURN_LABEL: Record<NonNullable<NonNullable<History["interval"]>["returned_by"]>, string> = {
-  CAMERA_ON: "카메라 ON",
+/** 휴식 종료 원인 ("…으로 인한 휴식 종료", F172 피드백) */
+const RETURN_CAUSE: Record<NonNullable<NonNullable<History["interval"]>["returned_by"]>, string> = {
+  CAMERA_ON: "ZEP 카메라 켜짐",
   ZEP_REENTRY: "ZEP 재입실",
 };
+/** 조사 '으로/로': 받침이 없거나 ㄹ 받침이면 '로' */
+function ro(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return "로";
+  const jong = code % 28;
+  return jong === 0 || jong === 8 ? "로" : "으로";
+}
+
+const END_CAUSE: Record<"CLASS_END" | "EXCLUDED", string> = { CLASS_END: "수업 종료", EXCLUDED: "감시 제외" };
 
 /**
  * 히스토리 내용: 휴식 근거·1회 초과 조치(사유·결정한 사람·그달 2번째 경고부터 외출 처리 대상)·HRD 시각.
@@ -109,16 +119,20 @@ export function historyContent(
     case "READY":
       return { lead: null, main: "ZEP 접속 + 카메라 ON", rest: null };
     case "BREAK_START":
-      return { lead: "근거", main: i?.kind === "ZEP_EXIT" ? "ZEP 중도퇴실" : "카메라 OFF", rest: null };
+      return {
+        lead: null,
+        main: i?.kind === "ZEP_EXIT" ? "ZEP 중도퇴실로 인한 휴식 시작" : "ZEP 카메라 꺼짐으로 인한 휴식 시작",
+        rest: null,
+      };
     case "BREAK_END": {
       const by = i?.returned_by
-        ? RETURN_LABEL[i.returned_by]
-        : i?.end_reason
-          ? BREAK_END_REASON[i.end_reason]
-          : HISTORY_TYPE[h.type];
+        ? RETURN_CAUSE[i.returned_by]
+        : i?.end_reason && i.end_reason !== "RETURNED"
+          ? END_CAUSE[i.end_reason]
+          : null;
       return {
-        lead: "근거",
-        main: by,
+        lead: null,
+        main: by ? `${by}${ro(by)} 인한 휴식 종료` : HISTORY_TYPE[h.type],
         rest: i ? join([`${i.minutes}분`, i.overflow_minutes > 0 && `불참 ${i.overflow_minutes}분`]) : null,
       };
     }
