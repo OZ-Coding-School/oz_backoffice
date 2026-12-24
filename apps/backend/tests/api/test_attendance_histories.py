@@ -257,7 +257,7 @@ async def test_check_warning_order_and_deliveries(
         student_id=kim.id,
         channel=DeliveryChannel.DISCORD,
         delivery_revision=1,
-        message={"notice": "BREAK_OVER_LIMIT"},
+        message={"notice": "BREAK_OVER_LIMIT", "content": "## [안내]\n본문"},
         status=DeliveryStatus.SENT,
         due_at=kst(10, 50),
         transitions=[
@@ -265,16 +265,52 @@ async def test_check_warning_order_and_deliveries(
             {"at": kst(10, 51).isoformat(), "status": "SENT"},
         ],
     )
+    slack = {
+        "text": "1회 휴식 제한 초과 알림",
+        "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": "⚠️ <@U1>"}}],
+        "color": "#F59E0B",
+        "mention_names": {"U1": "김조교"},
+    }
+    await AttendanceDeliveryModel.create(
+        id="alert-1",
+        cohort_id=cohort.id,
+        kind=DeliveryKind.HISTORY_ALERT,
+        history_id=over.id,
+        channel=DeliveryChannel.SLACK,
+        delivery_revision=1,
+        message={"notice": "BREAK_OVER_LIMIT", "slack": slack},
+        status=DeliveryStatus.SENT,
+        due_at=kst(10, 51),
+        transitions=[{"at": kst(10, 52).isoformat(), "status": "SENT"}],
+    )
     res = await client.get(url(cohort, over.id), headers=admin)
     body = res.json()
     assert (body["check"], body["warning_order"]) == ("WARNING_DECISION", 2)
+    # 단건 조회는 보낸 문구까지 (T96)
     assert body["deliveries"] == [
         {
             "kind": "STUDENT_DM",
             "notice": "BREAK_OVER_LIMIT",
             "status": "SENT",
             "sent_at": "2026-12-10T01:51:00Z",
-        }
+            "slack": None,
+            "dm_content": "## [안내]\n본문",
+        },
+        {
+            "kind": "HISTORY_ALERT",
+            "notice": "BREAK_OVER_LIMIT",
+            "status": "SENT",
+            "sent_at": "2026-12-10T01:52:00Z",
+            "slack": slack,
+            "dm_content": None,
+        },
+    ]
+    # 목록은 문구 없이 종류·상태·시각만
+    listed_over = await client.get(url(cohort), params={"type": "BREAK_OVER_LIMIT"}, headers=admin)
+    (over_item,) = listed_over.json()["items"]
+    assert [(d["kind"], d["slack"], d["dm_content"]) for d in over_item["deliveries"]] == [
+        ("STUDENT_DM", None, None),
+        ("HISTORY_ALERT", None, None),
     ]
     absence = await AttendanceHistoryModel.create(
         cohort_id=cohort.id,

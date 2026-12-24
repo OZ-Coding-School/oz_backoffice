@@ -219,6 +219,11 @@ async def test_sends_to_bootcamp_channel_with_assistant_tags_and_link() -> None:
         (job.id, SendOutcome(DeliveryStatus.SENT), "C-ALERT", "1765.1")
     ]
     assert world.histories.asked == []  # 경고 수는 1회 초과 알림만 센다
+    # 보낸 메시지와 태그 이름을 발송 행에 그대로 남긴다 (T96)
+    ((stored_id, stored),) = world.deliveries.slack_contents
+    assert stored_id == job.id
+    assert (stored.text, stored.blocks, stored.color) == (text, blocks, PENDING_COLOR)
+    assert stored.mention_names == {"U1": "조교", "U9": "매니저"}
 
 
 async def test_absence_target_tags_managers_too() -> None:
@@ -321,6 +326,7 @@ async def test_failures_are_classified() -> None:
         SendOutcome(DeliveryStatus.FAILED, "ratelimited"),
     ]
     assert summary.results == {"PENDING": 1, "UNCERTAIN": 1, "FAILED": 2}
+    assert len(world.deliveries.slack_contents) == 4  # 보내려던 메시지도 남긴다
 
 
 async def test_updates_redraw_current_state() -> None:
@@ -344,6 +350,8 @@ async def test_updates_redraw_current_state() -> None:
     assert blocks[0]["text"]["text"].startswith("⚠️ *1일 휴식 제한 초과 알림*")
     assert world.poster.colors == [PENDING_COLOR]
     assert world.deliveries.update_results == [("d1", None, None)]
+    ((_, stored),) = world.deliveries.slack_contents
+    assert stored.blocks == blocks
 
 
 async def test_update_failure_retries_then_gives_up() -> None:
@@ -361,6 +369,7 @@ async def test_update_failure_retries_then_gives_up() -> None:
         ("d1", "message_not_found", NOW + RETRY_AFTER),
         ("d1", "message_not_found", None),
     ]
+    assert world.deliveries.slack_contents == []  # 못 고쳤으면 예전 메시지를 둔다
 
 
 async def test_decided_over_limit_is_drawn_done_with_decider() -> None:
@@ -396,6 +405,8 @@ async def test_decided_over_limit_is_drawn_done_with_decider() -> None:
     assert lines[0].startswith("✅ *1회 휴식 제한 초과 알림*")
     assert lines[-2:] == ["• 처리: 경고 처리", "• 처리일시: 12.10 14:00 (<@U7>)"]
     assert world.poster.colors == [DONE_COLOR]
+    ((_, stored),) = world.deliveries.slack_contents
+    assert stored.mention_names["U7"] == "김조교"  # 처리자 태그 이름도
 
 
 # ---------------------------------------------------------------- 기수 × 날짜 요약 (R-4, T89)

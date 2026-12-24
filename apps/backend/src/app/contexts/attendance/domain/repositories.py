@@ -14,7 +14,11 @@ from app.contexts.attendance.domain.delivery import (
     UpdateJob,
 )
 from app.contexts.attendance.domain.enums import HistoryType, WarningDecision
-from app.contexts.attendance.domain.history_record import HistoryQuery, HistoryRecord
+from app.contexts.attendance.domain.history_record import (
+    HistoryQuery,
+    HistoryRecord,
+    SlackContent,
+)
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.settings import AttendanceSettings
@@ -153,8 +157,9 @@ class DeliveryStore(Protocol):
         channel_id: str | None,
         ts: str | None,
         now: datetime,
+        content: SlackContent | None = None,
     ) -> None:
-        """결과 기록 (상태·오류·다음 시각·보낸 메시지·상태 이력)."""
+        """결과 기록 (상태·오류·다음 시각·메시지 위치·상태 이력·보낸 Slack 메시지 `content`)."""
         ...
 
     async def request_updates(self, history_ids: Sequence[uuid.UUID], now: datetime) -> None:
@@ -166,9 +171,17 @@ class DeliveryStore(Protocol):
         ...
 
     async def finish_update(
-        self, job: UpdateJob, *, error: str | None, retry_at: datetime | None
+        self,
+        job: UpdateJob,
+        *,
+        error: str | None,
+        retry_at: datetime | None,
+        content: SlackContent | None = None,
     ) -> None:
-        """성공이면 예약을 지우고, 실패면 다음 시각(없으면 포기). 그사이 새 예약이 있으면 둔다."""
+        """성공이면 예약을 지우고 고친 메시지(`content`)를 저장한다. 실패면 다음 시각(없으면 포기).
+
+        그사이 새 예약이 있으면 둔다.
+        """
         ...
 
 

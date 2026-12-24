@@ -9,7 +9,7 @@ GET  /admin/cohorts/{cohort_id}/attendance/histories/{history_id}       단건 (
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, cast
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
@@ -90,15 +90,48 @@ class HistoryIntervalResponse(BaseModel):
         )
 
 
+class SlackContentResponse(BaseModel):
+    text: str = Field(description="알림 대체 글")
+    blocks: list[dict[str, Any]] = Field(description="Slack 블록 (section·actions·context)")
+    color: str | None = Field(description="왼쪽 색 띠 (#RRGGBB)")
+    mention_names: dict[str, str] = Field(
+        description="블록의 `<@멤버 ID>` 태그 → 직원 이름 (보낸 때 기준)"
+    )
+
+
 class HistoryDeliveryResponse(BaseModel):
     kind: DeliveryKind = Field(description="HISTORY_ALERT Slack 알림 · STUDENT_DM 수강생 DM")
     notice: str | None = Field(description="알림 종류 (Slack 알림·DM 종류 값)")
     status: DeliveryStatus
     sent_at: datetime | None = Field(description="보낸 시각 (보내지 않았으면 null)")
+    slack: SlackContentResponse | None = Field(
+        default=None,
+        description="보낸 Slack 메시지 (단건 조회만, 마지막으로 보내거나 고친 모양)",
+    )
+    dm_content: str | None = Field(
+        default=None, description="보낸 DM 본문 (단건 조회만, Discord 마크다운)"
+    )
 
     @classmethod
     def of(cls, d: HistoryDelivery) -> "HistoryDeliveryResponse":
-        return cls(kind=d.kind, notice=d.notice, status=d.status, sent_at=d.sent_at)
+        slack = (
+            SlackContentResponse(
+                text=d.slack.text,
+                blocks=d.slack.blocks,
+                color=d.slack.color,
+                mention_names=d.slack.mention_names,
+            )
+            if d.slack is not None
+            else None
+        )
+        return cls(
+            kind=d.kind,
+            notice=d.notice,
+            status=d.status,
+            sent_at=d.sent_at,
+            slack=slack,
+            dm_content=d.dm_content,
+        )
 
 
 class HistoryResponse(BaseModel):

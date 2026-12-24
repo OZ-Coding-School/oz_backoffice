@@ -1,5 +1,6 @@
 """attendance 리포지토리 구현 (Tortoise)."""
 
+import json
 import uuid
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
@@ -24,6 +25,7 @@ from app.contexts.attendance.domain.history_record import (
     HistoryDelivery,
     HistoryQuery,
     HistoryRecord,
+    SlackContent,
 )
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.schedule import DaySchedule, at_minute
@@ -576,17 +578,34 @@ WHERE b.id = ANY($1::uuid[]) AND b.warning_decision = 'WARNED'
 _HISTORY_DELIVERIES = """
 SELECT d.history_id, d.kind, d.message->>'notice' AS notice, d.status,
        (SELECT MIN(t->>'at') FROM jsonb_array_elements(d.transitions) t
-        WHERE t->>'status' = 'SENT') AS sent_at
+        WHERE t->>'status' = 'SENT') AS sent_at{contents}
 FROM attendance_deliveries d
 WHERE d.history_id = ANY($1::uuid[])
 ORDER BY d.due_at, d.id
 """
+_DELIVERY_CONTENTS = ", d.message->'slack' AS slack, d.message->>'content' AS dm_content"
+
+
+def _slack_content(raw: Any) -> SlackContent | None:
+    """발송 행 `message.slack` (T96). 저장하기 전에 보낸 알림은 없다."""
+    if raw is None:
+        return None
+    data = json.loads(raw) if isinstance(raw, str) else raw
+    return SlackContent(
+        text=data.get("text", ""),
+        blocks=list(data.get("blocks") or []),
+        color=data.get("color"),
+        mention_names=dict(data.get("mention_names") or {}),
+    )
 
 
 async def _history_records(
-    rows: Sequence[AttendanceHistoryModel], *, details: bool = False
+    rows: Sequence[AttendanceHistoryModel], *, details: bool = False, contents: bool = False
 ) -> list[HistoryRecord]:
-    """근거 휴식을 IN 쿼리로 붙인다. `details`면 경고 순번·보낸 알림도 (목록·단건 조회)."""
+    """근거 휴식을 IN 쿼리로 붙인다. `details`면 경고 순번·보낸 알림도 (목록·단건 조회).
+
+    `contents`면 보낸 알림의 실제 문구(Slack 메시지·DM 본문)까지 (단건 조회, T96).
+    """
     ids = {r.attendance_break_id for r in rows if r.attendance_break_id}  # type: ignore[attr-defined]
     breaks = {b.id: _interval(b) for b in await AttendanceBreakModel.filter(id__in=ids)}
     orders: dict[uuid.UUID, int] = {}
@@ -597,7 +616,8 @@ async def _history_records(
         if warned:
             for r in await db.execute_query_dict(_WARNING_ORDERS, [warned]):
                 orders[r["id"]] = int(r["n"])
-        for r in await db.execute_query_dict(_HISTORY_DELIVERIES, [[str(h.id) for h in rows]]):
+        sql = _HISTORY_DELIVERIES.format(contents=_DELIVERY_CONTENTS if contents else "")
+        for r in await db.execute_query_dict(sql, [[str(h.id) for h in rows]]):
             sent = r["sent_at"]
             deliveries[r["history_id"]].append(
                 HistoryDelivery(
@@ -605,6 +625,8 @@ async def _history_records(
                     notice=r["notice"],
                     status=DeliveryStatus(r["status"]),
                     sent_at=datetime.fromisoformat(sent).astimezone(UTC) if sent else None,
+                    slack=_slack_content(r["slack"]) if contents else None,
+                    dm_content=r["dm_content"] if contents else None,
                 )
             )
     out = []
@@ -662,7 +684,7 @@ class TortoiseHistoryStore:
         row = await rows.first()
         if row is None:
             return None
-        (record,) = await _history_records([row], details=details)
+        (record,) = await _history_records([row], details=details, contents=details)
         return record
 
     async def history_by_break(
