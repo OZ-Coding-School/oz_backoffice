@@ -21,6 +21,8 @@ const badgeVariants = cva(
         success: "bg-success/15 text-success-text ring-1 ring-inset ring-success/35",
         warning: "bg-warning/20 text-warning-text ring-1 ring-inset ring-warning/45",
         info: "bg-info/15 text-info-text ring-1 ring-inset ring-info/35",
+        lime: "bg-lime/15 text-lime-text ring-1 ring-inset ring-lime/35",
+        teal: "bg-teal/15 text-teal-text ring-1 ring-inset ring-teal/35",
         destructive: "bg-destructive/15 text-destructive-text ring-1 ring-inset ring-destructive/35",
       },
     },

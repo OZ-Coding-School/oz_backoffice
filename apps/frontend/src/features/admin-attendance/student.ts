@@ -29,18 +29,18 @@ export const HISTORY_TYPE: Record<HistoryType, string> = {
   NO_CHECKOUT: "미퇴실",
 };
 
-/** 히스토리 유형 배지 색 (묶음 없이 유형별, T94 ⑥ — 화면은 FR-3에서 다듬는다) */
+/** 히스토리 유형 배지 색 (F172: 휴식 시작·종료 같은 주황, 1회·1일 초과 같은 빨강) */
 const HISTORY_VARIANT: Record<HistoryType, Variant> = {
   HRD_ENTERED: "info",
-  HRD_EXITED: "info",
-  ZEP_ENTERED: "secondary",
-  READY: "secondary",
-  BREAK_START: "secondary",
-  BREAK_END: "secondary",
-  BREAK_OVER_LIMIT: "warning",
-  DAILY_BREAK_OVER: "warning",
+  HRD_EXITED: "lime",
+  ZEP_ENTERED: "teal",
+  READY: "success",
+  BREAK_START: "warning",
+  BREAK_END: "warning",
+  BREAK_OVER_LIMIT: "destructive",
+  DAILY_BREAK_OVER: "destructive",
   ABSENCE_TARGET: "violet",
-  NO_CHECKOUT: "violet",
+  NO_CHECKOUT: "secondary",
 };
 
 /** 1회 휴식 제한 초과 경고 결정 (T82, 결정은 R-3) */
@@ -77,30 +77,121 @@ function hm(at: string): string {
   return formatKst(at, "HH:mm");
 }
 
-/** 히스토리 내용 두 줄: 무슨 일 · 휴식 덧붙임 */
-export function historyLines(h: History): { main: string; sub: string | null } {
+/** 히스토리 내용 한 줄 (F172): `main`(굵게) · `rest`(덧붙임) */
+export interface HistoryContent {
+  main: string;
+  rest: string | null;
+}
+
+/** 휴식 종료 원인 ("…으로 인한 휴식 종료", F172 피드백) */
+const RETURN_CAUSE: Record<NonNullable<NonNullable<History["interval"]>["returned_by"]>, string> = {
+  CAMERA_ON: "ZEP 카메라 켜짐",
+  ZEP_REENTRY: "ZEP 재입실",
+};
+/** 조사 '으로/로': 받침이 없거나 ㄹ 받침이면 '로' */
+function ro(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return "로";
+  const jong = code % 28;
+  return jong === 0 || jong === 8 ? "로" : "으로";
+}
+
+const END_CAUSE: Record<"CLASS_END" | "EXCLUDED", string> = { CLASS_END: "수업 종료", EXCLUDED: "감시 제외" };
+
+/**
+ * 히스토리 내용: 휴식 근거·1회 초과 조치(사유·결정한 사람·그달 2번째 경고부터 외출 처리 대상)·HRD 시각.
+ * `brk`는 그날 휴식 기록의 같은 휴식(사유·결정한 사람), `monthWarnings`는 이번 달 경고 수.
+ */
+export function historyContent(
+  h: History,
+  ctx: { brk?: DayBreak | undefined; limit?: number | undefined; monthWarnings?: number | undefined } = {},
+): HistoryContent {
   const i = h.interval;
-  const range = i ? `${hm(i.started_at)}~${i.ended_at ? hm(i.ended_at) : "진행 중"} · ${i.minutes}분` : null;
-  let main: string;
+  const join = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ") || null;
   switch (h.type) {
+    case "HRD_ENTERED":
+      return { main: `HRD-Net 입실 ${hm(h.occurred_at)}`, rest: null };
+    case "HRD_EXITED":
+      return { main: `HRD-Net 퇴실 ${hm(h.occurred_at)}`, rest: null };
+    case "ZEP_ENTERED":
+      return { main: "오늘 ZEP 최초 입실", rest: null };
     case "READY":
-      main = "ZEP 입장 + 카메라 ON 처음";
-      break;
+      return { main: "오늘 ZEP 최초 입실 후 카메라 켜기 완료", rest: null };
     case "BREAK_START":
-      main = i?.kind === "ZEP_EXIT" ? "ZEP 퇴장으로 휴식 시작" : "카메라 OFF로 휴식 시작";
-      break;
-    case "BREAK_END":
-    case "BREAK_OVER_LIMIT":
-      main = range ? `휴식 ${range}` : HISTORY_TYPE[h.type];
-      break;
-    default:
-      main = h.message_text?.split("\n")[0] ?? HISTORY_TYPE[h.type];
+      return {
+        main: i?.kind === "ZEP_EXIT" ? "ZEP 중도퇴실로 인한 휴식 시작" : "ZEP 카메라 꺼짐으로 인한 휴식 시작",
+        rest: null,
+      };
+    case "BREAK_END": {
+      const by = i?.returned_by
+        ? RETURN_CAUSE[i.returned_by]
+        : i?.end_reason && i.end_reason !== "RETURNED"
+          ? END_CAUSE[i.end_reason]
+          : null;
+      return {
+        main: by ? `${by}${ro(by)} 인한 휴식 종료` : HISTORY_TYPE[h.type],
+        rest: i ? join([`${i.minutes}분`, i.overflow_minutes > 0 && `불참 ${i.overflow_minutes}분`]) : null,
+      };
+    }
+    case "BREAK_OVER_LIMIT": {
+      const d = i?.warning_decision;
+      if (d === "NO_SANCTION")
+        return {
+          main: "제재 없음",
+          rest: join([ctx.brk?.warning_reason && `"${ctx.brk.warning_reason}"`, ctx.brk?.decided_by_name]),
+        };
+      if (d === "WARNED")
+        return {
+          main: "경고 처리",
+          rest: join([
+            h.warning_order ? `그달 ${h.warning_order}번째 경고` : null,
+            (h.warning_order ?? 0) >= 2 && "외출 처리 대상",
+            ctx.brk?.decided_by_name,
+          ]),
+        };
+      return {
+        main: "결정 대기",
+        rest: ctx.monthWarnings !== undefined ? `이번 달 경고 ${ctx.monthWarnings}회` : null,
+      };
+    }
+    case "DAILY_BREAK_OVER":
+      return {
+        main: ctx.limit !== undefined ? `하루 휴식 ${ctx.limit}분 넘음` : "하루 휴식 제한 넘음",
+        rest: "이때부터 훈련 불참",
+      };
+    case "ABSENCE_TARGET":
+      return { main: "결석 처리 대상", rest: "훈련 불참이 소정 시간 절반 이상" };
+    case "NO_CHECKOUT":
+      return { main: "HRD-Net 퇴실 기록 없음", rest: null };
   }
-  const notes: string[] = [];
-  if (i && h.type === "BREAK_END" && i.end_reason) notes.push(`끝난 이유: ${BREAK_END_REASON[i.end_reason]}`);
-  if (i && i.overflow_minutes > 0 && h.type === "BREAK_END") notes.push(`훈련 불참 ${i.overflow_minutes}분`);
-  if (i?.warning_decision && h.type === "BREAK_OVER_LIMIT") notes.push(WARNING_DECISION[i.warning_decision]);
-  return { main, sub: notes.length ? notes.join(" · ") : null };
+}
+
+/** 히스토리 확인 필요 칸 (F172): 경고 결정 대기 · 경고 결정 ✓ · HRD 확인. 할 일이 없으면 null */
+export function historyCheck(h: History): { label: string; pending: boolean } | null {
+  if (h.check === "WARNING_DECISION") {
+    const pending = !h.interval?.warning_decision || h.interval.warning_decision === "PENDING";
+    return { label: pending ? "경고 결정 대기" : "경고 결정 ✓", pending };
+  }
+  if (h.check === "HRD_CHECK") return { label: "HRD 확인", pending: false };
+  return null;
+}
+
+export type HistoryDelivery = History["deliveries"][number];
+
+/** 알림 칩 (F172): Slack·DM + 상태 (✓ 보냄 · 실패 · 대기 · 취소) */
+export function deliveryChip(d: HistoryDelivery): { label: string; tone: "ok" | "failed" | "muted" } {
+  const name = d.kind === "STUDENT_DM" ? "DM" : "Slack";
+  switch (d.status) {
+    case "SENT":
+      return { label: `${name} ✓`, tone: "ok" };
+    case "FAILED":
+    case "UNCERTAIN":
+      return { label: `${name} 실패`, tone: "failed" };
+    case "CANCELLED":
+      return { label: `${name} 취소`, tone: "muted" };
+    default:
+      return { label: `${name} 대기`, tone: "muted" };
+  }
 }
 
 /** 히스토리 구분 배지 */

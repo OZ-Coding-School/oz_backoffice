@@ -41,6 +41,10 @@ Figma 값을 바꾸면 `index.css`의 `:root`(라이트)·`.dark`(다크)와 이
 | status/info | `--info` (추가) | `bg-info` | #2563eb | #3b82f6 |
 | status/info-subtle | `--info-subtle` (추가) | `bg-info-subtle` | #eff6ff | #1f2a3d |
 | status/info-text | `--info-text` (추가) | `text-info-text` | #2563eb | #60a5fa |
+| kind/lime | `--lime` (추가, F172) | `bg-lime/15` | #65a30d | #84cc16 |
+| kind/lime-text | `--lime-text` (추가, F172) | `text-lime-text` | #4d7c0f | #a3e635 |
+| kind/teal | `--teal` (추가, F172) | `bg-teal/15` | #0d9488 | #14b8a6 |
+| kind/teal-text | `--teal-text` (추가, F172) | `text-teal-text` | #0f766e | #2dd4bf |
 | sidebar/sidebar | `--sidebar` | `bg-sidebar` | #fafafa | #27272a |
 | sidebar/sidebar-foreground | `--sidebar-foreground` | `text-sidebar-foreground` | #3f3f46 | #d4d4d8 |
 | sidebar/sidebar-accent | `--sidebar-accent` | `bg-sidebar-accent` | #ede9fe | #2c2838 |

@@ -38,3 +38,28 @@ export const ERROR_MESSAGES: Record<string, string> = {
 export function errorMessage(code: string | undefined, fallback: string): string {
   return (code && ERROR_MESSAGES[code]) ?? fallback;
 }
+
+/** 운영진 Slack 알림 종류 이름 (히스토리 보낸 알림, F172) */
+export const SLACK_NOTICE: Record<string, string> = {
+  BREAK_OVER_LIMIT: "1회 휴식 초과",
+  DAILY_BREAK_OVER: "1일 휴식 초과",
+  NON_PARTICIPATION: "훈련 불참 발생",
+  ABSENCE_TARGET: "결석 처리 대상",
+  END_SUMMARY: "종료 요약",
+  NO_CHECKOUT_SHARE: "전날 미퇴실 공유",
+};
+
+/** 수강생 DM 종류 이름 (히스토리 보낸 알림, F172) */
+export const DM_NOTICE: Record<string, string> = {
+  QR_MISSING: "QR 미스캔",
+  ZEP_ABSENT: "ZEP 미입실",
+  CAMERA_OFF: "카메라 OFF",
+  BREAK_OVER_LIMIT: "1회 휴식 초과",
+  DAILY_BREAK_OVER: "1일 휴식 초과",
+  BREAK_REMAINING: "잔여 휴식 안내",
+  BREAK_OVERUSE: "휴식 초과 사용",
+  ABSENCE_TARGET: "결석 처리 예정",
+  WARNING_CONFIRMED: "경고 부여 확정",
+  OUTING_TARGET: "외출 처리 예정",
+  NO_CHECKOUT: "미퇴실 자동 결석",
+};

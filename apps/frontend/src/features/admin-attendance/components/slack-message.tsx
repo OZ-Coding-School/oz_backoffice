@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import botAvatar from "@/assets/brand/oz-mark.svg";
+import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
 import type { SlackNoticePreview } from "../api";
@@ -16,16 +17,19 @@ type SlackBlock = {
 
 /**
  * Slack 메시지 모양 미리보기 (T91 ①): 봇 프로필·이름·[앱] 배지 + 첨부 색 띠 안 블록(T74).
- * 버튼은 모양만 보여 주고 누를 수 없다.
+ * 버튼은 모양만 보여 주고 누를 수 없다. 히스토리 패널은 실제로 보낸 메시지를 같은 모양으로 보여 준다(F172).
  */
 export function SlackMessage({
   preview,
   mentionNames,
   botName = "OZ 출결봇",
+  at,
 }: {
-  preview: SlackNoticePreview;
+  preview: Pick<SlackNoticePreview, "blocks" | "color">;
   mentionNames: Record<string, string>;
   botName?: string;
+  /** 보낸 시각 (이름 옆 "오후 4:42") */
+  at?: string | null | undefined;
 }) {
   const blocks = preview.blocks as SlackBlock[];
   return (
@@ -38,6 +42,7 @@ export function SlackMessage({
         <div className="flex items-center gap-1.5">
           <span className="text-body-strong text-foreground">{botName}</span>
           <span className="rounded-sm bg-muted px-1 text-caption text-muted-foreground">앱</span>
+          {at ? <time className="text-caption text-muted-foreground">{formatKst(at, "a h:mm")}</time> : null}
         </div>
         <div className="flex gap-3">
           <span
