@@ -1,6 +1,6 @@
 # 228. 출결 재설계 R-6c: 히스토리 단건 응답에 보낸 알림 문구
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #381
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7 R-6
 - 이전 기록: [227 출결 재설계 R-6b: 히스토리 유형 10가지·알림·확인 필요](227_attendance_redesign_r6b_history_types.md)
@@ -40,6 +40,7 @@ FR-3 Figma 초안을 보고 사용자가 히스토리 패널의 '보낸 알림'�
   - 통합: `message.slack` 저장·고친 메시지로 바뀜, 원래 칸 유지.
   - API: 단건은 Slack 메시지·DM 본문, 목록은 `null`.
 - 프론트 생성 타입 갱신, `typecheck`·`lint`·`format:check`·출결 vitest 통과.
+- CI(#381) 통과.
 
 ## 남은 작업
 
