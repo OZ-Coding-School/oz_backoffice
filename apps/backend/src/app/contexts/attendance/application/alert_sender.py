@@ -43,7 +43,7 @@ from app.contexts.attendance.domain.delivery import (
     update_retry,
 )
 from app.contexts.attendance.domain.enums import DeliveryStatus, SlackAlertKind
-from app.contexts.attendance.domain.history_record import HistoryRecord
+from app.contexts.attendance.domain.history_record import HistoryRecord, SlackContent
 from app.contexts.attendance.domain.messaging import MessagingError, SlackPoster
 from app.contexts.attendance.domain.notices import slack_alert_kind
 from app.contexts.attendance.domain.repositories import (
@@ -115,6 +115,7 @@ class _CohortInfo:
     manager_slack_ids: tuple[str, ...]
     names: dict[uuid.UUID, str]
     labels: dict[uuid.UUID, str]  # 요약에 쓰는 이름 (동명이인 구분자 포함)
+    mention_names: dict[str, str]  # 알림 담당 Slack 멤버 ID → 이름 (보낸 메시지와 함께 저장, T96)
 
 
 class AlertSender:
@@ -183,6 +184,11 @@ class AlertSender:
                 manager_slack_ids=tuple(
                     m.slack_member_id for m in staff.managers if m.slack_member_id
                 ),
+                mention_names={
+                    m.slack_member_id: m.name
+                    for m in (*staff.assistants, *staff.managers)
+                    if m.slack_member_id
+                },
                 names={s.student_id: s.name for s in roster},
                 labels={
                     e.student.student_id: summary_name(
@@ -195,7 +201,7 @@ class AlertSender:
 
     async def _message(
         self, history: HistoryRecord, kind: SlackAlertKind, info: _CohortInfo
-    ) -> SlackMessage:
+    ) -> SlackContent:
         settings = info.settings or AttendanceSettings(cohort_id=history.cohort_id)
         values = await load_values(
             self._histories,
@@ -205,13 +211,16 @@ class AlertSender:
         )
         name = info.names.get(history.student_id, "(이름 없음)")
         decided_by = None
+        mentions = dict(info.mention_names)
         if history.interval is not None and history.interval.decided_by_id is not None:
             member = await self._directory.staff_member(history.interval.decided_by_id)
             if member is not None:
                 decided_by = (
                     f"<@{member.slack_member_id}>" if member.slack_member_id else member.name
                 )
-        return render(
+                if member.slack_member_id:
+                    mentions[member.slack_member_id] = member.name
+        message = render(
             AlertContext(
                 kind=kind,
                 history=history,
@@ -222,6 +231,7 @@ class AlertSender:
                 decided_by=decided_by,
             )
         )
+        return _content(message, mentions)
 
     async def _target(
         self, job: AlertJob, info: _CohortInfo
@@ -264,7 +274,7 @@ class AlertSender:
             )
             return target.status
         channel_id, message = target
-        return await self._post(job, channel_id, message)
+        return await self._post(job, channel_id, _content(message, info.mention_names))
 
     async def _summary_message(
         self, job: SummaryJob, store: SummaryStore, info: _CohortInfo
@@ -313,7 +323,7 @@ class AlertSender:
         )
         return channel_id, message
 
-    async def _post(self, job: SendJob, channel_id: str, message: SlackMessage) -> DeliveryStatus:
+    async def _post(self, job: SendJob, channel_id: str, message: SlackContent) -> DeliveryStatus:
         try:
             posted = await self._poster.post(
                 channel_id, message.text, message.blocks, message.color
@@ -324,7 +334,9 @@ class AlertSender:
             logger.warning(
                 "출결 Slack 발송 실패 (발송 %s, 이유 %s → %s)", job.id, e.reason, outcome.status
             )
-            await self._deliveries.finish_alert(job, outcome, channel_id=None, ts=None, now=now)
+            await self._deliveries.finish_alert(
+                job, outcome, channel_id=None, ts=None, now=now, content=message
+            )
             return outcome.status
         await self._deliveries.finish_alert(
             job,
@@ -332,6 +344,7 @@ class AlertSender:
             channel_id=posted.channel_id,
             ts=posted.ts,
             now=self._clock.now(),
+            content=message,
         )
         return DeliveryStatus.SENT
 
@@ -351,5 +364,15 @@ class AlertSender:
             logger.warning("출결 Slack 알림 고치기 실패 (발송 %s, 이유 %s)", job.id, e.reason)
             await self._deliveries.finish_update(job, error=e.reason, retry_at=retry_at)
             return False
-        await self._deliveries.finish_update(job, error=None, retry_at=None)
+        await self._deliveries.finish_update(job, error=None, retry_at=None, content=message)
         return True
+
+
+def _content(message: SlackMessage, mentions: dict[str, str]) -> SlackContent:
+    """보낼 Slack 메시지 + 태그 이름 (발송 행에 그대로 저장, T96)."""
+    return SlackContent(
+        text=message.text,
+        blocks=message.blocks,
+        color=message.color,
+        mention_names=mentions,
+    )

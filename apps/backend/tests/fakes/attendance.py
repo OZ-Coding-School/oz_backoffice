@@ -13,6 +13,7 @@ from app.contexts.attendance.domain.delivery import (
     UpdateJob,
 )
 from app.contexts.attendance.domain.enums import ONCE_PER_DAY, HistoryType
+from app.contexts.attendance.domain.history_record import SlackContent
 from app.contexts.attendance.domain.schedule import DaySchedule
 from app.contexts.attendance.domain.state import (
     DayRecord,
@@ -39,6 +40,7 @@ class FakeDeliveries:
     alerts: list[AlertJob] = field(default_factory=list)
     dms: list[DmJob] = field(default_factory=list)
     dm_contents: list[tuple[str, str]] = field(default_factory=list)
+    slack_contents: list[tuple[str, SlackContent]] = field(default_factory=list)
     dms_enqueued_for: list[date] = field(default_factory=list)
     updates: list[UpdateJob] = field(default_factory=list)
     finished: list[tuple[str, SendOutcome, str | None, str | None]] = field(default_factory=list)
@@ -74,8 +76,11 @@ class FakeDeliveries:
         channel_id: str | None,
         ts: str | None,
         now: datetime,
+        content: SlackContent | None = None,
     ) -> None:
         self.finished.append((job.id, outcome, channel_id, ts))
+        if content is not None:
+            self.slack_contents.append((job.id, content))
 
     async def request_updates(self, history_ids: Sequence[uuid.UUID], now: datetime) -> None:
         self.requested.extend(history_ids)
@@ -84,9 +89,16 @@ class FakeDeliveries:
         return self.updates.pop(0) if self.updates else None
 
     async def finish_update(
-        self, job: UpdateJob, *, error: str | None, retry_at: datetime | None
+        self,
+        job: UpdateJob,
+        *,
+        error: str | None,
+        retry_at: datetime | None,
+        content: SlackContent | None = None,
     ) -> None:
         self.update_results.append((job.id, error, retry_at))
+        if content is not None:
+            self.slack_contents.append((job.id, content))
 
 
 @dataclass

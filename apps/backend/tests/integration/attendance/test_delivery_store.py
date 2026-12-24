@@ -25,6 +25,7 @@ from app.contexts.attendance.domain.enums import (
     HistoryType,
     SlackAlertKind,
 )
+from app.contexts.attendance.domain.history_record import SlackContent
 from app.contexts.attendance.domain.summaries import summary_delivery_id
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
 from app.contexts.attendance.infrastructure.models import (
@@ -305,8 +306,11 @@ async def test_claim_one_at_a_time_and_finish_sent() -> None:
     assert await STORE.claim_alert(NOW) is None
     assert (job.attempts, job.claimed_at) == (1, NOW)
 
+    sent = SlackContent(
+        text="알림", blocks=[{"type": "section"}], color="#F59E0B", mention_names={"U1": "조교"}
+    )
     await STORE.finish_alert(
-        job, SendOutcome(DeliveryStatus.SENT), channel_id="C1", ts="1765.1", now=NOW
+        job, SendOutcome(DeliveryStatus.SENT), channel_id="C1", ts="1765.1", now=NOW, content=sent
     )
     row = await AttendanceDeliveryModel.get(id=job.id)
     assert (row.status, row.provider_channel_id, row.provider_message_id) == (
@@ -317,6 +321,14 @@ async def test_claim_one_at_a_time_and_finish_sent() -> None:
     assert row.lease_until is None
     assert [t["status"] for t in row.transitions] == ["PENDING", "SENDING", "SENT"]
     assert first in {job.history_id, other.history_id}
+    # 보낸 메시지는 `message.slack`에, 원래 칸은 그대로 (T96)
+    assert row.message["notice"]
+    assert row.message["slack"] == {
+        "text": "알림",
+        "blocks": [{"type": "section"}],
+        "color": "#F59E0B",
+        "mention_names": {"U1": "조교"},
+    }
 
 
 async def test_retry_waits_until_due() -> None:
@@ -398,10 +410,12 @@ async def test_update_request_claim_and_finish() -> None:
     assert (job.id, job.channel_id, job.ts, job.attempts) == (delivery_id, "C1", "1765.1", 1)
     assert await STORE.claim_update(NOW) is None  # 잡은 동안은 다시 잡지 않음
 
-    await STORE.finish_update(job, error=None, retry_at=None)
+    redrawn = SlackContent(text="처리됨", blocks=[], color="#22C55E", mention_names={})
+    await STORE.finish_update(job, error=None, retry_at=None, content=redrawn)
     row = await AttendanceDeliveryModel.get(id=delivery_id)
     assert row.update_due_at is None
     assert row.update_error is None
+    assert row.message["slack"]["text"] == "처리됨"  # 고친 메시지로 바뀐다
 
 
 async def test_update_failure_retries_and_new_request_wins() -> None:

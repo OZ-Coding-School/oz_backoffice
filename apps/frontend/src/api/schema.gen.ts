@@ -10239,6 +10239,13 @@ export interface components {
              * @description 보낸 시각 (보내지 않았으면 null)
              */
             sent_at: string | null;
+            /** @description 보낸 Slack 메시지 (단건 조회만, 마지막으로 보내거나 고친 모양) */
+            slack?: components["schemas"]["SlackContentResponse"] | null;
+            /**
+             * Dm Content
+             * @description 보낸 DM 본문 (단건 조회만, Discord 마크다운)
+             */
+            dm_content?: string | null;
         };
         /** HistoryIntervalResponse */
         HistoryIntervalResponse: {
@@ -13479,6 +13486,33 @@ export interface components {
          * @enum {string}
          */
         SlackAlertKind: "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "NON_PARTICIPATION" | "ABSENCE_TARGET" | "END_SUMMARY" | "NO_CHECKOUT_SHARE";
+        /** SlackContentResponse */
+        SlackContentResponse: {
+            /**
+             * Text
+             * @description 알림 대체 글
+             */
+            text: string;
+            /**
+             * Blocks
+             * @description Slack 블록 (section·actions·context)
+             */
+            blocks: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Color
+             * @description 왼쪽 색 띠 (#RRGGBB)
+             */
+            color: string | null;
+            /**
+             * Mention Names
+             * @description 블록의 `<@멤버 ID>` 태그 → 직원 이름 (보낸 때 기준)
+             */
+            mention_names: {
+                [key: string]: string;
+            };
+        };
         /** SlackEventAck */
         SlackEventAck: {
             /**

@@ -35,6 +35,7 @@ from app.contexts.attendance.domain.enums import (
     HistoryType,
     SlackAlertKind,
 )
+from app.contexts.attendance.domain.history_record import SlackContent
 from app.contexts.attendance.domain.notices import DM_TYPES, NOTICE_END_REASONS, SLACK_ALERT_TYPES
 from app.contexts.attendance.domain.summaries import summary_delivery_id
 from app.contexts.attendance.infrastructure.messaging import CONSOLE_TS
@@ -249,6 +250,8 @@ UPDATE attendance_deliveries
 SET status = $2::varchar, error = $3::text, due_at = COALESCE($4, due_at), lease_until = NULL,
     provider_channel_id = COALESCE($5, provider_channel_id),
     provider_message_id = COALESCE($6, provider_message_id),
+    message = CASE WHEN $9::jsonb IS NULL THEN message
+                   ELSE message || jsonb_build_object('slack', $9::jsonb) END,
     transitions = transitions || jsonb_build_array(jsonb_strip_nulls(
         jsonb_build_object('at', $7::text, 'status', $2::varchar, 'reason', $3::text)))
 WHERE id = $1 AND sending_at = $8 AND status IN ('SENDING', 'UNCERTAIN')
@@ -272,9 +275,26 @@ RETURNING d.id, d.cohort_id, d.history_id, d.provider_channel_id, d.provider_mes
 
 _FINISH_UPDATE = """
 UPDATE attendance_deliveries
-SET update_due_at = $3, update_error = $4, edit_lease_until = NULL
+SET update_due_at = $3, update_error = $4, edit_lease_until = NULL,
+    message = CASE WHEN $5::jsonb IS NULL THEN message
+                   ELSE message || jsonb_build_object('slack', $5::jsonb) END
 WHERE id = $1 AND update_due_at = $2
 """
+
+
+def _slack_json(content: SlackContent | None) -> str | None:
+    """보낸 Slack 메시지를 발송 행 `message.slack`에 둘 JSON (T96)."""
+    if content is None:
+        return None
+    return json.dumps(
+        {
+            "text": content.text,
+            "blocks": content.blocks,
+            "color": content.color,
+            "mention_names": content.mention_names,
+        },
+        ensure_ascii=False,
+    )
 
 
 async def _query(sql: str, params: list[Any]) -> list[dict[str, Any]]:
@@ -454,6 +474,7 @@ class TortoiseDeliveryStore:
         channel_id: str | None,
         ts: str | None,
         now: datetime,
+        content: SlackContent | None = None,
     ) -> None:
         due_at = outcome.due_at if outcome.status is DeliveryStatus.PENDING else None
         await _query(
@@ -467,6 +488,7 @@ class TortoiseDeliveryStore:
                 ts,
                 now.isoformat(),
                 job.claimed_at,
+                _slack_json(content),
             ],
         )
 
@@ -497,6 +519,13 @@ class TortoiseDeliveryStore:
         )
 
     async def finish_update(
-        self, job: UpdateJob, *, error: str | None, retry_at: datetime | None
+        self,
+        job: UpdateJob,
+        *,
+        error: str | None,
+        retry_at: datetime | None,
+        content: SlackContent | None = None,
     ) -> None:
-        await _query(_FINISH_UPDATE, [job.id, job.claimed_until, retry_at, error])
+        await _query(
+            _FINISH_UPDATE, [job.id, job.claimed_until, retry_at, error, _slack_json(content)]
+        )

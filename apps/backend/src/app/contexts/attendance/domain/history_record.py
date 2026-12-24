@@ -2,13 +2,14 @@
 
 히스토리는 유형 10가지이고 묶음은 없다(T94 ⑥). 목록 항목에는 그 히스토리로 보낸 알림(Slack·DM)과
 운영진이 확인할 일(확인 필요)을 함께 준다. 1회 휴식 제한 초과의 경고 결정은 근거 휴식 행에 있고,
-그달 두 번째 경고부터 외출 처리 대상이다(T94 ④).
+그달 두 번째 경고부터 외출 처리 대상이다(T94 ④). 단건 조회는 보낸 알림의 실제 문구도 준다(T96).
 """
 
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Any
 
 from app.contexts.attendance.domain.enums import DeliveryKind, DeliveryStatus, HistoryType
 from app.contexts.attendance.domain.state import IntervalRow, SlackRef
@@ -45,6 +46,16 @@ class HistoryQuery:
 
 
 @dataclass(frozen=True, slots=True)
+class SlackContent:
+    """보낸 Slack 메시지 그대로 (T96). 보내거나 처리 줄로 고칠 때 발송 행에 저장한다."""
+
+    text: str  # 알림·검색용 대체 글
+    blocks: list[dict[str, Any]]
+    color: str | None  # 왼쪽 색 띠
+    mention_names: dict[str, str]  # 블록의 `<@멤버 ID>` 태그 → 직원 이름 (보낸 때 기준)
+
+
+@dataclass(frozen=True, slots=True)
 class HistoryDelivery:
     """그 히스토리로 보낸 알림 하나 (Slack 즉시 알림·수강생 DM)."""
 
@@ -52,6 +63,8 @@ class HistoryDelivery:
     notice: str | None  # 알림 종류 (`SlackAlertKind`·`DmKind` 값)
     status: DeliveryStatus
     sent_at: datetime | None  # 보낸 시각 (보내지 않았으면 없음)
+    slack: SlackContent | None = None  # 보낸 Slack 메시지 (단건 조회만, 저장 전 알림은 없음)
+    dm_content: str | None = None  # 보낸 DM 본문 (단건 조회만)
 
 
 @dataclass(frozen=True, slots=True)

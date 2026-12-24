@@ -32558,6 +32558,29 @@
             ],
             "title": "Sent At",
             "description": "보낸 시각 (보내지 않았으면 null)"
+          },
+          "slack": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlackContentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "보낸 Slack 메시지 (단건 조회만, 마지막으로 보내거나 고친 모양)"
+          },
+          "dm_content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dm Content",
+            "description": "보낸 DM 본문 (단건 조회만, Discord 마크다운)"
           }
         },
         "type": "object",
@@ -40223,6 +40246,52 @@
         ],
         "title": "SlackAlertKind",
         "description": "운영진 Slack 알림 종류 (재설계 문서 15~19·21번, T87 ①·T89 ①). 기수 설정에서 끈다."
+      },
+      "SlackContentResponse": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "알림 대체 글"
+          },
+          "blocks": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Blocks",
+            "description": "Slack 블록 (section·actions·context)"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "왼쪽 색 띠 (#RRGGBB)"
+          },
+          "mention_names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Mention Names",
+            "description": "블록의 `<@멤버 ID>` 태그 → 직원 이름 (보낸 때 기준)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "blocks",
+          "color",
+          "mention_names"
+        ],
+        "title": "SlackContentResponse"
       },
       "SlackEventAck": {
         "properties": {
