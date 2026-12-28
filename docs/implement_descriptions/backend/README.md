@@ -232,4 +232,4 @@
 | 228 | [출결 재설계 R-6c: 히스토리 단건 응답에 보낸 알림 문구](228_attendance_redesign_r6c_delivery_content.md) | 완료 (#381) |
 | 229 | [출결 발송 이력 API (FA-6 백엔드)](229_attendance_delivery_log_api.md) | 완료 (#383) |
 | 230 | [출결 발송 이력 내용 칸에서 제목 그림 문자 빼기](230_attendance_delivery_preview_emoji.md) | 완료 (#386) |
-| 231 | [휴가 신청 VA-1: 테이블·권한·단위기간·휴가 수 계산](231_vacation_va1_model.md) | PR 진행 중 (#388) |
+| 231 | [휴가 신청 VA-1: 테이블·권한·단위기간·휴가 수 계산](231_vacation_va1_model.md) | 완료 (#388) |
