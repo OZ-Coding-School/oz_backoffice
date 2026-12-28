@@ -1,10 +1,11 @@
 """출결 발송 큐 규칙 (decisions T21·T58, 원본 outbox, 계획 AT-13a). 순수 함수만 둔다.
 
 상태 PENDING → SENDING(lease) → SENT | FAILED | UNCERTAIN | CANCELLED.
-- lease(30초)가 지나도 SENDING이면 전달 여부를 모르므로 UNCERTAIN. 자동으로 다시 보내지 않는다.
+- lease(30초)가 지나도 SENDING이면 작업이 중간에 멈춘 것으로 보고 UNCERTAIN(화면 '확인 필요').
+  자동으로 다시 보내지 않는다. UNCERTAIN은 이 경우뿐이다(T97, 2026-12-28).
 - Slack이 끝까지 429면 1분 뒤 다시(시도 4번까지, 넘으면 FAILED).
-- 네트워크 오류·5xx·이상한 응답은 전달됐을 수도 있어 UNCERTAIN.
-- 그 밖의 Slack 오류(채널 없음·봇이 채널에 없음·인증 등)는 FAILED.
+- 그 밖의 오류(연결 실패·시간 초과·응답 중 끊김·이상한 응답·5xx·채널 없음·인증 등)는 요청 실패로
+  보고 FAILED. 자동으로 다시 보내지 않고 운영진이 [다시 보내기]로 보낸다(최대 3번, T97 ④).
 - 보낸 메시지 고치기(처리 줄)는 5번까지 1분 간격으로 다시 한다.
 - 수강생 DM(Discord)도 같은 상태·재시도 규칙을 쓴다(R-3a).
 - 종료 요약·미퇴실 공유·미퇴실 DM은 보낼 시각부터 30분 안에만 보낸다(`until`, T89 ②).
@@ -27,7 +28,7 @@ BATCH_SIZE = 50
 SEND_WINDOW = timedelta(minutes=30)  # 요약·미퇴실 DM을 늦게라도 보내는 시간 (T89 ②)
 
 RATE_LIMITED = frozenset({"ratelimited", "http_429"})
-UNKNOWN_RESULT = frozenset({"network_error", "invalid_response"})
+MAX_MANUAL_RETRIES = 3  # 운영진 [다시 보내기] (T97 ④)
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +40,7 @@ class AlertJob:
     history_id: uuid.UUID
     attempts: int  # 이번 시도를 센 값
     claimed_at: datetime
+    manual: bool = False  # 운영진 [다시 보내기] — 날·마지막 시각이 지나도 보낸다 (T97 ④)
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +57,7 @@ class DmJob:
     until: datetime | None = None  # 이때까지만 보낸다 (미퇴실 DM, T89 ②)
     day: date | None = None  # 히스토리 없는 DM의 날짜
     at: datetime | None = None  # 히스토리 없는 DM의 일이 생긴 시각 (점검 시각)
+    manual: bool = False  # 운영진 [다시 보내기] (T97 ④)
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +72,7 @@ class SummaryJob:
     history_ids: tuple[uuid.UUID, ...]  # 미퇴실 공유의 미퇴실 히스토리 (0시~0시 10분 조회분)
     attempts: int
     claimed_at: datetime
+    manual: bool = False  # 운영진 [다시 보내기] (T97 ④)
 
 
 SendJob = AlertJob | DmJob | SummaryJob
@@ -100,8 +104,6 @@ def failure_outcome(reason: str, *, attempts: int, now: datetime) -> SendOutcome
         if attempts >= MAX_SEND_ATTEMPTS:
             return SendOutcome(DeliveryStatus.FAILED, reason)
         return SendOutcome(DeliveryStatus.PENDING, reason, now + RETRY_AFTER)
-    if reason in UNKNOWN_RESULT or reason.startswith("http_5"):
-        return SendOutcome(DeliveryStatus.UNCERTAIN, reason)
     return SendOutcome(DeliveryStatus.FAILED, reason)
 
 

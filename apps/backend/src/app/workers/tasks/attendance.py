@@ -294,7 +294,7 @@ async def send_attendance_deliveries() -> None:
         summary = await sender.run()
     if summary.results or summary.expired or summary.updated or summary.update_failed:
         logger.info(
-            "출결 Slack 알림: 큐 %d, 결과 %s, 전달 불명 %d, 고침 %d, 고치기 실패 %d",
+            "출결 Slack 알림: 큐 %d, 결과 %s, 확인 필요 %d, 고침 %d, 고치기 실패 %d",
             summary.enqueued,
             summary.results,
             summary.expired,

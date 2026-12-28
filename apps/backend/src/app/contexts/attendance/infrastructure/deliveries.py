@@ -143,7 +143,7 @@ WHERE d.id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING d.id, d.cohort_id, d.history_id, d.attempts, d.sending_at
+RETURNING d.id, d.cohort_id, d.history_id, d.attempts, d.sending_at, d.manual_retries
 """
 
 _CLAIM_DM = _CLAIM_ALERT.replace("kind = 'HISTORY_ALERT'", "kind = 'STUDENT_DM'").replace(
@@ -251,7 +251,9 @@ SET status = $2::varchar, error = $3::text, due_at = COALESCE($4, due_at), lease
     provider_channel_id = COALESCE($5, provider_channel_id),
     provider_message_id = COALESCE($6, provider_message_id),
     message = CASE WHEN $9::jsonb IS NULL THEN message
-                   ELSE message || jsonb_build_object('slack', $9::jsonb) END,
+                   ELSE message || jsonb_build_object('slack', $9::jsonb) END
+              || CASE WHEN $10::jsonb IS NULL THEN '{}'::jsonb
+                      ELSE jsonb_build_object('student_ids', $10::jsonb) END,
     transitions = transitions || jsonb_build_array(jsonb_strip_nulls(
         jsonb_build_object('at', $7::text, 'status', $2::varchar, 'reason', $3::text)))
 WHERE id = $1 AND sending_at = $8 AND status IN ('SENDING', 'UNCERTAIN')
@@ -347,6 +349,7 @@ class TortoiseDeliveryStore:
             history_id=row["history_id"],
             attempts=row["attempts"],
             claimed_at=row["sending_at"],
+            manual=row["manual_retries"] > 0,
             notice=row["notice"],
             until=datetime.fromisoformat(row["until"]) if row["until"] else None,
             day=date.fromisoformat(row["day"]) if row["day"] else None,
@@ -445,6 +448,7 @@ class TortoiseDeliveryStore:
             history_ids=tuple(uuid.UUID(i) for i in message.get("history_ids", [])),
             attempts=row["attempts"],
             claimed_at=row["sending_at"],
+            manual=row["manual_retries"] > 0,
         )
 
     async def record_dm(self, job: DmJob, content: str) -> None:
@@ -464,6 +468,7 @@ class TortoiseDeliveryStore:
             history_id=row["history_id"],
             attempts=row["attempts"],
             claimed_at=row["sending_at"],
+            manual=row["manual_retries"] > 0,
         )
 
     async def finish_alert(
@@ -475,6 +480,7 @@ class TortoiseDeliveryStore:
         ts: str | None,
         now: datetime,
         content: SlackContent | None = None,
+        student_ids: Sequence[uuid.UUID] | None = None,
     ) -> None:
         due_at = outcome.due_at if outcome.status is DeliveryStatus.PENDING else None
         await _query(
@@ -489,6 +495,7 @@ class TortoiseDeliveryStore:
                 now.isoformat(),
                 job.claimed_at,
                 _slack_json(content),
+                None if student_ids is None else json.dumps([str(i) for i in student_ids]),
             ],
         )
 

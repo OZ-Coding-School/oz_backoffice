@@ -160,7 +160,9 @@ class StudentDmSender:
         settings = await self._settings.get_by_cohort(job.cohort_id)
         if settings is None or not settings.dm_on(kind):
             return _cancel("dm_off")
-        if kind is DmKind.NO_CHECKOUT:
+        if job.manual:
+            pass  # 운영진 [다시 보내기]는 날·마지막 시각이 지나도 보낸다 (T97 ④)
+        elif kind is DmKind.NO_CHECKOUT:
             if job.until is None or self._clock.now() > job.until:
                 return _cancel("too_late")
         elif day < business_date(self._clock.now()):

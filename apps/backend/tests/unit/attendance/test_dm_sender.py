@@ -1,7 +1,7 @@
 """수강생 Discord DM 발송 서비스 (재설계 R-3a, decisions T58·T86·T87)."""
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 
 import pytest
@@ -205,7 +205,7 @@ async def test_failures_use_same_rules_as_slack() -> None:
     await world.sender().run()
     assert [f[1] for f in world.deliveries.finished] == [
         SendOutcome(DeliveryStatus.FAILED, "dm_blocked"),
-        SendOutcome(DeliveryStatus.UNCERTAIN, "http_502"),
+        SendOutcome(DeliveryStatus.FAILED, "http_502"),
     ]
     assert world.deliveries.dm_contents == []
 
@@ -390,3 +390,12 @@ async def test_no_checkout_dm_cancelled(
     assert world.deliveries.finished == [
         (job.id, SendOutcome(DeliveryStatus.CANCELLED, reason), None, None)
     ]
+
+
+async def test_manual_resend_is_sent_after_the_day() -> None:
+    """운영진 [다시 보내기]한 DM은 날이 지나도 보낸다 (T97 ④)."""
+    world = World()
+    job = world.queue()
+    world.deliveries.dms[0] = replace(job, manual=True)
+    world.clock.set(datetime(2026, 12, 23, 9, 0, tzinfo=KST))
+    assert (await world.sender().run()).results == {"SENT": 1}

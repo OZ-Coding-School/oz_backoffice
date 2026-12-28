@@ -230,3 +230,4 @@
 | 226 | [출결 재설계 R-6a: 입실 점검·외출 처리 예정 DM을 히스토리 없이](226_attendance_redesign_r6a_notice_anchors.md) | 완료 (#379) |
 | 227 | [출결 재설계 R-6b: 히스토리 유형 10가지·알림·확인 필요](227_attendance_redesign_r6b_history_types.md) | 완료 (#380) |
 | 228 | [출결 재설계 R-6c: 히스토리 단건 응답에 보낸 알림 문구](228_attendance_redesign_r6c_delivery_content.md) | 완료 (#381) |
+| 229 | [출결 발송 이력 API (FA-6 백엔드)](229_attendance_delivery_log_api.md) | 완료 (#383) |

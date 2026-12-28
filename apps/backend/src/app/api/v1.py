@@ -12,6 +12,9 @@ from app.contexts.access.presentation.super_admin_router import router as super_
 from app.contexts.attendance.presentation.connection_router import (
     router as attendance_connection_router,
 )
+from app.contexts.attendance.presentation.delivery_router import (
+    router as attendance_delivery_router,
+)
 from app.contexts.attendance.presentation.history_router import (
     router as attendance_history_router,
 )
@@ -198,6 +201,7 @@ router.include_router(attendance_roster_router)
 router.include_router(attendance_notice_router)
 router.include_router(attendance_live_router)
 router.include_router(attendance_history_router)
+router.include_router(attendance_delivery_router)
 router.include_router(attendance_student_detail_router)
 router.include_router(attendance_slack_events_router)
 router.include_router(attendance_slack_interactions_router)

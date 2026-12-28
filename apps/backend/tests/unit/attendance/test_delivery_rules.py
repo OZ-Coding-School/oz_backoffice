@@ -32,9 +32,14 @@ def test_rate_limit_retries_until_max(reason: str) -> None:
     )
 
 
-@pytest.mark.parametrize("reason", ["network_error", "invalid_response", "http_500", "http_503"])
-def test_unknown_result_is_uncertain(reason: str) -> None:
-    assert failure_outcome(reason, attempts=1, now=NOW).status is DeliveryStatus.UNCERTAIN
+@pytest.mark.parametrize(
+    "reason", ["network_error", "timeout", "invalid_response", "http_500", "http_503"]
+)
+def test_no_response_is_failed(reason: str) -> None:
+    """응답을 못 받은 요청도 실패다. 확인 필요(UNCERTAIN)는 lease가 지났을 때만 (T97)."""
+    assert failure_outcome(reason, attempts=1, now=NOW) == SendOutcome(
+        DeliveryStatus.FAILED, reason
+    )
 
 
 @pytest.mark.parametrize(

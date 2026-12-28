@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -321,11 +321,11 @@ async def test_failures_are_classified() -> None:
     summary = await world.sender().run()
     assert [f[1] for f in world.deliveries.finished] == [
         SendOutcome(DeliveryStatus.PENDING, "ratelimited", NOW + RETRY_AFTER),
-        SendOutcome(DeliveryStatus.UNCERTAIN, "network_error"),
+        SendOutcome(DeliveryStatus.FAILED, "network_error"),
         SendOutcome(DeliveryStatus.FAILED, "not_in_channel"),
         SendOutcome(DeliveryStatus.FAILED, "ratelimited"),
     ]
-    assert summary.results == {"PENDING": 1, "UNCERTAIN": 1, "FAILED": 2}
+    assert summary.results == {"PENDING": 1, "FAILED": 3}
     assert len(world.deliveries.slack_contents) == 4  # 보내려던 메시지도 남긴다
 
 
@@ -568,3 +568,29 @@ async def test_summary_not_sent(setup: str, expected: SendOutcome) -> None:
     await summary_sender(world, FakeSummaryQueue([job]), store).run()
     assert world.poster.posts == []
     assert world.deliveries.finished == [(job.id, expected, None, None)]
+
+
+async def test_manual_resend_is_sent_after_the_day() -> None:
+    """운영진 [다시 보내기]한 건은 날이 지나도 보낸다 (T97 ④)."""
+    world = World()
+    job = world.queue(history())
+    world.deliveries.alerts[0] = replace(job, manual=True)
+    world.clock.set(datetime(2026, 12, 11, 9, 0, tzinfo=KST))
+    assert (await world.sender().run()).results == {"SENT": 1}
+
+
+async def test_manual_summary_resend_is_sent_after_until() -> None:
+    world = World()
+    job = replace(
+        summary_job(SlackAlertKind.NO_CHECKOUT_SHARE, until=NOW - timedelta(hours=1)), manual=True
+    )
+    await summary_sender(world, FakeSummaryQueue([job]), FakeSummaryStore(students=[STUDENT])).run()
+    assert len(world.poster.posts) == 1
+
+
+async def test_summary_records_students() -> None:
+    """요약에 든 수강생을 발송 행에 남긴다 (발송 이력의 해당 인원, T97)."""
+    world = World()
+    job = summary_job(SlackAlertKind.NO_CHECKOUT_SHARE)
+    await summary_sender(world, FakeSummaryQueue([job]), FakeSummaryStore(students=[STUDENT])).run()
+    assert world.deliveries.student_ids == {job.id: [STUDENT]}

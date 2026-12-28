@@ -4095,6 +4095,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Deliveries */
+        get: operations["list_deliveries_api_v1_admin_cohorts__cohort_id__attendance_deliveries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/deliveries/{delivery_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Delivery */
+        get: operations["get_delivery_api_v1_admin_cohorts__cohort_id__attendance_deliveries__delivery_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/deliveries/{delivery_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Delivery */
+        post: operations["review_delivery_api_v1_admin_cohorts__cohort_id__attendance_deliveries__delivery_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}": {
         parameters: {
             query?: never;
@@ -7840,10 +7891,242 @@ export interface components {
             reason: string;
         };
         /**
+         * DeliveryChannel
+         * @enum {string}
+         */
+        DeliveryChannel: "SLACK" | "DISCORD";
+        /** DeliveryCountsResponse */
+        DeliveryCountsResponse: {
+            /** All */
+            all: number;
+            /** Sent */
+            sent: number;
+            /**
+             * Failed
+             * @description 전송 실패 + 확인 필요
+             */
+            failed: number;
+            /** Cancelled */
+            cancelled: number;
+        };
+        /** DeliveryDetailResponse */
+        DeliveryDetailResponse: {
+            /** Id */
+            id: string;
+            /** @description HISTORY_ALERT Slack 즉시 알림 · DAILY_SUMMARY Slack 하루 요약 · STUDENT_DM DM */
+            kind: components["schemas"]["DeliveryKind"];
+            channel: components["schemas"]["DeliveryChannel"];
+            /**
+             * Notice
+             * @description 알림 종류 (Slack 알림·DM 종류 값)
+             */
+            notice: string | null;
+            /** @description SENT 전송 완료 · FAILED 전송 실패 · UNCERTAIN 확인 필요 · CANCELLED 취소됨 */
+            status: components["schemas"]["DeliveryStatus"];
+            /**
+             * Error
+             * @description 실패·확인 필요·취소 사유 코드
+             */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Sent At
+             * @description 마지막으로 보내려고 잡은 시각
+             */
+            sent_at: string | null;
+            /**
+             * Day
+             * @description 발송이 다루는 날 (히스토리·요약·입실 점검의 날짜)
+             */
+            day: string | null;
+            /**
+             * Student Id
+             * @description 수강생별 발송의 수강생 (요약은 null)
+             */
+            student_id: string | null;
+            /**
+             * People
+             * @description 사람 칸 이름: 수강생별 발송은 그 수강생, 요약은 든 수강생(없으면 빈 목록), 요약에 든 수강생을 남기기 전 행은 null
+             */
+            people: string[] | null;
+            /**
+             * Preview
+             * @description 보낸 문구 한 줄 (꾸밈·태그·링크를 뺌, 200자)
+             */
+            preview: string;
+            /**
+             * Manual Retries
+             * @description [다시 보내기] 한 횟수
+             */
+            manual_retries: number;
+            /**
+             * Max Manual Retries
+             * @default 3
+             */
+            max_manual_retries: number;
+            /**
+             * Reviewable
+             * @description 전송 실패·확인 필요라 확인 처리할 수 있음
+             */
+            reviewable: boolean;
+            /**
+             * Can Resend
+             * @description 확인 처리할 수 있고 다시 보내기 횟수가 남음
+             */
+            can_resend: boolean;
+            /**
+             * Attempts
+             * @description 이번 발송의 자동 시도 수
+             */
+            attempts: number;
+            /**
+             * Provider Channel Id
+             * @description 보낸 Slack 채널 id
+             */
+            provider_channel_id: string | null;
+            /** @description 보낸(보내려던) Slack 메시지 */
+            slack: components["schemas"]["SlackContentResponse"] | null;
+            /**
+             * Dm Content
+             * @description 보낸 DM 본문 (Discord 마크다운)
+             */
+            dm_content: string | null;
+            /**
+             * Transitions
+             * @description 상태 이력 (오래된 순)
+             */
+            transitions: components["schemas"]["DeliveryTransitionResponse"][];
+            /** @description 근거 히스토리 */
+            history: components["schemas"]["DeliveryHistoryResponse"] | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewed By Name */
+            reviewed_by_name: string | null;
+            /**
+             * Review Decision
+             * @description 마지막 확인 처리: DELIVERED 전달됨 · NOT_DELIVERED 다시 보내기
+             */
+            review_decision: string | null;
+        };
+        /**
+         * DeliveryFilter
+         * @enum {string}
+         */
+        DeliveryFilter: "ALL" | "SENT" | "FAILED" | "CANCELLED";
+        /** DeliveryHistoryResponse */
+        DeliveryHistoryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            type: components["schemas"]["HistoryType"];
+            /**
+             * Attend Date
+             * Format: date
+             */
+            attend_date: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+        };
+        /** DeliveryItemResponse */
+        DeliveryItemResponse: {
+            /** Id */
+            id: string;
+            /** @description HISTORY_ALERT Slack 즉시 알림 · DAILY_SUMMARY Slack 하루 요약 · STUDENT_DM DM */
+            kind: components["schemas"]["DeliveryKind"];
+            channel: components["schemas"]["DeliveryChannel"];
+            /**
+             * Notice
+             * @description 알림 종류 (Slack 알림·DM 종류 값)
+             */
+            notice: string | null;
+            /** @description SENT 전송 완료 · FAILED 전송 실패 · UNCERTAIN 확인 필요 · CANCELLED 취소됨 */
+            status: components["schemas"]["DeliveryStatus"];
+            /**
+             * Error
+             * @description 실패·확인 필요·취소 사유 코드
+             */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Sent At
+             * @description 마지막으로 보내려고 잡은 시각
+             */
+            sent_at: string | null;
+            /**
+             * Day
+             * @description 발송이 다루는 날 (히스토리·요약·입실 점검의 날짜)
+             */
+            day: string | null;
+            /**
+             * Student Id
+             * @description 수강생별 발송의 수강생 (요약은 null)
+             */
+            student_id: string | null;
+            /**
+             * People
+             * @description 사람 칸 이름: 수강생별 발송은 그 수강생, 요약은 든 수강생(없으면 빈 목록), 요약에 든 수강생을 남기기 전 행은 null
+             */
+            people: string[] | null;
+            /**
+             * Preview
+             * @description 보낸 문구 한 줄 (꾸밈·태그·링크를 뺌, 200자)
+             */
+            preview: string;
+            /**
+             * Manual Retries
+             * @description [다시 보내기] 한 횟수
+             */
+            manual_retries: number;
+            /**
+             * Max Manual Retries
+             * @default 3
+             */
+            max_manual_retries: number;
+            /**
+             * Reviewable
+             * @description 전송 실패·확인 필요라 확인 처리할 수 있음
+             */
+            reviewable: boolean;
+            /**
+             * Can Resend
+             * @description 확인 처리할 수 있고 다시 보내기 횟수가 남음
+             */
+            can_resend: boolean;
+        };
+        /**
          * DeliveryKind
          * @enum {string}
          */
         DeliveryKind: "HISTORY_ALERT" | "STUDENT_DM" | "DAILY_SUMMARY";
+        /** DeliveryPageResponse */
+        DeliveryPageResponse: {
+            /** Items */
+            items: components["schemas"]["DeliveryItemResponse"][];
+            /** @description 이 탭의 상태별 건수 (검색어만 따름) */
+            counts: components["schemas"]["DeliveryCountsResponse"];
+            /** @description 탭별 전체 건수 (검색어만 따름) */
+            tab_counts: components["schemas"]["DeliveryTabCountsResponse"];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** DeliveryReviewRequest */
+        DeliveryReviewRequest: {
+            /** @description DELIVERED [전달됨] → 전송 완료 · RESEND [다시 보내기] (최대 3번) */
+            action: components["schemas"]["ReviewAction"];
+        };
         /**
          * DeliveryStatus
          * @description 발송 상태 머신 (원본 outbox): pending → sending → sent | failed | uncertain | cancelled.
@@ -7852,6 +8135,29 @@ export interface components {
          * @enum {string}
          */
         DeliveryStatus: "PENDING" | "SENDING" | "SENT" | "FAILED" | "UNCERTAIN" | "CANCELLED";
+        /**
+         * DeliveryTab
+         * @enum {string}
+         */
+        DeliveryTab: "SLACK" | "DM";
+        /** DeliveryTabCountsResponse */
+        DeliveryTabCountsResponse: {
+            /** Slack */
+            slack: number;
+            /** Dm */
+            dm: number;
+        };
+        /** DeliveryTransitionResponse */
+        DeliveryTransitionResponse: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            status: components["schemas"]["DeliveryStatus"];
+            /** Reason */
+            reason: string | null;
+        };
         /** DepartmentCreateRequest */
         DepartmentCreateRequest: {
             /** Name */
@@ -12834,6 +13140,11 @@ export interface components {
             nickname?: string | null;
             display_name_preference?: components["schemas"]["DisplayNamePreference"] | null;
         };
+        /**
+         * ReviewAction
+         * @enum {string}
+         */
+        ReviewAction: "DELIVERED" | "RESEND";
         /** RosterStudentResponse */
         RosterStudentResponse: {
             /**
@@ -23170,6 +23481,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_deliveries_api_v1_admin_cohorts__cohort_id__attendance_deliveries_get: {
+        parameters: {
+            query?: {
+                tab?: components["schemas"]["DeliveryTab"];
+                status?: components["schemas"]["DeliveryFilter"];
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryPageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_delivery_api_v1_admin_cohorts__cohort_id__attendance_deliveries__delivery_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                delivery_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_delivery_api_v1_admin_cohorts__cohort_id__attendance_deliveries__delivery_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                delivery_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryDetailResponse"];
                 };
             };
             /** @description Validation Error */
