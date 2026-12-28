@@ -1,6 +1,6 @@
 # 122. 화면 안 탭을 밑줄 탭으로 통일
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #384
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7 순서 6 (FE 탭 통일)
 - 결정: decisions F173
@@ -40,6 +40,8 @@ FA-6 발송 이력 Figma 초안을 다듬으며 사용자가 화면 안의 탭 �
 
 - `npm run lint`, `format:check`, `typecheck`, `npm test`(98 파일·697개), `build`, `e2e`(65개) 통과.
 - E2E 화면에서 다섯 곳을 라이트·다크로 찍어 밑줄·글자 색을 확인했다.
+
+- CI(#384) 프론트엔드 검사·E2E 통과, 사용자 확인 후 병합.
 
 ## 남은 작업
 
