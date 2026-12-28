@@ -13,6 +13,13 @@ from app.contexts.attendance.domain.delivery import (
     SummaryJob,
     UpdateJob,
 )
+from app.contexts.attendance.domain.delivery_log import (
+    DeliveryCounts,
+    DeliveryLogEntry,
+    DeliveryLogQuery,
+    DeliveryTab,
+    ReviewAction,
+)
 from app.contexts.attendance.domain.enums import HistoryType, WarningDecision
 from app.contexts.attendance.domain.history_record import (
     HistoryQuery,
@@ -281,4 +288,32 @@ class WarningStore(Protocol):
 
     async def expire_pending(self, before: date, reason: str, at: datetime) -> list[uuid.UUID]:
         """`before` 전 날의 결정 대기를 제재 없음으로 바꾸고 그 1회 초과 히스토리 id들."""
+        ...
+
+
+class DeliveryLog(Protocol):
+    """발송 이력 조회·확인 처리 (FA-6, T97)."""
+
+    async def list(self, cohort_id: uuid.UUID, query: DeliveryLogQuery) -> list[DeliveryLogEntry]:
+        """만든 시각 최신순. `query.limit`개까지."""
+        ...
+
+    async def counts(
+        self, cohort_id: uuid.UUID, query: DeliveryLogQuery
+    ) -> tuple[DeliveryCounts, dict[DeliveryTab, int]]:
+        """(이 탭의 필터별 건수, 탭별 전체 건수). 검색어만 따른다."""
+        ...
+
+    async def get(self, cohort_id: uuid.UUID, delivery_id: str) -> DeliveryLogEntry | None: ...
+
+    async def review(
+        self,
+        cohort_id: uuid.UUID,
+        delivery_id: str,
+        action: ReviewAction,
+        *,
+        actor_id: uuid.UUID,
+        now: datetime,
+    ) -> bool:
+        """전송 실패·확인 필요일 때만 바꾸고 True."""
         ...

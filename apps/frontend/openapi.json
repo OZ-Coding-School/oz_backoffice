@@ -14837,6 +14837,241 @@
         }
       }
     },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/deliveries": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "List Deliveries",
+        "operationId": "list_deliveries_api_v1_admin_cohorts__cohort_id__attendance_deliveries_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "tab",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DeliveryTab",
+              "default": "SLACK"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DeliveryFilter",
+              "default": "ALL"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryPageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/deliveries/{delivery_id}": {
+      "get": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Get Delivery",
+        "operationId": "get_delivery_api_v1_admin_cohorts__cohort_id__attendance_deliveries__delivery_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "delivery_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Delivery Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cohorts/{cohort_id}/attendance/deliveries/{delivery_id}/review": {
+      "post": {
+        "tags": [
+          "admin-attendance"
+        ],
+        "summary": "Review Delivery",
+        "operationId": "review_delivery_api_v1_admin_cohorts__cohort_id__attendance_deliveries__delivery_id__review_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "delivery_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Delivery Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}": {
       "get": {
         "tags": [
@@ -25921,6 +26156,478 @@
         ],
         "title": "DeactivateRequest"
       },
+      "DeliveryChannel": {
+        "type": "string",
+        "enum": [
+          "SLACK",
+          "DISCORD"
+        ],
+        "title": "DeliveryChannel"
+      },
+      "DeliveryCountsResponse": {
+        "properties": {
+          "all": {
+            "type": "integer",
+            "title": "All"
+          },
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "전송 실패 + 확인 필요"
+          },
+          "cancelled": {
+            "type": "integer",
+            "title": "Cancelled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "all",
+          "sent",
+          "failed",
+          "cancelled"
+        ],
+        "title": "DeliveryCountsResponse"
+      },
+      "DeliveryDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeliveryKind",
+            "description": "HISTORY_ALERT Slack 즉시 알림 · DAILY_SUMMARY Slack 하루 요약 · STUDENT_DM DM"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/DeliveryChannel"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice",
+            "description": "알림 종류 (Slack 알림·DM 종류 값)"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeliveryStatus",
+            "description": "SENT 전송 완료 · FAILED 전송 실패 · UNCERTAIN 확인 필요 · CANCELLED 취소됨"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "실패·확인 필요·취소 사유 코드"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At",
+            "description": "마지막으로 보내려고 잡은 시각"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "발송이 다루는 날 (히스토리·요약·입실 점검의 날짜)"
+          },
+          "student_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Id",
+            "description": "수강생별 발송의 수강생 (요약은 null)"
+          },
+          "people": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "People",
+            "description": "사람 칸 이름: 수강생별 발송은 그 수강생, 요약은 든 수강생(없으면 빈 목록), 요약에 든 수강생을 남기기 전 행은 null"
+          },
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "보낸 문구 한 줄 (꾸밈·태그·링크를 뺌, 200자)"
+          },
+          "manual_retries": {
+            "type": "integer",
+            "title": "Manual Retries",
+            "description": "[다시 보내기] 한 횟수"
+          },
+          "max_manual_retries": {
+            "type": "integer",
+            "title": "Max Manual Retries",
+            "default": 3
+          },
+          "reviewable": {
+            "type": "boolean",
+            "title": "Reviewable",
+            "description": "전송 실패·확인 필요라 확인 처리할 수 있음"
+          },
+          "can_resend": {
+            "type": "boolean",
+            "title": "Can Resend",
+            "description": "확인 처리할 수 있고 다시 보내기 횟수가 남음"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "description": "이번 발송의 자동 시도 수"
+          },
+          "provider_channel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Channel Id",
+            "description": "보낸 Slack 채널 id"
+          },
+          "slack": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlackContentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "보낸(보내려던) Slack 메시지"
+          },
+          "dm_content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dm Content",
+            "description": "보낸 DM 본문 (Discord 마크다운)"
+          },
+          "transitions": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryTransitionResponse"
+            },
+            "type": "array",
+            "title": "Transitions",
+            "description": "상태 이력 (오래된 순)"
+          },
+          "history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeliveryHistoryResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "근거 히스토리"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed By Name"
+          },
+          "review_decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Decision",
+            "description": "마지막 확인 처리: DELIVERED 전달됨 · NOT_DELIVERED 다시 보내기"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "channel",
+          "notice",
+          "status",
+          "error",
+          "created_at",
+          "sent_at",
+          "day",
+          "student_id",
+          "people",
+          "preview",
+          "manual_retries",
+          "reviewable",
+          "can_resend",
+          "attempts",
+          "provider_channel_id",
+          "slack",
+          "dm_content",
+          "transitions",
+          "history",
+          "reviewed_at",
+          "reviewed_by_name",
+          "review_decision"
+        ],
+        "title": "DeliveryDetailResponse"
+      },
+      "DeliveryFilter": {
+        "type": "string",
+        "enum": [
+          "ALL",
+          "SENT",
+          "FAILED",
+          "CANCELLED"
+        ],
+        "title": "DeliveryFilter"
+      },
+      "DeliveryHistoryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/HistoryType"
+          },
+          "attend_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Attend Date"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "attend_date",
+          "occurred_at"
+        ],
+        "title": "DeliveryHistoryResponse"
+      },
+      "DeliveryItemResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DeliveryKind",
+            "description": "HISTORY_ALERT Slack 즉시 알림 · DAILY_SUMMARY Slack 하루 요약 · STUDENT_DM DM"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/DeliveryChannel"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice",
+            "description": "알림 종류 (Slack 알림·DM 종류 값)"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeliveryStatus",
+            "description": "SENT 전송 완료 · FAILED 전송 실패 · UNCERTAIN 확인 필요 · CANCELLED 취소됨"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "실패·확인 필요·취소 사유 코드"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At",
+            "description": "마지막으로 보내려고 잡은 시각"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "발송이 다루는 날 (히스토리·요약·입실 점검의 날짜)"
+          },
+          "student_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Id",
+            "description": "수강생별 발송의 수강생 (요약은 null)"
+          },
+          "people": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "People",
+            "description": "사람 칸 이름: 수강생별 발송은 그 수강생, 요약은 든 수강생(없으면 빈 목록), 요약에 든 수강생을 남기기 전 행은 null"
+          },
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "보낸 문구 한 줄 (꾸밈·태그·링크를 뺌, 200자)"
+          },
+          "manual_retries": {
+            "type": "integer",
+            "title": "Manual Retries",
+            "description": "[다시 보내기] 한 횟수"
+          },
+          "max_manual_retries": {
+            "type": "integer",
+            "title": "Max Manual Retries",
+            "default": 3
+          },
+          "reviewable": {
+            "type": "boolean",
+            "title": "Reviewable",
+            "description": "전송 실패·확인 필요라 확인 처리할 수 있음"
+          },
+          "can_resend": {
+            "type": "boolean",
+            "title": "Can Resend",
+            "description": "확인 처리할 수 있고 다시 보내기 횟수가 남음"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "channel",
+          "notice",
+          "status",
+          "error",
+          "created_at",
+          "sent_at",
+          "day",
+          "student_id",
+          "people",
+          "preview",
+          "manual_retries",
+          "reviewable",
+          "can_resend"
+        ],
+        "title": "DeliveryItemResponse"
+      },
       "DeliveryKind": {
         "type": "string",
         "enum": [
@@ -25929,6 +26636,57 @@
           "DAILY_SUMMARY"
         ],
         "title": "DeliveryKind"
+      },
+      "DeliveryPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryItemResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/DeliveryCountsResponse",
+            "description": "이 탭의 상태별 건수 (검색어만 따름)"
+          },
+          "tab_counts": {
+            "$ref": "#/components/schemas/DeliveryTabCountsResponse",
+            "description": "탭별 전체 건수 (검색어만 따름)"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "counts",
+          "tab_counts",
+          "next_cursor"
+        ],
+        "title": "DeliveryPageResponse"
+      },
+      "DeliveryReviewRequest": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ReviewAction",
+            "description": "DELIVERED [전달됨] → 전송 완료 · RESEND [다시 보내기] (최대 3번)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "DeliveryReviewRequest"
       },
       "DeliveryStatus": {
         "type": "string",
@@ -25942,6 +26700,62 @@
         ],
         "title": "DeliveryStatus",
         "description": "발송 상태 머신 (원본 outbox): pending → sending → sent | failed | uncertain | cancelled.\n\nuncertain(전달 여부 불명)은 자동 재발송하지 않고 운영진 확인 처리로만 바꾼다."
+      },
+      "DeliveryTab": {
+        "type": "string",
+        "enum": [
+          "SLACK",
+          "DM"
+        ],
+        "title": "DeliveryTab"
+      },
+      "DeliveryTabCountsResponse": {
+        "properties": {
+          "slack": {
+            "type": "integer",
+            "title": "Slack"
+          },
+          "dm": {
+            "type": "integer",
+            "title": "Dm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slack",
+          "dm"
+        ],
+        "title": "DeliveryTabCountsResponse"
+      },
+      "DeliveryTransitionResponse": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "status",
+          "reason"
+        ],
+        "title": "DeliveryTransitionResponse"
       },
       "DepartmentCreateRequest": {
         "properties": {
@@ -38767,6 +39581,14 @@
           "signup_type"
         ],
         "title": "ResubmitRequest"
+      },
+      "ReviewAction": {
+        "type": "string",
+        "enum": [
+          "DELIVERED",
+          "RESEND"
+        ],
+        "title": "ReviewAction"
       },
       "RosterStudentResponse": {
         "properties": {
