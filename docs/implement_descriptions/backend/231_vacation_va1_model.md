@@ -1,7 +1,7 @@
 # 231. 휴가 신청 VA-1: 테이블·권한·단위기간·휴가 수 계산
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 관련 PR: #388
 - 결정: decisions V1~V12 (V12 이번 PR에서 확정)
 - 계획: `docs/implement_plans/vacation.md` VA-1
 
