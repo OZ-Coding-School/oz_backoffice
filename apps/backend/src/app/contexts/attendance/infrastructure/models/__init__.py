@@ -4,6 +4,7 @@
 (`docs/implement_plans/attendance_backend.md` §3, T53·T54).
 수강생 ZEP·Discord·일시 감시 제외는 `students` 칸, 직원 Slack ID는 `employees` 칸, 과정 알림
 채널은 `bootcamps` 칸, 변경 이력은 `audit_logs`에 둔다.
+휴가 신청은 `vacation_requests`(V1).
 check 제약·부분 유니크·DB 기본값은 마이그레이션 raw SQL로 건다.
 """
 
@@ -16,6 +17,7 @@ from app.contexts.attendance.infrastructure.models.records import (
     AttendancePresenceModel,
 )
 from app.contexts.attendance.infrastructure.models.settings import AttendanceSettingsModel
+from app.contexts.attendance.infrastructure.models.vacation import VacationRequestModel
 
 __all__ = [
     "AttendanceBreakModel",
@@ -25,4 +27,5 @@ __all__ = [
     "AttendanceHistoryModel",
     "AttendancePresenceModel",
     "AttendanceSettingsModel",
+    "VacationRequestModel",
 ]
