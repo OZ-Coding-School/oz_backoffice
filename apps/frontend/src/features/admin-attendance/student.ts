@@ -1,6 +1,7 @@
 import type { BadgeProps } from "@/components/ui/badge";
 import { formatKst } from "@/lib/datetime";
 
+import { DELIVERY_STATUS } from "./deliveries";
 import { toMinute } from "./live";
 import type {
   BreakEndReason,
@@ -178,19 +179,19 @@ export function historyCheck(h: History): { label: string; pending: boolean } | 
 
 export type HistoryDelivery = History["deliveries"][number];
 
-/** 알림 칩 (F172): Slack·DM + 상태 (✓ 보냄 · 실패 · 대기 · 취소) */
-export function deliveryChip(d: HistoryDelivery): { label: string; tone: "ok" | "failed" | "muted" } {
+/** 알림 칩 (F172·T97): Slack·DM + 발송 상태 이름 (전송 완료 · 전송 실패 · 확인 필요 · 취소됨 · 전송 대기 · 전송중) */
+export function deliveryChip(d: HistoryDelivery): { label: string; tone: "ok" | "failed" | "warning" | "muted" } {
   const name = d.kind === "STUDENT_DM" ? "DM" : "Slack";
+  const label = `${name} ${DELIVERY_STATUS[d.status].label}`;
   switch (d.status) {
     case "SENT":
-      return { label: `${name} ✓`, tone: "ok" };
+      return { label, tone: "ok" };
     case "FAILED":
+      return { label, tone: "failed" };
     case "UNCERTAIN":
-      return { label: `${name} 실패`, tone: "failed" };
-    case "CANCELLED":
-      return { label: `${name} 취소`, tone: "muted" };
+      return { label, tone: "warning" };
     default:
-      return { label: `${name} 대기`, tone: "muted" };
+      return { label, tone: "muted" };
   }
 }
 

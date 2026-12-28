@@ -10,6 +10,7 @@ import { DiscordMessage } from "@/features/admin-discord/components/discord-mess
 import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
+import { DELIVERY_STATUS } from "../deliveries";
 import { DM_NOTICE, SLACK_NOTICE } from "../labels";
 import { hhmm } from "../live";
 import { BREAK_END_REASON, WARNING_DECISION, historyBadge, type HistoryDelivery } from "../student";
@@ -211,19 +212,11 @@ function HistoryRows({ h, day }: { h: History; day: StudentDay | undefined }) {
   );
 }
 
-const STATUS: Record<HistoryDelivery["status"], { label: string; tone: "ok" | "failed" | "muted" }> = {
-  SENT: { label: "보냄", tone: "ok" },
-  FAILED: { label: "실패", tone: "failed" },
-  UNCERTAIN: { label: "실패", tone: "failed" },
-  PENDING: { label: "보내기 전", tone: "muted" },
-  SENDING: { label: "보내는 중", tone: "muted" },
-  CANCELLED: { label: "취소", tone: "muted" },
-};
-
 /** 보낸 알림 한 건: 종류·상태·보낸 시각 + 실제 문구 (Slack 메시지 · Discord DM) */
 function DeliveryCard({ d, history }: { d: HistoryDelivery; history: History }) {
   const dm = d.kind === "STUDENT_DM";
-  const status = STATUS[d.status];
+  const status = DELIVERY_STATUS[d.status];
+  const failed = d.status === "FAILED" || d.status === "UNCERTAIN";
   const name = d.notice ? ((dm ? DM_NOTICE : SLACK_NOTICE)[d.notice] ?? d.notice) : dm ? "수강생 DM" : "Slack 알림";
   const at = d.sent_at ?? history.occurred_at;
   return (
@@ -231,15 +224,13 @@ function DeliveryCard({ d, history }: { d: HistoryDelivery; history: History }) 
       aria-label={`${dm ? "DM" : "Slack"} ${name}`}
       className={cn(
         "flex flex-col gap-2.5 rounded-xl border p-3",
-        status.tone === "failed" ? "border-destructive/40 bg-destructive-subtle" : "border-border bg-muted/40",
+        failed ? "border-destructive/40 bg-destructive-subtle" : "border-border bg-muted/40",
       )}
     >
       <div className="flex items-center gap-2">
         <Badge variant={dm ? "info" : "violet"}>{dm ? "DM" : "Slack"}</Badge>
         <span className="flex-1 text-body-strong text-foreground">{name}</span>
-        <Badge variant={status.tone === "ok" ? "success" : status.tone === "failed" ? "destructive" : "secondary"}>
-          {status.label}
-        </Badge>
+        <Badge variant={status.variant}>{status.label}</Badge>
         {d.sent_at ? <span className="text-caption text-muted-foreground tabular-nums">{hhmm(d.sent_at)}</span> : null}
       </div>
       {dm ? (
@@ -253,7 +244,7 @@ function DeliveryCard({ d, history }: { d: HistoryDelivery; history: History }) 
       ) : (
         <NoContent />
       )}
-      {status.tone === "failed" ? (
+      {failed ? (
         <p className="text-caption text-destructive-text">
           {dm
             ? "보내지 못했어요. 수강생의 Discord 연결을 확인해 주세요."
