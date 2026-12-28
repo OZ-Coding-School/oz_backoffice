@@ -1,6 +1,6 @@
 # 수강생 휴가 신청 구현계획 (vacation 이전)
 
-- 결정: `docs/decisions.md` §2-4 V1~V11 (D3·D9·F3 관련)
+- 결정: `docs/decisions.md` §2-4 V1~V12 (D3·D9·F3 관련)
 - 원본: `prev_tools/vacation` (로컬 전용), 분석 `docs/analysis/vacation.md`·`vacation_migration_analysis.md` (로컬 전용)
 - 상태: 계획 확정 (2026-12-28)
 
@@ -49,10 +49,10 @@ PENDING(승인 대기) ─승인→ APPROVED(승인) ─수강생 취소(휴가 
 ## 2. PR
 
 ### VA-1 데이터·권한·휴가 수 계산 (백엔드)
-- 공통 신청 테이블(유형 `VACATION`)과 휴가 날짜 행, 서명·PDF 파일 연결, 처리자·처리 시각, HRD 처리 완료 칸. 마이그레이션.
+- 휴가 신청 전용 테이블 `vacation_requests`(시작·종료일만, 서명·PDF S3 키, 처리자·처리 시각, HRD 처리 완료 칸), 활성 신청 기간 겹침 EXCLUDE·상태 CHECK. 마이그레이션 80 (V12).
 - 권한 `attendance.vacation.read`·`attendance.vacation.manage`(V9).
 - 도메인: 단위기간 계산, 훈련일 계산, 날짜별 휴가 수 검사(§1-1·1-2) + 단위 테스트.
-- 시작 전 확인: 테이블 구조(날짜 행·겹침 막는 방법), 출결 설정이 없는 기수의 수업 요일 처리.
+- 확정(V12): 휴가 전용 테이블 하나, 훈련일은 저장하지 않음, 설정이 없으면 기본값, attendance 컨텍스트.
 
 ### VA-2 수강생 신청 API (백엔드)
 - 내 휴가 현황(단위기간 목록·생긴/쓴/남은 휴가·고를 수 있는 날), 신청 목록·단건, 신청(서명 이미지 업로드 → PDF 생성), 취소, PDF 내려받기.
