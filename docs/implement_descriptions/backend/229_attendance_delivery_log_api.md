@@ -1,6 +1,6 @@
 # 229. 출결 발송 이력 API (FA-6 백엔드)
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #383
 - 계획: [출결 프론트엔드 구현계획](../../implement_plans/attendance_frontend.md) FA-6, [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7
 - 이전 기록: [228 출결 재설계 R-6c: 히스토리 단건 응답에 보낸 알림 문구](228_attendance_redesign_r6c_delivery_content.md)
@@ -47,6 +47,8 @@ FA-6 발송 이력 Figma 초안(`Admin - 출결` › FA-6 발송 이력)을 사�
 
 - `ruff check`·`ruff format --check`·`mypy`·`mypy tests`·`lint-imports`
 - `pytest` 전체 1,987개 통과 (새 테스트: `tests/unit/attendance/test_delivery_log.py`, `tests/api/test_attendance_deliveries.py`, 발송 작업의 수동 재발송·요약 수강생 기록)
+
+- CI(#383) 백엔드·프론트엔드 검사·E2E 모두 통과.
 
 ## 남은 작업
 
