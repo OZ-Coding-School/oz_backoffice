@@ -188,7 +188,7 @@ async def test_list_tabs_filters_search_and_counts(client: AsyncClient, settings
     assert summary["people"] == ["김민준", "이도윤"]
     assert summary["day"] == "2026-12-09"
     assert sent["people"] == ["김민준"]
-    assert sent["preview"] == "⚠️ 1일 휴식 초과 알림"
+    assert sent["preview"] == "1일 휴식 초과 알림"
     assert sent["day"] == "2026-12-10"
     assert failed["preview"] == "1회 휴식 초과 · 경과 25분"
     assert (failed["reviewable"], failed["can_resend"]) == (True, True)
