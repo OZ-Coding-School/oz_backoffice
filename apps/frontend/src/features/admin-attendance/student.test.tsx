@@ -186,7 +186,7 @@ function history(extra: Partial<History> = {}): History {
 
 const H3 = "0193d5c0-0000-7000-8000-0000000000a3";
 
-/** 1일 휴식 제한 초과: Slack 보냄(저장된 메시지) · DM 실패(본문 있음) */
+/** 1일 휴식 제한 초과: Slack 전송 완료(저장된 메시지) · DM 전송 실패(본문 있음) */
 const DAILY = history({
   id: H3,
   type: "DAILY_BREAK_OVER",
@@ -460,8 +460,8 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
     expect(rows).toHaveLength(4);
     expect(rows[2]).toHaveTextContent("결정 대기 · 이번 달 경고 2회");
     expect(rows[3]).toHaveTextContent("하루 휴식 80분 넘음 · 이때부터 훈련 불참");
-    expect(rows[3]).toHaveTextContent("Slack ✓");
-    expect(rows[3]).toHaveTextContent("DM 실패");
+    expect(rows[3]).toHaveTextContent("Slack 전송 완료");
+    expect(rows[3]).toHaveTextContent("DM 전송 실패");
 
     await user.click(within(day).getByRole("button", { name: "1회 휴식 제한 초과 14:21 열기" }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("경고 결정");
@@ -473,10 +473,10 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
     const panel = await screen.findByRole("dialog");
     expect(await within(panel).findByText("하루 휴식 누계가 80분을 넘은 때")).toBeInTheDocument();
     const slack = within(panel).getByRole("article", { name: "Slack 1일 휴식 초과" });
-    expect(within(slack).getByText("보냄")).toBeInTheDocument();
+    expect(within(slack).getByText("전송 완료")).toBeInTheDocument();
     expect(within(slack).getByText("@김조교")).toBeInTheDocument();
     const dm = within(panel).getByRole("article", { name: "DM 1일 휴식 초과" });
-    expect(within(dm).getByText("실패")).toBeInTheDocument();
+    expect(within(dm).getByText("전송 실패")).toBeInTheDocument();
     expect(within(dm).getByText("[1일 휴식 제한 초과 안내]")).toBeInTheDocument();
     expect(within(dm).getByText(/수강생의 Discord 연결을 확인해 주세요/)).toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: "처리하기" })).not.toBeInTheDocument();

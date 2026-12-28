@@ -33,6 +33,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   note_body_too_long: "메모는 1,000자까지 쓸 수 있어요.",
   note_not_author: "내가 쓴 메모만 고치거나 지울 수 있어요.",
   note_not_found: "메모를 찾을 수 없어요. 새로 불러와 주세요.",
+  attendance_delivery_not_reviewable: "이미 처리된 발송이에요. 새로 불러온 상태를 확인해 주세요.",
+  attendance_delivery_resend_limit: "다시 보내기는 3번까지 할 수 있어요.",
+  attendance_delivery_not_found: "발송을 찾을 수 없어요.",
 };
 
 export function errorMessage(code: string | undefined, fallback: string): string {

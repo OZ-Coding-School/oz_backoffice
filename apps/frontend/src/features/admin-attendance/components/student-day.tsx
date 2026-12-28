@@ -390,9 +390,11 @@ function HistoryTable({
                             "rounded-md border px-1.5 text-caption-strong whitespace-nowrap",
                             chip.tone === "failed"
                               ? "border-destructive/40 bg-destructive-subtle text-destructive-text"
-                              : chip.tone === "ok"
-                                ? "border-border bg-card text-foreground"
-                                : "border-border bg-muted text-muted-foreground",
+                              : chip.tone === "warning"
+                                ? "border-warning/50 bg-warning/15 text-warning-text"
+                                : chip.tone === "ok"
+                                  ? "border-border bg-card text-foreground"
+                                  : "border-border bg-muted text-muted-foreground",
                           )}
                         >
                           {chip.label}

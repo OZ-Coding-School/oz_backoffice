@@ -230,7 +230,7 @@ test("출결 > 수강생 출결 상세: 히스토리 행을 누르면 보낸 알
 
   await page.goto("/admin/attendance/students/s1?cohort=c8&date=2026-12-18");
   const day = page.getByRole("region", { name: "고른 날" });
-  await expect(day.getByText("Slack ✓")).toBeVisible();
+  await expect(day.getByText("Slack 전송 완료")).toBeVisible();
   await day.getByRole("button", { name: "1일 휴식 제한 초과 16:42 열기" }).click();
   const panel = page.getByRole("dialog");
   await expect(panel.getByRole("article", { name: "Slack 1일 휴식 초과" })).toContainText("@김조교");
