@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { attendanceLiveQuery, type AttendanceLive, type LiveStudent } from "../api";
 import { HRD_STATUS, STATUS, filterStudents, hhmm, hrdDetail, noteChips, statusDetail, type LiveFilter } from "../live";
 import { TodayCard } from "./today-card";
+import { underlineTabClass } from "@/lib/underline-tab";
 
 export interface LiveSearch {
   filter?: "pending";
@@ -223,7 +224,7 @@ function StudentTable({
   ];
   return (
     <section aria-label="수강생" className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-      <div className="flex items-center gap-2 px-4 py-3">
+      <div className="flex items-end gap-2 px-4 pt-2">
         <nav aria-label="수강생 거르기">
           <ul className="flex gap-1">
             {tabs.map((tab) => (
@@ -233,12 +234,7 @@ function StudentTable({
                   search={(s) => ({ ...s, cohort: cohortId, filter: tab.value === "all" ? undefined : "pending" })}
                   aria-current={tab.value === filter ? "page" : undefined}
                   aria-label={`${tab.label} ${tab.n}`}
-                  className={cn(
-                    "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    tab.value === filter
-                      ? "bg-primary/15 text-body-strong text-primary-text"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
+                  className={underlineTabClass(tab.value === filter)}
                 >
                   {tab.label}
                   <span>{tab.n}</span>
@@ -248,7 +244,7 @@ function StudentTable({
           </ul>
         </nav>
         <span className="flex-1" />
-        {search}
+        <div className="pb-2">{search}</div>
       </div>
       {rows.length === 0 ? (
         <div className="border-t border-border">

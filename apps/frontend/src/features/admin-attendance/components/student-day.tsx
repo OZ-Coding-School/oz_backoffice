@@ -30,6 +30,7 @@ import { DayTimeline } from "./day-timeline";
 import { HistorySheet } from "./history-sheet";
 import { WarningSheet } from "./warning-sheet";
 import type { DayTab, StudentSearch } from "./student-page";
+import { UnderlineTab } from "@/components/underline-tabs";
 
 const PATH = "/admin/attendance/students/$studentId";
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
@@ -101,7 +102,7 @@ export function StudentDayCard({
         </>
       )}
       <div className="-mx-6 flex flex-col gap-3 border-t border-border px-6 pt-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-end gap-3 border-b border-border">
           <div role="tablist" aria-label="그날 기록" className="flex gap-1">
             <TabButton active={tab === "histories"} onClick={() => go({ tab: undefined, break: undefined })}>
               히스토리 <Count>{histories.data?.length}</Count>
@@ -120,7 +121,7 @@ export function StudentDayCard({
           {tab === "histories" ? (
             <Segmented
               label="히스토리 구분"
-              className="w-56"
+              className="mb-1.5 w-56"
               value={search.check ?? "all"}
               onChange={(v) => go({ check: v === "pending" ? "pending" : undefined })}
               options={[
@@ -204,18 +205,9 @@ function Loaded<T>({
 
 function TabButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className={cn(
-        "rounded-lg px-3 py-1.5 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        active ? "bg-primary/10 text-body-strong text-primary-text" : "text-muted-foreground hover:bg-accent/50",
-      )}
-    >
+    <UnderlineTab active={active} onClick={onClick}>
       {children}
-    </button>
+    </UnderlineTab>
   );
 }
 
