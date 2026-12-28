@@ -1,7 +1,7 @@
 # 230. 출결 발송 이력 내용 칸에서 제목 그림 문자 빼기
 
-- 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 상태: 완료
+- 관련 PR: #386
 - 결정: decisions T97 ⑥
 - 이전 기록: [229 출결 발송 이력 API](229_attendance_delivery_log_api.md)
 
