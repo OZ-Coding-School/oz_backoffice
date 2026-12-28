@@ -1225,6 +1225,42 @@ Table attendance_day_notes {
   }
 }
 
+Table vacation_requests {
+  note: "수강생 휴가 신청 (V1~V12). 휴가 신청 전용. 훈련일은 저장하지 않고 시작·종료일만 둔다(V12). PENDING → APPROVED·REJECTED, 수강생 취소 CANCELED. 활성(PENDING·APPROVED) 신청은 같은 수강생 기간이 겹칠 수 없다: EXCLUDE USING gist (student_id WITH =, daterange(start_date, end_date, '[]') WITH &&) WHERE status IN ('PENDING','APPROVED') [name: excl_vacation_requests_overlap]"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  cohort_id uuid [not null, ref: > cohorts.id, note: "ON DELETE RESTRICT"]
+  student_id uuid [not null, ref: > students.id, note: "ON DELETE RESTRICT"]
+  applicant_id uuid [not null, ref: > users.id, note: "신청한 수강생 계정. ON DELETE RESTRICT"]
+  status varchar(10) [not null, note: "PENDING·APPROVED·REJECTED·CANCELED"]
+  start_date date [not null]
+  end_date date [not null]
+  reason varchar(200) [null, note: "선택. 비우면 PDF에 '개인 사정으로 인한 휴가'"]
+  signature_image_key varchar(1024) [not null, note: "S3 서명 이미지 (V3)"]
+  pdf_key varchar(1024) [null, note: "S3 휴가신청서 PDF (V3)"]
+  decided_at timestamptz [null, note: "승인·반려 시각"]
+  decided_by_id uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
+  reject_reason varchar(300) [null, note: "반려일 때만, 필수"]
+  canceled_at timestamptz [null]
+  hrd_processed_at timestamptz [null, note: "[HRD 처리 완료] (V8). 승인 또는 승인 뒤 취소만"]
+  hrd_processed_by_id uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (student_id, start_date)
+    (cohort_id, status, created_at)
+  }
+
+  checks {
+    `status IN ('PENDING', 'APPROVED', 'REJECTED', 'CANCELED')` [name: "check_vacation_requests_status"]
+    `start_date <= end_date` [name: "check_vacation_requests_range"]
+    `(reason IS NULL OR btrim(reason) <> '') AND (reject_reason IS NULL OR btrim(reject_reason) <> '')` [name: "check_vacation_requests_text"]
+    `(status = 'REJECTED') = (reject_reason IS NOT NULL) AND (status <> 'PENDING' OR decided_at IS NULL) AND (status NOT IN ('APPROVED', 'REJECTED') OR decided_at IS NOT NULL) AND ((status = 'CANCELED') = (canceled_at IS NOT NULL))` [name: "check_vacation_requests_decision"]
+    `hrd_processed_at IS NULL OR status = 'APPROVED' OR (status = 'CANCELED' AND decided_at IS NOT NULL)` [name: "check_vacation_requests_hrd"]
+  }
+}
+
 Table attendance_deliveries {
   note: "발송 큐 겸 이력 (원본 outbox, T58). 즉시 알림은 히스토리마다 하나. PENDING → SENDING → SENT·FAILED·UNCERTAIN·CANCELLED, UNCERTAIN은 자동 재발송하지 않는다. 기수 종료 + 90일 뒤 정리 (T6)"
 
