@@ -180,6 +180,8 @@ _BARE_LINK = re.compile(r"<(?!@)[^>]+>")
 _MENTION = re.compile(r"<@([A-Z0-9]+)>")
 _MARKS = re.compile(r"[*_~`]")
 _SPACES = re.compile(r"\s+")
+# 제목 줄 앞 그림 문자(⚠️·✅·📋): Slack에는 그대로 보내고 목록 한 줄에서만 뺀다 (T97)
+_LEAD_EMOJI = re.compile("^[\U0001f000-\U0001faff\u2600-\u27bf\ufe0f\u200d]+\\s*")
 
 
 def _clip(lines: list[str]) -> str:
@@ -206,7 +208,8 @@ def _slack_lines(slack: SlackContent) -> list[str]:
         chunk = _MENTION.sub("", chunk)
         chunk = _MARKS.sub("", chunk)
         for line in chunk.split("\n"):
-            lines.append(line.strip().removeprefix("•").strip())
+            line = _LEAD_EMOJI.sub("", line.strip())
+            lines.append(line.removeprefix("•").strip())
     return lines
 
 

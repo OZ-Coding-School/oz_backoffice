@@ -73,7 +73,24 @@ def test_slack_preview_strips_marks_mentions_and_links() -> None:
         color=None,
         mention_names={},
     )
-    assert preview(entry(slack=slack)) == "⚠️ 1일 휴식 초과 · 김민준 · 누계 71분 · 상세 보기"
+    assert preview(entry(slack=slack)) == "1일 휴식 초과 · 김민준 · 누계 71분 · 상세 보기"
+
+
+def test_slack_preview_drops_leading_emoji_only() -> None:
+    """제목 줄 앞 ⚠️·✅·📋는 빼고 줄 가운데 그림 문자는 둔다 (T97)."""
+    slack = SlackContent(
+        text="대체",
+        blocks=[
+            {
+                "type": "section",
+                "text": {"type": "mrkdwn", "text": "✅ *1회 휴식 초과*\n• 결정: ✅ 경고 처리"},
+            },
+            {"type": "section", "text": {"type": "mrkdwn", "text": "📋 *12월 23일 요약*"}},
+        ],
+        color=None,
+        mention_names={},
+    )
+    assert preview(entry(slack=slack)) == "1회 휴식 초과 · 결정: ✅ 경고 처리 · 12월 23일 요약"
 
 
 def test_dm_preview_skips_headings_and_clips() -> None:
