@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import { DETAIL_MAX_LENGTH, TOPIC_MAX_LENGTH, type ContentForm } from "../schemas";
+import { UnderlineTab, UnderlineTabList } from "@/components/underline-tabs";
 
 /**
  * ③ 신청 내용 (Figma `Screen / 1:1 신청 내용`, F4). 주제와 마크다운 상세 내용.
@@ -47,24 +48,14 @@ export function ContentStep({ form }: { form: UseFormReturn<ContentForm> }) {
             {detail.length.toLocaleString()} / {DETAIL_MAX_LENGTH.toLocaleString()}
           </span>
         </div>
-        <div role="tablist" aria-label="상세 내용 보기" className="flex gap-1 md:hidden">
+        <UnderlineTabList label="상세 내용 보기" className="md:hidden">
           {(["write", "preview"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => setTab(t)}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-label",
-                tab === t ? "bg-accent text-accent-foreground" : "text-muted-foreground",
-              )}
-            >
+            <UnderlineTab key={t} size="sm" active={tab === t} onClick={() => setTab(t)}>
               {t === "write" ? <Pencil aria-hidden className="size-3.5" /> : <Eye aria-hidden className="size-3.5" />}
               {t === "write" ? "작성" : "미리보기"}
-            </button>
+            </UnderlineTab>
           ))}
-        </div>
+        </UnderlineTabList>
         <div className="grid grid-cols-1 overflow-hidden rounded-lg border border-border md:grid-cols-2">
           <div className={cn("flex flex-col", tab === "preview" && "hidden md:flex")}>
             <p className="hidden items-center justify-between border-b border-border bg-muted px-3 py-2 text-label text-foreground md:flex">

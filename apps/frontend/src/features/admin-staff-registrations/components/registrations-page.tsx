@@ -23,6 +23,7 @@ import {
   type RegistrationTab,
 } from "../api";
 import { ReviewDialog } from "./review-dialog";
+import { UNDERLINE_TAB_LIST, underlineTabClass } from "@/lib/underline-tab";
 
 /** 가입 승인 > 운영진 탭 (Figma `가입 승인 통합 (FE-15e)`, F61·F66·A11·A62). 데스크톱만(F58) */
 export function RegistrationsPanel({ tab }: { tab: RegistrationTab }) {
@@ -39,7 +40,7 @@ export function RegistrationsPanel({ tab }: { tab: RegistrationTab }) {
   return (
     <div className="flex flex-col gap-4">
       <nav aria-label="처리 상태">
-        <ul className="inline-flex gap-1 rounded-lg bg-muted p-1">
+        <ul className={UNDERLINE_TAB_LIST}>
           {REGISTRATION_TABS.map((t) => {
             const active = t.value === tab;
             const count = t.value === "pending" ? pending.data : undefined;
@@ -51,10 +52,7 @@ export function RegistrationsPanel({ tab }: { tab: RegistrationTab }) {
                   activeOptions={{ exact: true, includeSearch: true }}
                   aria-current={active ? "page" : undefined}
                   aria-label={count === undefined ? t.label : `${t.label} ${count}`}
-                  className={cn(
-                    "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-body-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    active ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-                  )}
+                  className={underlineTabClass(active)}
                 >
                   {t.label}
                   {count === undefined ? null : <span>· {count}</span>}

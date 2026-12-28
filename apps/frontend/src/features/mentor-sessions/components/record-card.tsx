@@ -29,6 +29,7 @@ import {
   type EditForm,
   type RecordForm,
 } from "../schemas";
+import { UnderlineTab, UnderlineTabList } from "@/components/underline-tabs";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -236,23 +237,13 @@ function MarkdownField({
         <label htmlFor={id} className="text-label text-foreground">
           {label}
         </label>
-        <div role="tablist" aria-label={`${label} 보기`} className="flex gap-1">
+        <UnderlineTabList label={`${label} 보기`} className="border-b-0">
           {(["write", "preview"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => setTab(t)}
-              className={cn(
-                "h-8 rounded-md px-3 text-label",
-                tab === t ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
+            <UnderlineTab key={t} size="sm" active={tab === t} onClick={() => setTab(t)}>
               {t === "write" ? "작성" : "미리보기"}
-            </button>
+            </UnderlineTab>
           ))}
-        </div>
+        </UnderlineTabList>
       </div>
       <Textarea
         id={id}
