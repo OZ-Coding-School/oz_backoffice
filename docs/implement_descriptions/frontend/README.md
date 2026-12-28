@@ -124,4 +124,4 @@
 | 120 | [출결 재설계 FR-2b: 수강생 출결 상세 화면](120_attendance_fr2b_student.md) | 완료 (#378) |
 | 121 | [출결 재설계 FR-3: 수강생 출결 상세 히스토리 표·패널](121_attendance_fr3_history.md) | 완료 (#382) |
 | 122 | [화면 안 탭을 밑줄 탭으로 통일](122_underline_tabs.md) | 완료 (#384) |
-| 123 | [출결 FA-6: 발송 이력 화면](123_attendance_fa6_deliveries.md) | PR 진행 중 (#385) |
+| 123 | [출결 FA-6: 발송 이력 화면](123_attendance_fa6_deliveries.md) | 완료 (#385) |

@@ -1,6 +1,6 @@
 # 123. 출결 FA-6: 발송 이력 화면
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #385
 - 계획: [출결 프론트엔드 구현계획](../../implement_plans/attendance_frontend.md) FA-6, [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7 순서 7
 - 결정: decisions T97, F173
@@ -61,6 +61,8 @@
   - Slack: 1일 휴식 초과 확인 필요(김지수) · 결석 처리 대상 전송 실패 + 재시도 1번(김정린, 봇이 채널에 없음) · 1회 휴식 초과 전송 완료·취소됨 · 종료 요약(3명 / 없음) · 전날 미퇴실 공유(2명).
   - DM: ZEP 미입실 확인 필요 · QR 미스캔 전송 실패(DM 막음) · 잔여 휴식 안내 · 결석 처리 예정 · 카메라 OFF 취소됨.
 - 지우려면 `DELETE FROM attendance_deliveries WHERE id LIKE 'mock-fa6-%'`.
+
+- 사용자 확인 후 병합(#385).
 
 ## 남은 작업
 
