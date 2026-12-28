@@ -1,7 +1,7 @@
 # 122. 화면 안 탭을 밑줄 탭으로 통일
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #384
 - 계획: [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7 순서 6 (FE 탭 통일)
 - 결정: decisions F173
 - 이전 기록: [121 FR-3 히스토리 표·패널](121_attendance_fr3_history.md)
