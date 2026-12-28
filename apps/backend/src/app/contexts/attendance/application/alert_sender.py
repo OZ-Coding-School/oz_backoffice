@@ -9,6 +9,8 @@
 5. 기수 × 날짜 요약(종료 요약·미퇴실 공유, R-4)을 한 건씩 잡아 그 시점 값으로 보낸다. 그 종류를
    껐으면 취소, 마지막 시각(보낼 시각 + 30분)이 지났으면 취소, 대상이 없어진 미퇴실 공유는 취소.
    보낸 요약은 고치지 않는다(T89 ④).
+운영진이 [다시 보내기]한 건(`manual`)은 날·마지막 시각이 지나도 보낸다(T97 ④).
+스위치·채널 규칙은 같다.
 
 08:00 아침 요약은 없앴다(T81 ⑧, R-1). 수강생 DM은 `dm_sender.StudentDmSender`.
 """
@@ -245,7 +247,7 @@ class AlertSender:
             return SendOutcome(DeliveryStatus.CANCELLED, "not_alert")
         if info.settings is None or not info.settings.slack_alert_on(kind):
             return SendOutcome(DeliveryStatus.CANCELLED, "alerts_off")
-        if history.attend_date < business_date(self._clock.now()):
+        if not job.manual and history.attend_date < business_date(self._clock.now()):
             return SendOutcome(DeliveryStatus.CANCELLED, "day_passed")
         channel_id = info.cohort.slack_channel_id if info.cohort else None
         if not channel_id:
@@ -273,20 +275,22 @@ class AlertSender:
                 job, target, channel_id=None, ts=None, now=self._clock.now()
             )
             return target.status
-        channel_id, message = target
-        return await self._post(job, channel_id, _content(message, info.mention_names))
+        channel_id, message, student_ids = target
+        return await self._post(
+            job, channel_id, _content(message, info.mention_names), student_ids=student_ids
+        )
 
     async def _summary_message(
         self, job: SummaryJob, store: SummaryStore, info: _CohortInfo
-    ) -> tuple[str, SlackMessage] | SendOutcome:
-        """보낼 (채널, 메시지), 보내지 않으면 그 결과."""
+    ) -> tuple[str, SlackMessage, list[uuid.UUID]] | SendOutcome:
+        """보낼 (채널, 메시지, 요약에 든 수강생), 보내지 않으면 그 결과."""
         kind = SlackAlertKind(job.notice) if job.notice in SlackAlertKind else None
         if kind is None or kind not in SUMMARY_KINDS:
             return SendOutcome(DeliveryStatus.CANCELLED, "not_alert")
         if info.settings is None or not info.settings.slack_alert_on(kind):
             return SendOutcome(DeliveryStatus.CANCELLED, "alerts_off")
         now = self._clock.now()
-        if now > job.until:
+        if not job.manual and now > job.until:
             return SendOutcome(DeliveryStatus.CANCELLED, "too_late")
         channel_id = info.cohort.slack_channel_id if info.cohort else None
         if not channel_id:
@@ -313,7 +317,7 @@ class AlertSender:
                 students={sid: student(sid) for sid in ids},
                 tags=tags,
             )
-            return channel_id, message
+            return channel_id, message, sorted(ids)
         student_ids = await store.history_students(job.cohort_id, job.history_ids)
         if not student_ids:
             return SendOutcome(DeliveryStatus.CANCELLED, "no_targets")
@@ -321,9 +325,17 @@ class AlertSender:
         message = render_no_checkout_share(
             cohort=label, today=business_date(now), students=students, tags=tags
         )
-        return channel_id, message
+        return channel_id, message, sorted(student_ids)
 
-    async def _post(self, job: SendJob, channel_id: str, message: SlackContent) -> DeliveryStatus:
+    async def _post(
+        self,
+        job: SendJob,
+        channel_id: str,
+        message: SlackContent,
+        *,
+        student_ids: list[uuid.UUID] | None = None,
+    ) -> DeliveryStatus:
+        """`student_ids`는 요약에 든 수강생 (발송 이력의 해당 인원·검색, T97)."""
         try:
             posted = await self._poster.post(
                 channel_id, message.text, message.blocks, message.color
@@ -335,7 +347,13 @@ class AlertSender:
                 "출결 Slack 발송 실패 (발송 %s, 이유 %s → %s)", job.id, e.reason, outcome.status
             )
             await self._deliveries.finish_alert(
-                job, outcome, channel_id=None, ts=None, now=now, content=message
+                job,
+                outcome,
+                channel_id=None,
+                ts=None,
+                now=now,
+                content=message,
+                student_ids=student_ids,
             )
             return outcome.status
         await self._deliveries.finish_alert(
@@ -345,6 +363,7 @@ class AlertSender:
             ts=posted.ts,
             now=self._clock.now(),
             content=message,
+            student_ids=student_ids,
         )
         return DeliveryStatus.SENT
 

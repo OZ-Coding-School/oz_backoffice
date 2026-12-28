@@ -158,8 +158,10 @@ class DeliveryStore(Protocol):
         ts: str | None,
         now: datetime,
         content: SlackContent | None = None,
+        student_ids: Sequence[uuid.UUID] | None = None,
     ) -> None:
-        """결과 기록 (상태·오류·다음 시각·메시지 위치·상태 이력·보낸 Slack 메시지 `content`)."""
+        """결과 기록 (상태·오류·다음 시각·메시지 위치·상태 이력·보낸 Slack 메시지 `content`,
+        요약에 든 수강생 `student_ids`)."""
         ...
 
     async def request_updates(self, history_ids: Sequence[uuid.UUID], now: datetime) -> None:

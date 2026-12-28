@@ -47,6 +47,7 @@ class FakeDeliveries:
     update_results: list[tuple[str, str | None, datetime | None]] = field(default_factory=list)
     enqueued_for: list[date] = field(default_factory=list)
     requested: list[uuid.UUID] = field(default_factory=list)
+    student_ids: dict[str, list[uuid.UUID]] = field(default_factory=dict)
 
     async def enqueue_alerts(self, day: date, now: datetime) -> int:
         self.enqueued_for.append(day)
@@ -77,10 +78,13 @@ class FakeDeliveries:
         ts: str | None,
         now: datetime,
         content: SlackContent | None = None,
+        student_ids: Sequence[uuid.UUID] | None = None,
     ) -> None:
         self.finished.append((job.id, outcome, channel_id, ts))
         if content is not None:
             self.slack_contents.append((job.id, content))
+        if student_ids is not None:
+            self.student_ids[job.id] = list(student_ids)
 
     async def request_updates(self, history_ids: Sequence[uuid.UUID], now: datetime) -> None:
         self.requested.extend(history_ids)
