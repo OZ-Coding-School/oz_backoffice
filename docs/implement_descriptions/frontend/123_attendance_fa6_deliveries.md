@@ -1,7 +1,7 @@
 # 123. 출결 FA-6: 발송 이력 화면
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #385
 - 계획: [출결 프론트엔드 구현계획](../../implement_plans/attendance_frontend.md) FA-6, [출결 재설계 구현계획](../../implement_plans/attendance_redesign.md) §7 순서 7
 - 결정: decisions T97, F173
 - 이전 기록: [122 탭 통일](122_underline_tabs.md), 백엔드 [229 발송 이력 API](../backend/229_attendance_delivery_log_api.md)
