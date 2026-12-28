@@ -19,6 +19,7 @@ import {
   Server,
   Settings2,
   ShieldCheck,
+  Send,
   SlidersHorizontal,
   UserCheck,
   UserRound,
@@ -111,6 +112,12 @@ const MODULES: StaffModule[] = [
         permissions: ["attendance.monitor.read"],
         // 수강생 출결 상세는 실시간 현황에서 들어간다 (T93)
         match: /^\/admin\/attendance\/students\//,
+      },
+      {
+        to: "/admin/attendance/deliveries",
+        label: "발송 이력",
+        icon: Send,
+        permissions: ["attendance.delivery.read"],
       },
       {
         to: "/admin/attendance/settings",
