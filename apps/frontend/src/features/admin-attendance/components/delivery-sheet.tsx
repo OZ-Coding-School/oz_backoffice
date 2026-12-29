@@ -18,7 +18,14 @@ import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
 import { slackChannelsQuery } from "../api";
-import { DELIVERY_STATUS, deliveryErrorText, noticeBadge, peopleText, transitionText } from "../deliveries";
+import {
+  DELIVERY_STATUS,
+  deliveryErrorText,
+  isDmDelivery,
+  noticeBadge,
+  peopleText,
+  transitionText,
+} from "../deliveries";
 import { deliveryQuery, useReviewDelivery, type DeliveryDetail, type ReviewAction } from "../delivery-api";
 import { errorMessage } from "../labels";
 import { HISTORY_TYPE } from "../student";
@@ -65,7 +72,7 @@ function DeliveryView({ cohortId, d, onClose }: { cohortId: string; d: DeliveryD
   const access = useQuery(staffAccessQuery);
   const cohort = access.data?.cohorts.find((c) => c.id === cohortId);
   const canManage = !!access.data && !!cohort && hasPermissionIn(access.data, "attendance.delivery.manage", cohort);
-  const dm = d.kind === "STUDENT_DM";
+  const dm = isDmDelivery(d);
   const channels = useQuery({
     ...slackChannelsQuery,
     enabled: !dm && !!d.provider_channel_id && !!access.data && hasPermission(access.data, "attendance.settings.read"),
