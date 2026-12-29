@@ -1,6 +1,6 @@
 # 234. 휴가 신청 VA-3b-1: 휴가 알림 발송 큐·문구·스위치 종류
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #391
 - 결정: decisions V15 (V10·V14 이어서)
 - 계획: `docs/implement_plans/vacation.md` VA-3b-1
