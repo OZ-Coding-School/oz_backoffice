@@ -1,7 +1,7 @@
 # 235. 휴가 신청 VA-3b-2 백엔드: 발송 이력·알림 미리보기·시험 발송에 휴가 종류
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 예정)
+- 관련 PR: #392
 - 결정: decisions V16 (V15 이어서)
 - 계획: `docs/implement_plans/vacation.md` VA-3b-2
 - 이전 기록: [234 VA-3b-1](234_vacation_va3b1_notices.md)
