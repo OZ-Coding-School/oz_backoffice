@@ -15,7 +15,7 @@ import { hasPermissionIn, staffAccessQuery, type StaffCohort } from "@/features/
 import { formatKst } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
 
-import { calendarWeeks, hrdVariant, monthOf, shiftMonth, weekday } from "../student";
+import { calendarWeeks, hrdVariant, monthOf, shiftMonth, vacationShortRange, weekday } from "../student";
 import { studentMonthQuery, type MonthDay, type StudentHeader, type StudentMonth } from "../student-api";
 import { LinkSheet } from "./link-sheet";
 import { StudentDayCard } from "./student-day";
@@ -228,10 +228,14 @@ function InfoCard({
               {s.hrd_trainee_id ? "연결됨" : "미연결"}
             </Badge>
           </Field>
-          <Field label="일시 감시 제외" help="이 기간에는 ZEP 기록과 알림에서 빠져요.">
+          <Field
+            label="일시 감시 제외"
+            help="이 기간에는 ZEP 기록과 알림에서 빠져요. 승인된 휴가 날도 자동으로 감시 제외예요."
+          >
             {s.paused_from
               ? `${dot(s.paused_from)} ~ ${s.paused_until ? dot(s.paused_until) : ""}${s.pause_reason ? ` · ${s.pause_reason}` : ""}`
               : "없음"}
+            {s.upcoming_vacation ? ` · 휴가 ${vacationShortRange(s.upcoming_vacation)} 자동 감시 제외` : null}
           </Field>
         </dl>
       </div>
@@ -384,6 +388,11 @@ function DayCell({
             입실
           </Badge>
         ) : null}
+        {d.vacation && d.hrd?.status_name !== "휴가" ? (
+          <Badge variant="info" className="w-fit">
+            휴가
+          </Badge>
+        ) : null}
         {d.pending_warnings > 0 && !future ? (
           <Badge variant="violet" className="w-fit">
             경고 결정 {d.pending_warnings}
@@ -468,6 +477,9 @@ function MonthSummary({ data }: { data: StudentMonth }) {
           help="이달 1회 휴식 제한을 넘어 경고 처리한 수예요. 그달 2회부터 외출 처리 대상이에요."
         >
           {s.break_warnings}회
+        </SummaryRow>
+        <SummaryRow label="휴가 사용" help="이달 승인된 휴가를 쓴 날이에요. 그날은 자동으로 감시 제외예요.">
+          {s.vacation_days}일
         </SummaryRow>
         <SummaryRow label="하루 휴식" help="입실을 마친 수업일만 계산해요.">
           {s.break_average_minutes === null ? (

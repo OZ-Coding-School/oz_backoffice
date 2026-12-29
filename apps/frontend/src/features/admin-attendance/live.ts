@@ -51,6 +51,7 @@ export const HRD_STATUS: Record<Exclude<HrdStatus, "UNKNOWN">, { label: string; 
 
 /** 감시 제외 기간·사유 */
 function pauseDetail(s: LiveStudent, withReason = true): string | null {
+  if (s.vacation) return "휴가"; // 승인된 휴가 날 자동 감시 제외 (V18)
   if (!s.paused_from) return null;
   const range = `${formatKst(s.paused_from, "M/d")}~${s.paused_until ? formatKst(s.paused_until, "M/d") : ""}`;
   return withReason && s.pause_reason ? `${range} · ${s.pause_reason}` : range;

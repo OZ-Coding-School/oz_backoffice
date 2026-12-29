@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
+import { CalendarCheck, ChevronLeft, ChevronRight, Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/empty-state";
@@ -23,8 +23,16 @@ import {
   historyContent,
   hrdVariant,
   shiftDay,
+  vacationRange,
 } from "../student";
-import { dayHistoriesQuery, studentDayQuery, type DayBreak, type History, type StudentDay } from "../student-api";
+import {
+  dayHistoriesQuery,
+  studentDayQuery,
+  type DayBreak,
+  type DayVacation,
+  type History,
+  type StudentDay,
+} from "../student-api";
 import { DayNotes } from "./day-notes";
 import { DayTimeline } from "./day-timeline";
 import { HistorySheet } from "./history-sheet";
@@ -97,6 +105,7 @@ export function StudentDayCard({
         <ErrorState onRetry={() => void detail.refetch()} />
       ) : (
         <>
+          {detail.data.vacation ? <VacationBanner vacation={detail.data.vacation} /> : null}
           <DayStats day={detail.data} />
           <DayTimeline day={detail.data} />
         </>
@@ -224,6 +233,32 @@ function ScheduleLine({ day }: { day: StudentDay }) {
   );
 }
 
+/** 승인된 휴가 날 안내 (V18 ④): 라벨 | 값 줄 — 기간 · 사유 · 승인 */
+function VacationBanner({ vacation: v }: { vacation: DayVacation }) {
+  const decided = [v.decided_at ? formatKst(v.decided_at, "M/d(EEE) HH:mm") : null, v.decided_by_name]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <section aria-label="승인된 휴가" className="flex gap-3 rounded-xl border border-info/40 bg-info-subtle px-5 py-4">
+      <CalendarCheck className="mt-0.5 size-5 shrink-0 text-info-text" aria-hidden />
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <h3 className="text-body-strong text-foreground">승인된 휴가</h3>
+          <Badge variant="secondary">감시 제외</Badge>
+        </div>
+        <dl className="grid grid-cols-[3rem_1fr] gap-x-3 gap-y-1 text-body-sm">
+          <dt className="text-muted-foreground">기간</dt>
+          <dd className="text-foreground">{vacationRange(v)}</dd>
+          <dt className="text-muted-foreground">사유</dt>
+          <dd className="text-foreground">{v.reason ?? "—"}</dd>
+          <dt className="text-muted-foreground">승인</dt>
+          <dd className="text-foreground">{decided || "—"}</dd>
+        </dl>
+      </div>
+    </section>
+  );
+}
+
 function Stat({ label, help, children }: { label: string; help: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-border p-4">
@@ -258,30 +293,45 @@ function DayStats({ day }: { day: StudentDay }) {
         </span>
       </Stat>
       <Stat label="ZEP" help="ZEP 입실 + 카메라 ON을 처음 한 시각이 수강 준비 완료예요.">
-        <span className="text-body-sm text-foreground tabular-nums">
-          입실 {day.zep_entered_at ? hhmm(day.zep_entered_at) : "—"}
-        </span>
-        <span className="text-body-sm text-foreground tabular-nums">
-          수강 준비 완료 {day.ready_at ? hhmm(day.ready_at) : "—"}
-        </span>
+        {day.vacation ? (
+          <span className="flex items-baseline gap-2">
+            <span className="text-body-strong text-foreground">감시 제외</span>
+            <span className="text-caption text-muted-foreground">휴가 · ZEP 기록을 판정하지 않음</span>
+          </span>
+        ) : (
+          <>
+            <span className="text-body-sm text-foreground tabular-nums">
+              입실 {day.zep_entered_at ? hhmm(day.zep_entered_at) : "—"}
+            </span>
+            <span className="text-body-sm text-foreground tabular-nums">
+              수강 준비 완료 {day.ready_at ? hhmm(day.ready_at) : "—"}
+            </span>
+          </>
+        )}
       </Stat>
       <Stat
         label="휴식"
         help="수업 시간 안 ZEP 퇴장·카메라 OFF 시간이에요. 점심은 빼요. 1일 제한을 넘은 휴식은 훈련 불참이에요."
       >
-        <span className="text-body-strong text-foreground tabular-nums">
-          {day.break_minutes}
-          <span className="font-normal text-muted-foreground">
-            {" "}
-            / {day.break_limit_minutes}분 · {day.break_count}회 · 불참 {overflow}분
-          </span>
-        </span>
-        <span className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-          <span
-            className={cn("block h-full rounded-full", over ? "bg-destructive-text" : "bg-primary")}
-            style={{ width: `${ratio * 100}%` }}
-          />
-        </span>
+        {day.vacation ? (
+          <span className="text-body-sm text-muted-foreground">— 감시 제외라 계산하지 않음</span>
+        ) : (
+          <>
+            <span className="text-body-strong text-foreground tabular-nums">
+              {day.break_minutes}
+              <span className="font-normal text-muted-foreground">
+                {" "}
+                / {day.break_limit_minutes}분 · {day.break_count}회 · 불참 {overflow}분
+              </span>
+            </span>
+            <span className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              <span
+                className={cn("block h-full rounded-full", over ? "bg-destructive-text" : "bg-primary")}
+                style={{ width: `${ratio * 100}%` }}
+              />
+            </span>
+          </>
+        )}
       </Stat>
     </div>
   );
@@ -348,7 +398,8 @@ function HistoryTable({
   monthWarnings: number;
   onOpen: (h: History) => void;
 }) {
-  if (!items.length) return <Empty title="히스토리가 없어요" />;
+  if (!items.length)
+    return <Empty title={day?.vacation ? "이날은 휴가로 감시 제외라 히스토리가 없어요." : "히스토리가 없어요"} />;
   return (
     <div className="flex flex-col gap-2">
       <Table head={["시각", "유형", "내용", "알림", "확인 필요"]} widths={["w-20", "w-48", "", "w-40", "w-36"]}>
