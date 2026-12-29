@@ -4287,6 +4287,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/vacations/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Vacation Summary */
+        get: operations["vacation_summary_api_v1_me_vacations_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/vacations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Vacations */
+        get: operations["list_vacations_api_v1_me_vacations_get"];
+        put?: never;
+        /** Submit Vacation */
+        post: operations["submit_vacation_api_v1_me_vacations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/vacations/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Vacation */
+        get: operations["get_vacation_api_v1_me_vacations__request_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/vacations/{request_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Vacation */
+        post: operations["cancel_vacation_api_v1_me_vacations__request_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/vacations/{request_id}/pdf-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Vacation Pdf Link */
+        post: operations["vacation_pdf_link_api_v1_me_vacations__request_id__pdf_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/guilds": {
         parameters: {
             query?: never;
@@ -6846,6 +6932,31 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** Body_submit_vacation_api_v1_me_vacations_post */
+        Body_submit_vacation_api_v1_me_vacations_post: {
+            /**
+             * Cohort Id
+             * Format: uuid
+             */
+            cohort_id: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /**
+             * Signature
+             * @description 서명 이미지 PNG (500KB까지)
+             */
+            signature: string;
+            /** Reason */
+            reason?: string | null;
+        };
         /** BootcampCreate */
         BootcampCreate: {
             /**
@@ -7031,19 +7142,6 @@ export interface components {
         CancelBody: {
             /** Reason */
             reason: string;
-        };
-        /** CancelRequest */
-        CancelRequest: {
-            /**
-             * Reason
-             * @description 취소 사유
-             */
-            reason: string;
-            /**
-             * Canceled On
-             * @description 없으면 오늘
-             */
-            canceled_on?: string | null;
         };
         /** CandidatesResponse */
         CandidatesResponse: {
@@ -12664,6 +12762,14 @@ export interface components {
          * @enum {string}
          */
         PayUnit: "HOURLY" | "PER_SESSION" | "MONTHLY" | "LUMP_SUM";
+        /** PdfLinkResponse */
+        PdfLinkResponse: {
+            /**
+             * Url
+             * @description presigned GET (만료 10분)
+             */
+            url: string;
+        };
         /** PendingMentorCandidateResponse */
         PendingMentorCandidateResponse: {
             /**
@@ -13252,6 +13358,21 @@ export interface components {
          * @enum {string}
          */
         SegmentKind: "ZEP_ONLINE" | "CAMERA_ON" | "CAMERA_OFF" | "ZEP_EXIT";
+        /** SelectableDayResponse */
+        SelectableDayResponse: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** @description AVAILABLE 신청 가능 · OCCUPIED 이미 휴가가 있음 · NOT_EARNED 휴가가 모자람 */
+            state: components["schemas"]["SelectableState"];
+        };
+        /**
+         * SelectableState
+         * @enum {string}
+         */
+        SelectableState: "AVAILABLE" | "OCCUPIED" | "NOT_EARNED";
         /** SendBody */
         SendBody: {
             /**
@@ -14917,6 +15038,24 @@ export interface components {
             /** Reason */
             reason: string | null;
         };
+        /** UnitPeriodResponse */
+        UnitPeriodResponse: {
+            /**
+             * Number
+             * @description 단위기간 번호 (1부터)
+             */
+            number: number;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+        };
         /** UnmappedRecordsResponse */
         UnmappedRecordsResponse: {
             /** Run Id */
@@ -14985,6 +15124,173 @@ export interface components {
          * @enum {string}
          */
         UserApprovalStatus: "PENDING" | "APPROVED" | "REJECTED";
+        /** VacationCancellationResponse */
+        VacationCancellationResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Canceled At
+             * Format: date-time
+             */
+            canceled_at: string;
+            /** Dates */
+            dates: string[];
+            /**
+             * Requires Hrd
+             * @description HRD에 반영된 날을 취소함 (운영진 HRD 처리 필요)
+             */
+            requires_hrd: boolean;
+            /** Hrd Processed At */
+            hrd_processed_at: string | null;
+            /**
+             * Refund Pending
+             * @description 반납 대기 (HRD 처리 완료 전에는 휴가 수가 돌아오지 않음)
+             */
+            refund_pending: boolean;
+        };
+        /** VacationDayResponse */
+        VacationDayResponse: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** @description ACTIVE 사용 중 · CANCELED 취소 · REJECTED 반려 */
+            status: components["schemas"]["VacationDayStatus"];
+            /** Cancellation Id */
+            cancellation_id: string | null;
+        };
+        /**
+         * VacationDayStatus
+         * @description 하루 휴가 상태.
+         * @enum {string}
+         */
+        VacationDayStatus: "ACTIVE" | "CANCELED" | "REJECTED";
+        /** VacationPageResponse */
+        VacationPageResponse: {
+            /** Items */
+            items: components["schemas"]["VacationRequestResponse"][];
+            /**
+             * Next Cursor
+             * @description 다음 페이지 cursor (없으면 끝)
+             */
+            next_cursor: string | null;
+        };
+        /** VacationRequestResponse */
+        VacationRequestResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Cohort Id
+             * Format: uuid
+             */
+            cohort_id: string;
+            /** @description PENDING 승인 대기 · APPROVED 승인 · REJECTED 반려 · CANCELED 모든 날 취소 */
+            status: components["schemas"]["VacationStatus"];
+            /**
+             * Start Date
+             * Format: date
+             * @description 신청한 기간 시작 (달력 날짜)
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /**
+             * Day Count
+             * @description 신청한 훈련일 수
+             */
+            day_count: number;
+            /**
+             * Active Day Count
+             * @description 사용 중인 날 수
+             */
+            active_day_count: number;
+            /** Reason */
+            reason: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Reject Reason */
+            reject_reason: string | null;
+            /**
+             * Canceled At
+             * @description 모든 날을 취소한 시각
+             */
+            canceled_at: string | null;
+            /**
+             * Hrd Processed At
+             * @description 승인 신청의 HRD 처리 완료 시각
+             */
+            hrd_processed_at: string | null;
+            /** Days */
+            days: components["schemas"]["VacationDayResponse"][];
+            /** Cancellations */
+            cancellations: components["schemas"]["VacationCancellationResponse"][];
+        };
+        /**
+         * VacationStatus
+         * @description 신청 묶음 상태.
+         * @enum {string}
+         */
+        VacationStatus: "PENDING" | "APPROVED" | "REJECTED" | "CANCELED";
+        /** VacationSummaryResponse */
+        VacationSummaryResponse: {
+            /**
+             * Cohort Id
+             * Format: uuid
+             */
+            cohort_id: string;
+            /**
+             * Periods
+             * @description 단위기간 (V5)
+             */
+            periods: components["schemas"]["UnitPeriodResponse"][];
+            /**
+             * Total Count
+             * @description 과정 전체에서 쓸 수 있는 휴가 수
+             */
+            total_count: number;
+            /**
+             * Earned Count
+             * @description 오늘까지 생긴 휴가 수
+             */
+            earned_count: number;
+            /**
+             * Used Count
+             * @description 사용 중 (승인 대기·승인)
+             */
+            used_count: number;
+            /**
+             * Pending Count
+             * @description 사용 중 가운데 승인 대기
+             */
+            pending_count: number;
+            /**
+             * Refund Pending Count
+             * @description 반납 대기: HRD에 반영된 휴가를 취소해 운영진 HRD 처리 완료를 기다리는 날
+             */
+            refund_pending_count: number;
+            /**
+             * Remaining Count
+             * @description 남은 휴가 = total − used − refund_pending
+             */
+            remaining_count: number;
+            /**
+             * Selectable Days
+             * @description 어제 ~ 기수 종료일의 훈련일과 하루만 신청할 때의 상태 (훈련일이 아니면 없음)
+             */
+            selectable_days: components["schemas"]["SelectableDayResponse"][];
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -15093,6 +15399,27 @@ export interface components {
          * @enum {string}
          */
         ZepStatus: "NO_CLASS" | "PAUSED" | "NOT_ENTERED" | "ENTERED" | "READY" | "ATTENDING" | "ON_BREAK" | "LUNCH" | "ONLINE" | "LEFT";
+        /** CancelRequest */
+        app__contexts__attendance__presentation__vacation_router__CancelRequest: {
+            /**
+             * Dates
+             * @description 취소할 날
+             */
+            dates: string[];
+        };
+        /** CancelRequest */
+        app__contexts__educator__presentation__admin_router__CancelRequest: {
+            /**
+             * Reason
+             * @description 취소 사유
+             */
+            reason: string;
+            /**
+             * Canceled On
+             * @description 없으면 오늘
+             */
+            canceled_on?: string | null;
+        };
         /** MentorProfileResponse */
         app__contexts__educator__presentation__mentor_router__MentorProfileResponse: {
             /**
@@ -18493,7 +18820,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CancelRequest"];
+                "application/json": components["schemas"]["app__contexts__educator__presentation__admin_router__CancelRequest"];
             };
         };
         responses: {
@@ -23837,6 +24164,200 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WarningDecisionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vacation_summary_api_v1_me_vacations_summary_get: {
+        parameters: {
+            query: {
+                cohort_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacationSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_vacations_api_v1_me_vacations_get: {
+        parameters: {
+            query: {
+                cohort_id: string;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacationPageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_vacation_api_v1_me_vacations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_submit_vacation_api_v1_me_vacations_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacationRequestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_vacation_api_v1_me_vacations__request_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacationRequestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_vacation_api_v1_me_vacations__request_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__contexts__attendance__presentation__vacation_router__CancelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacationRequestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vacation_pdf_link_api_v1_me_vacations__request_id__pdf_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PdfLinkResponse"];
                 };
             };
             /** @description Validation Error */

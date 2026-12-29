@@ -13,6 +13,7 @@ from datetime import date
 
 from app.contexts.academy.application.academy_admin import AcademyAdminService
 from app.contexts.academy.application.student_attendance import StudentAttendanceService
+from app.contexts.academy.application.student_queries import is_active_enrollment
 from app.contexts.academy.application.zep_nicknames import ZepNicknameRefresher
 from app.contexts.academy.domain.entities import StudentAttendanceLink
 from app.contexts.academy.domain.enums import CohortStatus, ZepNicknameSource
@@ -31,6 +32,7 @@ from app.contexts.attendance.application.settings_service import (
     AttendanceCohort,
     BootcampCohort,
 )
+from app.contexts.attendance.application.vacations import VacationCohort, VacationStudent
 from app.contexts.attendance.domain.enums import MANAGER_POSITION_NAME
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.identity.infrastructure.repositories import TortoiseUserRepository
@@ -286,6 +288,40 @@ class AttendanceCohortsComposer:
         """진행 중 기수 (매일 HRD 자동 연결 대상, T47)."""
         cohorts = await TortoiseCohortRepository().list_by_statuses([CohortStatus.ONGOING])
         return [c.id for c in cohorts]
+
+    async def vacation_student(
+        self, user_id: uuid.UUID, cohort_id: uuid.UUID
+    ) -> VacationStudent | None:
+        """휴가 신청자: 그 기수 명단에 연결된 본인 수강 등록 (V2)."""
+        student = await TortoiseStudentRepository().get_by_user_and_cohort(user_id, cohort_id)
+        if student is None:
+            return None
+        return VacationStudent(
+            student_id=student.id,
+            name=student.name,
+            birth_date=student.birth_date,
+            enrolled=is_active_enrollment(student),
+        )
+
+    async def vacation_cohort(self, cohort_id: uuid.UUID) -> VacationCohort | None:
+        """휴가 기준 기간과 휴가신청서의 훈련과정·차수 (HRD 값, 없으면 과정 이름·기수, V2)."""
+        cohort = await TortoiseCohortRepository().get(cohort_id)
+        if cohort is None:
+            return None
+        bootcamp = await TortoiseBootcampRepository().get(cohort.bootcamp_id)
+        hrd_cohort = await TortoiseHrdNetBootcampCohortRepository().get(cohort.hrd_net_cohort_id)
+        hrd = (
+            await TortoiseHrdNetBootcampRepository().get(hrd_cohort.hrd_net_bootcamp_id)
+            if hrd_cohort
+            else None
+        )
+        return VacationCohort(
+            cohort_id=cohort.id,
+            opening=cohort.start_date,
+            closing=cohort.end_date,
+            course_name=hrd.name if hrd else (bootcamp.name if bootcamp else ""),
+            cohort_number=hrd_cohort.cohort_number if hrd_cohort else cohort.cohort_number,
+        )
 
     async def public_holidays(self, start: date, end: date) -> set[date]:
         """법정공휴일 (감시일 계산, `public_holidays` 읽기만)."""
