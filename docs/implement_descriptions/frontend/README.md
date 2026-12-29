@@ -125,3 +125,4 @@
 | 121 | [출결 재설계 FR-3: 수강생 출결 상세 히스토리 표·패널](121_attendance_fr3_history.md) | 완료 (#382) |
 | 122 | [화면 안 탭을 밑줄 탭으로 통일](122_underline_tabs.md) | 완료 (#384) |
 | 123 | [출결 FA-6: 발송 이력 화면](123_attendance_fa6_deliveries.md) | 완료 (#385) |
+| 124 | [휴가 신청 VA-3b-2 화면: 출결 설정·발송 이력의 휴가 알림](124_vacation_va3b2_notice_screens.md) | PR 진행 중 |
