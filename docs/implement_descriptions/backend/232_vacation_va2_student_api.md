@@ -1,7 +1,7 @@
 # 232. 휴가 신청 VA-2: 하루 단위 저장과 수강생 신청·취소·PDF API
 
 - 상태: PR 진행 중
-- 관련 PR: (PR을 만든 뒤 기록)
+- 관련 PR: #389
 - 결정: decisions V13, B18 (V8·V12 ①②③ 보완·변경)
 - 계획: `docs/implement_plans/vacation.md` VA-2
 - 이전 기록: [231 VA-1](231_vacation_va1_model.md)
