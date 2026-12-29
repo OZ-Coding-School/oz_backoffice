@@ -233,4 +233,4 @@
 | 229 | [출결 발송 이력 API (FA-6 백엔드)](229_attendance_delivery_log_api.md) | 완료 (#383) |
 | 230 | [출결 발송 이력 내용 칸에서 제목 그림 문자 빼기](230_attendance_delivery_preview_emoji.md) | 완료 (#386) |
 | 231 | [휴가 신청 VA-1: 테이블·권한·단위기간·휴가 수 계산](231_vacation_va1_model.md) | 완료 (#388) |
-| 232 | [휴가 신청 VA-2: 하루 단위 저장과 수강생 신청·취소·PDF API](232_vacation_va2_student_api.md) | PR 진행 중 |
+| 232 | [휴가 신청 VA-2: 하루 단위 저장과 수강생 신청·취소·PDF API](232_vacation_va2_student_api.md) | 완료 (#389) |
