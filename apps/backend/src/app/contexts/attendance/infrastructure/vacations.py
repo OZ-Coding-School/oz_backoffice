@@ -11,6 +11,7 @@ from tortoise.exceptions import IntegrityError
 from tortoise.functions import Count
 
 from app.contexts.attendance.domain.vacation import (
+    ApprovedVacation,
     VacationCancellation,
     VacationDay,
     VacationDayStatus,
@@ -254,3 +255,45 @@ class TortoiseApprovedVacationDays:
             _ON_VACATION, [list(student_ids), day]
         )
         return {r["student_id"] for r in rows}
+
+    async def by_student(self, cohort_id: uuid.UUID) -> dict[uuid.UUID, frozenset[date]]:
+        """기수 수강생별 승인된 휴가 날 (감시 제외 판정, VA-3c-2·V18)."""
+        rows: list[dict[str, Any]] = await connections.get("default").execute_query_dict(
+            _COHORT_DAYS, [cohort_id]
+        )
+        found: dict[uuid.UUID, set[date]] = defaultdict(set)
+        for r in rows:
+            found[r["student_id"]].add(r["vacation_date"])
+        return {sid: frozenset(days) for sid, days in found.items()}
+
+    async def of_student(
+        self, cohort_id: uuid.UUID, student_id: uuid.UUID
+    ) -> list[ApprovedVacation]:
+        """수강생의 승인된 휴가 신청과 사용 중인 날 (출결 상세, VA-3c-2)."""
+        rows: list[dict[str, Any]] = await connections.get("default").execute_query_dict(
+            _STUDENT_VACATIONS, [cohort_id, student_id]
+        )
+        return [
+            ApprovedVacation(
+                request_id=r["id"],
+                days=tuple(sorted(r["days"])),
+                reason=r["reason"],
+                decided_at=r["decided_at"],
+                decided_by=r["decided_by"],
+            )
+            for r in rows
+        ]
+
+
+_ACTIVE_APPROVED = """
+FROM vacation_days vd
+JOIN vacation_requests vr ON vr.id = vd.request_id AND vr.status = 'APPROVED'
+WHERE vr.cohort_id = $1 AND vd.status = 'ACTIVE'
+"""
+_COHORT_DAYS = "SELECT vd.student_id, vd.vacation_date" + _ACTIVE_APPROVED
+_STUDENT_VACATIONS = (
+    "SELECT vr.id, vr.reason, vr.decided_at, vr.decided_by_id AS decided_by,"
+    " array_agg(vd.vacation_date) AS days"
+    + _ACTIVE_APPROVED
+    + " AND vd.student_id = $2 GROUP BY vr.id ORDER BY min(vd.vacation_date), vr.id"
+)

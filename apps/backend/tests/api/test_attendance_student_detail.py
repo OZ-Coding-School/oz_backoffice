@@ -21,6 +21,7 @@ from app.contexts.attendance.domain.enums import (
 )
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow
+from app.contexts.attendance.domain.vacation import VacationStatus
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
     AttendanceDeliveryModel,
@@ -40,6 +41,7 @@ from app.shared.time import KST
 from tests.factories.academy import create_cohort, make_student
 from tests.factories.access import give_permissions
 from tests.factories.staff_review import create_applicant
+from tests.factories.vacation import create_vacation
 
 pytestmark = pytest.mark.api
 
@@ -197,7 +199,9 @@ async def test_student_month(app: FastAPI, client: AsyncClient, settings: Settin
         "break_average_minutes": 43,  # (20 + 65) / 2 반올림
         "break_max_minutes": 65,
         "break_limit_minutes": 80,
+        "vacation_days": 0,
     }
+    assert body["student"]["upcoming_vacation"] is None
     assert body["viewer"] == {"can_check": False}
 
     admin = await create_super_admin("boss@nextrunners.co.kr", settings=settings)
@@ -270,6 +274,54 @@ async def test_student_day(app: FastAPI, client: AsyncClient, settings: Settings
     holiday = (await client.get(url(cohort, kim.id, "/days/2026-12-25"), headers=reader)).json()
     assert (holiday["class_day"], holiday["holiday_name"]) == (False, "성탄절")
     assert (holiday["segments"], holiday["breaks"], holiday["hrd"]) == ([], [], None)
+
+
+async def test_student_vacation_days(app: FastAPI, client: AsyncClient, settings: Settings) -> None:
+    """승인된 휴가 날은 달력·요약·고른 날에 보이고 그날은 감시 제외다 (VA-3c-2, V18)."""
+    app.state.clock = FixedClock(kst(9, 0, date(2026, 12, 21)))
+    cohort = await create_cohort("SD", cohort_number=10)
+    kim = make_student(cohort_id=cohort.id, name="김휴가")
+    await TortoiseStudentRepository().add(kim)
+    approver = await create_applicant(name="김매니저")
+    early = await create_vacation(cohort.id, kim.id, [date(2026, 12, 3)])
+    now_off = await create_vacation(
+        cohort.id,
+        kim.id,
+        [date(2026, 12, 21), date(2026, 12, 22)],
+        reason=None,
+        decided_by=approver.id,
+    )
+    await create_vacation(cohort.id, kim.id, [date(2026, 12, 28)], status=VacationStatus.PENDING)
+    reader = await _reader(settings, cohort)
+
+    body = (await client.get(url(cohort, kim.id), headers=reader)).json()
+    vacation = {d["date"] for d in body["days"] if d["vacation"]}
+    assert vacation == {"2026-12-03", "2026-12-21", "2026-12-22"}  # 승인 대기는 없음
+    assert body["summary"]["vacation_days"] == 3
+    student = body["student"]
+    assert (student["monitored"], student["excluded_reason"]) == (False, "vacation")
+    assert student["upcoming_vacation"] == {
+        "request_id": str(now_off.id),
+        "start_date": "2026-12-21",
+        "end_date": "2026-12-22",
+        "days": 2,
+    }
+
+    day = (await client.get(url(cohort, kim.id, "/days/2026-12-22"), headers=reader)).json()
+    assert day["vacation"] == {
+        "request_id": str(now_off.id),
+        "start_date": "2026-12-21",
+        "end_date": "2026-12-22",
+        "days": 2,
+        "reason": None,
+        "decided_at": "2026-12-01T05:00:00Z",
+        "decided_by_name": approver.name,
+    }
+    first = (await client.get(url(cohort, kim.id, "/days/2026-12-03"), headers=reader)).json()
+    assert first["vacation"]["request_id"] == str(early.id)
+    assert first["vacation"]["reason"] == "병원 진료"
+    plain = (await client.get(url(cohort, kim.id, "/days/2026-12-28"), headers=reader)).json()
+    assert plain["vacation"] is None
 
 
 async def test_student_detail_permissions(client: AsyncClient, settings: Settings) -> None:

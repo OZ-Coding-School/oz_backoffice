@@ -152,3 +152,36 @@ async def test_approved_vacation_days_lookup() -> None:
     assert await days.on_vacation([away, pending, here], DAY) == {away}
     assert await days.on_vacation([away], DAY + timedelta(days=1)) == set()
     assert await days.on_vacation([], DAY) == set()
+
+
+async def test_approved_vacation_lookup() -> None:
+    """수강생별 승인된 휴가 날과 한 수강생의 승인 신청 목록 (VA-3c-2, V18)."""
+    from tests.factories.vacation import create_vacation
+
+    cohort_id = await _cohort()
+    other_cohort = await _cohort()
+    kim, lee = await _student(cohort_id), await _student(cohort_id)
+    first = await create_vacation(cohort_id, kim, [DAY, DAY + timedelta(days=1)])
+    later = await create_vacation(cohort_id, kim, [DAY + timedelta(days=7)], reason=None)
+    await create_vacation(cohort_id, lee, [DAY], status=VacationStatus.PENDING)
+    await create_vacation(other_cohort, await _student(other_cohort), [DAY])
+    # 승인 뒤 취소한 날은 빠진다
+    repo = TortoiseVacationRequestRepository()
+    loaded = await repo.get(first.id)
+    assert loaded is not None
+    cancellation = loaded.cancel_days(
+        [DAY + timedelta(days=1)], by=first.applicant_id, now=NOW, today=DAY
+    )
+    await repo.save_cancellation(loaded, cancellation)
+
+    lookup = TortoiseApprovedVacationDays()
+    assert await lookup.by_student(cohort_id) == {kim: frozenset({DAY, DAY + timedelta(days=7)})}
+    found = await lookup.of_student(cohort_id, kim)
+    assert [(v.request_id, v.days) for v in found] == [
+        (first.id, (DAY,)),
+        (later.id, (DAY + timedelta(days=7),)),
+    ]
+    assert (found[0].reason, found[0].decided_by) == ("병원 진료", first.decided_by)
+    assert found[0].decided_at is not None
+    assert found[1].reason is None
+    assert await lookup.of_student(cohort_id, lee) == []

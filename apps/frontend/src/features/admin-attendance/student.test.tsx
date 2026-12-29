@@ -58,6 +58,7 @@ function monthDays(): MonthDay[] {
           : null,
       pending_warnings: date === "2026-12-17" ? 1 : 0,
       note_count: 0,
+      vacation: false,
     };
   });
 }
@@ -80,6 +81,7 @@ function month(viewer = { can_check: true }, today = "2026-12-18"): StudentMonth
       monitored: true,
       excluded_reason: null,
       month_break_warnings: 2,
+      upcoming_vacation: null,
     },
     month: "2026-12",
     today,
@@ -97,6 +99,7 @@ function month(viewer = { can_check: true }, today = "2026-12-18"): StudentMonth
       break_average_minutes: 43,
       break_max_minutes: 65,
       break_limit_minutes: 80,
+      vacation_days: 0,
     },
     viewer,
   };
@@ -107,6 +110,7 @@ const DAY: StudentDay = {
   class_day: true,
   no_class_reason: null,
   holiday_name: null,
+  vacation: null,
   schedule: {
     start: "10:00",
     entry_deadline: "10:10",

@@ -23518,7 +23518,8 @@
                 "type": "string",
                 "enum": [
                   "not_enrolled",
-                  "paused"
+                  "paused",
+                  "vacation"
                 ]
               },
               {
@@ -23526,7 +23527,7 @@
               }
             ],
             "title": "Excluded Reason",
-            "description": "not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간"
+            "description": "not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간 · vacation 승인된 휴가 날 (자동 감시 제외)"
           }
         },
         "type": "object",
@@ -27379,6 +27380,80 @@
           "end"
         ],
         "title": "DaySegmentResponse"
+      },
+      "DayVacationResponse": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date",
+            "description": "사용 중인 첫날"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date",
+            "description": "사용 중인 마지막 날"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days",
+            "description": "사용 중인 날 수"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "휴가 사유 (비우면 null)"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At",
+            "description": "승인한 시각"
+          },
+          "decided_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By Name",
+            "description": "승인한 사람"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "start_date",
+          "end_date",
+          "days",
+          "reason",
+          "decided_at",
+          "decided_by_name"
+        ],
+        "title": "DayVacationResponse"
       },
       "DeactivateRequest": {
         "properties": {
@@ -36776,7 +36851,8 @@
                 "type": "null"
               }
             ],
-            "title": "Paused From"
+            "title": "Paused From",
+            "description": "일시 감시 제외 시작일 (일시 감시 제외일 때만)"
           },
           "paused_until": {
             "anyOf": [
@@ -36800,6 +36876,11 @@
               }
             ],
             "title": "Pause Reason"
+          },
+          "vacation": {
+            "type": "boolean",
+            "title": "Vacation",
+            "description": "오늘 승인된 휴가라 자동 감시 제외 (V18). 상태는 PAUSED로 나온다"
           }
         },
         "type": "object",
@@ -36826,7 +36907,8 @@
           "notes",
           "paused_from",
           "paused_until",
-          "pause_reason"
+          "pause_reason",
+          "vacation"
         ],
         "title": "LiveStudentResponse"
       },
@@ -38519,6 +38601,11 @@
             "type": "integer",
             "title": "Note Count",
             "description": "그날 메모 수"
+          },
+          "vacation": {
+            "type": "boolean",
+            "title": "Vacation",
+            "description": "승인된 휴가 날 (자동 감시 제외, V18)"
           }
         },
         "type": "object",
@@ -38529,7 +38616,8 @@
           "holiday_name",
           "hrd",
           "pending_warnings",
-          "note_count"
+          "note_count",
+          "vacation"
         ],
         "title": "MonthDayResponse"
       },
@@ -38596,6 +38684,11 @@
             "type": "integer",
             "title": "Break Limit Minutes",
             "description": "1일 휴식 제한 (정상 입실 기준)"
+          },
+          "vacation_days": {
+            "type": "integer",
+            "title": "Vacation Days",
+            "description": "그달 승인된 휴가 날 수 (휴가 사용)"
           }
         },
         "type": "object",
@@ -38608,7 +38701,8 @@
           "break_warnings",
           "break_average_minutes",
           "break_max_minutes",
-          "break_limit_minutes"
+          "break_limit_minutes",
+          "vacation_days"
         ],
         "title": "MonthSummaryResponse"
       },
@@ -43198,6 +43292,17 @@
             "type": "array",
             "title": "Notes",
             "description": "그날 메모 (쓴 순서)"
+          },
+          "vacation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DayVacationResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "그날이 든 승인된 휴가 (그날은 감시 제외라 ZEP 기록이 없다, V18)"
           }
         },
         "type": "object",
@@ -43216,7 +43321,8 @@
           "break_count",
           "segments",
           "breaks",
-          "notes"
+          "notes",
+          "vacation"
         ],
         "title": "StudentAttendanceDayResponse"
       },
@@ -43351,7 +43457,8 @@
                 "type": "string",
                 "enum": [
                   "not_enrolled",
-                  "paused"
+                  "paused",
+                  "vacation"
                 ]
               },
               {
@@ -43359,12 +43466,23 @@
               }
             ],
             "title": "Excluded Reason",
-            "description": "not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간"
+            "description": "not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간 · vacation 승인된 휴가 날 (자동 감시 제외)"
           },
           "month_break_warnings": {
             "type": "integer",
             "title": "Month Break Warnings",
             "description": "이번 달(오늘 기준) 휴식 경고 수 (취소 제외)"
+          },
+          "upcoming_vacation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VacationPeriodResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "오늘이 들었거나 남은 날이 있는 가장 이른 승인된 휴가 (자동 감시 제외, V18)"
           }
         },
         "type": "object",
@@ -43383,7 +43501,8 @@
           "hrd_trainee_id",
           "monitored",
           "excluded_reason",
-          "month_break_warnings"
+          "month_break_warnings",
+          "upcoming_vacation"
         ],
         "title": "StudentAttendanceHeaderResponse"
       },
@@ -45334,6 +45453,40 @@
           "next_cursor"
         ],
         "title": "VacationPageResponse"
+      },
+      "VacationPeriodResponse": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date",
+            "description": "사용 중인 첫날"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date",
+            "description": "사용 중인 마지막 날"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days",
+            "description": "사용 중인 날 수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "start_date",
+          "end_date",
+          "days"
+        ],
+        "title": "VacationPeriodResponse"
       },
       "VacationRequestResponse": {
         "properties": {

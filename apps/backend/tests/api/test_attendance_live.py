@@ -20,6 +20,7 @@ from app.contexts.attendance.domain.enums import (
 )
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.state import HistoryDraft, IntervalRow, Presence
+from app.contexts.attendance.domain.vacation import VacationStatus
 from app.contexts.attendance.infrastructure.models import (
     AttendanceBreakModel,
     AttendanceSettingsModel,
@@ -37,6 +38,7 @@ from app.shared.time import KST
 from tests.factories.academy import create_cohort, make_student
 from tests.factories.access import give_permissions
 from tests.factories.staff_review import create_applicant
+from tests.factories.vacation import create_vacation
 
 pytestmark = pytest.mark.api
 
@@ -257,6 +259,34 @@ async def test_live_status(app: FastAPI, client: AsyncClient, settings: Settings
     assert students["이결석"]["zep_online"] is None
     p = students["박제외"]
     assert (p["hrd_status"], p["zep_status"], p["pause_reason"]) == ("PAUSED", "PAUSED", "병가")
+
+
+async def test_live_vacation_is_paused(
+    app: FastAPI, client: AsyncClient, settings: Settings
+) -> None:
+    """승인된 휴가 날은 감시 제외로 보이고 휴가 표시가 붙는다 (VA-3c-2, V18)."""
+    app.state.clock = FixedClock(kst(14, 32))
+    cohort = await create_cohort("LV", cohort_number=3)
+    off = await _student(cohort, "한휴가")
+    pending = await _student(cohort, "오대기")
+    await _student(
+        cohort,
+        "박제외",
+        attendance_paused_from=DAY - timedelta(days=1),
+        attendance_pause_reason="병가",
+    )
+    await create_vacation(cohort.id, off.id, [DAY])
+    await create_vacation(cohort.id, pending.id, [DAY], status=VacationStatus.PENDING)
+
+    body = (await client.get(url(cohort), headers=await _reader(settings, cohort))).json()
+    students = {s["name"]: s for s in body["students"]}
+    h = students["한휴가"]
+    assert (h["hrd_status"], h["zep_status"], h["vacation"]) == ("PAUSED", "PAUSED", True)
+    assert (h["paused_from"], h["paused_until"], h["pause_reason"]) == (None, None, None)
+    assert students["오대기"]["vacation"] is False  # 승인 대기는 감시한다
+    assert students["오대기"]["zep_status"] != "PAUSED"
+    p = students["박제외"]
+    assert (p["vacation"], p["pause_reason"]) == (False, "병가")
 
 
 async def test_live_requires_permission(client: AsyncClient, settings: Settings) -> None:

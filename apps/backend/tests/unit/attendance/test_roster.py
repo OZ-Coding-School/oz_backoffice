@@ -71,6 +71,25 @@ def test_entries_duplicate_and_exclusions() -> None:
     assert by_name["한무기한"].excluded_reason == "paused"
 
 
+def test_entries_vacation_day() -> None:
+    """승인된 휴가 날은 감시 제외(휴가), 일시 감시 제외가 먼저다 (VA-3c-2, V18)."""
+    rows = [
+        replace(student("오늘휴가"), vacation_days=frozenset({TODAY})),
+        replace(student("내일휴가"), vacation_days=frozenset({date(2026, 12, 11)})),
+        replace(
+            student("둘다", paused_from=date(2026, 12, 1), pause_reason="병가"),
+            vacation_days=frozenset({TODAY}),
+        ),
+    ]
+    by_name = {e.student.name: e for e in build_entries(rows, TODAY)}
+    assert (by_name["오늘휴가"].monitored, by_name["오늘휴가"].excluded_reason) == (
+        False,
+        "vacation",
+    )
+    assert (by_name["내일휴가"].monitored, by_name["내일휴가"].excluded_reason) == (True, None)
+    assert by_name["둘다"].excluded_reason == "paused"
+
+
 @dataclass
 class FakeDirectory:
     students: list[RosterStudent]

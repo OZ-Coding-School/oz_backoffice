@@ -6731,9 +6731,9 @@ export interface components {
             monitored: boolean;
             /**
              * Excluded Reason
-             * @description not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간
+             * @description not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간 · vacation 승인된 휴가 날 (자동 감시 제외)
              */
-            excluded_reason: ("not_enrolled" | "paused") | null;
+            excluded_reason: ("not_enrolled" | "paused" | "vacation") | null;
         };
         /** AttendanceRosterLinkFields */
         AttendanceRosterLinkFields: {
@@ -8266,6 +8266,46 @@ export interface components {
              * @description 모르면 null (진행 중·기록 없음)
              */
             end: string | null;
+        };
+        /** DayVacationResponse */
+        DayVacationResponse: {
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Start Date
+             * Format: date
+             * @description 사용 중인 첫날
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             * @description 사용 중인 마지막 날
+             */
+            end_date: string;
+            /**
+             * Days
+             * @description 사용 중인 날 수
+             */
+            days: number;
+            /**
+             * Reason
+             * @description 휴가 사유 (비우면 null)
+             */
+            reason: string | null;
+            /**
+             * Decided At
+             * @description 승인한 시각
+             */
+            decided_at: string | null;
+            /**
+             * Decided By Name
+             * @description 승인한 사람
+             */
+            decided_by_name: string | null;
         };
         /** DeactivateRequest */
         DeactivateRequest: {
@@ -11826,12 +11866,20 @@ export interface components {
              */
             needs_check: boolean;
             notes: components["schemas"]["LiveNotesResponse"];
-            /** Paused From */
+            /**
+             * Paused From
+             * @description 일시 감시 제외 시작일 (일시 감시 제외일 때만)
+             */
             paused_from: string | null;
             /** Paused Until */
             paused_until: string | null;
             /** Pause Reason */
             pause_reason: string | null;
+            /**
+             * Vacation
+             * @description 오늘 승인된 휴가라 자동 감시 제외 (V18). 상태는 PAUSED로 나온다
+             */
+            vacation: boolean;
         };
         /** LiveSummaryResponse */
         LiveSummaryResponse: {
@@ -12621,6 +12669,11 @@ export interface components {
              * @description 그날 메모 수
              */
             note_count: number;
+            /**
+             * Vacation
+             * @description 승인된 휴가 날 (자동 감시 제외, V18)
+             */
+            vacation: boolean;
         };
         /** MonthSummaryResponse */
         MonthSummaryResponse: {
@@ -12669,6 +12722,11 @@ export interface components {
              * @description 1일 휴식 제한 (정상 입실 기준)
              */
             break_limit_minutes: number;
+            /**
+             * Vacation Days
+             * @description 그달 승인된 휴가 날 수 (휴가 사용)
+             */
+            vacation_days: number;
         };
         /** MyAssignmentResponse */
         MyAssignmentResponse: {
@@ -14584,6 +14642,8 @@ export interface components {
              * @description 그날 메모 (쓴 순서)
              */
             notes: components["schemas"]["DayNoteResponse"][];
+            /** @description 그날이 든 승인된 휴가 (그날은 감시 제외라 ZEP 기록이 없다, V18) */
+            vacation: components["schemas"]["DayVacationResponse"] | null;
         };
         /** StudentAttendanceHeaderResponse */
         StudentAttendanceHeaderResponse: {
@@ -14639,14 +14699,16 @@ export interface components {
             monitored: boolean;
             /**
              * Excluded Reason
-             * @description not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간
+             * @description not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간 · vacation 승인된 휴가 날 (자동 감시 제외)
              */
-            excluded_reason: ("not_enrolled" | "paused") | null;
+            excluded_reason: ("not_enrolled" | "paused" | "vacation") | null;
             /**
              * Month Break Warnings
              * @description 이번 달(오늘 기준) 휴식 경고 수 (취소 제외)
              */
             month_break_warnings: number;
+            /** @description 오늘이 들었거나 남은 날이 있는 가장 이른 승인된 휴가 (자동 감시 제외, V18) */
+            upcoming_vacation: components["schemas"]["VacationPeriodResponse"] | null;
         };
         /** StudentAttendanceMonthResponse */
         StudentAttendanceMonthResponse: {
@@ -15478,6 +15540,31 @@ export interface components {
              * @description 다음 페이지 cursor (없으면 끝)
              */
             next_cursor: string | null;
+        };
+        /** VacationPeriodResponse */
+        VacationPeriodResponse: {
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Start Date
+             * Format: date
+             * @description 사용 중인 첫날
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             * @description 사용 중인 마지막 날
+             */
+            end_date: string;
+            /**
+             * Days
+             * @description 사용 중인 날 수
+             */
+            days: number;
         };
         /** VacationRequestResponse */
         VacationRequestResponse: {

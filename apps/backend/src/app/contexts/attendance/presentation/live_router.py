@@ -192,9 +192,12 @@ class LiveStudentResponse(BaseModel):
         description="확인 필요 (경고 결정 대기·외출 처리 대상·결석 처리 대상·직전 감시일 미퇴실)"
     )
     notes: LiveNotesResponse
-    paused_from: date | None
+    paused_from: date | None = Field(description="일시 감시 제외 시작일 (일시 감시 제외일 때만)")
     paused_until: date | None
     pause_reason: str | None
+    vacation: bool = Field(
+        description="오늘 승인된 휴가라 자동 감시 제외 (V18). 상태는 PAUSED로 나온다"
+    )
 
     @classmethod
     def of(cls, s: LiveStudent) -> "LiveStudentResponse":
@@ -231,9 +234,10 @@ class LiveStudentResponse(BaseModel):
                 discord_missing=s.discord_required and not link.discord_user_id,
                 hrd_unlinked=not s.student.hrd_trainee_id,
             ),
-            paused_from=link.paused_from if s.paused else None,
-            paused_until=link.paused_until if s.paused else None,
-            pause_reason=link.pause_reason if s.paused else None,
+            paused_from=link.paused_from if s.paused and not s.vacation else None,
+            paused_until=link.paused_until if s.paused and not s.vacation else None,
+            pause_reason=link.pause_reason if s.paused and not s.vacation else None,
+            vacation=s.vacation,
         )
 
 

@@ -40,11 +40,13 @@ from app.contexts.attendance.domain.enums import (
 )
 from app.contexts.attendance.domain.hrd_sync import HrdDayValues
 from app.contexts.attendance.domain.student_detail import SegmentKind
+from app.contexts.attendance.domain.vacation import ApprovedVacation
 from app.contexts.attendance.infrastructure.day_notes import TortoiseDayNoteStore
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
 )
 from app.contexts.attendance.infrastructure.student_detail import TortoiseStudentAttendanceStore
+from app.contexts.attendance.infrastructure.vacations import TortoiseApprovedVacationDays
 from app.contexts.attendance.presentation.live_router import LiveScheduleResponse
 from app.contexts.attendance.presentation.roster_router import AttendanceRosterEntryResponse
 from app.contexts.audit.application.recorder import AuditRecorder
@@ -72,6 +74,7 @@ def get_student_attendance_service(
         directory=cast("StudentDetailDirectory", request.app.state.attendance_cohorts),
         settings=TortoiseAttendanceSettingsRepository(),
         store=TortoiseStudentAttendanceStore(),
+        vacations=TortoiseApprovedVacationDays(),
         clock=clock,
     )
 
@@ -127,8 +130,30 @@ class StudentHrdValuesResponse(BaseModel):
         )
 
 
+class VacationPeriodResponse(BaseModel):
+    request_id: uuid.UUID
+    start_date: date = Field(description="사용 중인 첫날")
+    end_date: date = Field(description="사용 중인 마지막 날")
+    days: int = Field(description="사용 중인 날 수")
+
+
+class DayVacationResponse(VacationPeriodResponse):
+    reason: str | None = Field(description="휴가 사유 (비우면 null)")
+    decided_at: datetime | None = Field(description="승인한 시각")
+    decided_by_name: str | None = Field(description="승인한 사람")
+
+
+def _period(v: ApprovedVacation) -> VacationPeriodResponse:
+    return VacationPeriodResponse(
+        request_id=v.request_id, start_date=v.start, end_date=v.end, days=len(v.days)
+    )
+
+
 class StudentAttendanceHeaderResponse(AttendanceRosterEntryResponse):
     month_break_warnings: int = Field(description="이번 달(오늘 기준) 휴식 경고 수 (취소 제외)")
+    upcoming_vacation: VacationPeriodResponse | None = Field(
+        description="오늘이 들었거나 남은 날이 있는 가장 이른 승인된 휴가 (자동 감시 제외, V18)"
+    )
 
 
 class MonthDayResponse(BaseModel):
@@ -141,6 +166,7 @@ class MonthDayResponse(BaseModel):
     hrd: StudentHrdValuesResponse | None
     pending_warnings: int = Field(description="경고 결정 대기 휴식 수 (1회 휴식 초과)")
     note_count: int = Field(description="그날 메모 수")
+    vacation: bool = Field(description="승인된 휴가 날 (자동 감시 제외, V18)")
 
     @classmethod
     def of(cls, d: MonthDay) -> "MonthDayResponse":
@@ -152,6 +178,7 @@ class MonthDayResponse(BaseModel):
             hrd=StudentHrdValuesResponse.of(d.hrd),
             pending_warnings=d.pending_warnings,
             note_count=d.note_count,
+            vacation=d.vacation,
         )
 
 
@@ -171,6 +198,7 @@ class MonthSummaryResponse(BaseModel):
     break_average_minutes: int | None = Field(description="입실 완료한 수업일 하루 휴식 평균")
     break_max_minutes: int | None = Field(description="입실 완료한 수업일 하루 휴식 최대")
     break_limit_minutes: int = Field(description="1일 휴식 제한 (정상 입실 기준)")
+    vacation_days: int = Field(description="그달 승인된 휴가 날 수 (휴가 사용)")
 
 
 class StudentAttendanceViewerResponse(BaseModel):
@@ -193,7 +221,13 @@ class StudentAttendanceMonthResponse(BaseModel):
         entry = AttendanceRosterEntryResponse.of(view.header.entry)
         return cls(
             student=StudentAttendanceHeaderResponse(
-                **entry.model_dump(), month_break_warnings=view.header.month_warnings
+                **entry.model_dump(),
+                month_break_warnings=view.header.month_warnings,
+                upcoming_vacation=(
+                    _period(view.header.upcoming_vacation)
+                    if view.header.upcoming_vacation
+                    else None
+                ),
             ),
             month=view.month.strftime("%Y-%m"),
             today=view.today,
@@ -208,6 +242,7 @@ class StudentAttendanceMonthResponse(BaseModel):
                 break_average_minutes=s.breaks.average,
                 break_max_minutes=s.breaks.maximum,
                 break_limit_minutes=s.break_limit_minutes,
+                vacation_days=s.vacation_days,
             ),
             viewer=viewer,
         )
@@ -333,6 +368,9 @@ class StudentAttendanceDayResponse(BaseModel):
     segments: list[DaySegmentResponse] = Field(description="하루 흐름 막대 구간")
     breaks: list[DayBreakResponse] = Field(description="휴식 기록 (카메라 OFF·ZEP 퇴실 구간)")
     notes: list[DayNoteResponse] = Field(description="그날 메모 (쓴 순서)")
+    vacation: DayVacationResponse | None = Field(
+        description="그날이 든 승인된 휴가 (그날은 감시 제외라 ZEP 기록이 없다, V18)"
+    )
 
     @classmethod
     def of(cls, v: StudentDayView, viewer_id: uuid.UUID) -> "StudentAttendanceDayResponse":
@@ -354,6 +392,16 @@ class StudentAttendanceDayResponse(BaseModel):
             ],
             breaks=[DayBreakResponse.of(b) for b in v.breaks],
             notes=[DayNoteResponse.of(n, viewer_id=viewer_id, names=v.user_names) for n in v.notes],
+            vacation=(
+                DayVacationResponse(
+                    **_period(v.vacation).model_dump(),
+                    reason=v.vacation.reason,
+                    decided_at=v.vacation.decided_at,
+                    decided_by_name=v.vacation_decided_by_name,
+                )
+                if v.vacation
+                else None
+            ),
         )
 
 
