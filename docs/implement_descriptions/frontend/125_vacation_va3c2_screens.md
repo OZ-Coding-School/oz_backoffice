@@ -1,7 +1,7 @@
 # 125. 휴가 신청 VA-3c-2 화면: 실시간 현황·수강생 출결 상세의 휴가 표시
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 관련 PR: #397
 - 계획: [휴가 신청 구현계획](../../implement_plans/vacation.md) VA-3c-2
 - 결정: decisions V18
 - 이전 기록: [124 VA-3b-2 화면](124_vacation_va3b2_notice_screens.md), 백엔드 [238 VA-3c-2 API](../backend/238_vacation_va3c2_monitoring_exclusion.md)

@@ -126,4 +126,4 @@
 | 122 | [화면 안 탭을 밑줄 탭으로 통일](122_underline_tabs.md) | 완료 (#384) |
 | 123 | [출결 FA-6: 발송 이력 화면](123_attendance_fa6_deliveries.md) | 완료 (#385) |
 | 124 | [휴가 신청 VA-3b-2 화면: 출결 설정·발송 이력의 휴가 알림](124_vacation_va3b2_notice_screens.md) | 완료 (#394) |
-| 125 | [휴가 신청 VA-3c-2 화면: 실시간 현황·수강생 출결 상세의 휴가 표시](125_vacation_va3c2_screens.md) | PR 진행 중 |
+| 125 | [휴가 신청 VA-3c-2 화면: 실시간 현황·수강생 출결 상세의 휴가 표시](125_vacation_va3c2_screens.md) | PR 진행 중 (#397) |
