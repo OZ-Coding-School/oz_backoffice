@@ -1,7 +1,7 @@
 # 233. 휴가 신청 VA-3a: 운영진 승인·반려·취소·HRD 처리 완료 API
 
-- 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 상태: 완료
+- 관련 PR: #390
 - 결정: decisions V14 (V7·V8·V13 이어서)
 - 계획: `docs/implement_plans/vacation.md` VA-3a
 - 이전 기록: [232 VA-2](232_vacation_va2_student_api.md)
