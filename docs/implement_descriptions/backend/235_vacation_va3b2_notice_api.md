@@ -1,6 +1,6 @@
 # 235. 휴가 신청 VA-3b-2 백엔드: 발송 이력·알림 미리보기·시험 발송에 휴가 종류
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #392
 - 결정: decisions V16 (V15 이어서)
 - 계획: `docs/implement_plans/vacation.md` VA-3b-2
@@ -36,7 +36,7 @@ VA-3b-1로 휴가 알림(Slack 2종·DM 4종)을 출결 발송 큐로 보내게 
 - 단위 `tests/unit/attendance/test_notice_previews.py`: 미리보기가 모든 종류(휴가 포함)를 만들고 휴가 Slack은 조교 + 매니저 태그·휴가 신청 화면 링크, 휴가 Slack 시험 발송은 태그 없이 `[테스트]`·휴가 신청 화면 링크.
 - API `tests/api/test_attendance_notice_previews.py`: 미리보기 Slack 8종·DM 15종·휴가 신청 상세 보기 주소, 휴가 Slack 시험 발송 2종(console), 휴가 승인 DM 시험 발송.
 - API `tests/api/test_vacation_notices.py`: 전송 실패한 새 휴가 신청 알림이 발송 이력에서 해당 인원 '김오즈'·보낼 예정이던 문구 미리보기·이름/사유 검색·단건 `slack`으로 보인다.
-- ruff·mypy·lint-imports·pytest(통합 포함) 통과.
+- ruff·mypy·lint-imports·pytest(통합 포함, 2,076 passed) 통과, CI 통과 후 병합.
 
 ## 남은 작업
 
