@@ -1,7 +1,7 @@
 # 124. 휴가 신청 VA-3b-2 화면: 출결 설정·발송 이력의 휴가 알림
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 예정)
+- 관련 PR: #394
 - 계획: [휴가 신청 구현계획](../../implement_plans/vacation.md) VA-3b-2
 - 결정: decisions V16 (V15 이어서)
 - 이전 기록: [123 FA-6 발송 이력](123_attendance_fa6_deliveries.md), 백엔드 [235 VA-3b-2 API](../backend/235_vacation_va3b2_notice_api.md)·[236 내용 칸 수정](../backend/236_delivery_preview_tilde_subtext.md)
