@@ -112,8 +112,20 @@ async def test_previews(client: AsyncClient, settings: Settings) -> None:
         "ABSENCE_TARGET",
         "END_SUMMARY",
         "NO_CHECKOUT_SHARE",
+        "VACATION_REQUESTED",
+        "VACATION_CANCELED",
     ]
-    assert len(body["dm"]) == 11
+    assert [p["kind"] for p in body["dm"]][-4:] == [
+        "VACATION_APPROVED",
+        "VACATION_REJECTED",
+        "VACATION_STAFF_CANCELED",
+        "VACATION_REFUNDED",
+    ]
+    assert len(body["dm"]) == 15
+    vacation = body["slack"][6]
+    assert vacation["label"] == "휴가 신청"
+    detail = vacation["blocks"][-1]["elements"][0]["url"]
+    assert detail.endswith(f"/admin/attendance/vacations?cohort={cohort.id}")
     over = body["slack"][0]
     assert over["label"] == "1회 휴식 제한 초과"
     assert over["color"] == "#E8912D"
@@ -140,6 +152,9 @@ async def test_slack_test(client: AsyncClient, settings: Settings) -> None:
     assert res.status_code == 200, res.text
     assert res.json() == {"sent": False, "channel_id": "C0ALERT"}  # 테스트 설정은 console
     assert (await client.post(url, json={"kind": "NOPE"}, headers=manager)).status_code == 422
+    for kind in ("VACATION_REQUESTED", "VACATION_CANCELED"):  # 휴가 알림도 (V16)
+        res = await client.post(url, json={"kind": kind}, headers=manager)
+        assert res.status_code == 200, res.text
 
     reader = await staff(settings, {"attendance.settings.read"}, cohort)
     res = await client.post(url, json={"kind": "END_SUMMARY"}, headers=reader)
@@ -156,6 +171,10 @@ async def test_discord_test(client: AsyncClient, settings: Settings, discord: Fa
     assert res.json()["sent"] is True
     assert discord.sent == [(STAFF_DISCORD, res.json()["content"])]
     assert res.json()["content"].startswith("## [테스트] [오즈코딩스쿨 ")
+
+    res = await client.post(url, json={"kind": "VACATION_APPROVED"}, headers=manager)
+    assert res.status_code == 200, res.text
+    assert res.json()["content"].startswith("## [테스트] [오즈코딩스쿨 휴가 승인 안내]")
 
     no_id = await staff(settings, MANAGE, cohort)
     res = await client.post(url, json={"kind": "ZEP_ABSENT"}, headers=no_id)

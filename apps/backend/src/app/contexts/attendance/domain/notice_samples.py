@@ -6,6 +6,8 @@
 - 예시 값은 기수 설정(수업 시각·1회 휴식 제한)으로 계산한다. 수강생 이름은 '김오즈' 등 예시 이름.
 - 시험 메시지(T91 ③): 제목 앞에 `[테스트]`, 태그 없음, [제재 없음]·[경고 처리]는 모양만 있고
   처리하지 않는 action_id로 바꾼다, 링크는 그 기수의 출결 실시간 현황.
+- 휴가 알림(V16): `vacation_notices`의 발송 문구에 예시 값(오늘 다음 평일 이틀, 사유 등)을 넣는다.
+  링크는 그 기수의 휴가 신청 화면.
 """
 
 import copy
@@ -21,6 +23,8 @@ from app.contexts.attendance.domain.alerts import (
     render,
 )
 from app.contexts.attendance.domain.enums import (
+    VACATION_DM_KINDS,
+    VACATION_SLACK_KINDS,
     BreakKind,
     DmKind,
     HistoryType,
@@ -41,6 +45,18 @@ from app.contexts.attendance.domain.summaries import (
     render_end_summary,
     render_no_checkout_share,
 )
+from app.contexts.attendance.domain.vacation_notices import (
+    RequestAlertValues,
+    SlackDraft,
+    approved_dm,
+    cancel_alert,
+    day_ranges,
+    plain_ranges,
+    refunded_dm,
+    rejected_dm,
+    request_alert,
+    staff_canceled_dm,
+)
 from app.shared.time import KST
 
 TEST_PREFIX = "[테스트] "
@@ -48,11 +64,37 @@ TEST_ACTION_PREFIX = "attendance_test_noop"  # 처리하지 않는 버튼 (인�
 SAMPLE_NAMES = ("김오즈", "이오즈", "박오즈")
 _SAMPLE_ID = uuid.UUID(int=0)
 _BREAK_AT = (14, 10)  # 예시 휴식 시작 14:10
+SAMPLE_VACATION_REASON = "병원 진료"
+SAMPLE_REJECT_REASON = "증빙 서류가 없습니다"
+SAMPLE_CANCEL_REASON = "수업 일정이 바뀌었습니다"
 
 
 def live_status_url(frontend: str, cohort_id: uuid.UUID) -> str:
     """그 기수의 출결 실시간 현황 (FA-3)."""
     return f"{frontend}/admin/attendance/status?cohort={cohort_id}"
+
+
+def vacations_url(frontend: str, cohort_id: uuid.UUID) -> str:
+    """그 기수의 휴가 신청 화면 (FV-2)."""
+    return f"{frontend}/admin/attendance/vacations?cohort={cohort_id}"
+
+
+def sample_link(frontend: str, cohort_id: uuid.UUID, kind: SlackAlertKind) -> str:
+    """예시 메시지 링크: 휴가 알림은 휴가 신청 화면, 그 밖은 출결 실시간 현황."""
+    if kind in VACATION_SLACK_KINDS:
+        return vacations_url(frontend, cohort_id)
+    return live_status_url(frontend, cohort_id)
+
+
+def sample_vacation_days(day: date) -> list[date]:
+    """예시 휴가 날: `day` 다음 평일 이틀."""
+    days: list[date] = []
+    current = day
+    while len(days) < 2:
+        current += timedelta(days=1)
+        if current.weekday() < 5:
+            days.append(current)
+    return days
 
 
 def sample_values(
@@ -121,7 +163,25 @@ def sample_values(
 
 def sample_dm(kind: DmKind, settings: AttendanceSettings, day: date) -> str:
     """수강생 DM 예시 문구 (Discord 마크다운)."""
+    if kind in VACATION_DM_KINDS:
+        return _vacation_dm(kind, day)
     return render_dm(kind, SAMPLE_NAMES[0], sample_values(kind, settings, day))
+
+
+def _vacation_dm(kind: DmKind, day: date) -> str:
+    days = sample_vacation_days(day)
+    name = SAMPLE_NAMES[0]
+    match kind:
+        case DmKind.VACATION_APPROVED:
+            return approved_dm(name, day_ranges(days, days))
+        case DmKind.VACATION_REJECTED:
+            return rejected_dm(name, day_ranges(days, days), len(days), SAMPLE_REJECT_REASON)
+        case DmKind.VACATION_STAFF_CANCELED:
+            return staff_canceled_dm(
+                name, day_ranges(days, days), len(days), SAMPLE_CANCEL_REASON, hrd=False
+            )
+        case _:
+            return refunded_dm(name, plain_ranges(days, days), 0, len(days))
 
 
 def sample_slack(
@@ -134,6 +194,8 @@ def sample_slack(
     link: str,
 ) -> SlackMessage:
     """운영진 Slack 예시 메시지. 링크(상세 보기·수강생 이름)는 모두 `link`로 간다."""
+    if kind in VACATION_SLACK_KINDS:
+        return _vacation_slack(kind, day=day, cohort=cohort, tags=tags, link=link)
     match kind:
         case SlackAlertKind.END_SUMMARY:
             return _end_summary(settings, day=day, cohort=cohort, tags=tags, link=link)
@@ -152,6 +214,36 @@ def sample_slack(
                     detail_url=link,
                 )
             )
+
+
+def _vacation_slack(
+    kind: SlackAlertKind, *, day: date, cohort: str, tags: Sequence[str], link: str
+) -> SlackMessage:
+    days = sample_vacation_days(day)
+    target = f"{cohort} {SAMPLE_NAMES[0]}"
+    draft: SlackDraft
+    if kind is SlackAlertKind.VACATION_REQUESTED:
+        draft = request_alert(
+            RequestAlertValues(
+                target=target,
+                days=day_ranges(days, days),
+                reason=SAMPLE_VACATION_REASON,
+                available=1,
+                tags=tuple(tags),
+                mention_names={},
+                url=link,
+            )
+        )
+    else:
+        draft = cancel_alert(
+            target=target,
+            days=day_ranges(days, days),
+            available=2,
+            tags=tuple(tags),
+            mention_names={},
+            url=link,
+        )
+    return SlackMessage(text=draft.text, blocks=draft.blocks, color=draft.color)
 
 
 def _history(

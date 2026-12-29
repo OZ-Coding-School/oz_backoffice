@@ -15,8 +15,6 @@ from app.contexts.attendance.application.settings_service import (
     AttendanceCohort,
 )
 from app.contexts.attendance.domain.enums import (
-    ATTENDANCE_DM_KINDS,
-    ATTENDANCE_SLACK_KINDS,
     DmKind,
     SlackAlertKind,
 )
@@ -177,8 +175,8 @@ async def test_previews_all_kinds_with_tags_and_names() -> None:
     settings = AttendanceSettings(cohort_id=row.cohort_id, break_limit_minutes=15)
     result = await build(Directory(row, staff), settings=settings).previews(row.cohort_id)
 
-    assert [p.kind for p in result.slack] == list(ATTENDANCE_SLACK_KINDS)
-    assert [p.kind for p in result.dm] == list(ATTENDANCE_DM_KINDS)
+    assert [p.kind for p in result.slack] == list(SlackAlertKind)  # 휴가 포함 (V16)
+    assert [p.kind for p in result.dm] == list(DmKind)
     assert result.mention_names == {"UA": "김조교", "UM": "박매니저"}
     by_kind = {p.kind: p for p in result.slack}
     over = str(by_kind[SlackAlertKind.BREAK_OVER_LIMIT].blocks)
@@ -186,6 +184,9 @@ async def test_previews_all_kinds_with_tags_and_names() -> None:
     assert "<@UM>" not in over
     assert "<@UM>" in str(by_kind[SlackAlertKind.ABSENCE_TARGET].blocks)
     assert "<@UM>" in str(by_kind[SlackAlertKind.END_SUMMARY].blocks)
+    vacation = str(by_kind[SlackAlertKind.VACATION_REQUESTED].blocks)
+    assert "<@UA> <@UM>" in vacation  # 휴가 알림은 조교 + 매니저
+    assert f"http://front/admin/attendance/vacations?cohort={row.cohort_id}" in vacation
     assert "AI 헬스케어 8기" in over
     assert f"http://front/admin/attendance/status?cohort={row.cohort_id}" in over
     assert by_kind[SlackAlertKind.BREAK_OVER_LIMIT].label == "1회 휴식 제한 초과"
@@ -213,6 +214,20 @@ async def test_slack_test_posts_test_message_without_tags() -> None:
     assert "<@" not in str(blocks)
     assert blocks[0]["text"]["text"].startswith("⚠️ *[테스트] ")
     assert color is not None
+
+
+async def test_vacation_slack_test_links_vacation_screen() -> None:
+    row = cohort()
+    poster = FakePoster()
+    service = build(Directory(row, AlertStaff(assistants=(member("김조교", "UA"),))), poster=poster)
+
+    await service.send_slack_test(row.cohort_id, SlackAlertKind.VACATION_REQUESTED)
+    ((_, text, blocks, _),) = poster.posts
+    assert text.startswith("[테스트] 휴가 신청 | ")
+    assert "<@" not in str(blocks)
+    assert blocks[0]["text"]["text"].startswith("🌴 *[테스트] 휴가 신청*")
+    url = blocks[-1]["elements"][0]["url"]
+    assert url == f"http://front/admin/attendance/vacations?cohort={row.cohort_id}"
 
 
 async def test_slack_test_console_and_errors() -> None:

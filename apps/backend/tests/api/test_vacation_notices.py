@@ -160,7 +160,7 @@ async def test_request_approve_cancel_refund(
     assert summary.results == {"SENT": 2}
     assert len(discord.sent) == 3
 
-    # 발송 이력에도 보인다 (휴가 종류 표시는 VA-3b-2)
+    # 발송 이력에도 보인다
     _, reader = await _staff(settings, cohort, "attendance.delivery.read")
     log = f"/api/v1/admin/cohorts/{cohort.id}/attendance/deliveries"
     slack_log = await client.get(log, headers=reader)
@@ -238,3 +238,38 @@ async def test_switches_gate_enqueue_and_send(
     other_student = bearer(settings, await _student(other))
     _, nothing = await _submit(client, other_student, other, "2027-01-05", "2027-01-05")
     assert await _rows(nothing["id"]) == {}
+
+
+async def test_delivery_log_shows_requester_and_unsent_draft(
+    client: AsyncClient, settings: Settings, storage: FakeFileStorage
+) -> None:
+    """V16: 휴가 Slack 알림의 해당 인원은 신청한 수강생, 보내지 못했으면 보낼 예정이던 문구."""
+    cohort = await _cohort("VQ")
+    student = bearer(settings, await _student(cohort))
+    _, body = await _submit(client, student, cohort, "2027-01-05", "2027-01-05", reason="병원 진료")
+    alert = (await _rows(body["id"]))["VACATION_REQUESTED"]
+    await AttendanceDeliveryModel.filter(id=alert.id).update(status="FAILED", error="timeout")
+
+    _, reader = await _staff(settings, cohort, "attendance.delivery.read")
+    log = f"/api/v1/admin/cohorts/{cohort.id}/attendance/deliveries"
+    res = await client.get(log, headers=reader)
+    assert res.status_code == 200, res.text
+    [item] = res.json()["items"]
+    assert (item["kind"], item["notice"], item["status"]) == (
+        "VACATION_ALERT",
+        "VACATION_REQUESTED",
+        "FAILED",
+    )
+    assert item["people"] == ["김오즈"]
+    assert "휴가 신청 · 헬스케어 7기 김오즈 · 휴가 신청일: 1/5(화) · 1일" in item["preview"]
+
+    for q in ("김오즈", "병원 진료"):
+        found = await client.get(log, params={"q": q}, headers=reader)
+        assert [i["id"] for i in found.json()["items"]] == [alert.id], q
+    none = await client.get(log, params={"q": "없는 말"}, headers=reader)
+    assert none.json()["items"] == []
+
+    one = await client.get(f"{log}/{alert.id}", headers=reader)
+    assert one.status_code == 200, one.text
+    assert one.json()["slack"]["color"] == "#E8912D"
+    assert "• 사유: 병원 진료" in one.json()["slack"]["blocks"][0]["text"]["text"]

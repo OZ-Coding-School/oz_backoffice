@@ -17,8 +17,11 @@ from app.contexts.attendance.domain.notice_samples import (
     as_test,
     live_status_url,
     sample_dm,
+    sample_link,
     sample_slack,
+    sample_vacation_days,
     sample_values,
+    vacations_url,
 )
 from app.contexts.attendance.domain.settings import AttendanceSettings
 
@@ -114,3 +117,58 @@ def test_as_test_summary_title() -> None:
     )
     text = as_test(message).blocks[0]["text"]["text"]
     assert text.startswith("📋 *[테스트] AH 8기 2026.12.23(수) 출결 특이사항 정리*")
+
+
+def test_sample_vacation_days_skip_weekend() -> None:
+    assert sample_vacation_days(DAY) == [date(2026, 12, 24), date(2026, 12, 25)]
+    assert sample_vacation_days(date(2026, 12, 25)) == [date(2026, 12, 28), date(2026, 12, 29)]
+
+
+def test_vacation_link() -> None:
+    url = vacations_url("http://front", COHORT)
+    assert url == f"http://front/admin/attendance/vacations?cohort={COHORT}"
+    assert sample_link("http://front", COHORT, SlackAlertKind.VACATION_CANCELED) == url
+    assert sample_link("http://front", COHORT, SlackAlertKind.END_SUMMARY) == LINK
+
+
+def test_vacation_slack_samples() -> None:
+    url = vacations_url("http://front", COHORT)
+    request = sample_slack(
+        SlackAlertKind.VACATION_REQUESTED,
+        SETTINGS,
+        day=DAY,
+        cohort="AI 헬스케어 8기",
+        tags=("U1", "U2"),
+        link=url,
+    )
+    assert request.blocks[0]["text"]["text"].split("\n") == [
+        "🌴 *휴가 신청*  <@U1> <@U2>",
+        "*AI 헬스케어 8기 김오즈*",
+        "• 휴가 신청일: 12/24(목) ~ 12/25(금) · 2일",
+        "• 사유: 병원 진료",
+        "• 휴가 잔여일수: 1일",
+    ]
+    assert request.blocks[-1]["elements"][0]["url"] == url
+    cancel = as_test(
+        sample_slack(
+            SlackAlertKind.VACATION_CANCELED, SETTINGS, day=DAY, cohort="AH 8기", tags=(), link=url
+        )
+    )
+    assert cancel.blocks[0]["text"]["text"].startswith("🌴 *[테스트] 휴가 취소*\n")
+    assert cancel.blocks[1]["type"] == "context"
+
+
+@pytest.mark.parametrize(
+    ("kind", "line"),
+    [
+        (DmKind.VACATION_APPROVED, "- 휴가 신청일: 12/24(목) ~ 12/25(금) · 2일"),
+        (DmKind.VACATION_REJECTED, "- 반려 사유: 증빙 서류가 없습니다"),
+        (DmKind.VACATION_STAFF_CANCELED, "- 사유: 수업 일정이 바뀌었습니다"),
+        (DmKind.VACATION_REFUNDED, "- 복구 후 잔여 휴가일수: 2일"),
+    ],
+)
+def test_vacation_dm_samples(kind: DmKind, line: str) -> None:
+    content = sample_dm(kind, SETTINGS, DAY)
+    assert content.startswith("## [오즈코딩스쿨 휴가 ")
+    assert "김오즈 님" in content
+    assert line in content.split("\n")

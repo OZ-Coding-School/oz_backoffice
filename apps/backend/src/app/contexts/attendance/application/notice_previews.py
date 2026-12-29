@@ -1,10 +1,11 @@
 """알림·DM 종류별 미리보기와 시험 발송 (decisions T91, 계획 R-5c).
 
-- 미리보기: 기수 설정(없으면 기본값)과 오늘 날짜로 Slack 6종·DM 11종의 예시 문구를 만든다.
+- 미리보기: 기수 설정(없으면 기본값)과 오늘 날짜로 Slack 8종·DM 15종(휴가 포함, V16)의 예시
+  문구를 만든다.
   Slack은 실제 알림처럼 담당 조교(·매니저) 태그를 넣고, 태그 이름을 함께 준다.
 - Slack 시험 발송: 과정 알림 채널로 `[테스트]` 메시지를 보낸다(태그 없음, 결정 버튼은 모양만,
-  링크는 출결 실시간 현황). 채널이 없으면 422, Slack 설정이 없으면 503, console이면 보내지 않고
-  `sent=False`.
+  링크는 출결 실시간 현황, 휴가 알림은 휴가 신청 화면). 채널이 없으면 422, Slack 설정이 없으면
+  503, console이면 보내지 않고 `sent=False`.
 - DM 시험 발송: 그 종류의 예시 문구에 `[테스트]`를 붙여 **요청한 운영진 본인**에게만 보낸다.
 """
 
@@ -21,9 +22,6 @@ from app.contexts.attendance.application.settings_service import (
 )
 from app.contexts.attendance.domain.alerts import alert_tags
 from app.contexts.attendance.domain.enums import (
-    ATTENDANCE_DM_KINDS,
-    ATTENDANCE_SLACK_KINDS,
-    VACATION_DM_KINDS,
     VACATION_SLACK_KINDS,
     DmKind,
     SlackAlertKind,
@@ -32,8 +30,8 @@ from app.contexts.attendance.domain.messaging import MessagingError, SlackPoster
 from app.contexts.attendance.domain.notice_samples import (
     TEST_PREFIX,
     as_test,
-    live_status_url,
     sample_dm,
+    sample_link,
     sample_slack,
 )
 from app.contexts.attendance.domain.notices import DM_LABELS, SLACK_ALERT_LABELS
@@ -42,14 +40,6 @@ from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.core.clock import Clock
 from app.shared.errors import BusinessRuleViolation, NotFoundError, ServiceUnavailableError
 from app.shared.time import business_date
-
-
-def _attendance_kind(kind: SlackAlertKind | DmKind) -> None:
-    """휴가 알림의 미리보기·시험 발송은 VA-3b-2에서 연다."""
-    if kind in VACATION_SLACK_KINDS or kind in VACATION_DM_KINDS:
-        raise BusinessRuleViolation(
-            "휴가 알림은 아직 시험 발송할 수 없습니다.", code="attendance_notice_kind_unsupported"
-        )
 
 
 class NoticePreviewDirectory(Protocol):
@@ -125,17 +115,16 @@ class NoticePreviewService:
         assistants = _slack_ids(staff.assistants)
         managers = _slack_ids(staff.managers)
         day = business_date(self._clock.now())
-        link = live_status_url(self._frontend, cohort_id)
         label = cohort_label(cohort)
         slack = []
-        for kind in ATTENDANCE_SLACK_KINDS:
+        for kind in SlackAlertKind:
             message = sample_slack(
                 kind,
                 settings,
                 day=day,
                 cohort=label,
                 tags=_tags(kind, assistants, managers),
-                link=link,
+                link=sample_link(self._frontend, cohort_id, kind),
             )
             slack.append(
                 SlackPreview(
@@ -148,7 +137,7 @@ class NoticePreviewService:
             )
         dm = [
             DmPreview(kind=kind, label=DM_LABELS[kind], content=sample_dm(kind, settings, day))
-            for kind in ATTENDANCE_DM_KINDS
+            for kind in DmKind
         ]
         names = {
             m.slack_member_id: m.name
@@ -158,7 +147,6 @@ class NoticePreviewService:
         return NoticePreviews(slack=slack, dm=dm, mention_names=names)
 
     async def send_slack_test(self, cohort_id: uuid.UUID, kind: SlackAlertKind) -> SlackTestResult:
-        _attendance_kind(kind)
         cohort = await self._cohort(cohort_id)
         channel_id = cohort.slack_channel_id
         if not channel_id:
@@ -178,7 +166,7 @@ class NoticePreviewService:
                 day=business_date(self._clock.now()),
                 cohort=cohort_label(cohort),
                 tags=(),
-                link=live_status_url(self._frontend, cohort_id),
+                link=sample_link(self._frontend, cohort_id, kind),
             )
         )
         if self._slack is None:
@@ -200,7 +188,6 @@ class NoticePreviewService:
     async def send_dm_test(
         self, cohort_id: uuid.UUID, kind: DmKind, *, actor_id: uuid.UUID
     ) -> DmTestResult:
-        _attendance_kind(kind)
         await self._cohort(cohort_id)
         staff = await self._directory.staff_member(actor_id)
         if staff is None or not staff.discord_user_id:
@@ -239,8 +226,10 @@ def _slack_ids(members: tuple[AlertStaffMember, ...]) -> tuple[str, ...]:
 def _tags(
     kind: SlackAlertKind, assistants: tuple[str, ...], managers: tuple[str, ...]
 ) -> tuple[str, ...]:
-    """즉시 알림은 종류별 규칙(T86 ②), 요약은 조교 + 매니저."""
-    if kind in (SlackAlertKind.END_SUMMARY, SlackAlertKind.NO_CHECKOUT_SHARE):
+    """즉시 알림은 종류별 규칙(T86 ②), 요약·휴가 알림은 조교 + 매니저 (V15)."""
+    if kind in (SlackAlertKind.END_SUMMARY, SlackAlertKind.NO_CHECKOUT_SHARE) or (
+        kind in VACATION_SLACK_KINDS
+    ):
         return tuple(dict.fromkeys([*assistants, *managers]))
     return alert_tags(kind, assistants, managers)
 
