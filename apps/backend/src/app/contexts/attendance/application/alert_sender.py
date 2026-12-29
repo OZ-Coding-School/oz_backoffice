@@ -17,7 +17,9 @@
 
 import logging
 import uuid
-from dataclasses import dataclass, field
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
+from datetime import date
 from typing import Protocol
 
 from app.contexts.attendance.application.notice_loader import load_values
@@ -36,6 +38,7 @@ from app.contexts.attendance.domain.alerts import (
 )
 from app.contexts.attendance.domain.delivery import (
     BATCH_SIZE,
+    VACATION_DAY,
     AlertJob,
     SendJob,
     SendOutcome,
@@ -49,6 +52,7 @@ from app.contexts.attendance.domain.history_record import HistoryRecord, SlackCo
 from app.contexts.attendance.domain.messaging import MessagingError, SlackPoster
 from app.contexts.attendance.domain.notices import slack_alert_kind
 from app.contexts.attendance.domain.repositories import (
+    ApprovedVacationDays,
     AttendanceSettingsRepository,
     DeliveryStore,
     HistoryStore,
@@ -58,6 +62,7 @@ from app.contexts.attendance.domain.repositories import (
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.summaries import (
     SUMMARY_KINDS,
+    EndSummaryData,
     SummaryStudent,
     render_end_summary,
     render_no_checkout_share,
@@ -133,8 +138,12 @@ class AlertSender:
         frontend_base_url: str,
         summary_queue: SummaryQueue | None = None,
         summary_store: SummaryStore | None = None,
+        vacations: ApprovedVacationDays | None = None,
     ) -> None:
-        """`summary_queue`·`summary_store`가 있으면 기수 × 날짜 요약도 보낸다 (R-4)."""
+        """`summary_queue`·`summary_store`가 있으면 기수 × 날짜 요약도 보낸다 (R-4).
+
+        `vacations`가 있으면 보내기 직전에 승인된 휴가 날인지 다시 본다 (VA-3c-1, V17)."""
+        self._vacations = vacations
         self._summary_queue = summary_queue
         self._summary_store = summary_store
         self._deliveries = deliveries
@@ -249,10 +258,19 @@ class AlertSender:
             return SendOutcome(DeliveryStatus.CANCELLED, "alerts_off")
         if not job.manual and history.attend_date < business_date(self._clock.now()):
             return SendOutcome(DeliveryStatus.CANCELLED, "day_passed")
+        if await self._on_vacation([history.student_id], history.attend_date):
+            return SendOutcome(DeliveryStatus.CANCELLED, VACATION_DAY)
         channel_id = info.cohort.slack_channel_id if info.cohort else None
         if not channel_id:
             return SendOutcome(DeliveryStatus.FAILED, "no_channel")
         return history, kind, channel_id
+
+    async def _on_vacation(self, student_ids: Iterable[uuid.UUID], day: date) -> set[uuid.UUID]:
+        """그날 승인된 휴가인 수강생 (휴가 확인이 없으면 없음)."""
+        ids = set(student_ids)
+        if self._vacations is None or not ids:
+            return set()
+        return await self._vacations.on_vacation(ids, day)
 
     async def _send(self, job: AlertJob, cache: dict[uuid.UUID, _CohortInfo]) -> DeliveryStatus:
         info = await self._info(job.cohort_id, cache)
@@ -305,6 +323,7 @@ class AlertSender:
 
         if kind is SlackAlertKind.END_SUMMARY:
             data = await store.end_summary(job.cohort_id, job.day)
+            data = await self._without_vacations(data, job.day)
             ids = (
                 {r.student_id for r in data.outing}
                 | {r.student_id for r in data.absence}
@@ -319,6 +338,8 @@ class AlertSender:
             )
             return channel_id, message, sorted(ids)
         student_ids = await store.history_students(job.cohort_id, job.history_ids)
+        away = await self._on_vacation(student_ids, job.day)
+        student_ids = [sid for sid in student_ids if sid not in away]
         if not student_ids:
             return SendOutcome(DeliveryStatus.CANCELLED, "no_targets")
         students = sorted((student(sid) for sid in student_ids), key=lambda s: s.name)
@@ -326,6 +347,23 @@ class AlertSender:
             cohort=label, today=business_date(now), students=students, tags=tags
         )
         return channel_id, message, sorted(student_ids)
+
+    async def _without_vacations(self, data: EndSummaryData, day: date) -> EndSummaryData:
+        """종료 요약에서 승인된 휴가 날의 수강생을 뺀다 (V17)."""
+        ids = (
+            {r.student_id for r in data.outing}
+            | {r.student_id for r in data.absence}
+            | {r.student_id for r in data.pending}
+        )
+        away = await self._on_vacation(ids, day)
+        if not away:
+            return data
+        return replace(
+            data,
+            outing=tuple(r for r in data.outing if r.student_id not in away),
+            absence=tuple(r for r in data.absence if r.student_id not in away),
+            pending=tuple(r for r in data.pending if r.student_id not in away),
+        )
 
     async def _post(
         self,

@@ -38,7 +38,7 @@ from app.contexts.attendance.domain.state import IntervalRow
 from app.contexts.attendance.domain.summaries import EndSummaryData, OutingRow
 from app.core.clock import FixedClock
 from app.shared.time import KST
-from tests.fakes.attendance import FakeDeliveries
+from tests.fakes.attendance import FakeDeliveries, FakeVacationDays
 
 pytestmark = pytest.mark.unit
 
@@ -170,6 +170,7 @@ class World:
     directory: FakeDirectory = field(default_factory=FakeDirectory)
     poster: FakePoster = field(default_factory=FakePoster)
     clock: FixedClock = field(default_factory=lambda: FixedClock(NOW))
+    vacations: FakeVacationDays = field(default_factory=FakeVacationDays)
 
     def sender(self) -> AlertSender:
         return AlertSender(
@@ -180,6 +181,7 @@ class World:
             poster=self.poster,
             clock=self.clock,
             frontend_base_url="https://bo.example/",
+            vacations=self.vacations,
         )
 
     def queue(self, record: HistoryRecord, attempts: int = 1) -> AlertJob:
@@ -470,6 +472,7 @@ def summary_sender(world: World, queue: FakeSummaryQueue, store: FakeSummaryStor
         frontend_base_url="https://bo.example/",
         summary_queue=queue,
         summary_store=store,
+        vacations=world.vacations,
     )
 
 
@@ -594,3 +597,80 @@ async def test_summary_records_students() -> None:
     job = summary_job(SlackAlertKind.NO_CHECKOUT_SHARE)
     await summary_sender(world, FakeSummaryQueue([job]), FakeSummaryStore(students=[STUDENT])).run()
     assert world.deliveries.student_ids == {job.id: [STUDENT]}
+
+
+# ---------------------------------------------------------------- 승인된 휴가 날 (VA-3c-1, V17)
+
+
+async def test_alert_on_approved_vacation_day_is_cancelled() -> None:
+    world = World()
+    job = world.queue(history())
+    world.vacations.days.add((STUDENT, DAY))
+    await world.sender().run()
+    assert world.poster.posts == []
+    assert world.deliveries.finished == [
+        (job.id, SendOutcome(DeliveryStatus.CANCELLED, "vacation_day"), None, None)
+    ]
+    assert world.vacations.asked == [DAY]
+
+
+async def test_alert_on_other_day_vacation_is_sent() -> None:
+    world = World()
+    world.queue(history())
+    world.vacations.days.add((STUDENT, DAY + timedelta(days=1)))
+    assert (await world.sender().run()).results == {"SENT": 1}
+
+
+async def test_end_summary_leaves_out_vacation_students() -> None:
+    world = World()
+    other = uuid.uuid4()
+    store = FakeSummaryStore(
+        EndSummaryData(
+            outing=(
+                OutingRow(student_id=STUDENT, over_limit_count=1, monthly_warnings=2),
+                OutingRow(student_id=other, over_limit_count=1, monthly_warnings=2),
+            )
+        )
+    )
+    world.vacations.days.add((other, DAY))
+    job = summary_job(SlackAlertKind.END_SUMMARY)
+    await summary_sender(world, FakeSummaryQueue([job]), store).run()
+    ((_, _, blocks),) = world.poster.posts
+    assert str(other) not in blocks[0]["text"]["text"]
+    assert world.deliveries.student_ids == {job.id: [STUDENT]}
+
+
+async def test_end_summary_with_only_vacation_students_has_nothing_special() -> None:
+    world = World()
+    store = FakeSummaryStore(
+        EndSummaryData(
+            outing=(OutingRow(student_id=STUDENT, over_limit_count=1, monthly_warnings=2),)
+        )
+    )
+    world.vacations.days.add((STUDENT, DAY))
+    queue = FakeSummaryQueue([summary_job(SlackAlertKind.END_SUMMARY)])
+    await summary_sender(world, queue, store).run()
+    ((_, _, blocks),) = world.poster.posts
+    assert blocks[0]["text"]["text"].endswith("\n• 특이사항 없음")
+
+
+async def test_no_checkout_share_leaves_out_vacation_students() -> None:
+    world = World()
+    other = uuid.uuid4()
+    world.vacations.days.add((other, DAY))
+    job = summary_job(SlackAlertKind.NO_CHECKOUT_SHARE)
+    await summary_sender(
+        world, FakeSummaryQueue([job]), FakeSummaryStore(students=[STUDENT, other])
+    ).run()
+    assert world.deliveries.student_ids == {job.id: [STUDENT]}
+
+
+async def test_no_checkout_share_of_only_vacation_students_is_cancelled() -> None:
+    world = World()
+    world.vacations.days.add((STUDENT, DAY))
+    job = summary_job(SlackAlertKind.NO_CHECKOUT_SHARE)
+    await summary_sender(world, FakeSummaryQueue([job]), FakeSummaryStore(students=[STUDENT])).run()
+    assert world.poster.posts == []
+    assert world.deliveries.finished == [
+        (job.id, SendOutcome(DeliveryStatus.CANCELLED, "no_targets"), None, None)
+    ]

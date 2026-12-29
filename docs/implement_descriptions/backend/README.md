@@ -238,3 +238,4 @@
 | 234 | [휴가 신청 VA-3b-1: 휴가 알림 발송 큐·문구·스위치 종류](234_vacation_va3b1_notices.md) | 완료 (#391) |
 | 235 | [휴가 신청 VA-3b-2 백엔드: 발송 이력·알림 미리보기·시험 발송에 휴가 종류](235_vacation_va3b2_notice_api.md) | 완료 (#392) |
 | 236 | [발송 이력 내용 칸: 날짜 범위 `~`·Discord 작은 글씨 줄](236_delivery_preview_tilde_subtext.md) | 완료 (#393) |
+| 237 | [휴가 신청 VA-3c-1: 승인된 휴가 날 출결 알림 끄기](237_vacation_va3c1_alert_suppression.md) | 완료 (#395) |

@@ -231,6 +231,14 @@ class SummaryStore(Protocol):
         ...
 
 
+class ApprovedVacationDays(Protocol):
+    """승인된 휴가 날 (VA-3c-1, V17). 출결 알림·DM을 보내기 직전에 다시 본다."""
+
+    async def on_vacation(self, student_ids: Collection[uuid.UUID], day: date) -> set[uuid.UUID]:
+        """그날 승인된 휴가(신청 승인 + 그 날 사용 중)인 수강생."""
+        ...
+
+
 class ZepRecordStore(Protocol):
     """ZEP 현재 상태와 그날 구간·히스토리 (T53·T54)."""
 

@@ -25,6 +25,7 @@ from app.contexts.attendance.application.notice_loader import load_day_values, l
 from app.contexts.attendance.application.roster import RosterStudent
 from app.contexts.attendance.domain.delivery import (
     BATCH_SIZE,
+    VACATION_DAY,
     DmJob,
     SendOutcome,
     failure_outcome,
@@ -45,6 +46,7 @@ from app.contexts.attendance.domain.notices import (
     render_dm,
 )
 from app.contexts.attendance.domain.repositories import (
+    ApprovedVacationDays,
     AttendanceSettingsRepository,
     DeliveryStore,
     HistoryStore,
@@ -82,8 +84,12 @@ class StudentDmSender:
         directory: DmDirectory,
         discord: DiscordDirectory | None,
         clock: Clock,
+        vacations: ApprovedVacationDays | None = None,
     ) -> None:
-        """`discord`가 None이면 console(보내지 않고 로그만)."""
+        """`discord`가 None이면 console(보내지 않고 로그만).
+
+        `vacations`가 있으면 보내기 직전에 승인된 휴가 날인지 다시 본다 (VA-3c-1, V17)."""
+        self._vacations = vacations
         self._deliveries = deliveries
         self._histories = histories
         self._settings = settings
@@ -167,6 +173,10 @@ class StudentDmSender:
                 return _cancel("too_late")
         elif day < business_date(self._clock.now()):
             return _cancel("day_passed")
+        if self._vacations is not None and job.student_id in await self._vacations.on_vacation(
+            [job.student_id], day
+        ):
+            return _cancel(VACATION_DAY)
         student = students.get(job.student_id)
         if student is None:
             return _cancel("student_missing")
