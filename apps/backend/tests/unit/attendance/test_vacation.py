@@ -297,3 +297,103 @@ def test_balance() -> None:
     assert states[date(2026, 7, 20)] is SelectableState.NOT_EARNED  # 반납 대기로 막힘
     assert states[date(2026, 8, 17)] is SelectableState.AVAILABLE
     assert date(2026, 7, 18) not in states  # 훈련일만
+
+
+STAFF = uuid.uuid4()
+
+
+def _code(action: object) -> str:
+    assert callable(action)
+    with pytest.raises((BusinessRuleViolation, ConflictError)) as error:
+        action()
+    return error.value.code
+
+
+def test_approve_keeps_canceled_days_out() -> None:
+    request = _request(date(2026, 7, 16), date(2026, 7, 17), VacationStatus.PENDING)
+    request.cancel_days([date(2026, 7, 17)], by=USER, now=NOW, today=TODAY)
+    request.approve(by=STAFF, now=NOW)
+    assert (request.status, request.decided_by, request.decided_at) == (
+        VacationStatus.APPROVED,
+        STAFF,
+        NOW,
+    )
+    assert request.active_days == [date(2026, 7, 16)]
+    assert request.hrd_pending
+    assert _code(lambda: request.approve(by=STAFF, now=NOW)) == "vacation_not_pending"
+    assert _code(lambda: request.reject(by=STAFF, now=NOW, reason="x")) == "vacation_not_pending"
+
+
+def test_reject_needs_reason_and_rejects_active_days() -> None:
+    request = _request(date(2026, 7, 16), date(2026, 7, 17), VacationStatus.PENDING)
+    request.cancel_days([date(2026, 7, 17)], by=USER, now=NOW, today=TODAY)
+    assert (
+        _code(lambda: request.reject(by=STAFF, now=NOW, reason="  "))
+        == "vacation_reject_reason_required"
+    )
+    assert (
+        _code(lambda: request.reject(by=STAFF, now=NOW, reason="가" * 301))
+        == "vacation_reject_reason_too_long"
+    )
+    request.reject(by=STAFF, now=NOW, reason=" 날짜 확인 ")
+    assert (request.status, request.reject_reason) == (VacationStatus.REJECTED, "날짜 확인")
+    assert [d.status for d in request.days] == [
+        VacationDayStatus.REJECTED,
+        VacationDayStatus.CANCELED,  # 이미 취소한 날은 그대로
+    ]
+    assert request.charged_days() == []
+
+
+def test_mark_hrd_processed_once_on_approved() -> None:
+    pending = _request(date(2026, 7, 16), date(2026, 7, 16), VacationStatus.PENDING)
+    assert _code(lambda: pending.mark_hrd_processed(by=STAFF, now=NOW)) == "vacation_not_approved"
+    approved = _request(date(2026, 7, 16), date(2026, 7, 16))
+    approved.mark_hrd_processed(by=STAFF, now=NOW)
+    assert (approved.hrd_processed_at, approved.hrd_processed_by) == (NOW, STAFF)
+    assert not approved.hrd_pending
+    assert (
+        _code(lambda: approved.mark_hrd_processed(by=STAFF, now=NOW))
+        == "vacation_hrd_already_processed"
+    )
+
+
+def test_cancellation_hrd_processing_refunds() -> None:
+    request = _request(date(2026, 7, 16), date(2026, 7, 17), hrd_processed=True)
+    refund = request.cancel_days([date(2026, 7, 16)], by=USER, now=NOW, today=TODAY)
+    assert request.hrd_pending
+    refund.mark_hrd_processed(by=STAFF, now=NOW)
+    assert not request.hrd_pending
+    assert request.charged_days() == [date(2026, 7, 17)]
+    assert (
+        _code(lambda: refund.mark_hrd_processed(by=STAFF, now=NOW))
+        == "vacation_hrd_already_processed"
+    )
+    pending = _request(date(2026, 7, 16), date(2026, 7, 16), VacationStatus.PENDING)
+    free = pending.cancel_days([date(2026, 7, 16)], by=USER, now=NOW, today=TODAY)
+    assert (
+        _code(lambda: free.mark_hrd_processed(by=STAFF, now=NOW)) == "vacation_cancellation_no_hrd"
+    )
+    assert pending.cancellation(free.id) is free
+
+
+def test_staff_cancel_needs_reason() -> None:
+    request = _request(date(2026, 7, 16), date(2026, 7, 17))
+    assert (
+        _code(
+            lambda: request.cancel_days(
+                [date(2026, 7, 16)], by=STAFF, now=NOW, today=TODAY, by_staff=True
+            )
+        )
+        == "vacation_cancel_reason_required"
+    )
+    cancellation = request.cancel_days(
+        [date(2026, 7, 16)],
+        by=STAFF,
+        now=NOW,
+        today=TODAY,
+        by_staff=True,
+        staff_reason=" 전화로 요청 ",
+    )
+    assert (cancellation.reason, cancellation.canceled_by) == ("전화로 요청", STAFF)
+    # 수강생 취소는 사유를 받지 않는다
+    assert request.cancel_days([date(2026, 7, 17)], by=USER, now=NOW, today=TODAY).reason is None

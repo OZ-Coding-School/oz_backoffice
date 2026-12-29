@@ -303,6 +303,21 @@ class AttendanceCohortsComposer:
             enrolled=is_active_enrollment(student),
         )
 
+    async def vacation_students(
+        self, student_ids: Iterable[uuid.UUID]
+    ) -> dict[uuid.UUID, VacationStudent]:
+        """운영진 휴가 목록·단건의 신청 수강생 (V7)."""
+        students = await TortoiseStudentRepository().list_by_ids(list(student_ids))
+        return {
+            s.id: VacationStudent(
+                student_id=s.id,
+                name=s.name,
+                birth_date=s.birth_date,
+                enrolled=is_active_enrollment(s),
+            )
+            for s in students
+        }
+
     async def vacation_cohort(self, cohort_id: uuid.UUID) -> VacationCohort | None:
         """휴가 기준 기간과 휴가신청서의 훈련과정·차수 (HRD 값, 없으면 과정 이름·기수, V2)."""
         cohort = await TortoiseCohortRepository().get(cohort_id)
