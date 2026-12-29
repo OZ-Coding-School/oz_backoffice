@@ -1,12 +1,30 @@
-"""휴가 신청 저장 (decisions V1·V12)."""
+"""휴가 신청 저장 (decisions V1·V13). 신청 묶음과 하루 휴가·취소 묶음을 함께 다룬다."""
 
 import uuid
+from collections import defaultdict
 
-from app.contexts.attendance.domain.vacation import VacationRequest
-from app.contexts.attendance.infrastructure.models import VacationRequestModel
+from tortoise import connections
+from tortoise.exceptions import IntegrityError
+
+from app.contexts.attendance.domain.vacation import (
+    VacationCancellation,
+    VacationDay,
+    VacationDayStatus,
+    VacationRequest,
+)
+from app.contexts.attendance.infrastructure.models import (
+    VacationCancellationModel,
+    VacationDayModel,
+    VacationRequestModel,
+)
+from app.shared.errors import ConflictError
 
 
-def vacation_of(row: VacationRequestModel) -> VacationRequest:
+def _request_of(
+    row: VacationRequestModel,
+    days: list[VacationDayModel],
+    cancellations: list[VacationCancellationModel],
+) -> VacationRequest:
     return VacationRequest(
         id=row.id,
         cohort_id=row.cohort_id,  # type: ignore[attr-defined]  # FK의 _id 칸
@@ -26,12 +44,55 @@ def vacation_of(row: VacationRequestModel) -> VacationRequest:
         hrd_processed_by=row.hrd_processed_by_id,  # type: ignore[attr-defined]  # FK의 _id 칸
         created_at=row.created_at,
         updated_at=row.updated_at,
+        days=[
+            VacationDay(
+                id=d.id,
+                day=d.vacation_date,
+                status=d.status,
+                cancellation_id=d.cancellation_id,  # type: ignore[attr-defined]  # FK의 _id 칸
+            )
+            for d in sorted(days, key=lambda d: d.vacation_date)
+        ],
+        cancellations=[
+            VacationCancellation(
+                id=c.id,
+                canceled_at=c.canceled_at,
+                canceled_by=c.canceled_by_id,  # type: ignore[attr-defined]  # FK의 _id 칸
+                requires_hrd=c.requires_hrd,
+                hrd_processed_at=c.hrd_processed_at,
+                hrd_processed_by=c.hrd_processed_by_id,  # type: ignore[attr-defined]  # FK의 _id 칸
+            )
+            for c in sorted(cancellations, key=lambda c: (c.canceled_at, c.id))
+        ],
     )
 
 
+async def _with_children(rows: list[VacationRequestModel]) -> list[VacationRequest]:
+    if not rows:
+        return []
+    ids = [r.id for r in rows]
+    days: dict[uuid.UUID, list[VacationDayModel]] = defaultdict(list)
+    for d in await VacationDayModel.filter(request_id__in=ids):
+        days[d.request_id].append(d)  # type: ignore[attr-defined]  # FK의 _id 칸
+    cancellations: dict[uuid.UUID, list[VacationCancellationModel]] = defaultdict(list)
+    for c in await VacationCancellationModel.filter(request_id__in=ids):
+        cancellations[c.request_id].append(c)  # type: ignore[attr-defined]  # FK의 _id 칸
+    return [_request_of(r, days[r.id], cancellations[r.id]) for r in rows]
+
+
 class TortoiseVacationRequestRepository:
-    async def add(self, request: VacationRequest) -> VacationRequest:
-        row = await VacationRequestModel.create(
+    async def add(self, request: VacationRequest) -> None:
+        try:
+            await self._insert(request)
+        except IntegrityError as exc:  # 같은 수강생 × 날짜의 사용 중 휴가 (부분 유니크)
+            raise ConflictError(
+                "같은 날에 승인 대기·승인된 휴가가 있습니다. "
+                "기존 신청을 취소한 뒤 다시 신청하세요.",
+                code="vacation_overlap",
+            ) from exc
+
+    async def _insert(self, request: VacationRequest) -> None:
+        await VacationRequestModel.create(
             id=request.id,
             cohort_id=request.cohort_id,
             student_id=request.student_id,
@@ -49,15 +110,68 @@ class TortoiseVacationRequestRepository:
             hrd_processed_at=request.hrd_processed_at,
             hrd_processed_by_id=request.hrd_processed_by,
         )
-        return vacation_of(row)
+        await VacationDayModel.bulk_create(
+            [
+                VacationDayModel(
+                    id=d.id,
+                    request_id=request.id,
+                    student_id=request.student_id,
+                    vacation_date=d.day,
+                    status=d.status,
+                    cancellation_id=d.cancellation_id,
+                )
+                for d in request.days
+            ]
+        )
+
+    async def save_cancellation(
+        self, request: VacationRequest, cancellation: VacationCancellation
+    ) -> None:
+        await VacationCancellationModel.create(
+            id=cancellation.id,
+            request_id=request.id,
+            canceled_at=cancellation.canceled_at,
+            canceled_by_id=cancellation.canceled_by,
+            requires_hrd=cancellation.requires_hrd,
+            hrd_processed_at=cancellation.hrd_processed_at,
+            hrd_processed_by_id=cancellation.hrd_processed_by,
+        )
+        canceled = [d.id for d in request.days if d.cancellation_id == cancellation.id]
+        await VacationDayModel.filter(id__in=canceled).update(
+            status=VacationDayStatus.CANCELED, cancellation_id=cancellation.id
+        )
+        await VacationRequestModel.filter(id=request.id).update(
+            status=request.status, canceled_at=request.canceled_at
+        )
 
     async def get(self, request_id: uuid.UUID, *, lock: bool = False) -> VacationRequest | None:
         query = VacationRequestModel.filter(id=request_id)
         if lock:
             query = query.select_for_update()
         row = await query.first()
-        return vacation_of(row) if row else None
+        return (await _with_children([row]))[0] if row else None
 
     async def of_student(self, student_id: uuid.UUID) -> list[VacationRequest]:
         rows = await VacationRequestModel.filter(student_id=student_id).order_by("start_date", "id")
-        return [vacation_of(r) for r in rows]
+        return await _with_children(list(rows))
+
+    async def lock_student(self, student_id: uuid.UUID) -> None:
+        # 수강생 행은 학사 컨텍스트 테이블이므로 트랜잭션 advisory lock으로 직렬화한다
+        await connections.get("default").execute_query(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+            [f"vacation:{student_id}"],
+        )
+
+    async def page_of_applicant(
+        self,
+        applicant_id: uuid.UUID,
+        cohort_id: uuid.UUID,
+        *,
+        before: uuid.UUID | None,
+        limit: int,
+    ) -> list[VacationRequest]:
+        query = VacationRequestModel.filter(applicant_id=applicant_id, cohort_id=cohort_id)
+        if before is not None:
+            query = query.filter(id__lt=before)
+        rows = await query.order_by("-id").limit(limit)
+        return await _with_children(list(rows))

@@ -1,14 +1,17 @@
-"""휴가 신청 규칙 (VA-1, decisions V4·V5·V7·V12)."""
+"""휴가 신청 규칙 (VA-1·VA-2, decisions V4·V5·V7·V13)."""
 
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.vacation import (
     REASON_MAX_LENGTH,
+    SelectableState,
     UnitPeriod,
+    VacationDay,
+    VacationDayStatus,
     VacationRequest,
     VacationStatus,
     VacationWindow,
@@ -17,6 +20,7 @@ from app.contexts.attendance.domain.vacation import (
     earned_on,
     training_days,
     unit_periods,
+    vacation_balance,
 )
 from app.shared.errors import BusinessRuleViolation, ConflictError
 
@@ -100,45 +104,62 @@ def test_clean_reason() -> None:
 WINDOW = VacationWindow(
     opening=date(2026, 5, 15), closing=date(2026, 10, 30), today=date(2026, 7, 16)
 )
+NOW = datetime(2026, 7, 16, 1, 0, tzinfo=UTC)
+TODAY = date(2026, 7, 16)
+USER = uuid.uuid4()
 
 
 def _request(
-    start: date, end: date, status: VacationStatus = VacationStatus.APPROVED
+    start: date,
+    end: date,
+    status: VacationStatus = VacationStatus.APPROVED,
+    *,
+    hrd_processed: bool = False,
 ) -> VacationRequest:
     return VacationRequest(
         id=uuid.uuid4(),
         cohort_id=COHORT,
         student_id=STUDENT,
-        applicant_id=uuid.uuid4(),
+        applicant_id=USER,
         status=status,
         start_date=start,
         end_date=end,
         reason=None,
         signature_image_key="sig",
+        hrd_processed_at=NOW if hrd_processed else None,
+        days=[
+            VacationDay(
+                day=d,
+                status=VacationDayStatus.ACTIVE
+                if status in (VacationStatus.PENDING, VacationStatus.APPROVED)
+                else VacationDayStatus(status.value),
+            )
+            for d in training_days(start, end, SETTINGS, set())
+        ],
     )
 
 
-def _check(start: date, end: date, active: list[VacationRequest] | None = None) -> list[date]:
+def _check(start: date, end: date, existing: list[VacationRequest] | None = None) -> list[date]:
     return check_new_request(
         window=WINDOW,
         start=start,
         end=end,
         settings=SETTINGS,
         public_holidays=set(),
-        active_requests=active or [],
+        existing=existing or [],
     )
 
 
-def _error_code(start: date, end: date, active: list[VacationRequest] | None = None) -> str:
+def _error_code(start: date, end: date, existing: list[VacationRequest] | None = None) -> str:
     with pytest.raises((BusinessRuleViolation, ConflictError)) as error:
-        _check(start, end, active)
+        _check(start, end, existing)
     return error.value.code
 
 
 def test_check_uses_earned_vacation_across_period_boundary() -> None:
     # 7/16 기준 생긴 휴가 2개(6/14·7/14에 끝난 단위기간). 7/16(목)~7/17(금) 이틀 가능
     assert _check(date(2026, 7, 16), date(2026, 7, 17)) == [date(2026, 7, 16), date(2026, 7, 17)]
-    # 이미 하나를 썼으면 셋째 날이 모자란다
+    # 셋째 날이 모자란다
     assert _error_code(date(2026, 7, 16), date(2026, 7, 20)) == "vacation_not_earned"
 
 
@@ -152,9 +173,17 @@ def test_check_cannot_use_in_advance() -> None:
     assert _check(date(2026, 8, 17), date(2026, 8, 17), used) == [date(2026, 8, 17)]
 
 
+def test_check_earlier_day_must_not_break_later_vacation() -> None:
+    # 8/17·8/18에 휴가 3개 중 2개를 이미 썼다(8/17 기준 생긴 휴가 3개)
+    later = [_request(date(2026, 8, 17), date(2026, 8, 18), VacationStatus.PENDING)]
+    assert _check(date(2026, 7, 16), date(2026, 7, 16), later) == [date(2026, 7, 16)]
+    # 7/16·7/17을 더 쓰면 8/18까지 4개가 되어 모자란다
+    assert _error_code(date(2026, 7, 16), date(2026, 7, 17), later) == "vacation_not_earned"
+
+
 def test_check_counts_pending_but_not_canceled_or_rejected() -> None:
     pending = [_request(date(2026, 7, 20), date(2026, 7, 21), VacationStatus.PENDING)]
-    assert _error_code(date(2026, 7, 22), date(2026, 7, 22), pending) == "vacation_not_earned"
+    assert _error_code(date(2026, 7, 16), date(2026, 7, 16), pending) == "vacation_not_earned"
     gone = [
         _request(date(2026, 7, 20), date(2026, 7, 21), VacationStatus.CANCELED),
         _request(date(2026, 7, 16), date(2026, 7, 17), VacationStatus.REJECTED),
@@ -165,11 +194,12 @@ def test_check_counts_pending_but_not_canceled_or_rejected() -> None:
     ]
 
 
-def test_check_overlap_with_active_request() -> None:
-    active = [_request(date(2026, 7, 17), date(2026, 7, 20), VacationStatus.PENDING)]
+def test_check_overlap_is_per_training_day() -> None:
+    active = [_request(date(2026, 7, 20), date(2026, 7, 20), VacationStatus.PENDING)]
     assert _error_code(date(2026, 7, 20), date(2026, 7, 20), active) == "vacation_overlap"
-    assert _error_code(date(2026, 7, 16), date(2026, 7, 17), active) == "vacation_overlap"
-    assert _check(date(2026, 7, 16), date(2026, 7, 16), active) == [date(2026, 7, 16)]
+    assert _error_code(date(2026, 7, 17), date(2026, 7, 20), active) == "vacation_overlap"
+    # 7/17(금)~7/19(일)은 훈련일 7/17만 쓰므로 겹치지 않는다
+    assert _check(date(2026, 7, 17), date(2026, 7, 19), active) == [date(2026, 7, 17)]
 
 
 def test_check_dates() -> None:
@@ -186,3 +216,84 @@ def test_first_selectable_not_before_opening() -> None:
     )
     assert window.first_selectable == date(2026, 5, 15)
     assert WINDOW.first_selectable == date(2026, 7, 15)
+
+
+def _cancel_code(request: VacationRequest, days: list[date]) -> str:
+    with pytest.raises(BusinessRuleViolation) as error:
+        request.cancel_days(days, by=USER, now=NOW, today=TODAY)
+    return error.value.code
+
+
+def test_cancel_some_days_keeps_request_and_frees_date() -> None:
+    request = _request(date(2026, 7, 16), date(2026, 7, 17), VacationStatus.PENDING)
+    cancellation = request.cancel_days([date(2026, 7, 17)], by=USER, now=NOW, today=TODAY)
+    assert request.status is VacationStatus.PENDING
+    assert request.active_days == [date(2026, 7, 16)]
+    assert not cancellation.requires_hrd
+    assert request.charged_days() == [date(2026, 7, 16)]  # 바로 돌아온다
+    assert _check(date(2026, 7, 17), date(2026, 7, 17), [request]) == [date(2026, 7, 17)]
+
+
+def test_cancel_all_days_marks_request_canceled() -> None:
+    request = _request(date(2026, 7, 16), date(2026, 7, 17))
+    request.cancel_days([date(2026, 7, 16), date(2026, 7, 17)], by=USER, now=NOW, today=TODAY)
+    assert request.status is VacationStatus.CANCELED
+    assert request.canceled_at == NOW
+    assert _cancel_code(request, [date(2026, 7, 16)]) == "vacation_not_cancelable"
+
+
+def test_cancel_after_hrd_processing_waits_for_refund() -> None:
+    request = _request(date(2026, 7, 16), date(2026, 7, 17), hrd_processed=True)
+    cancellation = request.cancel_days([date(2026, 7, 17)], by=USER, now=NOW, today=TODAY)
+    assert cancellation.requires_hrd
+    assert cancellation.refund_pending
+    assert request.refund_pending_days() == [date(2026, 7, 17)]
+    assert request.charged_days() == [date(2026, 7, 16), date(2026, 7, 17)]
+    # 날짜는 비지만 휴가 수는 아직 돌아오지 않았다 (생긴 휴가 2개)
+    assert _error_code(date(2026, 7, 17), date(2026, 7, 17), [request]) == "vacation_not_earned"
+    cancellation.hrd_processed_at = NOW
+    assert request.charged_days() == [date(2026, 7, 16)]
+    assert _check(date(2026, 7, 17), date(2026, 7, 17), [request]) == [date(2026, 7, 17)]
+
+
+def test_cancel_approved_before_hrd_processing_refunds_now() -> None:
+    request = _request(date(2026, 7, 16), date(2026, 7, 17))
+    assert not request.cancel_days([date(2026, 7, 16)], by=USER, now=NOW, today=TODAY).requires_hrd
+
+
+def test_cancel_rules() -> None:
+    request = _request(date(2026, 7, 15), date(2026, 7, 17), VacationStatus.PENDING)
+    assert _cancel_code(request, []) == "vacation_cancel_empty"
+    assert _cancel_code(request, [date(2026, 7, 15)]) == "vacation_cancel_too_late"  # 어제
+    assert _cancel_code(request, [date(2026, 7, 18)]) == "vacation_day_not_active"  # 토요일
+    request.cancel_days([date(2026, 7, 16)], by=USER, now=NOW, today=TODAY)  # 당일은 된다
+    assert _cancel_code(request, [date(2026, 7, 16)]) == "vacation_day_not_active"
+    rejected = _request(date(2026, 7, 16), date(2026, 7, 16), VacationStatus.REJECTED)
+    assert _cancel_code(rejected, [date(2026, 7, 16)]) == "vacation_not_cancelable"
+
+
+def test_balance() -> None:
+    window = VacationWindow(
+        opening=date(2026, 5, 15), closing=date(2026, 8, 20), today=date(2026, 7, 16)
+    )
+    processed = _request(date(2026, 7, 20), date(2026, 7, 20), hrd_processed=True)
+    processed.cancel_days([date(2026, 7, 20)], by=USER, now=NOW, today=TODAY)  # 반납 대기
+    existing = [
+        _request(date(2026, 7, 17), date(2026, 7, 17), VacationStatus.PENDING),
+        processed,
+    ]
+    balance = vacation_balance(
+        window=window, settings=SETTINGS, public_holidays=set(), existing=existing
+    )
+    # 단위기간 5/15~6/14, 6/15~7/14, 7/15~8/14, 8/15~8/20 → 과정 전체 휴가 3개
+    assert [p.number for p in balance.periods] == [1, 2, 3, 4]
+    assert (balance.total_count, balance.earned_count) == (3, 2)
+    assert (balance.used_count, balance.pending_count, balance.refund_pending_count) == (1, 1, 1)
+    assert balance.remaining_count == 1
+    states = {s.day: s.state for s in balance.selectable_days}
+    assert balance.selectable_days[0].day == date(2026, 7, 15)  # 어제부터
+    assert states[date(2026, 7, 17)] is SelectableState.OCCUPIED
+    assert states[date(2026, 7, 16)] is SelectableState.NOT_EARNED  # 7/17·7/20까지 2개
+    assert states[date(2026, 7, 20)] is SelectableState.NOT_EARNED  # 반납 대기로 막힘
+    assert states[date(2026, 8, 17)] is SelectableState.AVAILABLE
+    assert date(2026, 7, 18) not in states  # 훈련일만

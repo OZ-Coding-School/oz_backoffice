@@ -1226,7 +1226,7 @@ Table attendance_day_notes {
 }
 
 Table vacation_requests {
-  note: "수강생 휴가 신청 (V1~V12). 휴가 신청 전용. 훈련일은 저장하지 않고 시작·종료일만 둔다(V12). PENDING → APPROVED·REJECTED, 수강생 취소 CANCELED. 활성(PENDING·APPROVED) 신청은 같은 수강생 기간이 겹칠 수 없다: EXCLUDE USING gist (student_id WITH =, daterange(start_date, end_date, '[]') WITH &&) WHERE status IN ('PENDING','APPROVED') [name: excl_vacation_requests_overlap]"
+  note: "휴가 신청 묶음 (V1~V13). 휴가 신청 전용. 신청한 기간·사유·서명·PDF 한 장과 승인·반려·승인의 HRD 처리 완료를 둔다. 훈련일은 vacation_days에 하루씩(V13). PENDING → APPROVED·REJECTED, 모든 날을 취소하면 CANCELED. 같은 날 막기는 vacation_days의 부분 유니크(V13, 예전 EXCLUDE 삭제)"
 
   id uuid [pk, note: "default=uuid7 사용"]
   cohort_id uuid [not null, ref: > cohorts.id, note: "ON DELETE RESTRICT"]
@@ -1241,8 +1241,8 @@ Table vacation_requests {
   decided_at timestamptz [null, note: "승인·반려 시각"]
   decided_by_id uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
   reject_reason varchar(300) [null, note: "반려일 때만, 필수"]
-  canceled_at timestamptz [null]
-  hrd_processed_at timestamptz [null, note: "[HRD 처리 완료] (V8). 승인 또는 승인 뒤 취소만"]
+  canceled_at timestamptz [null, note: "모든 날을 취소한 시각"]
+  hrd_processed_at timestamptz [null, note: "승인 신청의 [HRD 처리 완료] (V8). 승인 또는 승인 뒤 모든 날 취소만"]
   hrd_processed_by_id uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
@@ -1258,6 +1258,47 @@ Table vacation_requests {
     `(reason IS NULL OR btrim(reason) <> '') AND (reject_reason IS NULL OR btrim(reject_reason) <> '')` [name: "check_vacation_requests_text"]
     `(status = 'REJECTED') = (reject_reason IS NOT NULL) AND (status <> 'PENDING' OR decided_at IS NULL) AND (status NOT IN ('APPROVED', 'REJECTED') OR decided_at IS NOT NULL) AND ((status = 'CANCELED') = (canceled_at IS NOT NULL))` [name: "check_vacation_requests_decision"]
     `hrd_processed_at IS NULL OR status = 'APPROVED' OR (status = 'CANCELED' AND decided_at IS NOT NULL)` [name: "check_vacation_requests_hrd"]
+  }
+}
+
+Table vacation_cancellations {
+  note: "같이 취소한 날의 묶음 (V13). 승인·HRD 처리 완료된 신청의 날을 취소했으면 requires_hrd, 운영진 [HRD 처리 완료] 때 휴가 수 반납. 그 밖의 취소는 바로 반납"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  request_id uuid [not null, ref: > vacation_requests.id, note: "ON DELETE CASCADE"]
+  canceled_at timestamptz [not null]
+  canceled_by_id uuid [not null, ref: > users.id, note: "취소한 사람. ON DELETE RESTRICT"]
+  requires_hrd boolean [not null, note: "HRD에 반영된 날을 취소함"]
+  hrd_processed_at timestamptz [null, note: "[HRD 처리 완료] (requires_hrd일 때만)"]
+  hrd_processed_by_id uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
+
+  indexes {
+    (request_id, canceled_at)
+  }
+
+  checks {
+    `hrd_processed_at IS NULL OR requires_hrd` [name: "check_vacation_cancellations_hrd"]
+  }
+}
+
+Table vacation_days {
+  note: "신청 묶음 안의 하루 휴가 (V13, 훈련일 하루 = 휴가 1개). 같은 수강생 × 날짜에 사용 중인 행은 하나: CREATE UNIQUE INDEX uq_vacation_days_active_date ON vacation_days (student_id, vacation_date) WHERE status = 'ACTIVE'"
+
+  id uuid [pk, note: "default=uuid7 사용"]
+  request_id uuid [not null, ref: > vacation_requests.id, note: "ON DELETE CASCADE"]
+  student_id uuid [not null, ref: > students.id, note: "신청 묶음의 수강생 (같은 날 막기용). ON DELETE RESTRICT"]
+  vacation_date date [not null]
+  status varchar(10) [not null, note: "ACTIVE 사용 중 · CANCELED 수강생 취소 · REJECTED 신청 묶음 반려"]
+  cancellation_id uuid [null, ref: > vacation_cancellations.id, note: "취소한 날의 취소 묶음. ON DELETE RESTRICT"]
+
+  indexes {
+    (request_id, vacation_date) [unique]
+    (student_id, vacation_date)
+  }
+
+  checks {
+    `status IN ('ACTIVE', 'CANCELED', 'REJECTED')` [name: "check_vacation_days_status"]
+    `(status = 'CANCELED') = (cancellation_id IS NOT NULL)` [name: "check_vacation_days_cancellation"]
   }
 }
 
