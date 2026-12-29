@@ -1,6 +1,6 @@
 # 124. 휴가 신청 VA-3b-2 화면: 출결 설정·발송 이력의 휴가 알림
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #394
 - 계획: [휴가 신청 구현계획](../../implement_plans/vacation.md) VA-3b-2
 - 결정: decisions V16 (V15 이어서)
@@ -31,7 +31,8 @@ VA-3b-1로 휴가 알림(Slack 2종·수강생 DM 4종)이 출결 발송 큐로 
 - 단위·컴포넌트 `deliveries.test.tsx`:
   - 휴가 종류 이름·색.
   - 휴가 DM 행 → 패널에서 '수강생 Discord DM'·'대상'·보낸 문구.
-- lint·format:check·typecheck·test(708)·build·e2e(66) 통과.
+- lint·format:check·typecheck·test(708)·build·e2e(66) 통과, CI 통과.
+- 사용자가 화면을 확인하고 병합을 컨펌했다.
 
 ## 확인용 목데이터 (개발 DB)
 
