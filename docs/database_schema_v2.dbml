@@ -1267,7 +1267,8 @@ Table vacation_cancellations {
   id uuid [pk, note: "default=uuid7 사용"]
   request_id uuid [not null, ref: > vacation_requests.id, note: "ON DELETE CASCADE"]
   canceled_at timestamptz [not null]
-  canceled_by_id uuid [not null, ref: > users.id, note: "취소한 사람. ON DELETE RESTRICT"]
+  canceled_by_id uuid [not null, ref: > users.id, note: "취소한 사람 (신청자가 아니면 운영진 취소). ON DELETE RESTRICT"]
+  reason varchar(300) [null, note: "운영진 취소 사유 (V14, 운영진 취소는 필수 — 서비스가 검사). 수강생 취소는 NULL"]
   requires_hrd boolean [not null, note: "HRD에 반영된 날을 취소함"]
   hrd_processed_at timestamptz [null, note: "[HRD 처리 완료] (requires_hrd일 때만)"]
   hrd_processed_by_id uuid [null, ref: > users.id, note: "ON DELETE SET NULL"]
@@ -1278,6 +1279,7 @@ Table vacation_cancellations {
 
   checks {
     `hrd_processed_at IS NULL OR requires_hrd` [name: "check_vacation_cancellations_hrd"]
+    `reason IS NULL OR btrim(reason) <> ''` [name: "check_vacation_cancellations_reason"]
   }
 }
 

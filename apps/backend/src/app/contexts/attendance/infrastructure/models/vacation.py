@@ -64,6 +64,7 @@ class VacationCancellationModel(models.Model):
         "models.UserModel", related_name=False, on_delete=fields.RESTRICT
     )
     requires_hrd = fields.BooleanField()  # 승인·HRD 처리 완료된 날을 취소함
+    reason = fields.CharField(max_length=300, null=True)  # 운영진 취소 사유 (V14)
     hrd_processed_at = fields.DatetimeField(null=True)
     hrd_processed_by: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
         "models.UserModel", related_name=False, null=True, on_delete=fields.SET_NULL

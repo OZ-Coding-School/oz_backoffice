@@ -2,15 +2,18 @@
 
 import uuid
 from collections import defaultdict
+from collections.abc import Collection
 
 from tortoise import connections
 from tortoise.exceptions import IntegrityError
+from tortoise.functions import Count
 
 from app.contexts.attendance.domain.vacation import (
     VacationCancellation,
     VacationDay,
     VacationDayStatus,
     VacationRequest,
+    VacationStatus,
 )
 from app.contexts.attendance.infrastructure.models import (
     VacationCancellationModel,
@@ -59,6 +62,7 @@ def _request_of(
                 canceled_at=c.canceled_at,
                 canceled_by=c.canceled_by_id,  # type: ignore[attr-defined]  # FK의 _id 칸
                 requires_hrd=c.requires_hrd,
+                reason=c.reason,
                 hrd_processed_at=c.hrd_processed_at,
                 hrd_processed_by=c.hrd_processed_by_id,  # type: ignore[attr-defined]  # FK의 _id 칸
             )
@@ -133,6 +137,7 @@ class TortoiseVacationRequestRepository:
             canceled_at=cancellation.canceled_at,
             canceled_by_id=cancellation.canceled_by,
             requires_hrd=cancellation.requires_hrd,
+            reason=cancellation.reason,
             hrd_processed_at=cancellation.hrd_processed_at,
             hrd_processed_by_id=cancellation.hrd_processed_by,
         )
@@ -143,6 +148,58 @@ class TortoiseVacationRequestRepository:
         await VacationRequestModel.filter(id=request.id).update(
             status=request.status, canceled_at=request.canceled_at
         )
+
+    async def save_decision(self, request: VacationRequest) -> None:
+        await VacationRequestModel.filter(id=request.id).update(
+            status=request.status,
+            decided_at=request.decided_at,
+            decided_by_id=request.decided_by,
+            reject_reason=request.reject_reason,
+        )
+        if request.status is VacationStatus.REJECTED:
+            await VacationDayModel.filter(
+                request_id=request.id, status=VacationDayStatus.ACTIVE
+            ).update(status=VacationDayStatus.REJECTED)
+
+    async def save_hrd(self, request: VacationRequest) -> None:
+        await VacationRequestModel.filter(id=request.id).update(
+            hrd_processed_at=request.hrd_processed_at,
+            hrd_processed_by_id=request.hrd_processed_by,
+        )
+
+    async def save_cancellation_hrd(self, cancellation: VacationCancellation) -> None:
+        await VacationCancellationModel.filter(id=cancellation.id).update(
+            hrd_processed_at=cancellation.hrd_processed_at,
+            hrd_processed_by_id=cancellation.hrd_processed_by,
+        )
+
+    async def page_of_cohort(
+        self,
+        cohort_id: uuid.UUID,
+        *,
+        statuses: Collection[VacationStatus] | None,
+        before: uuid.UUID | None,
+        limit: int,
+    ) -> list[VacationRequest]:
+        query = VacationRequestModel.filter(cohort_id=cohort_id)
+        if statuses:
+            query = query.filter(status__in=list(statuses))
+        if before is not None:
+            query = query.filter(id__lt=before)
+        rows = await query.order_by("-id").limit(limit)
+        return await _with_children(list(rows))
+
+    async def status_counts(self, cohort_id: uuid.UUID) -> dict[VacationStatus, int]:
+        rows = (
+            await VacationRequestModel.filter(cohort_id=cohort_id)
+            .group_by("status")
+            .annotate(count=Count("id"))
+            .values("status", "count")
+        )
+        counts = dict.fromkeys(VacationStatus, 0)
+        for row in rows:
+            counts[VacationStatus(row["status"])] = row["count"]
+        return counts
 
     async def get(self, request_id: uuid.UUID, *, lock: bool = False) -> VacationRequest | None:
         query = VacationRequestModel.filter(id=request_id)

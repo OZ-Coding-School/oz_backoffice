@@ -124,6 +124,8 @@ class VacationCancellationResponse(BaseModel):
     refund_pending: bool = Field(
         description="반납 대기 (HRD 처리 완료 전에는 휴가 수가 돌아오지 않음)"
     )
+    canceled_by_staff: bool = Field(description="운영진이 취소함 (V14)")
+    reason: str | None = Field(description="운영진 취소 사유 (수강생 취소는 없음)")
 
 
 class VacationRequestResponse(BaseModel):
@@ -173,6 +175,8 @@ def _response(request: VacationRequest) -> VacationRequestResponse:
                 requires_hrd=c.requires_hrd,
                 hrd_processed_at=c.hrd_processed_at,
                 refund_pending=c.refund_pending,
+                canceled_by_staff=c.canceled_by != request.applicant_id,
+                reason=c.reason,
             )
             for c in request.cancellations
         ],

@@ -32,8 +32,8 @@ pytestmark = pytest.mark.integration
 NOW = datetime(2026, 12, 28, 9, 0, tzinfo=UTC)
 
 
-async def _base() -> VacationRequest:
-    cohort = await create_cohort("VA", cohort_number=1)
+async def _base(code: str = "VA") -> VacationRequest:
+    cohort = await create_cohort(code, cohort_number=1)
     user = await create_user()
     kim = make_student(cohort_id=cohort.id, name="김수강", user_id=user.id)
     await TortoiseStudentRepository().add(kim)
@@ -239,3 +239,103 @@ async def test_day_and_cancellation_checks() -> None:
     )
     with pytest.raises(IntegrityError):  # 사용 중인데 취소 묶음
         await VacationDayModel.filter(id=day.id).update(cancellation_id=cancellation.id)
+
+
+async def test_decisions_hrd_and_staff_cancellation_round_trip() -> None:
+    """승인·반려·HRD 처리 완료·운영진 취소 사유 저장 (VA-3a, V14)."""
+    repo = TortoiseVacationRequestRepository()
+    base = await _base()
+    rejected = _copy(base, date(2027, 1, 4), start_date=date(2027, 1, 4), end_date=date(2027, 1, 4))
+    staff = await create_user()
+    await repo.add(base)
+    await repo.add(rejected)
+
+    loaded = await repo.get(rejected.id)
+    assert loaded is not None
+    loaded.reject(by=staff.id, now=NOW, reason="증빙 없음")
+    await repo.save_decision(loaded)
+    again = await repo.get(rejected.id)
+    assert again is not None
+    assert (again.status, again.reject_reason, again.decided_by) == (
+        VacationStatus.REJECTED,
+        "증빙 없음",
+        staff.id,
+    )
+    assert {d.status for d in again.days} == {VacationDayStatus.REJECTED}
+
+    approved = await repo.get(base.id)
+    assert approved is not None
+    approved.approve(by=staff.id, now=NOW)
+    await repo.save_decision(approved)
+    approved.mark_hrd_processed(by=staff.id, now=NOW)
+    await repo.save_hrd(approved)
+    cancellation = approved.cancel_days(
+        [date(2026, 12, 29)],
+        by=staff.id,
+        now=NOW,
+        today=date(2026, 12, 28),
+        staff_reason="수강생 요청",
+        by_staff=True,
+    )
+    await repo.save_cancellation(approved, cancellation)
+    cancellation.mark_hrd_processed(by=staff.id, now=NOW)
+    await repo.save_cancellation_hrd(cancellation)
+
+    reloaded = await repo.get(base.id)
+    assert reloaded is not None
+    assert (reloaded.status, reloaded.hrd_processed_by) == (VacationStatus.APPROVED, staff.id)
+    saved = reloaded.cancellations[0]
+    assert (saved.reason, saved.requires_hrd, saved.hrd_processed_by) == (
+        "수강생 요청",
+        True,
+        staff.id,
+    )
+    assert not reloaded.hrd_pending
+
+
+async def test_page_of_cohort_filters_and_counts() -> None:
+    repo = TortoiseVacationRequestRepository()
+    base = await _base()
+    rejected = _copy(
+        base,
+        date(2027, 1, 4),
+        start_date=date(2027, 1, 4),
+        end_date=date(2027, 1, 4),
+        status=VacationStatus.REJECTED,
+        decided_at=NOW,
+        reject_reason="사유",
+    )
+    pending = _copy(base, date(2027, 1, 5), start_date=date(2027, 1, 5), end_date=date(2027, 1, 5))
+    for request in (base, rejected, pending):
+        await repo.add(request)
+    other = await _base("VB")
+    await repo.add(other)
+
+    page = await repo.page_of_cohort(base.cohort_id, statuses=None, before=None, limit=2)
+    assert [r.id for r in page] == [pending.id, rejected.id]
+    rest = await repo.page_of_cohort(base.cohort_id, statuses=None, before=rejected.id, limit=2)
+    assert [r.id for r in rest] == [base.id]
+    only = await repo.page_of_cohort(
+        base.cohort_id, statuses=[VacationStatus.PENDING], before=None, limit=10
+    )
+    assert [r.id for r in only] == [pending.id, base.id]
+    assert await repo.status_counts(base.cohort_id) == {
+        VacationStatus.PENDING: 2,
+        VacationStatus.APPROVED: 0,
+        VacationStatus.REJECTED: 1,
+        VacationStatus.CANCELED: 0,
+    }
+
+
+async def test_cancellation_reason_check() -> None:
+    base = await _base()
+    await TortoiseVacationRequestRepository().add(base)
+    with pytest.raises(IntegrityError):  # 빈 취소 사유
+        await VacationCancellationModel.create(
+            id=new_id(),
+            request_id=base.id,
+            canceled_at=NOW,
+            canceled_by_id=base.applicant_id,
+            requires_hrd=False,
+            reason="  ",
+        )

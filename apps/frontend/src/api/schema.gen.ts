@@ -4373,6 +4373,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cohorts/{cohort_id}/vacations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Vacations */
+        get: operations["list_vacations_api_v1_admin_cohorts__cohort_id__vacations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/vacations/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Vacation */
+        get: operations["get_vacation_api_v1_admin_cohorts__cohort_id__vacations__request_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/vacations/{request_id}/pdf-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Vacation Pdf Link */
+        post: operations["vacation_pdf_link_api_v1_admin_cohorts__cohort_id__vacations__request_id__pdf_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/vacations/{request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Vacation */
+        post: operations["approve_vacation_api_v1_admin_cohorts__cohort_id__vacations__request_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/vacations/{request_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Vacation */
+        post: operations["reject_vacation_api_v1_admin_cohorts__cohort_id__vacations__request_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/vacations/{request_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Vacation */
+        post: operations["cancel_vacation_api_v1_admin_cohorts__cohort_id__vacations__request_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/vacations/{request_id}/hrd-processed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark Vacation Hrd Processed */
+        post: operations["mark_vacation_hrd_processed_api_v1_admin_cohorts__cohort_id__vacations__request_id__hrd_processed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cohorts/{cohort_id}/vacations/{request_id}/cancellations/{cancellation_id}/hrd-processed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark Cancellation Hrd Processed */
+        post: operations["mark_cancellation_hrd_processed_api_v1_admin_cohorts__cohort_id__vacations__request_id__cancellations__cancellation_id__hrd_processed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/discord/guilds": {
         parameters: {
             query?: never;
@@ -5142,6 +5278,19 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** AdminCancelRequest */
+        AdminCancelRequest: {
+            /**
+             * Dates
+             * @description 취소할 날
+             */
+            dates: string[];
+            /**
+             * Reason
+             * @description 취소 사유 (필수)
+             */
+            reason: string;
+        };
         /** AdminHomeResponse */
         AdminHomeResponse: {
             approvals: components["schemas"]["HomeApprovalsResponse"] | null;
@@ -5535,6 +5684,141 @@ export interface components {
              * @description 멘토 실명 (운영진 응답에만)
              */
             mentor_name: string;
+        };
+        /** AdminVacationCancellationResponse */
+        AdminVacationCancellationResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Canceled At
+             * Format: date-time
+             */
+            canceled_at: string;
+            /** Dates */
+            dates: string[];
+            /**
+             * Canceled By Staff
+             * @description 운영진이 취소함
+             */
+            canceled_by_staff: boolean;
+            /** Canceled By Name */
+            canceled_by_name: string | null;
+            /**
+             * Reason
+             * @description 운영진 취소 사유
+             */
+            reason: string | null;
+            /**
+             * Requires Hrd
+             * @description HRD에 반영된 날을 취소함 (HRD 처리 필요)
+             */
+            requires_hrd: boolean;
+            /** Hrd Processed At */
+            hrd_processed_at: string | null;
+            /** Hrd Processed By Name */
+            hrd_processed_by_name: string | null;
+            /**
+             * Refund Pending
+             * @description 반납 대기 (HRD 처리 완료 전)
+             */
+            refund_pending: boolean;
+        };
+        /** AdminVacationPageResponse */
+        AdminVacationPageResponse: {
+            /** Items */
+            items: components["schemas"]["AdminVacationResponse"][];
+            /**
+             * Next Cursor
+             * @description 다음 페이지 cursor (없으면 끝)
+             */
+            next_cursor: string | null;
+            /** @description 상태별 건수 (상태 필터와 무관) */
+            counts: components["schemas"]["VacationCountsResponse"];
+        };
+        /** AdminVacationResponse */
+        AdminVacationResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Cohort Id
+             * Format: uuid
+             */
+            cohort_id: string;
+            student: components["schemas"]["AdminVacationStudentResponse"] | null;
+            /** @description PENDING 승인 대기 · APPROVED 승인 · REJECTED 반려 · CANCELED 모든 날 취소 */
+            status: components["schemas"]["VacationStatus"];
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /**
+             * Day Count
+             * @description 신청한 훈련일 수
+             */
+            day_count: number;
+            /**
+             * Active Day Count
+             * @description 사용 중인 날 수
+             */
+            active_day_count: number;
+            /** Reason */
+            reason: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By Name */
+            decided_by_name: string | null;
+            /** Reject Reason */
+            reject_reason: string | null;
+            /**
+             * Canceled At
+             * @description 모든 날을 취소한 시각
+             */
+            canceled_at: string | null;
+            /**
+             * Hrd Processed At
+             * @description 승인 묶음 HRD 처리 완료 시각
+             */
+            hrd_processed_at: string | null;
+            /** Hrd Processed By Name */
+            hrd_processed_by_name: string | null;
+            /**
+             * Hrd Pending
+             * @description HRD 처리 대기: 승인 후 HRD 처리 전이거나 HRD 처리 필요 취소 묶음이 있음
+             */
+            hrd_pending: boolean;
+            /** Days */
+            days: components["schemas"]["VacationDayResponse"][];
+            /** Cancellations */
+            cancellations: components["schemas"]["AdminVacationCancellationResponse"][];
+        };
+        /** AdminVacationStudentResponse */
+        AdminVacationStudentResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Enrolled
+             * @description 지금 수강 중
+             */
+            enrolled: boolean;
         };
         /** AggregateResponse */
         AggregateResponse: {
@@ -13011,11 +13295,6 @@ export interface components {
             /** Summary */
             summary?: string | null;
         };
-        /** RejectRequest */
-        RejectRequest: {
-            /** Reason */
-            reason: string;
-        };
         /** RejectStaffRegistrationRequest */
         RejectStaffRegistrationRequest: {
             /** Reason */
@@ -15150,6 +15429,27 @@ export interface components {
              * @description 반납 대기 (HRD 처리 완료 전에는 휴가 수가 돌아오지 않음)
              */
             refund_pending: boolean;
+            /**
+             * Canceled By Staff
+             * @description 운영진이 취소함 (V14)
+             */
+            canceled_by_staff: boolean;
+            /**
+             * Reason
+             * @description 운영진 취소 사유 (수강생 취소는 없음)
+             */
+            reason: string | null;
+        };
+        /** VacationCountsResponse */
+        VacationCountsResponse: {
+            /** Pending */
+            PENDING: number;
+            /** Approved */
+            APPROVED: number;
+            /** Rejected */
+            REJECTED: number;
+            /** Canceled */
+            CANCELED: number;
         };
         /** VacationDayResponse */
         VacationDayResponse: {
@@ -15399,6 +15699,14 @@ export interface components {
          * @enum {string}
          */
         ZepStatus: "NO_CLASS" | "PAUSED" | "NOT_ENTERED" | "ENTERED" | "READY" | "ATTENDING" | "ON_BREAK" | "LUNCH" | "ONLINE" | "LEFT";
+        /** RejectRequest */
+        app__contexts__attendance__presentation__vacation_admin_router__RejectRequest: {
+            /**
+             * Reason
+             * @description 반려 사유 (필수)
+             */
+            reason: string;
+        };
         /** CancelRequest */
         app__contexts__attendance__presentation__vacation_router__CancelRequest: {
             /**
@@ -15455,6 +15763,11 @@ export interface components {
             profile_image_url: string | null;
             /** Is Active */
             is_active: boolean;
+        };
+        /** RejectRequest */
+        app__contexts__identity__presentation__approval_router__RejectRequest: {
+            /** Reason */
+            reason: string;
         };
         /** SkippedResponse */
         app__contexts__mentoring__presentation__balance_router__SkippedResponse: {
@@ -16407,7 +16720,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RejectRequest"];
+                "application/json": components["schemas"]["app__contexts__identity__presentation__approval_router__RejectRequest"];
             };
         };
         responses: {
@@ -24358,6 +24671,274 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PdfLinkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_vacations_api_v1_admin_cohorts__cohort_id__vacations_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["VacationStatus"][] | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                cohort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVacationPageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_vacation_api_v1_admin_cohorts__cohort_id__vacations__request_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVacationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vacation_pdf_link_api_v1_admin_cohorts__cohort_id__vacations__request_id__pdf_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PdfLinkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_vacation_api_v1_admin_cohorts__cohort_id__vacations__request_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVacationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_vacation_api_v1_admin_cohorts__cohort_id__vacations__request_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app__contexts__attendance__presentation__vacation_admin_router__RejectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVacationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_vacation_api_v1_admin_cohorts__cohort_id__vacations__request_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCancelRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVacationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_vacation_hrd_processed_api_v1_admin_cohorts__cohort_id__vacations__request_id__hrd_processed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVacationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_cancellation_hrd_processed_api_v1_admin_cohorts__cohort_id__vacations__request_id__cancellations__cancellation_id__hrd_processed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cohort_id: string;
+                request_id: string;
+                cancellation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVacationResponse"];
                 };
             };
             /** @description Validation Error */

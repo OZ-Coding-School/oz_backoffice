@@ -1,4 +1,4 @@
-"""수강생 휴가 신청 규칙 (decisions V1~V13). 순수 규칙만 둔다.
+"""수강생 휴가 신청 규칙 (decisions V1~V14). 순수 규칙만 둔다.
 
 - 단위기간(V5): 달력(역) 기준 1개월. N번째 단위기간의 끝 = 기수 개강일의 일(day)을 N개월 뒤
   달로 옮긴 날의 전날, 그 달에 그 일이 없으면 그 달 말일. 다음 단위기간은 앞 끝 다음 날부터.
@@ -14,6 +14,9 @@
 - 취소(V8·V13): 수강생은 사용 중인 날을 그날까지 취소한다. HRD 처리 완료된 승인 신청의 날을
   취소하면 그 취소 묶음은 HRD 처리가 필요하고, 처리 완료 때 휴가 수가 돌아온다. 그 밖의 취소는
   바로 돌아온다.
+- 운영진 처리(V14): 승인·반려는 승인 대기 신청 묶음만(반려 사유 필수 300자). 운영진도 날짜를 골라
+  그날까지 취소할 수 있고 사유가 필수다. [HRD 처리 완료]는 승인 신청 묶음과 HRD 처리가 필요한
+  취소 묶음에 각각 누르고 되돌리지 않는다.
 """
 
 import calendar
@@ -27,10 +30,11 @@ from typing import Protocol
 from app.contexts.attendance.domain.schedule import is_monitoring_day
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.shared.domain import AggregateRoot, Entity
-from app.shared.errors import BusinessRuleViolation, ConflictError
+from app.shared.errors import BusinessRuleViolation, ConflictError, NotFoundError
 
 REASON_MAX_LENGTH = 200
 REJECT_REASON_MAX_LENGTH = 300
+CANCEL_REASON_MAX_LENGTH = 300  # 운영진 취소 사유 (필수)
 DEFAULT_REASON = "개인 사정으로 인한 휴가"  # 사유를 비우면 PDF에 넣는 문구 (V6)
 
 
@@ -123,6 +127,17 @@ def clean_reason(reason: str | None) -> str | None:
     return text
 
 
+def _required_text(text: str | None, *, label: str, limit: int, code: str) -> str:
+    cleaned = (text or "").strip()
+    if not cleaned:
+        raise BusinessRuleViolation(f"{label}를 입력하세요.", code=f"{code}_required")
+    if len(cleaned) > limit:
+        raise BusinessRuleViolation(
+            f"{label}는 {limit}자까지 쓸 수 있습니다.", code=f"{code}_too_long"
+        )
+    return cleaned
+
+
 @dataclass(kw_only=True, eq=False)
 class VacationDay(Entity):
     """신청 묶음 안의 하루 휴가 (훈련일 하루 = 휴가 1개)."""
@@ -139,6 +154,7 @@ class VacationCancellation(Entity):
     canceled_at: datetime
     canceled_by: uuid.UUID
     requires_hrd: bool  # HRD에 반영된 날을 취소함 → 운영진 HRD 처리 완료 때 반납
+    reason: str | None = None  # 운영진 취소 사유 (수강생 취소는 없음)
     hrd_processed_at: datetime | None = None
     hrd_processed_by: uuid.UUID | None = None
 
@@ -146,6 +162,19 @@ class VacationCancellation(Entity):
     def refund_pending(self) -> bool:
         """반납 대기: HRD 처리가 필요한데 아직 처리 완료가 아니다."""
         return self.requires_hrd and self.hrd_processed_at is None
+
+    def mark_hrd_processed(self, *, by: uuid.UUID, now: datetime) -> None:
+        """[HRD 처리 완료] — 되돌리지 않는다 (V14)."""
+        if not self.requires_hrd:
+            raise BusinessRuleViolation(
+                "HRD 처리가 필요 없는 취소입니다.", code="vacation_cancellation_no_hrd"
+            )
+        if self.hrd_processed_at is not None:
+            raise ConflictError(
+                "이미 HRD 처리 완료한 취소입니다.", code="vacation_hrd_already_processed"
+            )
+        self.hrd_processed_at = now
+        self.hrd_processed_by = by
 
 
 @dataclass(kw_only=True, eq=False)
@@ -192,10 +221,83 @@ class VacationRequest(AggregateRoot):
         """휴가 수에서 빠지는 날 = 사용 중 + 반납 대기 (V13)."""
         return sorted([*self.active_days, *self.refund_pending_days()])
 
+    @property
+    def hrd_pending(self) -> bool:
+        """HRD 처리 대기: 승인했는데 HRD 처리 전이거나, 반납 대기인 취소 묶음이 있다."""
+        return (self.status is VacationStatus.APPROVED and self.hrd_processed_at is None) or any(
+            c.refund_pending for c in self.cancellations
+        )
+
+    def cancellation(self, cancellation_id: uuid.UUID) -> VacationCancellation:
+        for c in self.cancellations:
+            if c.id == cancellation_id:
+                return c
+        raise NotFoundError("취소 내역을 찾을 수 없습니다.", code="vacation_cancellation_not_found")
+
+    def _require_pending(self) -> None:
+        if self.status is not VacationStatus.PENDING:
+            raise ConflictError(
+                "승인 대기인 휴가만 승인·반려할 수 있습니다.", code="vacation_not_pending"
+            )
+
+    def approve(self, *, by: uuid.UUID, now: datetime) -> None:
+        """신청 묶음을 승인한다. 취소하지 않은 날만 승인된다 (V13 ②)."""
+        self._require_pending()
+        self.status = VacationStatus.APPROVED
+        self.decided_at = now
+        self.decided_by = by
+
+    def reject(self, *, by: uuid.UUID, now: datetime, reason: str | None) -> None:
+        """신청 묶음을 반려한다. 남은 날은 모두 반려 (V6)."""
+        self._require_pending()
+        self.reject_reason = _required_text(
+            reason, label="반려 사유", limit=REJECT_REASON_MAX_LENGTH, code="vacation_reject_reason"
+        )
+        self.status = VacationStatus.REJECTED
+        self.decided_at = now
+        self.decided_by = by
+        for day in self.days:
+            if day.status is VacationDayStatus.ACTIVE:
+                day.status = VacationDayStatus.REJECTED
+
+    def mark_hrd_processed(self, *, by: uuid.UUID, now: datetime) -> None:
+        """승인 신청 묶음의 [HRD 처리 완료] — 되돌리지 않는다 (V14)."""
+        if self.status is not VacationStatus.APPROVED:
+            raise BusinessRuleViolation(
+                "승인된 휴가만 HRD 처리 완료로 표시할 수 있습니다.",
+                code="vacation_not_approved",
+            )
+        if self.hrd_processed_at is not None:
+            raise ConflictError(
+                "이미 HRD 처리 완료한 휴가입니다.", code="vacation_hrd_already_processed"
+            )
+        self.hrd_processed_at = now
+        self.hrd_processed_by = by
+
     def cancel_days(
-        self, days: Collection[date], *, by: uuid.UUID, now: datetime, today: date
+        self,
+        days: Collection[date],
+        *,
+        by: uuid.UUID,
+        now: datetime,
+        today: date,
+        staff_reason: str | None = None,
+        by_staff: bool = False,
     ) -> VacationCancellation:
-        """고른 날을 취소하고 취소 묶음을 만든다. `today`는 한국 날짜."""
+        """고른 날을 취소하고 취소 묶음을 만든다. `today`는 한국 날짜.
+
+        운영진 취소(`by_staff`)는 사유가 필수다(V14). 기한은 수강생과 같이 그날까지.
+        """
+        reason = (
+            _required_text(
+                staff_reason,
+                label="취소 사유",
+                limit=CANCEL_REASON_MAX_LENGTH,
+                code="vacation_cancel_reason",
+            )
+            if by_staff
+            else None
+        )
         if not self.is_active:
             raise BusinessRuleViolation(
                 "승인 대기·승인된 휴가만 취소할 수 있습니다.", code="vacation_not_cancelable"
@@ -219,6 +321,7 @@ class VacationRequest(AggregateRoot):
         cancellation = VacationCancellation(
             canceled_at=now,
             canceled_by=by,
+            reason=reason,
             requires_hrd=(
                 self.status is VacationStatus.APPROVED and self.hrd_processed_at is not None
             ),
@@ -384,6 +487,27 @@ class VacationRequestRepository(Protocol):
     ) -> None:
         """취소 묶음을 넣고 신청 묶음·하루 휴가의 상태를 고친다."""
         ...
+
+    async def save_decision(self, request: VacationRequest) -> None:
+        """승인·반려 (반려면 사용 중인 날도 반려)."""
+        ...
+
+    async def save_hrd(self, request: VacationRequest) -> None: ...
+
+    async def save_cancellation_hrd(self, cancellation: VacationCancellation) -> None: ...
+
+    async def page_of_cohort(
+        self,
+        cohort_id: uuid.UUID,
+        *,
+        statuses: Collection[VacationStatus] | None,
+        before: uuid.UUID | None,
+        limit: int,
+    ) -> list[VacationRequest]:
+        """기수의 신청 최신순 (id 커서)."""
+        ...
+
+    async def status_counts(self, cohort_id: uuid.UUID) -> dict[VacationStatus, int]: ...
 
     async def get(self, request_id: uuid.UUID, *, lock: bool = False) -> VacationRequest | None: ...
 
