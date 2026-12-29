@@ -9,7 +9,7 @@
 
 import uuid
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Literal, Protocol
 
@@ -97,7 +97,7 @@ class LiveToday:
 class LiveStudent:
     student: RosterStudent
     duplicate_name: bool
-    paused: bool
+    paused: bool  # 감시 제외 (일시 감시 제외·승인된 휴가)
     hrd_status: HrdStatus
     zep_status: ZepStatus
     zep_status_since: datetime | None
@@ -117,6 +117,7 @@ class LiveStudent:
     absence_target: bool  # 오늘 결석 처리 대상
     no_checkout: bool  # 직전 감시일 미퇴실
     discord_required: bool  # 수강생 DM을 쓰는 기수라 Discord ID가 필요
+    vacation: bool = False  # 오늘 승인된 휴가로 감시 제외 (V18)
 
     @property
     def needs_check(self) -> bool:
@@ -242,8 +243,18 @@ class AttendanceLiveService:
         entries.sort(key=lambda e: (e.student.name, str(e.student.student_id)))
 
         students = tuple(
-            self._student(
-                e.student, e.duplicate_name, not e.monitored, data, phase, schedule, now, settings
+            replace(
+                self._student(
+                    e.student,
+                    e.duplicate_name,
+                    not e.monitored,
+                    data,
+                    phase,
+                    schedule,
+                    now,
+                    settings,
+                ),
+                vacation=e.excluded_reason == "vacation",
             )
             for e in entries
         )

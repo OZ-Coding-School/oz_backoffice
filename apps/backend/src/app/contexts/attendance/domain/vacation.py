@@ -59,6 +59,33 @@ ACTIVE_STATUSES = frozenset({VacationStatus.PENDING, VacationStatus.APPROVED})
 
 
 @dataclass(frozen=True, slots=True)
+class ApprovedVacation:
+    """승인된 휴가 신청과 그 안의 사용 중인 날 (VA-3c-2, V18). 출결 화면 표시용."""
+
+    request_id: uuid.UUID
+    days: tuple[date, ...]  # 사용 중인 날, 날짜순 (비어 있지 않음)
+    reason: str | None
+    decided_at: datetime | None
+    decided_by: uuid.UUID | None
+
+    @property
+    def start(self) -> date:
+        return self.days[0]
+
+    @property
+    def end(self) -> date:
+        return self.days[-1]
+
+
+def upcoming_vacation(
+    vacations: Iterable[ApprovedVacation], today: date
+) -> ApprovedVacation | None:
+    """오늘이 들었거나 오늘 뒤에 남은 날이 있는 승인된 휴가 중 가장 이른 것."""
+    left = [v for v in vacations if v.end >= today]
+    return min(left, key=lambda v: (v.start, str(v.request_id)), default=None)
+
+
+@dataclass(frozen=True, slots=True)
 class UnitPeriod:
     number: int  # 1부터
     start: date

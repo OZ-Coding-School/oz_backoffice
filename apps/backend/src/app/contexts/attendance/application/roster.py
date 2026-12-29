@@ -6,7 +6,8 @@
 - 닉네임은 기수 안에서 유일하다(대소문자 무시): 다른 수강생의 닉네임과 같으면 409.
 - 동명이인 표시(`duplicate_name`): 같은 기수에 같은 이름이 둘 이상이라 자동 닉네임에 A·B·C를
   붙였다는 뜻이다.
-- 감시 대상: 수강 중이고 오늘 일시 감시 제외 기간이 아닌 수강생.
+- 감시 대상: 수강 중이고 오늘 일시 감시 제외 기간이 아니며 승인된 휴가 날도 아닌 수강생
+  (휴가는 자동 감시 제외, VA-3c-2·V18).
 """
 
 import uuid
@@ -22,7 +23,7 @@ from app.shared.errors import BusinessRuleViolation, ConflictError, NotFoundErro
 from app.shared.time import business_date
 
 NicknameSource = Literal["auto", "manual"]
-ExcludedReason = Literal["not_enrolled", "paused"]
+ExcludedReason = Literal["not_enrolled", "paused", "vacation"]
 ENROLLED = "ENROLLED"
 
 
@@ -44,6 +45,7 @@ class RosterStudent:
     status: str  # 수강 상태 (EnrollmentStatus 값)
     link: RosterLink
     hrd_trainee_id: str | None = None  # HRD-Net 훈련생 ID, 명단 동기화가 채움 (T50, 읽기 전용)
+    vacation_days: frozenset[date] = frozenset()  # 승인된 휴가 날 (V18, 읽기 전용)
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +100,8 @@ def build_entries(students: list[RosterStudent], today: date) -> tuple[RosterEnt
             excluded = "not_enrolled"
         elif is_paused(s.link.paused_from, s.link.paused_until, today):
             excluded = "paused"
+        elif today in s.vacation_days:
+            excluded = "vacation"
         entries.append(
             RosterEntry(
                 student=s,

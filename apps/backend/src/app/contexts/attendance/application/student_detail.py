@@ -40,6 +40,7 @@ from app.contexts.attendance.domain.student_detail import (
     warning_sequence,
     zep_sessions,
 )
+from app.contexts.attendance.domain.vacation import ApprovedVacation, upcoming_vacation
 from app.core.clock import Clock
 from app.shared.errors import NotFoundError
 from app.shared.time import business_date
@@ -55,6 +56,12 @@ class StudentDetailDirectory(Protocol):
     async def public_holiday_names(self, start: date, end: date) -> dict[date, str]: ...
 
     async def user_names(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]: ...
+
+
+class StudentVacations(Protocol):
+    async def of_student(
+        self, cohort_id: uuid.UUID, student_id: uuid.UUID
+    ) -> list[ApprovedVacation]: ...
 
 
 class StudentDetailSettings(Protocol):
@@ -82,6 +89,7 @@ def month_range(first: date) -> tuple[date, date]:
 class StudentHeader:
     entry: RosterEntry
     month_warnings: int  # 이번 달(오늘 기준) 휴식 경고 수
+    upcoming_vacation: ApprovedVacation | None = None  # 오늘이 들었거나 남은 승인된 휴가 (V18)
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +100,7 @@ class MonthDay:
     hrd: HrdDayValues | None
     pending_warnings: int  # 경고 결정 대기 휴식 수
     note_count: int  # 메모 수 (T90 ⑥)
+    vacation: bool = False  # 승인된 휴가 날 (V18)
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +113,7 @@ class MonthSummary:
     warnings: int  # 그달 휴식 경고
     breaks: BreakStats  # 입실 완료한 수업일의 하루 휴식
     break_limit_minutes: int  # 정상 입실 기준 하루 휴식 제한
+    vacation_days: int = 0  # 그달 승인된 휴가 날 수 (V18)
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +153,8 @@ class StudentDayView:
     breaks: list[BreakEntry]
     notes: list[DayNote]  # 쓴 순서
     user_names: dict[uuid.UUID, str]  # 메모 작성자 이름
+    vacation: ApprovedVacation | None = None  # 그날이 든 승인된 휴가 (V18)
+    vacation_decided_by_name: str | None = None
 
 
 class StudentAttendanceService:
@@ -152,8 +164,10 @@ class StudentAttendanceService:
         directory: StudentDetailDirectory,
         settings: StudentDetailSettings,
         store: StudentAttendanceStore,
+        vacations: StudentVacations,
         clock: Clock,
     ) -> None:
+        self._vacations = vacations
         self._directory = directory
         self._settings = settings
         self._store = store
@@ -188,6 +202,8 @@ class StudentAttendanceService:
                 cohort_id, student_id, this_first, this_end
             )
         holidays = await self._directory.public_holiday_names(first, end - timedelta(days=1))
+        vacations = await self._vacations.of_student(cohort_id, student_id)
+        vacation_days = {d for v in vacations for d in v.days}
 
         days: list[MonthDay] = []
         day = first
@@ -200,6 +216,7 @@ class StudentAttendanceService:
                     hrd=records.hrd.get(day),
                     pending_warnings=records.pending.get(day, 0),
                     note_count=records.note_counts.get(day, 0),
+                    vacation=day in vacation_days,
                 )
             )
             day += timedelta(days=1)
@@ -220,9 +237,14 @@ class StudentAttendanceService:
             warnings=warning_count(r for rows in records.breaks.values() for r in rows),
             breaks=break_stats(daily_breaks),
             break_limit_minutes=daily_break_limit(DaySchedule.of(settings, first), None),
+            vacation_days=sum(d.vacation for d in days),
         )
         return StudentMonthView(
-            header=StudentHeader(entry=entry, month_warnings=this_month_warnings),
+            header=StudentHeader(
+                entry=entry,
+                month_warnings=this_month_warnings,
+                upcoming_vacation=upcoming_vacation(vacations, today),
+            ),
             month=first,
             today=today,
             days=days,
@@ -243,9 +265,15 @@ class StudentAttendanceService:
         ready_at = next(
             (h.occurred_at for h in records.histories if h.type is HistoryType.READY), None
         )
+        vacation = next(
+            (v for v in await self._vacations.of_student(cohort_id, student_id) if day in v.days),
+            None,
+        )
         people = {n.author_id for n in records.notes if n.author_id} | {
             r.decided_by_id for r in records.breaks if r.decided_by_id
         }
+        if vacation is not None and vacation.decided_by is not None:
+            people.add(vacation.decided_by)
         names = await self._directory.user_names(people) if people else {}
         # 정규 일정이 끝나기 전이면 접속이 이어지는 중이다
         sessions_end = schedule.end if self._clock.now() >= schedule.end else None
@@ -288,4 +316,8 @@ class StudentAttendanceService:
             ],
             notes=records.notes,
             user_names=names,
+            vacation=vacation,
+            vacation_decided_by_name=(
+                names.get(vacation.decided_by) if vacation and vacation.decided_by else None
+            ),
         )

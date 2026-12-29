@@ -68,6 +68,7 @@ function student(name: string, extra: Partial<LiveStudent> = {}): LiveStudent {
     paused_from: null,
     paused_until: null,
     pause_reason: null,
+    vacation: false,
     ...extra,
   };
 }

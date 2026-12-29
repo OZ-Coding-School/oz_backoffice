@@ -152,7 +152,8 @@ class AttendanceRosterEntryResponse(BaseModel):
     )
     monitored: bool = Field(description="오늘 감시 대상인지")
     excluded_reason: ExcludedReason | None = Field(
-        description="not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간"
+        description="not_enrolled 수강 중이 아님 · paused 일시 감시 제외 기간 · "
+        "vacation 승인된 휴가 날 (자동 감시 제외)"
     )
 
     @classmethod

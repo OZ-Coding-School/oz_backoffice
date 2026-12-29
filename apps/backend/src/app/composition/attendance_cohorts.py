@@ -34,6 +34,7 @@ from app.contexts.attendance.application.settings_service import (
 )
 from app.contexts.attendance.application.vacation_types import VacationCohort, VacationStudent
 from app.contexts.attendance.domain.enums import MANAGER_POSITION_NAME
+from app.contexts.attendance.infrastructure.vacations import TortoiseApprovedVacationDays
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.identity.infrastructure.repositories import TortoiseUserRepository
 from app.contexts.mentoring.infrastructure.repositories import TortoisePublicHolidayRepository
@@ -226,6 +227,7 @@ class AttendanceCohortsComposer:
 
     async def roster(self, cohort_id: uuid.UUID) -> list[RosterStudent]:
         rows = await self._student_attendance().cohort_roster(cohort_id)
+        vacations = await TortoiseApprovedVacationDays().by_student(cohort_id)
         return [
             RosterStudent(
                 student_id=student.id,
@@ -247,6 +249,7 @@ class AttendanceCohortsComposer:
                     paused_until=link.paused_until,
                     pause_reason=link.pause_reason,
                 ),
+                vacation_days=vacations.get(student.id, frozenset()),
             )
             for student, link in rows
         ]
