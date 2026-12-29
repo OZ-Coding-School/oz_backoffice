@@ -39,6 +39,9 @@ from app.contexts.attendance.presentation.slack_interactions_router import (
 from app.contexts.attendance.presentation.student_detail_router import (
     router as attendance_student_detail_router,
 )
+from app.contexts.attendance.presentation.vacation_router import (
+    router as attendance_vacation_router,
+)
 from app.contexts.attendance.presentation.warning_router import (
     router as attendance_warning_router,
 )
@@ -206,6 +209,7 @@ router.include_router(attendance_student_detail_router)
 router.include_router(attendance_slack_events_router)
 router.include_router(attendance_slack_interactions_router)
 router.include_router(attendance_warning_router)
+router.include_router(attendance_vacation_router)
 router.include_router(discord_guild_router)
 router.include_router(discord_guild_resource_router)
 router.include_router(discord_message_template_router)

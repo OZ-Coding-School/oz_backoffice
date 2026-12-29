@@ -5307,7 +5307,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CancelRequest"
+                "$ref": "#/components/schemas/app__contexts__educator__presentation__admin_router__CancelRequest"
               }
             }
           }
@@ -15567,6 +15567,329 @@
         }
       }
     },
+    "/api/v1/me/vacations/summary": {
+      "get": {
+        "tags": [
+          "my-vacations"
+        ],
+        "summary": "Vacation Summary",
+        "operationId": "vacation_summary_api_v1_me_vacations_summary_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VacationSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/vacations": {
+      "get": {
+        "tags": [
+          "my-vacations"
+        ],
+        "summary": "List Vacations",
+        "operationId": "list_vacations_api_v1_me_vacations_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VacationPageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "my-vacations"
+        ],
+        "summary": "Submit Vacation",
+        "operationId": "submit_vacation_api_v1_me_vacations_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_submit_vacation_api_v1_me_vacations_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VacationRequestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/vacations/{request_id}": {
+      "get": {
+        "tags": [
+          "my-vacations"
+        ],
+        "summary": "Get Vacation",
+        "operationId": "get_vacation_api_v1_me_vacations__request_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VacationRequestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/vacations/{request_id}/cancel": {
+      "post": {
+        "tags": [
+          "my-vacations"
+        ],
+        "summary": "Cancel Vacation",
+        "operationId": "cancel_vacation_api_v1_me_vacations__request_id__cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__contexts__attendance__presentation__vacation_router__CancelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VacationRequestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/vacations/{request_id}/pdf-link": {
+      "post": {
+        "tags": [
+          "my-vacations"
+        ],
+        "summary": "Vacation Pdf Link",
+        "operationId": "vacation_pdf_link_api_v1_me_vacations__request_id__pdf_link_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PdfLinkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/discord/guilds": {
       "get": {
         "tags": [
@@ -23391,6 +23714,51 @@
         "type": "object",
         "title": "BlockTimeUpdate"
       },
+      "Body_submit_vacation_api_v1_me_vacations_post": {
+        "properties": {
+          "cohort_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cohort Id"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "signature": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "Signature",
+            "description": "서명 이미지 PNG (500KB까지)"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cohort_id",
+          "start_date",
+          "end_date",
+          "signature"
+        ],
+        "title": "Body_submit_vacation_api_v1_me_vacations_post"
+      },
       "BootcampCreate": {
         "properties": {
           "hrd_net_bootcamp_id": {
@@ -23846,35 +24214,6 @@
           "reason"
         ],
         "title": "CancelBody"
-      },
-      "CancelRequest": {
-        "properties": {
-          "reason": {
-            "type": "string",
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Reason",
-            "description": "취소 사유"
-          },
-          "canceled_on": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Canceled On",
-            "description": "없으면 오늘"
-          }
-        },
-        "type": "object",
-        "required": [
-          "reason"
-        ],
-        "title": "CancelRequest"
       },
       "CandidatesResponse": {
         "properties": {
@@ -38318,6 +38657,20 @@
         ],
         "title": "PayUnit"
       },
+      "PdfLinkResponse": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "presigned GET (만료 10분)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "PdfLinkResponse"
+      },
       "PendingMentorCandidateResponse": {
         "properties": {
           "mentor_id": {
@@ -39910,6 +40263,34 @@
           "ZEP_EXIT"
         ],
         "title": "SegmentKind"
+      },
+      "SelectableDayResponse": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SelectableState",
+            "description": "AVAILABLE 신청 가능 · OCCUPIED 이미 휴가가 있음 · NOT_EARNED 휴가가 모자람"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "state"
+        ],
+        "title": "SelectableDayResponse"
+      },
+      "SelectableState": {
+        "type": "string",
+        "enum": [
+          "AVAILABLE",
+          "OCCUPIED",
+          "NOT_EARNED"
+        ],
+        "title": "SelectableState"
       },
       "SendBody": {
         "properties": {
@@ -43725,6 +44106,32 @@
         ],
         "title": "UnavailableResponse"
       },
+      "UnitPeriodResponse": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "단위기간 번호 (1부터)"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "start",
+          "end"
+        ],
+        "title": "UnitPeriodResponse"
+      },
       "UnmappedRecordsResponse": {
         "properties": {
           "run_id": {
@@ -43861,6 +44268,355 @@
           "REJECTED"
         ],
         "title": "UserApprovalStatus"
+      },
+      "VacationCancellationResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "canceled_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Canceled At"
+          },
+          "dates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Dates"
+          },
+          "requires_hrd": {
+            "type": "boolean",
+            "title": "Requires Hrd",
+            "description": "HRD에 반영된 날을 취소함 (운영진 HRD 처리 필요)"
+          },
+          "hrd_processed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hrd Processed At"
+          },
+          "refund_pending": {
+            "type": "boolean",
+            "title": "Refund Pending",
+            "description": "반납 대기 (HRD 처리 완료 전에는 휴가 수가 돌아오지 않음)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "canceled_at",
+          "dates",
+          "requires_hrd",
+          "hrd_processed_at",
+          "refund_pending"
+        ],
+        "title": "VacationCancellationResponse"
+      },
+      "VacationDayResponse": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VacationDayStatus",
+            "description": "ACTIVE 사용 중 · CANCELED 취소 · REJECTED 반려"
+          },
+          "cancellation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancellation Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "status",
+          "cancellation_id"
+        ],
+        "title": "VacationDayResponse"
+      },
+      "VacationDayStatus": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "CANCELED",
+          "REJECTED"
+        ],
+        "title": "VacationDayStatus",
+        "description": "하루 휴가 상태."
+      },
+      "VacationPageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VacationRequestResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "다음 페이지 cursor (없으면 끝)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "VacationPageResponse"
+      },
+      "VacationRequestResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "cohort_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cohort Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VacationStatus",
+            "description": "PENDING 승인 대기 · APPROVED 승인 · REJECTED 반려 · CANCELED 모든 날 취소"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date",
+            "description": "신청한 기간 시작 (달력 날짜)"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "day_count": {
+            "type": "integer",
+            "title": "Day Count",
+            "description": "신청한 훈련일 수"
+          },
+          "active_day_count": {
+            "type": "integer",
+            "title": "Active Day Count",
+            "description": "사용 중인 날 수"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Reason"
+          },
+          "canceled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canceled At",
+            "description": "모든 날을 취소한 시각"
+          },
+          "hrd_processed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hrd Processed At",
+            "description": "승인 신청의 HRD 처리 완료 시각"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/VacationDayResponse"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "cancellations": {
+            "items": {
+              "$ref": "#/components/schemas/VacationCancellationResponse"
+            },
+            "type": "array",
+            "title": "Cancellations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "cohort_id",
+          "status",
+          "start_date",
+          "end_date",
+          "day_count",
+          "active_day_count",
+          "reason",
+          "created_at",
+          "decided_at",
+          "reject_reason",
+          "canceled_at",
+          "hrd_processed_at",
+          "days",
+          "cancellations"
+        ],
+        "title": "VacationRequestResponse"
+      },
+      "VacationStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "APPROVED",
+          "REJECTED",
+          "CANCELED"
+        ],
+        "title": "VacationStatus",
+        "description": "신청 묶음 상태."
+      },
+      "VacationSummaryResponse": {
+        "properties": {
+          "cohort_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cohort Id"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/UnitPeriodResponse"
+            },
+            "type": "array",
+            "title": "Periods",
+            "description": "단위기간 (V5)"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count",
+            "description": "과정 전체에서 쓸 수 있는 휴가 수"
+          },
+          "earned_count": {
+            "type": "integer",
+            "title": "Earned Count",
+            "description": "오늘까지 생긴 휴가 수"
+          },
+          "used_count": {
+            "type": "integer",
+            "title": "Used Count",
+            "description": "사용 중 (승인 대기·승인)"
+          },
+          "pending_count": {
+            "type": "integer",
+            "title": "Pending Count",
+            "description": "사용 중 가운데 승인 대기"
+          },
+          "refund_pending_count": {
+            "type": "integer",
+            "title": "Refund Pending Count",
+            "description": "반납 대기: HRD에 반영된 휴가를 취소해 운영진 HRD 처리 완료를 기다리는 날"
+          },
+          "remaining_count": {
+            "type": "integer",
+            "title": "Remaining Count",
+            "description": "남은 휴가 = total − used − refund_pending"
+          },
+          "selectable_days": {
+            "items": {
+              "$ref": "#/components/schemas/SelectableDayResponse"
+            },
+            "type": "array",
+            "title": "Selectable Days",
+            "description": "어제 ~ 기수 종료일의 훈련일과 하루만 신청할 때의 상태 (훈련일이 아니면 없음)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cohort_id",
+          "periods",
+          "total_count",
+          "earned_count",
+          "used_count",
+          "pending_count",
+          "refund_pending_count",
+          "remaining_count",
+          "selectable_days"
+        ],
+        "title": "VacationSummaryResponse"
       },
       "ValidationError": {
         "properties": {
@@ -44075,6 +44831,55 @@
           "LEFT"
         ],
         "title": "ZepStatus"
+      },
+      "app__contexts__attendance__presentation__vacation_router__CancelRequest": {
+        "properties": {
+          "dates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Dates",
+            "description": "취소할 날"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dates"
+        ],
+        "title": "CancelRequest"
+      },
+      "app__contexts__educator__presentation__admin_router__CancelRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "description": "취소 사유"
+          },
+          "canceled_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canceled On",
+            "description": "없으면 오늘"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "CancelRequest"
       },
       "app__contexts__educator__presentation__mentor_router__MentorProfileResponse": {
         "properties": {
