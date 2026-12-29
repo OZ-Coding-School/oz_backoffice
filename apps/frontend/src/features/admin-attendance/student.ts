@@ -8,6 +8,7 @@ import type {
   DayBreak,
   DaySegment,
   History,
+  VacationPeriod,
   HistoryType,
   MonthDay,
   StudentDay,
@@ -346,4 +347,21 @@ export function toMinuteOrNull(time: string | null | undefined): number | null {
 /** 주소의 월 (없으면 고른 날의 월, 둘 다 없으면 이번 달) */
 export function monthOf(search: { month?: string; date?: string }): string | undefined {
   return search.month ?? search.date?.slice(0, 7);
+}
+
+function kstDate(day: string, pattern: string): string {
+  return formatKst(`${day}T12:00:00+09:00`, pattern);
+}
+
+/** 휴가 기간 짧게: "12/22~12/23", 하루면 "12/22" (V18) */
+export function vacationShortRange(v: VacationPeriod): string {
+  const start = kstDate(v.start_date, "M/d");
+  return v.start_date === v.end_date ? start : `${start}~${kstDate(v.end_date, "M/d")}`;
+}
+
+/** 일자 요약 안내의 기간: "12/22(화) ~ 12/23(수) · 2일" (V18) */
+export function vacationRange(v: VacationPeriod): string {
+  const start = kstDate(v.start_date, "M/d(EEE)");
+  const range = v.start_date === v.end_date ? start : `${start} ~ ${kstDate(v.end_date, "M/d(EEE)")}`;
+  return `${range} · ${v.days}일`;
 }

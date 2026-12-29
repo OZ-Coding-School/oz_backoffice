@@ -8,7 +8,15 @@ import { apiUrl, errorBody } from "@/mocks/api";
 import { server } from "@/mocks/node";
 import { renderRoute } from "@/test/render";
 
-import { calendarWeeks, historyContent, monthOf, shiftDay, shiftMonth } from "./student";
+import {
+  calendarWeeks,
+  historyContent,
+  monthOf,
+  shiftDay,
+  shiftMonth,
+  vacationRange,
+  vacationShortRange,
+} from "./student";
 import type { History, MonthDay, StudentDay, StudentMonth } from "./student-api";
 
 const ADMIN = makeMe({ name: "김운영", account_type: "STAFF", is_super_admin: false });
@@ -486,6 +494,47 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
     expect(within(panel).queryByRole("button", { name: "처리하기" })).not.toBeInTheDocument();
   });
 
+  it("승인된 휴가: 달력 칩·휴가 사용·자동 감시 제외·일자 요약 안내 (V18)", async () => {
+    const period = { request_id: "v1", start_date: "2026-12-17", end_date: "2026-12-18", days: 2 };
+    mockApi({
+      day: {
+        ...DAY,
+        vacation: { ...period, reason: "병원 진료", decided_at: "2026-12-15T05:20:00Z", decided_by_name: "김매니저" },
+      },
+      histories: [],
+    });
+    const body = month();
+    server.use(
+      http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/students/{student_id}"), () =>
+        HttpResponse.json({
+          ...body,
+          student: { ...body.student, upcoming_vacation: period },
+          days: body.days.map((d) =>
+            d.date === "2026-12-17" || d.date === "2026-12-18" ? { ...d, vacation: true } : d,
+          ),
+          summary: { ...body.summary, vacation_days: 2 },
+        }),
+      ),
+    );
+    renderRoute(URL);
+
+    const info = await screen.findByRole("region", { name: "수강생 정보" });
+    expect(info).toHaveTextContent("없음 · 휴가 12/17~12/18 자동 감시 제외");
+    const calendar = screen.getByRole("region", { name: "달력" });
+    expect(within(within(calendar).getByRole("link", { name: "12월 18일" })).getByText("휴가")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "이달 요약" })).toHaveTextContent("휴가 사용2일");
+
+    const banner = await screen.findByRole("region", { name: "승인된 휴가" });
+    expect(banner).toHaveTextContent("감시 제외");
+    expect(banner).toHaveTextContent("기간12/17(목) ~ 12/18(금) · 2일");
+    expect(banner).toHaveTextContent("사유병원 진료");
+    expect(banner).toHaveTextContent("승인12/15(화) 14:20 · 김매니저");
+    const day = screen.getByRole("region", { name: "고른 날" });
+    expect(day).toHaveTextContent("휴가 · ZEP 기록을 판정하지 않음");
+    expect(day).toHaveTextContent("감시 제외라 계산하지 않음");
+    expect(await within(day).findByText("이날은 휴가로 감시 제외라 히스토리가 없어요.")).toBeInTheDocument();
+  });
+
   it("불러오지 못하면 다시 시도를 보여 준다", async () => {
     mockApi({ failMonth: true });
     renderRoute(URL);
@@ -494,6 +543,15 @@ describe("출결 > 수강생 출결 상세 (FA-4)", () => {
 });
 
 describe("수강생 출결 상세 도우미", () => {
+  it("휴가 기간 문구", () => {
+    const one = { request_id: "v", start_date: "2026-12-22", end_date: "2026-12-22", days: 1 };
+    expect(vacationShortRange(one)).toBe("12/22");
+    expect(vacationRange(one)).toBe("12/22(화) · 1일");
+    const two = { ...one, end_date: "2026-12-23", days: 2 };
+    expect(vacationShortRange(two)).toBe("12/22~12/23");
+    expect(vacationRange(two)).toBe("12/22(화) ~ 12/23(수) · 2일");
+  });
+
   it("달·날 이동과 달력 칸", () => {
     expect(shiftMonth("2026-12", 1)).toBe("2027-01");
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");

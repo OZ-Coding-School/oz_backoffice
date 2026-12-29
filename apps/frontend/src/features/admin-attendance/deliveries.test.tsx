@@ -165,6 +165,7 @@ describe("발송 이력 도우미", () => {
   it("사유 코드를 설명으로 바꾼다", () => {
     expect(deliveryErrorText("lease_expired")).toBe("작업이 멈춰 전달 여부를 모름");
     expect(deliveryErrorText("http_502")).toBe("서버가 오류로 답함 (502)");
+    expect(deliveryErrorText("vacation_day")).toBe("승인된 휴가 날");
     expect(deliveryErrorText(null)).toBeNull();
     expect(transitionText("UNCERTAIN", "lease_expired")).toBe("30초 안에 결과가 기록되지 않음");
     expect(transitionText("PENDING", "manual_retry")).toBe("[다시 보내기]");

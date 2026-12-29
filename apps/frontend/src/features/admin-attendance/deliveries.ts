@@ -86,6 +86,7 @@ const ERROR_TEXT: Record<string, string> = {
   history_missing: "근거 히스토리가 없어짐",
   student_missing: "수강생을 찾을 수 없음",
   no_targets: "보낼 대상이 없음",
+  vacation_day: "승인된 휴가 날",
 };
 
 /** 실패·확인 필요·취소 사유 코드 → 짧은 설명 */

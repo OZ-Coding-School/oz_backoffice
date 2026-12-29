@@ -264,6 +264,10 @@ describe("출결 > 실시간 현황 (FA-3)", () => {
         LIVE.today.now,
       ),
     ).toBe("12/16~12/19 · 병가");
+    // 승인된 휴가 날 자동 감시 제외는 기간 없이 '휴가' (V18)
+    const vacation = student("v", { hrd_status: "PAUSED", zep_status: "PAUSED", vacation: true });
+    expect(statusDetail(vacation, LIVE.today.now)).toBe("휴가");
+    expect(hrdDetail(vacation)).toBe("휴가");
     expect(
       statusDetail(student("b", { zep_status: "LEFT", zep_status_since: "2026-12-18T04:40:00Z" }), LIVE.today.now),
     ).toBe("13:40부터");
