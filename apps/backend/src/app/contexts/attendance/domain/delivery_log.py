@@ -178,7 +178,8 @@ def decode_cursor(value: str) -> tuple[datetime, str] | None:
 _LINK = re.compile(r"<(?!@)([^|>]+)\|([^>]+)>")  # <url|글> → 글
 _BARE_LINK = re.compile(r"<(?!@)[^>]+>")
 _MENTION = re.compile(r"<@([A-Z0-9]+)>")
-_MARKS = re.compile(r"[*_~`]")
+# 꾸밈 글자. `~`는 취소선(`~글~`·`~~글~~`)일 때만 빼고 날짜 범위의 ` ~ `는 둔다
+_MARKS = re.compile(r"[*_`]|~(?=\S)|(?<=\S)~")
 _SPACES = re.compile(r"\s+")
 # 제목 줄 앞 그림 문자(⚠️·✅·📋): Slack에는 그대로 보내고 목록 한 줄에서만 뺀다 (T97)
 _LEAD_EMOJI = re.compile("^[\U0001f000-\U0001faff\u2600-\u27bf\ufe0f\u200d]+\\s*")
@@ -216,7 +217,7 @@ def _slack_lines(slack: SlackContent) -> list[str]:
 def _dm_lines(content: str) -> list[str]:
     lines: list[str] = []
     for line in content.split("\n"):
-        line = line.strip()
+        line = line.strip().removeprefix("-# ")  # Discord 작은 글씨 줄은 글만
         if not line or line.startswith("#"):
             continue
         line = _MARKS.sub("", line).removeprefix("-").removeprefix(">").strip()

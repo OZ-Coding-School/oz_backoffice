@@ -102,6 +102,38 @@ def test_dm_preview_skips_headings_and_clips() -> None:
     assert preview(entry()) == ""
 
 
+def test_preview_keeps_date_range_tilde() -> None:
+    """날짜 범위 ` ~ `는 두고 취소선만 뺀다."""
+    slack = SlackContent(
+        text="대체",
+        blocks=[
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": "🌴 *휴가 신청*\n• 휴가 신청일: 12/30(수) ~ 12/31(목) · 2일\n~지움~",
+                },
+            }
+        ],
+        color=None,
+        mention_names={},
+    )
+    assert (
+        preview(entry(slack=slack)) == "휴가 신청 · 휴가 신청일: 12/30(수) ~ 12/31(목) · 2일 · 지움"
+    )
+    dm = "## [안내]\n- 휴가 신청일: 1/5(화) ~ 1/6(수) · 2일\n~~지움~~"
+    assert preview(entry(dm_content=dm)) == "휴가 신청일: 1/5(화) ~ 1/6(수) · 2일 · 지움"
+
+
+def test_dm_preview_keeps_subtext_lines() -> None:
+    """Discord 작은 글씨 줄(`-# `)은 표시 없이 글만 남긴다."""
+    content = "## [안내]\n김오즈 님, 승인되었습니다.\n\n-# - 당일까지 취소할 수 있습니다."
+    assert (
+        preview(entry(dm_content=content))
+        == "김오즈 님, 승인되었습니다. · 당일까지 취소할 수 있습니다."
+    )
+
+
 def test_cursor_round_trip() -> None:
     e = entry()
     assert decode_cursor(encode_cursor(e)) == (AT, "d-1")
