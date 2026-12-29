@@ -1,7 +1,7 @@
 """출결 테스트용 대역."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -23,6 +23,18 @@ from app.contexts.attendance.domain.state import (
     Presence,
     break_calc,
 )
+
+
+@dataclass
+class FakeVacationDays:
+    """승인된 휴가 날 (수강생, 날짜) (VA-3c-1)."""
+
+    days: set[tuple[uuid.UUID, date]] = field(default_factory=set)
+    asked: list[date] = field(default_factory=list)
+
+    async def on_vacation(self, student_ids: Collection[uuid.UUID], day: date) -> set[uuid.UUID]:
+        self.asked.append(day)
+        return {sid for sid in student_ids if (sid, day) in self.days}
 
 
 class RecordingAlertKicker:

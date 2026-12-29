@@ -22,7 +22,7 @@ from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.state import IntervalRow
 from app.core.clock import FixedClock
 from app.shared.time import KST
-from tests.fakes.attendance import FakeDeliveries
+from tests.fakes.attendance import FakeDeliveries, FakeVacationDays
 
 pytestmark = pytest.mark.unit
 
@@ -91,6 +91,7 @@ class World:
     directory: FakeDirectory = field(default_factory=FakeDirectory)
     discord: FakeDiscord | None = field(default_factory=FakeDiscord)
     clock: FixedClock = field(default_factory=lambda: FixedClock(NOW))
+    vacations: FakeVacationDays = field(default_factory=FakeVacationDays)
 
     def sender(self) -> StudentDmSender:
         return StudentDmSender(
@@ -100,6 +101,7 @@ class World:
             directory=self.directory,
             discord=self.discord,  # type: ignore[arg-type]  # 쓰는 메서드만 구현
             clock=self.clock,
+            vacations=self.vacations,
         )
 
     def queue(self, kind: DmKind = DmKind.QR_MISSING, attempts: int = 1) -> DmJob:
@@ -399,3 +401,20 @@ async def test_manual_resend_is_sent_after_the_day() -> None:
     world.deliveries.dms[0] = replace(job, manual=True)
     world.clock.set(datetime(2026, 12, 23, 9, 0, tzinfo=KST))
     assert (await world.sender().run()).results == {"SENT": 1}
+
+
+@pytest.mark.parametrize("history", [False, True])
+async def test_dm_on_approved_vacation_day_is_cancelled(history: bool) -> None:
+    """입실 점검 DM과 히스토리 DM 모두 승인된 휴가 날이면 보내지 않는다 (VA-3c-1, V17)."""
+    world = World()
+    if history:
+        world.queue_history(HistoryType.DAILY_BREAK_OVER)
+    else:
+        world.queue()
+    world.vacations.days.add((STUDENT, DAY))
+    await world.sender().run()
+    assert world.discord is not None
+    assert world.discord.sent == []
+    assert [f[1] for f in world.deliveries.finished] == [
+        SendOutcome(DeliveryStatus.CANCELLED, "vacation_day")
+    ]

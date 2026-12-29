@@ -42,6 +42,18 @@ from app.contexts.attendance.infrastructure.messaging import CONSOLE_TS
 from app.contexts.attendance.infrastructure.models import AttendanceDeliveryModel
 from app.contexts.attendance.infrastructure.outing import outing_breaks_sql
 
+# 승인된 휴가 날의 수강생은 출결 알림·DM을 넣지 않는다 (VA-3c-1, V17).
+# 신청이 승인되고 그 날이 취소되지 않은 휴가만 본다.
+_ON_VACATION = """EXISTS (
+      SELECT 1 FROM vacation_days vd
+      JOIN vacation_requests vr ON vr.id = vd.request_id AND vr.status = 'APPROVED'
+      WHERE vd.student_id = __STUDENT__ AND vd.vacation_date = __DAY__ AND vd.status = 'ACTIVE')"""
+
+
+def _on_vacation(student: str, day: str) -> str:
+    return _ON_VACATION.replace("__STUDENT__", student).replace("__DAY__", day)
+
+
 # 히스토리 → 종류 (`notices.slack_alert_kind`·`dm_kind`와 같은 규칙).
 # $4: 유형 이름이 곧 종류인 유형, 휴식 종료는 끝난 이유($5)와 불참 분으로 가른다.
 _NOTICES = """
@@ -68,6 +80,7 @@ FROM (NOTICES) x
 JOIN attendance_settings s ON s.cohort_id = x.cohort_id AND s.slack_alerts_enabled
     AND NOT (x.notice = ANY(s.slack_alert_kinds_off::text[]))
 WHERE x.notice IS NOT NULL
+  AND NOT __VACATION__
   AND NOT EXISTS (
       SELECT 1 FROM attendance_deliveries d WHERE d.history_id = x.id AND d.kind = 'HISTORY_ALERT')
 ON CONFLICT (id) DO NOTHING
@@ -113,14 +126,19 @@ FROM (NOTICES) x
 JOIN attendance_settings s ON s.cohort_id = x.cohort_id AND s.student_dm_enabled
     AND NOT (x.notice = ANY(s.dm_kinds_off::text[]))
 WHERE x.notice IS NOT NULL
+  AND NOT __VACATION__
   AND NOT EXISTS (
       SELECT 1 FROM attendance_deliveries d
       WHERE d.history_id = x.id AND d.kind = 'STUDENT_DM' AND d.message->>'notice' = x.notice)
 ON CONFLICT (id) DO NOTHING
 RETURNING id
 """
-_ENQUEUE_ALERTS = _ENQUEUE_ALERTS.replace("NOTICES", _NOTICES)
-_ENQUEUE_DMS = _ENQUEUE_DMS.replace("NOTICES", _DM_NOTICES)
+_ENQUEUE_ALERTS = _ENQUEUE_ALERTS.replace("NOTICES", _NOTICES).replace(
+    "__VACATION__", _on_vacation("x.student_id", "$1")
+)
+_ENQUEUE_DMS = _ENQUEUE_DMS.replace("NOTICES", _DM_NOTICES).replace(
+    "__VACATION__", _on_vacation("x.student_id", "$1")
+)
 
 _EXPIRE = """
 UPDATE attendance_deliveries
@@ -188,13 +206,14 @@ CROSS JOIN (
     SELECT jsonb_agg(h.id::text ORDER BY h.id) AS ids
     FROM attendance_histories h
     WHERE h.cohort_id = $2 AND h.attend_date = $7 AND h.type = 'NO_CHECKOUT'
+      AND NOT __VACATION__
 ) x
 WHERE s.cohort_id = $2 AND s.slack_alerts_enabled AND x.ids IS NOT NULL
   AND NOT ($3::text = ANY(s.slack_alert_kinds_off::text[]))
 ON CONFLICT (id) DO UPDATE SET message = EXCLUDED.message
     WHERE attendance_deliveries.status = 'PENDING'
 RETURNING id
-"""
+""".replace("__VACATION__", _on_vacation("h.student_id", "$7"))
 
 # 미퇴실 DM: 히스토리마다 한 번 ($1 기수, $2 날짜, $3 보낼 시각, $4 마지막 시각, $5 이력 시각,
 # $6 만든 시각)
@@ -211,9 +230,10 @@ FROM attendance_histories h
 JOIN attendance_settings s ON s.cohort_id = h.cohort_id AND s.student_dm_enabled
     AND NOT ('NO_CHECKOUT' = ANY(s.dm_kinds_off::text[]))
 WHERE h.cohort_id = $1 AND h.attend_date = $2 AND h.type = 'NO_CHECKOUT'
+  AND NOT __VACATION__
 ON CONFLICT (id) DO NOTHING
 RETURNING id
-"""
+""".replace("__VACATION__", _on_vacation("h.student_id", "$2"))
 
 # 입실 점검 DM: 히스토리 없이 수강생 × 날짜 × 종류 하나 (T94 ③)
 # ($1 id들, $2 기수, $3 수강생들, $4 종류들, $5 문구 값(날짜·시각), $6 보낼 시각, $7 이력 시각)
@@ -228,9 +248,10 @@ SELECT x.id, s.cohort_id, 'STUDENT_DM', 'DISCORD', x.student_id, s.delivery_revi
 FROM unnest($1::text[], $3::uuid[], $4::text[]) AS x(id, student_id, notice)
 JOIN attendance_settings s ON s.cohort_id = $2 AND s.student_dm_enabled
     AND NOT (x.notice = ANY(s.dm_kinds_off::text[]))
+WHERE NOT __VACATION__
 ON CONFLICT (id) DO NOTHING
 RETURNING id
-"""
+""".replace("__VACATION__", _on_vacation("x.student_id", "($5::jsonb->>'day')::date"))
 
 _ENTRY_DM_STUDENTS = """
 SELECT student_id FROM attendance_deliveries

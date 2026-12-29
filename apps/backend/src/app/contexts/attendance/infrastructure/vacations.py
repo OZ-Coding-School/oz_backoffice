@@ -3,6 +3,8 @@
 import uuid
 from collections import defaultdict
 from collections.abc import Collection
+from datetime import date
+from typing import Any
 
 from tortoise import connections
 from tortoise.exceptions import IntegrityError
@@ -232,3 +234,23 @@ class TortoiseVacationRequestRepository:
             query = query.filter(id__lt=before)
         rows = await query.order_by("-id").limit(limit)
         return await _with_children(list(rows))
+
+
+_ON_VACATION = """
+SELECT DISTINCT vd.student_id
+FROM vacation_days vd
+JOIN vacation_requests vr ON vr.id = vd.request_id AND vr.status = 'APPROVED'
+WHERE vd.student_id = ANY($1::uuid[]) AND vd.vacation_date = $2 AND vd.status = 'ACTIVE'
+"""
+
+
+class TortoiseApprovedVacationDays:
+    """승인된 휴가 날 (VA-3c-1, V17)."""
+
+    async def on_vacation(self, student_ids: Collection[uuid.UUID], day: date) -> set[uuid.UUID]:
+        if not student_ids:
+            return set()
+        rows: list[dict[str, Any]] = await connections.get("default").execute_query_dict(
+            _ON_VACATION, [list(student_ids), day]
+        )
+        return {r["student_id"] for r in rows}

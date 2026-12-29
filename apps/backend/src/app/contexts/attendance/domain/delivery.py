@@ -29,6 +29,7 @@ SEND_WINDOW = timedelta(minutes=30)  # 요약·미퇴실 DM을 늦게라도 보�
 
 RATE_LIMITED = frozenset({"ratelimited", "http_429"})
 MAX_MANUAL_RETRIES = 3  # 운영진 [다시 보내기] (T97 ④)
+VACATION_DAY = "vacation_day"  # 승인된 휴가 날이라 보내지 않고 취소한 이유 (VA-3c-1, V17)
 
 
 @dataclass(frozen=True, slots=True)

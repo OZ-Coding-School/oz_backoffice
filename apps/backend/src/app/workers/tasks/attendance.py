@@ -47,6 +47,7 @@ from app.contexts.attendance.infrastructure.repositories import (
     TortoiseZepRecordStore,
 )
 from app.contexts.attendance.infrastructure.vacation_notices import TortoiseVacationNoticeStore
+from app.contexts.attendance.infrastructure.vacations import TortoiseApprovedVacationDays
 from app.contexts.attendance.infrastructure.zep_state import RedisZepCoordinator
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.audit.infrastructure.repositories import TortoiseAuditLogRepository
@@ -264,6 +265,7 @@ async def _send_student_dms(http: httpx.AsyncClient) -> None:
         ),
         discord=discord,
         clock=clock,
+        vacations=TortoiseApprovedVacationDays(),
     )
     summary = await sender.run()
     if summary.results:
@@ -318,6 +320,7 @@ async def send_attendance_deliveries() -> None:
             frontend_base_url=settings.frontend_base_url,
             summary_queue=TortoiseDeliveryStore(),
             summary_store=TortoiseSummaryStore(),
+            vacations=TortoiseApprovedVacationDays(),
         )
         summary = await sender.run()
     if summary.results or summary.expired or summary.updated or summary.update_failed:
