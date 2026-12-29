@@ -35,26 +35,31 @@ from app.contexts.attendance.infrastructure.repositories import _slack_content
 
 _COLUMNS = """
 d.id, d.cohort_id, d.kind, d.channel, d.message, d.status, d.error, d.created_at, d.sending_at,
-coalesce(d.student_id, h.student_id) AS student_id, d.history_id, d.attempts, d.manual_retries,
+coalesce(d.student_id, h.student_id, vr.student_id) AS student_id, d.history_id, d.attempts,
+d.manual_retries,
 d.provider_channel_id, d.reviewed_at, d.reviewed_by_id, d.review_decision
 """
 
-# Slack 즉시 알림은 발송 행에 수강생이 없어 근거 히스토리의 수강생을 쓴다.
+# Slack 즉시 알림은 발송 행에 수강생이 없어 근거 히스토리의 수강생을, 휴가 Slack 알림은 신청한
+# 수강생을 쓴다 (V16). 보내지 못한 휴가 Slack 알림은 보낼 예정이던 문구(`draft`)도 찾는다.
 # $2 채널, $3 상태들, $4 검색어(ILIKE 패턴, 없으면 NULL), $5 이름이 맞는 수강생 id, $6 그 문자열
 _SEARCH = """
 d.cohort_id = $1 AND d.status = ANY($3::text[])
 AND ($2::text IS NULL OR d.channel = $2::text)
 AND ($4::text IS NULL
-     OR coalesce(d.student_id, h.student_id) = ANY($5::uuid[])
+     OR coalesce(d.student_id, h.student_id, vr.student_id) = ANY($5::uuid[])
      OR coalesce(d.message->'student_ids', '[]'::jsonb) ?| $6::text[]
      OR d.message->>'content' ILIKE $4
-     OR (d.message->'slack')::text ILIKE $4)
+     OR (d.message->'slack')::text ILIKE $4
+     OR (d.kind = 'VACATION_ALERT' AND NOT (d.message ? 'slack')
+         AND (d.message->'draft')::text ILIKE $4))
 """
 
 _LIST = """
 SELECT __COLUMNS__, h.attend_date AS history_date
 FROM attendance_deliveries d
 LEFT JOIN attendance_histories h ON h.id = d.history_id
+LEFT JOIN vacation_requests vr ON vr.id = d.vacation_request_id
 WHERE __SEARCH__
   AND ($7::timestamptz IS NULL OR (d.created_at, d.id) < ($7::timestamptz, $8::text))
 ORDER BY d.created_at DESC, d.id DESC
@@ -65,6 +70,7 @@ _COUNTS = """
 SELECT d.channel, d.status, count(*) AS n
 FROM attendance_deliveries d
 LEFT JOIN attendance_histories h ON h.id = d.history_id
+LEFT JOIN vacation_requests vr ON vr.id = d.vacation_request_id
 WHERE __SEARCH__
 GROUP BY d.channel, d.status
 """
@@ -74,6 +80,7 @@ SELECT __COLUMNS__, d.transitions,
        h.id AS h_id, h.type AS h_type, h.attend_date AS history_date, h.occurred_at AS h_at
 FROM attendance_deliveries d
 LEFT JOIN attendance_histories h ON h.id = d.history_id
+LEFT JOIN vacation_requests vr ON vr.id = d.vacation_request_id
 WHERE d.cohort_id = $1 AND d.id = $2
 """
 
@@ -137,8 +144,16 @@ def _day(message: dict[str, Any], history_date: date | None) -> date | None:
     return date.fromisoformat(raw) if isinstance(raw, str) else None
 
 
+def _slack(kind: DeliveryKind, message: dict[str, Any]) -> Any:
+    """보낸 Slack 문구. 보내지 못한 휴가 알림은 보낼 예정이던 문구 (V16)."""
+    if message.get("slack") is None and kind is DeliveryKind.VACATION_ALERT:
+        return message.get("draft")
+    return message.get("slack")
+
+
 def _entry(row: dict[str, Any]) -> DeliveryLogEntry:
     message: dict[str, Any] = _json(row["message"]) or {}
+    kind = DeliveryKind(row["kind"])
     raw_ids = message.get("student_ids")
     transitions = tuple(
         DeliveryTransition(
@@ -161,7 +176,7 @@ def _entry(row: dict[str, Any]) -> DeliveryLogEntry:
     return DeliveryLogEntry(
         id=row["id"],
         cohort_id=row["cohort_id"],
-        kind=DeliveryKind(row["kind"]),
+        kind=kind,
         channel=DeliveryChannel(row["channel"]),
         notice=message.get("notice"),
         status=DeliveryStatus(row["status"]),
@@ -174,7 +189,7 @@ def _entry(row: dict[str, Any]) -> DeliveryLogEntry:
         history_id=row["history_id"],
         attempts=row["attempts"],
         manual_retries=row["manual_retries"],
-        slack=_slack_content(message.get("slack")),
+        slack=_slack_content(_slack(kind, message)),
         dm_content=message.get("content"),
         provider_channel_id=row["provider_channel_id"],
         reviewed_at=row["reviewed_at"],
