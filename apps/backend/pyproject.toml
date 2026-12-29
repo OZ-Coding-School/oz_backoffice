@@ -18,7 +18,9 @@ dependencies = [
     "pyairtable>=3.5.1",
     "pydantic-settings>=2.16.2",
     "pyjwt>=2.15.1",
+    "python-multipart>=0.0.37",
     "redis>=8.1.0",
+    "reportlab>=5.2.0",
     "taskiq>=0.13.0",
     "taskiq-redis>=1.2.4",
     "tortoise-orm[asyncpg]>=1.1.9",
@@ -79,7 +81,7 @@ packages = ["app"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["aerich.*", "taskiq_redis.*", "fakeredis.*"]
+module = ["aerich.*", "taskiq_redis.*", "fakeredis.*", "reportlab.*"]
 ignore_missing_imports = true
 
 # ----------------------------------------------
