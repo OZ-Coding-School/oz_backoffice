@@ -15,6 +15,7 @@ from app.contexts.attendance.domain.vacation import (
     VacationRequest,
     VacationStatus,
     VacationWindow,
+    available_now,
     check_new_request,
     clean_reason,
     earned_on,
@@ -297,6 +298,19 @@ def test_balance() -> None:
     assert states[date(2026, 7, 20)] is SelectableState.NOT_EARNED  # 반납 대기로 막힘
     assert states[date(2026, 8, 17)] is SelectableState.AVAILABLE
     assert date(2026, 7, 18) not in states  # 훈련일만
+
+
+def test_available_now_counts_pending_and_refund_waiting() -> None:
+    # 7/16 기준 생긴 휴가 2개
+    assert available_now(window=WINDOW, existing=[]) == 2
+    processed = _request(date(2026, 7, 20), date(2026, 7, 20), hrd_processed=True)
+    processed.cancel_days([date(2026, 7, 20)], by=USER, now=NOW, today=TODAY)  # 반납 대기
+    pending = _request(date(2026, 7, 17), date(2026, 7, 17), VacationStatus.PENDING)
+    rejected = _request(date(2026, 7, 21), date(2026, 7, 21), VacationStatus.REJECTED)
+    assert available_now(window=WINDOW, existing=[pending, processed, rejected]) == 0
+    # 미리 쓴 휴가가 있어도 0 아래로 내려가지 않는다
+    extra = _request(date(2026, 7, 22), date(2026, 7, 22))
+    assert available_now(window=WINDOW, existing=[pending, processed, extra]) == 0
 
 
 STAFF = uuid.uuid4()

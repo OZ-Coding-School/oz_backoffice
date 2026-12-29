@@ -16,6 +16,11 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, 
 from pydantic import BaseModel, Field
 
 from app.contexts.access.presentation.dependencies import ApprovedUser
+from app.contexts.attendance.application.alert_sender import AlertKicker
+from app.contexts.attendance.application.vacation_notices import (
+    VacationNoticeDirectory,
+    VacationNotifier,
+)
 from app.contexts.attendance.application.vacations import (
     SIGNATURE_MAX_BYTES,
     StudentVacationService,
@@ -31,9 +36,11 @@ from app.contexts.attendance.domain.vacation import (
 from app.contexts.attendance.infrastructure.repositories import (
     TortoiseAttendanceSettingsRepository,
 )
+from app.contexts.attendance.infrastructure.vacation_notices import TortoiseVacationNoticeStore
 from app.contexts.attendance.infrastructure.vacations import TortoiseVacationRequestRepository
 from app.core.clock import Clock
-from app.core.dependencies import get_clock, get_file_storage
+from app.core.config import Settings
+from app.core.dependencies import get_app_settings, get_clock, get_file_storage
 from app.core.uow import UnitOfWork
 from app.integrations.pdf.vacation_form import is_png, render_vacation_form
 from app.integrations.s3 import S3Storage
@@ -42,12 +49,33 @@ from app.shared.errors import BusinessRuleViolation
 router = APIRouter(prefix="/me/vacations", tags=["my-vacations"])
 
 
+def get_vacation_notifier(
+    request: Request, settings: Annotated[Settings, Depends(get_app_settings)]
+) -> VacationNotifier:
+    """휴가 알림을 출결 발송 큐에 넣는다 (VA-3b, V15)."""
+    return VacationNotifier(
+        directory=cast("VacationNoticeDirectory", request.app.state.attendance_cohorts),
+        requests=TortoiseVacationRequestRepository(),
+        store=TortoiseVacationNoticeStore(),
+        settings=TortoiseAttendanceSettingsRepository(),
+        frontend_base_url=settings.frontend_base_url,
+    )
+
+
+def get_alert_kicker(request: Request) -> AlertKicker | None:
+    return cast("AlertKicker | None", getattr(request.app.state, "attendance_alerts", None))
+
+
 def get_vacation_service(
     request: Request,
     clock: Annotated[Clock, Depends(get_clock)],
     storage: Annotated[S3Storage, Depends(get_file_storage)],
+    notifier: Annotated[VacationNotifier, Depends(get_vacation_notifier)],
+    kicker: Annotated[AlertKicker | None, Depends(get_alert_kicker)],
 ) -> StudentVacationService:
     return StudentVacationService(
+        notifier=notifier,
+        kicker=kicker,
         directory=cast("VacationDirectory", request.app.state.attendance_cohorts),
         requests=TortoiseVacationRequestRepository(),
         settings=TortoiseAttendanceSettingsRepository(),

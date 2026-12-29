@@ -14,7 +14,12 @@ from app.contexts.attendance.application.settings_service import (
     AlertStaffMember,
     AttendanceCohort,
 )
-from app.contexts.attendance.domain.enums import DmKind, SlackAlertKind
+from app.contexts.attendance.domain.enums import (
+    ATTENDANCE_DM_KINDS,
+    ATTENDANCE_SLACK_KINDS,
+    DmKind,
+    SlackAlertKind,
+)
 from app.contexts.attendance.domain.messaging import (
     DirectoryChannel,
     DirectoryMember,
@@ -172,8 +177,8 @@ async def test_previews_all_kinds_with_tags_and_names() -> None:
     settings = AttendanceSettings(cohort_id=row.cohort_id, break_limit_minutes=15)
     result = await build(Directory(row, staff), settings=settings).previews(row.cohort_id)
 
-    assert [p.kind for p in result.slack] == list(SlackAlertKind)
-    assert [p.kind for p in result.dm] == list(DmKind)
+    assert [p.kind for p in result.slack] == list(ATTENDANCE_SLACK_KINDS)
+    assert [p.kind for p in result.dm] == list(ATTENDANCE_DM_KINDS)
     assert result.mention_names == {"UA": "김조교", "UM": "박매니저"}
     by_kind = {p.kind: p for p in result.slack}
     over = str(by_kind[SlackAlertKind.BREAK_OVER_LIMIT].blocks)

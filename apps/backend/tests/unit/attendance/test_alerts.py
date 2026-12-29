@@ -27,6 +27,7 @@ from app.contexts.attendance.domain.alerts import (
     render,
 )
 from app.contexts.attendance.domain.enums import (
+    VACATION_SLACK_KINDS,
     BreakKind,
     HistoryType,
     SlackAlertKind,
@@ -97,8 +98,9 @@ def notes(kind: SlackAlertKind) -> list[str]:
 
 
 def test_titles_cover_all_history_alert_kinds() -> None:
-    # 기수 × 날짜 요약(종료 요약·미퇴실 공유)은 `summaries`가 그린다 (R-4)
-    assert set(TITLES) == set(SlackAlertKind) - SUMMARY_KINDS
+    # 기수 × 날짜 요약(종료 요약·미퇴실 공유)은 `summaries`가 (R-4),
+    # 휴가 알림은 `vacation_notices`가 그린다 (V15)
+    assert set(TITLES) == set(SlackAlertKind) - SUMMARY_KINDS - VACATION_SLACK_KINDS
 
 
 def test_delivery_id_is_deterministic_sha256() -> None:

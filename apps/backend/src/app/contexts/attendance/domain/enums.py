@@ -76,6 +76,8 @@ class DeliveryKind(StrEnum):
     HISTORY_ALERT = "HISTORY_ALERT"  # 히스토리 Slack 즉시 알림 (종류는 `SlackAlertKind`)
     STUDENT_DM = "STUDENT_DM"  # 수강생 Discord DM (종류는 `DmKind`)
     DAILY_SUMMARY = "DAILY_SUMMARY"  # 기수 × 날짜 Slack 요약 (종료 요약·미퇴실 공유, R-4)
+    VACATION_ALERT = "VACATION_ALERT"  # 휴가 신청·취소 Slack 알림 (VA-3b, V15)
+    VACATION_DM = "VACATION_DM"  # 휴가 처리 결과 수강생 DM (VA-3b, V15)
 
 
 class SlackAlertKind(StrEnum):
@@ -87,6 +89,8 @@ class SlackAlertKind(StrEnum):
     ABSENCE_TARGET = "ABSENCE_TARGET"  # 훈련 불참 누적으로 인한 결석 처리 대상
     END_SUMMARY = "END_SUMMARY"  # 출결 특이사항 정리 (정규 일정 종료 1분 뒤, R-4)
     NO_CHECKOUT_SHARE = "NO_CHECKOUT_SHARE"  # 미퇴실자 공유 (다음 감시일 09:00, R-4)
+    VACATION_REQUESTED = "VACATION_REQUESTED"  # 새 휴가 신청 (처리되면 결과 줄로 고침, V15)
+    VACATION_CANCELED = "VACATION_CANCELED"  # 수강생 휴가 취소 (V15)
 
 
 class DmKind(StrEnum):
@@ -103,6 +107,23 @@ class DmKind(StrEnum):
     WARNING_CONFIRMED = "WARNING_CONFIRMED"  # 경고 부여 확정 ([경고 처리]를 누르면, R-3b)
     OUTING_TARGET = "OUTING_TARGET"  # 외출 처리 예정 (경고 처리로 그달 2회 이상, R-3b)
     NO_CHECKOUT = "NO_CHECKOUT"  # 퇴실 QR 미이행 자동 결석 안내 (다음 감시일 09:00, R-4)
+    VACATION_APPROVED = "VACATION_APPROVED"  # 휴가 승인 (V15)
+    VACATION_REJECTED = "VACATION_REJECTED"  # 휴가 반려 (V15)
+    VACATION_STAFF_CANCELED = "VACATION_STAFF_CANCELED"  # 운영진 직권 휴가 취소 (V15)
+    VACATION_REFUNDED = "VACATION_REFUNDED"  # 휴가 취소 처리 완료(반납) (V15)
+
+
+VACATION_SLACK_KINDS = frozenset(
+    {SlackAlertKind.VACATION_REQUESTED, SlackAlertKind.VACATION_CANCELED}
+)
+VACATION_DM_KINDS = frozenset(
+    {
+        DmKind.VACATION_APPROVED,
+        DmKind.VACATION_REJECTED,
+        DmKind.VACATION_STAFF_CANCELED,
+        DmKind.VACATION_REFUNDED,
+    }
+)
 
 
 class DeliveryChannel(StrEnum):
@@ -139,3 +160,7 @@ MAX_CLOSED_DAYS = 366
 
 # 알림 매니저로 보는 직위 이름 (T4: 과정 담당자 중 이 직위만 매니저)
 MANAGER_POSITION_NAME = "운영 매니저"
+
+# 출결 알림 종류 (휴가 알림 빼고, 미리보기·시험 발송의 출결 묶음. 휴가 묶음은 VA-3b-2)
+ATTENDANCE_SLACK_KINDS = tuple(k for k in SlackAlertKind if k not in VACATION_SLACK_KINDS)
+ATTENDANCE_DM_KINDS = tuple(k for k in DmKind if k not in VACATION_DM_KINDS)

@@ -235,3 +235,4 @@
 | 231 | [휴가 신청 VA-1: 테이블·권한·단위기간·휴가 수 계산](231_vacation_va1_model.md) | 완료 (#388) |
 | 232 | [휴가 신청 VA-2: 하루 단위 저장과 수강생 신청·취소·PDF API](232_vacation_va2_student_api.md) | 완료 (#389) |
 | 233 | [휴가 신청 VA-3a: 운영진 승인·반려·취소·HRD 처리 완료 API](233_vacation_va3a_admin_api.md) | 완료 (#390) |
+| 234 | [휴가 신청 VA-3b-1: 휴가 알림 발송 큐·문구·스위치 종류](234_vacation_va3b1_notices.md) | 완료 (#391) |

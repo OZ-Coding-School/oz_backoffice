@@ -92,8 +92,8 @@ async def test_settings_accept_every_kind() -> None:
         dm_kinds_off=[k.value for k in DmKind],
         slack_alert_kinds_off=[k.value for k in SlackAlertKind],
     )
-    assert len(row.dm_kinds_off) == 11  # 경고 확정·외출 예정(T88)·미퇴실(T89) 포함
-    assert len(row.slack_alert_kinds_off) == 6  # 종료 요약·미퇴실 공유 포함 (T89)
+    assert len(row.dm_kinds_off) == 15  # 경고 확정·외출 예정(T88)·미퇴실(T89)·휴가 4종 포함
+    assert len(row.slack_alert_kinds_off) == 8  # 종료 요약·미퇴실 공유(T89)·휴가 2종 포함
 
 
 async def test_bootcamp_attendance_channel_column() -> None:

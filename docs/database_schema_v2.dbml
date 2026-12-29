@@ -1049,8 +1049,8 @@ Table attendance_settings {
   cohort_id uuid [not null, unique, ref: - cohorts.id]
   slack_alerts_enabled bool [not null, default: false, note: "과정 Slack 알림 채널로 운영진 알림 (T58 ⑨)"]
   student_dm_enabled bool [not null, default: false, note: "수강생 Discord DM (고정 문구, T58 ⑧⑨·T62 ⑥)"]
-  slack_alert_kinds_off "varchar(30)[]" [not null, default: '{}', note: "끈 Slack 알림 종류 (T87·T89 ①, 종료 요약·미퇴실 공유 포함). 전체 스위치가 켜져 있어도 이 종류는 보내지 않는다"]
-  dm_kinds_off "varchar(30)[]" [not null, default: '{}', note: "끈 수강생 DM 종류 (T87·T88 ⑤·T89 ①)"]
+  slack_alert_kinds_off "varchar(30)[]" [not null, default: '{}', note: "끈 Slack 알림 종류 (T87·T89 ①·V15, 종료 요약·미퇴실 공유·휴가 신청·휴가 취소 포함). 전체 스위치가 켜져 있어도 이 종류는 보내지 않는다"]
+  dm_kinds_off "varchar(30)[]" [not null, default: '{}', note: "끈 수강생 DM 종류 (T87·T88 ⑤·T89 ①·V15 휴가 4종)"]
   zep_log_channel_id varchar(32) [null, note: "ZEP 로그 Slack 채널 (여러 기수가 같은 채널 가능, 수신 때 찾는 인덱스)"]
   class_days "smallint[]" [not null, default: '{1,2,3,4,5}', note: "수업 요일 (ISO 1~7)"]
   entry_minute smallint [not null, default: 600, note: "일정 시작 10:00 (T37·T45)"]
@@ -1074,8 +1074,8 @@ Table attendance_settings {
     `break_limit_minutes BETWEEN 10 AND 30` [name: "check_attendance_break_limit"]
     `cardinality(closed_days) <= 366` [name: "check_attendance_closed_days"]
     `revision >= 0 AND delivery_revision >= 0` [name: "check_attendance_revisions"]
-    `slack_alert_kinds_off <@ ARRAY['BREAK_OVER_LIMIT','DAILY_BREAK_OVER','NON_PARTICIPATION','ABSENCE_TARGET','END_SUMMARY','NO_CHECKOUT_SHARE']::varchar(30)[]` [name: "check_attendance_settings_alert_kinds"]
-    `dm_kinds_off <@ ARRAY['QR_MISSING','ZEP_ABSENT','CAMERA_OFF','BREAK_OVER_LIMIT','DAILY_BREAK_OVER','BREAK_REMAINING','BREAK_OVERUSE','ABSENCE_TARGET','WARNING_CONFIRMED','OUTING_TARGET','NO_CHECKOUT']::varchar(30)[]` [name: "check_attendance_settings_dm_kinds"]
+    `slack_alert_kinds_off <@ ARRAY['BREAK_OVER_LIMIT','DAILY_BREAK_OVER','NON_PARTICIPATION','ABSENCE_TARGET','END_SUMMARY','NO_CHECKOUT_SHARE','VACATION_REQUESTED','VACATION_CANCELED']::varchar(30)[]` [name: "check_attendance_settings_alert_kinds"]
+    `dm_kinds_off <@ ARRAY['QR_MISSING','ZEP_ABSENT','CAMERA_OFF','BREAK_OVER_LIMIT','DAILY_BREAK_OVER','BREAK_REMAINING','BREAK_OVERUSE','ABSENCE_TARGET','WARNING_CONFIRMED','OUTING_TARGET','NO_CHECKOUT','VACATION_APPROVED','VACATION_REJECTED','VACATION_STAFF_CANCELED','VACATION_REFUNDED']::varchar(30)[]` [name: "check_attendance_settings_dm_kinds"]
   }
 }
 
@@ -1307,11 +1307,12 @@ Table vacation_days {
 Table attendance_deliveries {
   note: "발송 큐 겸 이력 (원본 outbox, T58). 즉시 알림은 히스토리마다 하나. PENDING → SENDING → SENT·FAILED·UNCERTAIN·CANCELLED, UNCERTAIN은 자동 재발송하지 않는다. 기수 종료 + 90일 뒤 정리 (T6)"
 
-  id varchar(64) [pk, note: "결정적 해시 (중복 발송 방지). 즉시 알림은 sha256('HISTORY_ALERT:' || history_id || ':SLACK'), 수강생 DM은 sha256('STUDENT_DM:' || 히스토리 id || ':DISCORD')(경고 부여 확정·외출 처리 예정은 뒤에 ':WARNING_CONFIRMED'·':OUTING_TARGET'), 입실 점검 DM은 sha256('STUDENT_DM:ENTRY:' || 종류 || ':' || 수강생 || ':' || 날짜 || ':DISCORD')(T94 ③), 기수 요약은 sha256('DAILY_SUMMARY:' || 종류 || ':' || 기수 || ':' || 날짜 || ':SLACK')"]
+  id varchar(64) [pk, note: "결정적 해시 (중복 발송 방지). 즉시 알림은 sha256('HISTORY_ALERT:' || history_id || ':SLACK'), 수강생 DM은 sha256('STUDENT_DM:' || 히스토리 id || ':DISCORD')(경고 부여 확정·외출 처리 예정은 뒤에 ':WARNING_CONFIRMED'·':OUTING_TARGET'), 입실 점검 DM은 sha256('STUDENT_DM:ENTRY:' || 종류 || ':' || 수강생 || ':' || 날짜 || ':DISCORD')(T94 ③), 기수 요약은 sha256('DAILY_SUMMARY:' || 종류 || ':' || 기수 || ':' || 날짜 || ':SLACK'), 휴가 알림은 sha256(발송 종류 || ':' || 휴가 신청 또는 취소 묶음 || ':' || 알림 종류 || ':' || 'SLACK' 또는 'DISCORD')(V15)"]
   cohort_id uuid [not null, ref: > cohorts.id]
   kind DeliveryKind [not null]
   history_id uuid [null, ref: > attendance_histories.id, note: "즉시 알림·수강생 DM의 히스토리 (ON DELETE CASCADE). 입실 점검 DM은 NULL이고 message에 day·at"]
-  student_id uuid [null, ref: > students.id, note: "수강생 DM을 받는 수강생 (STUDENT_DM이면 필수, ON DELETE CASCADE, T62)"]
+  student_id uuid [null, ref: > students.id, note: "수강생 DM을 받는 수강생 (STUDENT_DM·VACATION_DM이면 필수, ON DELETE CASCADE, T62·V15)"]
+  vacation_request_id uuid [null, ref: > vacation_requests.id, note: "휴가 알림의 휴가 신청 (VACATION_ALERT·VACATION_DM이면 필수, ON DELETE CASCADE, V15). message에 notice와 draft(Slack)·content(DM), 새 신청 Slack은 values·outcome·edit"]
   channel DeliveryChannel [not null]
   delivery_revision int [not null, note: "만들 때의 발송 조건 버전"]
   message jsonb [not null]
@@ -1342,12 +1343,14 @@ Table attendance_deliveries {
     (cohort_id, status, created_at)
     history_id
     (student_id, created_at)
+    vacation_request_id
     update_due_at
   }
   checks {
-    `kind IN ('HISTORY_ALERT', 'STUDENT_DM', 'DAILY_SUMMARY')` [name: "check_attendance_delivery_kind"]
+    `kind IN ('HISTORY_ALERT', 'STUDENT_DM', 'DAILY_SUMMARY', 'VACATION_ALERT', 'VACATION_DM')` [name: "check_attendance_delivery_kind"]
     `kind <> 'DAILY_SUMMARY' OR (channel = 'SLACK' AND history_id IS NULL)` [name: "check_attendance_delivery_summary"]
-    `(kind = 'STUDENT_DM') = (student_id IS NOT NULL) AND (kind <> 'STUDENT_DM' OR channel = 'DISCORD')` [name: "check_attendance_delivery_student"]
+    `(kind IN ('STUDENT_DM', 'VACATION_DM')) = (student_id IS NOT NULL) AND (kind NOT IN ('STUDENT_DM', 'VACATION_DM') OR channel = 'DISCORD')` [name: "check_attendance_delivery_student"]
+    `(kind IN ('VACATION_ALERT', 'VACATION_DM')) = (vacation_request_id IS NOT NULL) AND (kind <> 'VACATION_ALERT' OR channel = 'SLACK') AND (kind NOT IN ('VACATION_ALERT', 'VACATION_DM') OR history_id IS NULL)` [name: "check_attendance_delivery_vacation"]
     `kind <> 'HISTORY_ALERT' OR history_id IS NOT NULL` [name: "check_attendance_delivery_history"]
     `update_attempts >= 0` [name: "check_attendance_delivery_update"]
     `review_decision IS NULL OR review_decision IN ('DELIVERED', 'NOT_DELIVERED')` [name: "check_attendance_delivery_review"]
@@ -1658,6 +1661,8 @@ Enum DeliveryKind {
   HISTORY_ALERT [note: "히스토리 Slack 즉시 알림 (대상 유형·문구는 R-3, T84 ③)"]
   STUDENT_DM [note: "수강생 Discord DM (문구·보내기는 R-3, T84 ③)"]
   DAILY_SUMMARY [note: "기수 × 날짜 Slack 요약: 종료 요약·미퇴실 공유 (message.notice·day·until, 미퇴실 공유는 history_ids, R-4·T89)"]
+  VACATION_ALERT [note: "휴가 Slack 알림: 새 휴가 신청·수강생 휴가 취소 (V15)"]
+  VACATION_DM [note: "휴가 수강생 DM: 승인·반려·운영진 취소·반납 (V15)"]
 }
 
 Enum DeliveryChannel {

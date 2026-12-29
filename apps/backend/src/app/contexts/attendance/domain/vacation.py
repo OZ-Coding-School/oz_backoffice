@@ -477,6 +477,12 @@ def vacation_balance(
     )
 
 
+def available_now(*, window: VacationWindow, existing: Iterable[VacationRequest]) -> int:
+    """지금 쓸 수 있는 휴가 = 오늘까지 생긴 휴가 − 사용 중 − 반납 대기, 0 아래는 0 (알림, V15)."""
+    periods = unit_periods(window.opening, window.closing)
+    return max(0, earned_on(periods, window.today) - len(_charged(list(existing))))
+
+
 class VacationRequestRepository(Protocol):
     async def add(self, request: VacationRequest) -> None:
         """신청 묶음과 하루 휴가를 함께 저장한다."""
