@@ -10,14 +10,13 @@
 import uuid
 from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Protocol
 
-from app.contexts.attendance.application.vacations import (
-    VacationCohort,
-    VacationFiles,
-    VacationStudent,
-)
+from app.contexts.attendance.application.alert_sender import AlertKicker
+from app.contexts.attendance.application.vacation_notices import VacationNotifier, queue_notice
+from app.contexts.attendance.application.vacation_types import VacationCohort, VacationStudent
+from app.contexts.attendance.application.vacations import VacationFiles
 from app.contexts.attendance.domain.vacation import (
     VacationCancellation,
     VacationRequest,
@@ -105,7 +104,12 @@ class AdminVacationService:
         audit: AuditRecorder,
         clock: Clock,
         uow: UnitOfWork,
+        notifier: VacationNotifier | None = None,
+        kicker: AlertKicker | None = None,
     ) -> None:
+        """`notifier`가 있으면 처리 알림(Slack 결과 줄·수강생 DM)을 큐에 넣는다 (VA-3b, V15)."""
+        self._notifier = notifier
+        self._kicker = kicker
         self._directory = directory
         self._requests = requests
         self._files = files
@@ -161,6 +165,7 @@ class AdminVacationService:
             request.approve(by=actor_id, now=now)
             await self._requests.save_decision(request)
             await self._record(actor_id, "attendance.vacation.approve", request, before)
+            await self._decided(request, now)
         return await self.get(cohort_id, request_id)
 
     async def reject(
@@ -178,6 +183,7 @@ class AdminVacationService:
             request.reject(by=actor_id, now=now, reason=reason)
             await self._requests.save_decision(request)
             await self._record(actor_id, "attendance.vacation.reject", request, before)
+            await self._decided(request, now)
         return await self.get(cohort_id, request_id)
 
     async def cancel(
@@ -193,6 +199,7 @@ class AdminVacationService:
         async with self._uow:
             request = await self._of_cohort(cohort_id, request_id, lock=True)
             before = snapshot(request)
+            was_pending = request.status is VacationStatus.PENDING
             cancellation = request.cancel_days(
                 days,
                 by=actor_id,
@@ -203,6 +210,15 @@ class AdminVacationService:
             )
             await self._requests.save_cancellation(request, cancellation)
             await self._record(actor_id, "attendance.vacation.cancel", request, before)
+            if (notifier := self._notifier) is not None:
+                await queue_notice(
+                    self._uow,
+                    self._kicker,
+                    lambda: notifier.canceled(
+                        request, cancellation, was_pending=was_pending, by_staff=True, now=now
+                    ),
+                    request_id=request.id,
+                )
         return await self.get(cohort_id, request_id)
 
     async def mark_hrd_processed(
@@ -234,7 +250,23 @@ class AdminVacationService:
             await self._record(
                 actor_id, "attendance.vacation.cancellation_hrd_process", request, before
             )
+            if (notifier := self._notifier) is not None:
+                await queue_notice(
+                    self._uow,
+                    self._kicker,
+                    lambda: notifier.refunded(request, cancellation, now),
+                    request_id=request.id,
+                )
         return await self.get(cohort_id, request_id)
+
+    async def _decided(self, request: VacationRequest, now: datetime) -> None:
+        if (notifier := self._notifier) is not None:
+            await queue_notice(
+                self._uow,
+                self._kicker,
+                lambda: notifier.decided(request, now),
+                request_id=request.id,
+            )
 
     async def pdf_link(self, cohort_id: uuid.UUID, request_id: uuid.UUID) -> str:
         request = await self._of_cohort(cohort_id, request_id)

@@ -32,7 +32,7 @@ from app.contexts.attendance.application.settings_service import (
     AttendanceCohort,
     BootcampCohort,
 )
-from app.contexts.attendance.application.vacations import VacationCohort, VacationStudent
+from app.contexts.attendance.application.vacation_types import VacationCohort, VacationStudent
 from app.contexts.attendance.domain.enums import MANAGER_POSITION_NAME
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.identity.infrastructure.repositories import TortoiseUserRepository

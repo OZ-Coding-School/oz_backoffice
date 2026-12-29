@@ -33,6 +33,8 @@ SLACK_ALERT_LABELS: dict[str, str] = {
     SlackAlertKind.ABSENCE_TARGET: "결석 처리 대상",
     SlackAlertKind.END_SUMMARY: "종료 요약",
     SlackAlertKind.NO_CHECKOUT_SHARE: "미퇴실 공유",
+    SlackAlertKind.VACATION_REQUESTED: "휴가 신청",
+    SlackAlertKind.VACATION_CANCELED: "휴가 취소",
 }
 DM_LABELS: dict[str, str] = {
     DmKind.QR_MISSING: "QR 미스캔",
@@ -46,6 +48,10 @@ DM_LABELS: dict[str, str] = {
     DmKind.WARNING_CONFIRMED: "경고 부여 확정",
     DmKind.OUTING_TARGET: "외출 처리 예정",
     DmKind.NO_CHECKOUT: "미퇴실 자동 결석 안내",
+    DmKind.VACATION_APPROVED: "휴가 승인",
+    DmKind.VACATION_REJECTED: "휴가 반려",
+    DmKind.VACATION_STAFF_CANCELED: "운영진 휴가 취소",
+    DmKind.VACATION_REFUNDED: "휴가 취소 처리 완료",
 }
 
 # 히스토리 유형이 곧 종류인 것 (이름이 같다)

@@ -15,6 +15,9 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
+from app.contexts.attendance.application.alert_sender import AlertKicker
+from app.contexts.attendance.application.vacation_notices import VacationNotifier, queue_notice
+from app.contexts.attendance.application.vacation_types import VacationCohort, VacationStudent
 from app.contexts.attendance.domain.repositories import AttendanceSettingsRepository
 from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.contexts.attendance.domain.vacation import (
@@ -40,25 +43,6 @@ logger = logging.getLogger(__name__)
 SIGNATURE_MAX_BYTES = 500 * 1024  # 서명 이미지 상한 (V13)
 PDF_CONTENT_TYPE = "application/pdf"
 PNG_CONTENT_TYPE = "image/png"
-
-
-@dataclass(frozen=True, slots=True)
-class VacationStudent:
-    """그 기수 명단의 본인 수강 등록."""
-
-    student_id: uuid.UUID
-    name: str
-    birth_date: date | None
-    enrolled: bool  # 수강 중
-
-
-@dataclass(frozen=True, slots=True)
-class VacationCohort:
-    cohort_id: uuid.UUID
-    opening: date  # 기수 개강일
-    closing: date  # 기수 종료일
-    course_name: str  # PDF 훈련과정: HRD 과정 이름, 없으면 과정 이름 (V2)
-    cohort_number: int  # PDF 차수: HRD 회차, 없으면 기수
 
 
 class VacationDirectory(Protocol):
@@ -109,7 +93,12 @@ class StudentVacationService:
         check_signature: Callable[[bytes], bool],
         clock: Clock,
         uow: UnitOfWork,
+        notifier: VacationNotifier | None = None,
+        kicker: AlertKicker | None = None,
     ) -> None:
+        """`notifier`가 있으면 새 신청·취소 알림을 큐에 넣는다 (VA-3b, V15)."""
+        self._notifier = notifier
+        self._kicker = kicker
         self._directory = directory
         self._requests = requests
         self._settings = settings
@@ -230,6 +219,13 @@ class StudentVacationService:
                 await self._requests.lock_student(student.student_id)
                 check(await self._requests.of_student(student.student_id))
                 await self._requests.add(request)
+                if (notifier := self._notifier) is not None:
+                    await queue_notice(
+                        self._uow,
+                        self._kicker,
+                        lambda: notifier.requested(request, now),
+                        request_id=request.id,
+                    )
         except BaseException:
             await self._discard(request)
             raise
@@ -274,8 +270,19 @@ class StudentVacationService:
             request = await self._requests.get(request_id, lock=True)
             if request is None:
                 raise NotFoundError("휴가 신청을 찾을 수 없습니다.", code="vacation_not_found")
+            was_pending = request.status is VacationStatus.PENDING
             cancellation = request.cancel_days(days, by=user_id, now=now, today=business_date(now))
             await self._requests.save_cancellation(request, cancellation)
+            if (notifier := self._notifier) is not None:
+                canceled = request
+                await queue_notice(
+                    self._uow,
+                    self._kicker,
+                    lambda: notifier.canceled(
+                        canceled, cancellation, was_pending=was_pending, by_staff=False, now=now
+                    ),
+                    request_id=request.id,
+                )
         return request
 
     async def pdf_link(self, user_id: uuid.UUID, request_id: uuid.UUID) -> str:

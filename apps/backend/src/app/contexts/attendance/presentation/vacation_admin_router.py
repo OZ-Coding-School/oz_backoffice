@@ -20,11 +20,13 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from app.contexts.access.presentation.dependencies import require_permission
+from app.contexts.attendance.application.alert_sender import AlertKicker
 from app.contexts.attendance.application.vacation_admin import (
     AdminVacationDirectory,
     AdminVacationService,
     AdminVacationView,
 )
+from app.contexts.attendance.application.vacation_notices import VacationNotifier
 from app.contexts.attendance.domain.vacation import (
     CANCEL_REASON_MAX_LENGTH,
     REJECT_REASON_MAX_LENGTH,
@@ -34,6 +36,8 @@ from app.contexts.attendance.infrastructure.vacations import TortoiseVacationReq
 from app.contexts.attendance.presentation.vacation_router import (
     PdfLinkResponse,
     VacationDayResponse,
+    get_alert_kicker,
+    get_vacation_notifier,
 )
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.identity.domain.entities import User
@@ -56,8 +60,12 @@ def get_admin_vacation_service(
     request: Request,
     clock: Annotated[Clock, Depends(get_clock)],
     storage: Annotated[S3Storage, Depends(get_file_storage)],
+    notifier: Annotated[VacationNotifier, Depends(get_vacation_notifier)],
+    kicker: Annotated[AlertKicker | None, Depends(get_alert_kicker)],
 ) -> AdminVacationService:
     return AdminVacationService(
+        notifier=notifier,
+        kicker=kicker,
         directory=cast("AdminVacationDirectory", request.app.state.attendance_cohorts),
         requests=TortoiseVacationRequestRepository(),
         files=storage,

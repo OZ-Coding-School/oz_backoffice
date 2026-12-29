@@ -28,6 +28,10 @@ class AttendanceDeliveryModel(models.Model):
     student: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
         "models.StudentModel", related_name=False, null=True, on_delete=fields.CASCADE
     )
+    # 휴가 신청 알림의 신청 묶음 (VA-3b, V15)
+    vacation_request: fields.ForeignKeyNullableRelation[Any] = fields.ForeignKeyField(
+        "models.VacationRequestModel", related_name=False, null=True, on_delete=fields.CASCADE
+    )
     channel = fields.CharEnumField(DeliveryChannel, max_length=10)
     delivery_revision = fields.IntField()
     message = fields.JSONField[dict[str, Any]]()
@@ -64,4 +68,5 @@ class AttendanceDeliveryModel(models.Model):
             ("history",),
             ("student", "created_at"),
             ("update_due_at",),
+            ("vacation_request",),
         )

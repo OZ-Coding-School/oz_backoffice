@@ -6,7 +6,12 @@ from datetime import date
 import pytest
 
 from app.contexts.attendance.domain.alerts import WARNING_ACTIONS
-from app.contexts.attendance.domain.enums import DmKind, SlackAlertKind
+from app.contexts.attendance.domain.enums import (
+    ATTENDANCE_DM_KINDS,
+    ATTENDANCE_SLACK_KINDS,
+    DmKind,
+    SlackAlertKind,
+)
 from app.contexts.attendance.domain.notice_samples import (
     TEST_ACTION_PREFIX,
     as_test,
@@ -34,7 +39,7 @@ def test_live_status_url() -> None:
     assert f"http://front/admin/attendance/status?cohort={COHORT}" == LINK
 
 
-@pytest.mark.parametrize("kind", list(DmKind))
+@pytest.mark.parametrize("kind", ATTENDANCE_DM_KINDS)
 def test_every_dm_kind_renders_with_sample_name(kind: DmKind) -> None:
     content = sample_dm(kind, SETTINGS, DAY)
     assert content.startswith("## [오즈코딩스쿨 2026.12.23(수)")
@@ -57,7 +62,7 @@ def test_dm_values_follow_settings() -> None:
     assert (qr.entry_deadline - qr.at).seconds == 300
 
 
-@pytest.mark.parametrize("kind", list(SlackAlertKind))
+@pytest.mark.parametrize("kind", ATTENDANCE_SLACK_KINDS)
 def test_every_slack_kind_renders_with_tags_and_link(kind: SlackAlertKind) -> None:
     blocks = slack(kind)
     assert "<@U1>" in blocks

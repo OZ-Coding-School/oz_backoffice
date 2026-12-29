@@ -28,6 +28,7 @@ from app.contexts.attendance.application.daily_summary import EndSummarySchedule
 from app.contexts.attendance.application.dm_sender import StudentDmSender
 from app.contexts.attendance.application.entry_check import EntryCheckService
 from app.contexts.attendance.application.hrd_sync import HrdAttendanceSyncService, HrdSyncResult
+from app.contexts.attendance.application.vacation_notices import VacationNoticeSender
 from app.contexts.attendance.application.warning_decision import WarningDecisionService
 from app.contexts.attendance.domain.messaging import DiscordDirectory, SlackPoster
 from app.contexts.attendance.infrastructure.deliveries import TortoiseDeliveryStore
@@ -45,6 +46,7 @@ from app.contexts.attendance.infrastructure.repositories import (
     TortoiseWarningStore,
     TortoiseZepRecordStore,
 )
+from app.contexts.attendance.infrastructure.vacation_notices import TortoiseVacationNoticeStore
 from app.contexts.attendance.infrastructure.zep_state import RedisZepCoordinator
 from app.contexts.audit.application.recorder import AuditRecorder
 from app.contexts.audit.infrastructure.repositories import TortoiseAuditLogRepository
@@ -268,11 +270,37 @@ async def _send_student_dms(http: httpx.AsyncClient) -> None:
         logger.info("출결 수강생 DM: 큐 %d, 결과 %s", summary.enqueued, summary.results)
 
 
+async def _send_vacation_notices(http: httpx.AsyncClient) -> None:
+    """휴가 신청 알림 (VA-3b, V15). Slack이 없으면 Slack 알림은 두고 DM만 보낸다."""
+    dm_ready, discord = _discord(http)
+    clock = SystemClock()
+    sender = VacationNoticeSender(
+        store=TortoiseVacationNoticeStore(),
+        settings=TortoiseAttendanceSettingsRepository(),
+        directory=AttendanceCohortsComposer(
+            AuditRecorder(TortoiseAuditLogRepository(), clock), clock
+        ),
+        poster=_slack_poster(http),
+        dm_ready=dm_ready,
+        discord=discord,
+        clock=clock,
+    )
+    summary = await sender.run()
+    if summary.results or summary.updated or summary.update_failed:
+        logger.info(
+            "휴가 알림: 결과 %s, 고침 %d, 고치기 실패 %d",
+            summary.results,
+            summary.updated,
+            summary.update_failed,
+        )
+
+
 @broker.task(task_name="attendance.deliveries.send", schedule=[EVERY_MINUTE])
 @with_activity("알림·DM 보내기 · 출결")
 async def send_attendance_deliveries() -> None:
     async with httpx.AsyncClient() as http:
         await _send_student_dms(http)
+        await _send_vacation_notices(http)
         poster = _slack_poster(http)
         if poster is None:
             return

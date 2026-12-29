@@ -20,7 +20,14 @@ from app.contexts.attendance.application.settings_service import (
     AttendanceCohort,
 )
 from app.contexts.attendance.domain.alerts import alert_tags
-from app.contexts.attendance.domain.enums import DmKind, SlackAlertKind
+from app.contexts.attendance.domain.enums import (
+    ATTENDANCE_DM_KINDS,
+    ATTENDANCE_SLACK_KINDS,
+    VACATION_DM_KINDS,
+    VACATION_SLACK_KINDS,
+    DmKind,
+    SlackAlertKind,
+)
 from app.contexts.attendance.domain.messaging import MessagingError, SlackPoster
 from app.contexts.attendance.domain.notice_samples import (
     TEST_PREFIX,
@@ -35,6 +42,14 @@ from app.contexts.attendance.domain.settings import AttendanceSettings
 from app.core.clock import Clock
 from app.shared.errors import BusinessRuleViolation, NotFoundError, ServiceUnavailableError
 from app.shared.time import business_date
+
+
+def _attendance_kind(kind: SlackAlertKind | DmKind) -> None:
+    """휴가 알림의 미리보기·시험 발송은 VA-3b-2에서 연다."""
+    if kind in VACATION_SLACK_KINDS or kind in VACATION_DM_KINDS:
+        raise BusinessRuleViolation(
+            "휴가 알림은 아직 시험 발송할 수 없습니다.", code="attendance_notice_kind_unsupported"
+        )
 
 
 class NoticePreviewDirectory(Protocol):
@@ -113,7 +128,7 @@ class NoticePreviewService:
         link = live_status_url(self._frontend, cohort_id)
         label = cohort_label(cohort)
         slack = []
-        for kind in SlackAlertKind:
+        for kind in ATTENDANCE_SLACK_KINDS:
             message = sample_slack(
                 kind,
                 settings,
@@ -133,7 +148,7 @@ class NoticePreviewService:
             )
         dm = [
             DmPreview(kind=kind, label=DM_LABELS[kind], content=sample_dm(kind, settings, day))
-            for kind in DmKind
+            for kind in ATTENDANCE_DM_KINDS
         ]
         names = {
             m.slack_member_id: m.name
@@ -143,6 +158,7 @@ class NoticePreviewService:
         return NoticePreviews(slack=slack, dm=dm, mention_names=names)
 
     async def send_slack_test(self, cohort_id: uuid.UUID, kind: SlackAlertKind) -> SlackTestResult:
+        _attendance_kind(kind)
         cohort = await self._cohort(cohort_id)
         channel_id = cohort.slack_channel_id
         if not channel_id:
@@ -184,6 +200,7 @@ class NoticePreviewService:
     async def send_dm_test(
         self, cohort_id: uuid.UUID, kind: DmKind, *, actor_id: uuid.UUID
     ) -> DmTestResult:
+        _attendance_kind(kind)
         await self._cohort(cohort_id)
         staff = await self._directory.staff_member(actor_id)
         if staff is None or not staff.discord_user_id:

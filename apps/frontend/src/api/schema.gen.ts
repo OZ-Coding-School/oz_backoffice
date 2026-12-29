@@ -8492,7 +8492,7 @@ export interface components {
          * DeliveryKind
          * @enum {string}
          */
-        DeliveryKind: "HISTORY_ALERT" | "STUDENT_DM" | "DAILY_SUMMARY";
+        DeliveryKind: "HISTORY_ALERT" | "STUDENT_DM" | "DAILY_SUMMARY" | "VACATION_ALERT" | "VACATION_DM";
         /** DeliveryPageResponse */
         DeliveryPageResponse: {
             /** Items */
@@ -10600,7 +10600,7 @@ export interface components {
          * @description 수강생 Discord DM 종류 (재설계 문서 7·8·15~18·21번, T87 ①·T88 ⑤·T89 ①). 기수별로 끈다.
          * @enum {string}
          */
-        DmKind: "QR_MISSING" | "ZEP_ABSENT" | "CAMERA_OFF" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "BREAK_REMAINING" | "BREAK_OVERUSE" | "ABSENCE_TARGET" | "WARNING_CONFIRMED" | "OUTING_TARGET" | "NO_CHECKOUT";
+        DmKind: "QR_MISSING" | "ZEP_ABSENT" | "CAMERA_OFF" | "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "BREAK_REMAINING" | "BREAK_OVERUSE" | "ABSENCE_TARGET" | "WARNING_CONFIRMED" | "OUTING_TARGET" | "NO_CHECKOUT" | "VACATION_APPROVED" | "VACATION_REJECTED" | "VACATION_STAFF_CANCELED" | "VACATION_REFUNDED";
         /** DmNoticePreviewResponse */
         DmNoticePreviewResponse: {
             kind: components["schemas"]["DmKind"];
@@ -14196,7 +14196,7 @@ export interface components {
          * @description 운영진 Slack 알림 종류 (재설계 문서 15~19·21번, T87 ①·T89 ①). 기수 설정에서 끈다.
          * @enum {string}
          */
-        SlackAlertKind: "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "NON_PARTICIPATION" | "ABSENCE_TARGET" | "END_SUMMARY" | "NO_CHECKOUT_SHARE";
+        SlackAlertKind: "BREAK_OVER_LIMIT" | "DAILY_BREAK_OVER" | "NON_PARTICIPATION" | "ABSENCE_TARGET" | "END_SUMMARY" | "NO_CHECKOUT_SHARE" | "VACATION_REQUESTED" | "VACATION_CANCELED";
         /** SlackContentResponse */
         SlackContentResponse: {
             /**
