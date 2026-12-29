@@ -1,7 +1,7 @@
 # 238. 휴가 신청 VA-3c-2 백엔드: 승인된 휴가 날 자동 감시 제외·휴가 표시 API
 
 - 상태: PR 진행 중
-- 관련 PR: (작성 중)
+- 관련 PR: #396
 - 결정: [V18](../../decisions.md)
 - 이전 기록: [237 VA-3c-1 승인된 휴가 날 출결 알림 끄기](237_vacation_va3c1_alert_suppression.md)
 
