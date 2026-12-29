@@ -1,7 +1,7 @@
 # 237. 휴가 신청 VA-3c-1: 승인된 휴가 날 출결 알림 끄기
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호)
+- 관련 PR: #395
 - 결정: [V17](../../decisions.md)
 - 이전 기록: [233 VA-3a 운영진 처리 API](233_vacation_va3a_admin_api.md), [234 VA-3b-1 휴가 알림](234_vacation_va3b1_notices.md)
 
