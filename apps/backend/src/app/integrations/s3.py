@@ -3,6 +3,7 @@
 - 비공개 버킷 1개를 prefix(`contracts/`, `profiles/` …)로 나눠 쓴다. DB에는 객체 키만 저장한다.
 - 업로드: 서버가 presigned POST(크기 상한·Content-Type 조건)를 발급 → 브라우저가 S3로 직접 올림
   → 서버가 `head`로 크기·타입을 확인하고 확정한다.
+- 서버가 만든 파일(휴가신청서 PDF·서명 이미지, V3)은 `put`으로 서버가 직접 올린다.
 - 다운로드: presigned GET URL만 제공한다.
 - 서버가 S3를 호출할 때는 `endpoint_url`, 브라우저에 줄 URL은 `public_endpoint_url`로 서명한다.
   서명에 Host가 들어가므로 두 주소가 다르면(로컬 compose: `s3:4566` / `localhost:4566`)
@@ -151,6 +152,16 @@ class S3Storage:
                 return None
             raise StorageError("파일 저장소에 연결할 수 없습니다.") from exc
         except BotoCoreError as exc:
+            raise StorageError("파일 저장소에 연결할 수 없습니다.") from exc
+
+    async def put(self, key: str, body: bytes, *, content_type: str) -> None:
+        """서버가 만든 작은 파일을 올린다 (휴가신청서 PDF·서명 이미지)."""
+        try:
+            async with self._client() as client:
+                await client.put_object(
+                    Bucket=self.bucket, Key=key, Body=body, ContentType=content_type
+                )
+        except (ClientError, BotoCoreError) as exc:
             raise StorageError("파일 저장소에 연결할 수 없습니다.") from exc
 
     async def delete(self, key: str) -> None:

@@ -149,6 +149,16 @@ async def test_read_prefix(storage: S3Storage, raw_s3: "S3Client") -> None:
     assert await storage.read_prefix(key, 1024) == PDF  # 객체보다 길면 전체
 
 
+async def test_put(storage: S3Storage) -> None:
+    key = _key()
+    await storage.put(key, PDF, content_type="application/pdf")
+
+    info = await storage.head(key)
+    assert info is not None
+    assert (info.size, info.content_type) == (len(PDF), "application/pdf")
+    assert await storage.read_prefix(key, len(PDF)) == PDF
+
+
 async def test_head_missing_and_delete(storage: S3Storage, raw_s3: "S3Client") -> None:
     key = _key()
     assert await storage.head(key) is None

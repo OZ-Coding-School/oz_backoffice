@@ -261,6 +261,9 @@ class FakeFileStorage:
     def upload(self, key: str, body: bytes, content_type: str = "application/pdf") -> None:
         self.objects[key] = (body, content_type)
 
+    async def put(self, key: str, body: bytes, *, content_type: str) -> None:
+        self.objects[key] = (body, content_type)
+
     async def presign_post(
         self, key: str, *, content_type: str, max_bytes: int, now: datetime
     ) -> PresignedPost:
