@@ -15,7 +15,8 @@ export const DELIVERY_STATUS: Record<DeliveryStatus, { label: string; variant: V
   CANCELLED: { label: "취소됨", variant: "secondary" },
 };
 
-/** 알림 종류 배지 색: 휴식 초과는 빨강, 입실 점검·불참 발생은 주황, 결석·외출 처리는 보라, 안내·요약은 파랑 */
+/** 알림 종류 배지 색: 휴식 초과는 빨강, 입실 점검·불참 발생은 주황, 결석·외출 처리는 보라, 안내·요약은 파랑.
+ * 휴가(V16): 신청·승인은 보라, 취소·반려는 빨강, 취소 처리 완료는 파랑 */
 const NOTICE_VARIANT: Record<string, Variant> = {
   BREAK_OVER_LIMIT: "destructive",
   DAILY_BREAK_OVER: "destructive",
@@ -31,10 +32,21 @@ const NOTICE_VARIANT: Record<string, Variant> = {
   BREAK_REMAINING: "info",
   NO_CHECKOUT_SHARE: "secondary",
   NO_CHECKOUT: "secondary",
+  VACATION_REQUESTED: "violet",
+  VACATION_APPROVED: "violet",
+  VACATION_CANCELED: "destructive",
+  VACATION_REJECTED: "destructive",
+  VACATION_STAFF_CANCELED: "destructive",
+  VACATION_REFUNDED: "info",
 };
 
-export function noticeBadge(d: Pick<Delivery, "kind" | "notice">): { label: string; variant: Variant } {
-  const dm = d.kind === "STUDENT_DM";
+/** 수강생 DM 발송 (출결 DM·휴가 DM) */
+export function isDmDelivery(d: Pick<Delivery, "channel">): boolean {
+  return d.channel === "DISCORD";
+}
+
+export function noticeBadge(d: Pick<Delivery, "channel" | "notice">): { label: string; variant: Variant } {
+  const dm = isDmDelivery(d);
   if (!d.notice) return { label: dm ? "수강생 DM" : "Slack 알림", variant: "secondary" };
   const label = (dm ? DM_NOTICE : SLACK_NOTICE)[d.notice] ?? d.notice;
   return { label, variant: NOTICE_VARIANT[d.notice] ?? "secondary" };

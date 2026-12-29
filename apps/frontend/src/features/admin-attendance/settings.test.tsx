@@ -88,9 +88,29 @@ const PREVIEWS: NoticePreviews = {
         },
       ],
     },
+    {
+      kind: "VACATION_REQUESTED",
+      label: "휴가 신청",
+      text: "휴가 신청 | 프로덕트 디자인 8기 김오즈",
+      color: "#E8912D",
+      blocks: [
+        {
+          type: "section",
+          text: {
+            type: "mrkdwn",
+            text: "🌴 *휴가 신청*  <@U2>\n*프로덕트 디자인 8기 김오즈*\n• 휴가 신청일: 1/5(화) ~ 1/6(수) · 2일",
+          },
+        },
+      ],
+    },
   ],
   dm: [
     { kind: "BREAK_REMAINING", label: "잔여 휴식 안내", content: "## [오즈코딩스쿨 잔여 휴식시간 안내]\n\n김오즈 님," },
+    {
+      kind: "VACATION_APPROVED",
+      label: "휴가 승인",
+      content: "## [오즈코딩스쿨 휴가 승인 안내]\n김오즈 님, 휴가 신청이 승인되었습니다.",
+    },
   ],
   mention_names: { U2: "박매니저" },
 };
@@ -203,7 +223,7 @@ function mockApi(opts: { settings?: AttendanceSettings; access?: StaffAccess; pu
         slack_alerts_enabled: true,
         student_dm_enabled: true,
         slack_alert_kinds_off: ["END_SUMMARY"],
-        dm_kinds_off: ["BREAK_REMAINING"],
+        dm_kinds_off: ["BREAK_REMAINING", "VACATION_REJECTED"],
         class_days: [1, 2, 3, 4, 5, 6],
         entry_time: "09:00",
         exit_time: "18:00",
@@ -338,7 +358,7 @@ describe("출결 > 출결 설정 (FA-1)", () => {
     renderRoute("/admin/attendance/settings?cohort=c8");
 
     const [slackMore, dmMore] = await screen.findAllByRole("button", { name: /세부 알림 설정/ }, { timeout: 5000 });
-    expect(slackMore).toHaveTextContent("6종 모두 켬");
+    expect(slackMore).toHaveTextContent("8종 모두 켬");
     await user.click(dmMore!);
     expect(screen.getByRole("list", { name: "수강생 Discord DM 입실 점검" })).toHaveTextContent(
       "10:05 · 입실 QR이 없을 때",
@@ -346,12 +366,18 @@ describe("출결 > 출결 설정 (FA-1)", () => {
     // DM 전체 스위치가 꺼져 있으면 안내한다
     expect(screen.getByText("전체 스위치가 꺼져 있어 아래 종류도 보내지 않아요.")).toBeInTheDocument();
     await user.click(screen.getByRole("switch", { name: "잔여 휴식 안내" }));
-    expect(dmMore).toHaveTextContent("11종 중 10종 켬 · 잔여 휴식 안내 꺼짐");
+    expect(dmMore).toHaveTextContent("15종 중 14종 켬 · 잔여 휴식 안내 꺼짐");
+    // 휴가 묶음 (V16)
+    expect(screen.getByRole("list", { name: "수강생 Discord DM 휴가" })).toHaveTextContent(
+      "운영진이 휴가를 직접 취소할 때 · 취소 사유",
+    );
+    await user.click(screen.getByRole("switch", { name: "휴가 반려" }));
+    expect(dmMore).toHaveTextContent("15종 중 13종 켬 · 잔여 휴식 안내, 휴가 반려 꺼짐");
 
     await user.click(screen.getByRole("button", { name: "저장" }));
     await waitFor(() => expect(calls.some((c) => c.path === "settings")).toBe(true));
     expect(calls.find((c) => c.path === "settings")?.body).toMatchObject({
-      dm_kinds_off: ["BREAK_REMAINING"],
+      dm_kinds_off: ["BREAK_REMAINING", "VACATION_REJECTED"],
       slack_alert_kinds_off: [],
     });
   });
@@ -382,6 +408,31 @@ describe("출결 > 출결 설정 (FA-1)", () => {
     expect(calls.find((c) => c.path === "test-dm")?.body).toEqual({ kind: "BREAK_REMAINING" });
   });
 
+  it("휴가 묶음도 미리보기와 시험 발송이 된다", async () => {
+    const calls = mockApi();
+    const user = userEvent.setup();
+    renderRoute("/admin/attendance/settings?cohort=c8");
+
+    const [slackMore, dmMore] = await screen.findAllByRole("button", { name: /세부 알림 설정/ }, { timeout: 5000 });
+    await user.click(slackMore!);
+    expect(screen.getByRole("list", { name: "Slack 운영진 알림 휴가" })).toHaveTextContent(
+      "조교 + 매니저 · 수강생이 휴가를 취소할 때 · HRD-Net 취소 안내",
+    );
+    await user.click(screen.getByRole("button", { name: "휴가 신청 미리보기 펼치기" }));
+    const slack = await screen.findByRole("article", { name: "Slack 메시지 미리보기" });
+    expect(within(slack).getByText("프로덕트 디자인 8기 김오즈")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "알림 채널로 시험 발송" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "slack-test")?.body).toEqual({ kind: "VACATION_REQUESTED" }),
+    );
+
+    await user.click(dmMore!);
+    await user.click(screen.getByRole("button", { name: "휴가 승인 미리보기 펼치기" }));
+    expect(await screen.findByRole("article", { name: "디스코드 메시지 미리보기" })).toHaveTextContent(
+      "휴가 신청이 승인되었습니다.",
+    );
+  });
+
   it("이전 기수에서 복사하면 폼에만 채우고 채널·휴강일은 그대로 둔다", async () => {
     const calls = mockApi();
     const user = userEvent.setup();
@@ -407,7 +458,7 @@ describe("출결 > 출결 설정 (FA-1)", () => {
       zep_log_channel_id: "CZEP",
       closed_days: ["2026-12-24"],
       slack_alert_kinds_off: ["END_SUMMARY"],
-      dm_kinds_off: ["BREAK_REMAINING"],
+      dm_kinds_off: ["BREAK_REMAINING", "VACATION_REJECTED"],
     });
   });
 

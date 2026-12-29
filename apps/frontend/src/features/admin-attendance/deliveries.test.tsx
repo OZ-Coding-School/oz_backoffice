@@ -8,7 +8,7 @@ import { apiUrl, errorBody } from "@/mocks/api";
 import { server } from "@/mocks/node";
 import { renderRoute } from "@/test/render";
 
-import { deliveryErrorText, peopleText, transitionText } from "./deliveries";
+import { deliveryErrorText, noticeBadge, peopleText, transitionText } from "./deliveries";
 import type { Delivery, DeliveryDetail } from "./delivery-api";
 
 const ADMIN = makeMe({ name: "김관리", account_type: "STAFF", is_super_admin: false });
@@ -96,10 +96,10 @@ function detail(d: Delivery, extra: Partial<DeliveryDetail> = {}): DeliveryDetai
   };
 }
 
-function mockApi({ access = MANAGER, items = [UNCERTAIN, SUMMARY], fail = false } = {}) {
+function mockApi({ access = MANAGER, items = [UNCERTAIN, SUMMARY], fail = false, opened = detail(UNCERTAIN) } = {}) {
   const queries: URLSearchParams[] = [];
   const reviews: unknown[] = [];
-  let current = detail(UNCERTAIN);
+  let current = opened;
   server.use(
     http.get(apiUrl("/api/v1/me/staff-access"), () => HttpResponse.json(access)),
     http.get(apiUrl("/api/v1/admin/cohorts/{cohort_id}/attendance/deliveries"), ({ request }) => {
@@ -147,6 +147,19 @@ describe("발송 이력 도우미", () => {
     expect(peopleText(["김민준", "이도윤", "강재우"])).toBe("김민준 외 2명");
     expect(peopleText([])).toBe("없음");
     expect(peopleText(null)).toBe("—");
+  });
+
+  it("휴가 알림 종류 이름 (V16): DM은 채널로 가린다", () => {
+    expect(noticeBadge({ channel: "SLACK", notice: "VACATION_REQUESTED" })).toEqual({
+      label: "휴가 신청",
+      variant: "violet",
+    });
+    expect(noticeBadge({ channel: "DISCORD", notice: "VACATION_STAFF_CANCELED" })).toEqual({
+      label: "운영진 휴가 취소",
+      variant: "destructive",
+    });
+    expect(noticeBadge({ channel: "DISCORD", notice: "VACATION_REFUNDED" }).label).toBe("휴가 취소 처리 완료");
+    expect(noticeBadge({ channel: "DISCORD", notice: "BREAK_OVER_LIMIT" }).label).toBe("1회 휴식 초과");
   });
 
   it("사유 코드를 설명으로 바꾼다", () => {
@@ -218,6 +231,47 @@ describe("출결 > 발송 이력 (FA-6)", () => {
     await waitFor(() => expect(reviews).toEqual([{ action: "DELIVERED" }]));
     expect(await within(panel).findByText("김관리 · 12/23 12:00")).toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: "다시 보내기" })).not.toBeInTheDocument();
+  });
+
+  it("휴가 DM (V16): 종류 이름·대상, 보낸 곳은 수강생 Discord DM", async () => {
+    const vacation = item(D1, {
+      kind: "VACATION_DM",
+      channel: "DISCORD",
+      notice: "VACATION_STAFF_CANCELED",
+      status: "FAILED",
+      error: "no_discord_id",
+      day: null,
+      people: ["이서연"],
+      preview: "이서연 님, 신청하셨던 휴가를 아래 사유로 운영진이 직접 취소했습니다.",
+      reviewable: true,
+      can_resend: true,
+    });
+    mockApi({
+      items: [vacation],
+      opened: detail(vacation, {
+        provider_channel_id: null,
+        slack: null,
+        dm_content: "## [오즈코딩스쿨 휴가 취소 안내]\n이서연 님, 신청하셨던 휴가를 운영진이 직접 취소했습니다.",
+        history: null,
+        transitions: [
+          { at: "2026-12-23T02:22:00Z", status: "PENDING", reason: null },
+          { at: "2026-12-23T02:22:01Z", status: "FAILED", reason: "no_discord_id" },
+        ],
+      }),
+    });
+    const user = userEvent.setup();
+    renderRoute("/admin/attendance/deliveries?cohort=c8&tab=dm");
+
+    const [row] = (await screen.findAllByRole("row")).slice(1);
+    expect(row).toHaveTextContent("운영진 휴가 취소");
+    expect(row).toHaveTextContent("이서연");
+    await user.click(screen.getByRole("button", { name: /운영진 휴가 취소 12월 23일 11:22 발송 열기/ }));
+    const panel = await screen.findByRole("dialog");
+    expect(await within(panel).findByText("수강생 Discord DM")).toBeInTheDocument();
+    expect(within(panel).getByText("대상")).toBeInTheDocument();
+    expect(within(panel).getByRole("article", { name: "DM 운영진 휴가 취소" })).toHaveTextContent(
+      "운영진이 직접 취소했습니다.",
+    );
   });
 
   it("관리 권한이 없으면 확인 처리 버튼 없이 닫기만", async () => {

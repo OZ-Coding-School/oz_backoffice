@@ -32,7 +32,7 @@ type Group<K> = { title: string; kinds: Kind<K>[] };
 
 const at = (t: string | undefined, rest: string) => (t ? `${t} · ${rest}` : rest);
 
-/** Slack 운영진 알림 종류 (T85·T89, 하루 순서로 묶음) */
+/** Slack 운영진 알림 종류 (T85·T89, 하루 순서로 묶음, 휴가는 V16) */
 const SLACK_GROUPS: Group<SlackAlertKind>[] = [
   {
     title: "휴식",
@@ -57,9 +57,24 @@ const SLACK_GROUPS: Group<SlackAlertKind>[] = [
       { kind: "NO_CHECKOUT_SHARE", label: "전날 미퇴실 공유", note: () => "다음 감시일 09:00" },
     ],
   },
+  {
+    title: "휴가",
+    kinds: [
+      {
+        kind: "VACATION_REQUESTED",
+        label: "휴가 신청",
+        note: () => "조교 + 매니저 · 수강생이 휴가를 신청할 때 · 처리하면 결과 줄로 고침",
+      },
+      {
+        kind: "VACATION_CANCELED",
+        label: "휴가 취소",
+        note: () => "조교 + 매니저 · 수강생이 휴가를 취소할 때 · HRD-Net 취소 안내",
+      },
+    ],
+  },
 ];
 
-/** 수강생 Discord DM 종류 (T85·T88·T89) */
+/** 수강생 Discord DM 종류 (T85·T88·T89, 휴가는 V16) */
 const DM_GROUPS: Group<DmKind>[] = [
   {
     title: "입실 점검",
@@ -89,6 +104,23 @@ const DM_GROUPS: Group<DmKind>[] = [
   {
     title: "다음 날",
     kinds: [{ kind: "NO_CHECKOUT", label: "미퇴실 자동 결석", note: () => "다음 감시일 09:00" }],
+  },
+  {
+    title: "휴가",
+    kinds: [
+      { kind: "VACATION_APPROVED", label: "휴가 승인", note: () => "휴가 신청이 승인될 때" },
+      { kind: "VACATION_REJECTED", label: "휴가 반려", note: () => "휴가 신청이 반려될 때 · 반려 사유" },
+      {
+        kind: "VACATION_STAFF_CANCELED",
+        label: "운영진 휴가 취소",
+        note: () => "운영진이 휴가를 직접 취소할 때 · 취소 사유",
+      },
+      {
+        kind: "VACATION_REFUNDED",
+        label: "휴가 취소 처리 완료",
+        note: () => "취소한 휴가의 HRD 처리가 끝나 잔여일수가 복구될 때",
+      },
+    ],
   },
 ];
 

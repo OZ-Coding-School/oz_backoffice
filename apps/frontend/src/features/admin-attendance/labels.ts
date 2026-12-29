@@ -50,6 +50,8 @@ export const SLACK_NOTICE: Record<string, string> = {
   ABSENCE_TARGET: "결석 처리 대상",
   END_SUMMARY: "종료 요약",
   NO_CHECKOUT_SHARE: "전날 미퇴실 공유",
+  VACATION_REQUESTED: "휴가 신청",
+  VACATION_CANCELED: "휴가 취소",
 };
 
 /** 수강생 DM 종류 이름 (히스토리 보낸 알림, F172) */
@@ -65,4 +67,8 @@ export const DM_NOTICE: Record<string, string> = {
   WARNING_CONFIRMED: "경고 부여 확정",
   OUTING_TARGET: "외출 처리 예정",
   NO_CHECKOUT: "미퇴실 자동 결석",
+  VACATION_APPROVED: "휴가 승인",
+  VACATION_REJECTED: "휴가 반려",
+  VACATION_STAFF_CANCELED: "운영진 휴가 취소",
+  VACATION_REFUNDED: "휴가 취소 처리 완료",
 };
