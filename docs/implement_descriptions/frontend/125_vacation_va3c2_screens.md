@@ -1,6 +1,6 @@
 # 125. 휴가 신청 VA-3c-2 화면: 실시간 현황·수강생 출결 상세의 휴가 표시
 
-- 상태: PR 진행 중
+- 상태: 완료
 - 관련 PR: #397
 - 계획: [휴가 신청 구현계획](../../implement_plans/vacation.md) VA-3c-2
 - 결정: decisions V18
@@ -29,7 +29,7 @@ VA-3c-2 백엔드(#396)로 승인된 휴가 날은 자동 감시 제외가 되�
 ## 검증
 
 - 컴포넌트: `student.test.tsx`(휴가 달력 칩·휴가 사용·자동 감시 제외 줄·안내 상자·ZEP/휴식 칸·빈 히스토리 문구, 기간 문구 도우미), `live.test.tsx`(휴가 아래 줄), `deliveries.test.tsx`(취소 이유 문구).
-- lint·format·typecheck·test·build·e2e (결과는 PR 본문).
+- lint·format·typecheck·test(710)·build·e2e(66) 통과, CI 통과. 사용자 확인 후 병합.
 
 ## 확인용 목데이터 (개발 DB)
 
