@@ -116,7 +116,7 @@ test("데스크톱: 출결 › 신청하기에서 날짜·사유를 고르고 �
   await page.getByRole("button", { name: "눌러서 서명" }).click();
   const pad = page.getByLabel("서명 칸");
   // 창이 열리는 애니메이션이 끝난 뒤 칸 위치를 잰다
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  await page.waitForFunction("document.getAnimations().every((a) => a.playState !== 'running')");
   const box = (await pad.boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
   await page.mouse.down();
