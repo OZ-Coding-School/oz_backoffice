@@ -64,6 +64,14 @@ const PROFILE: MemberNavItem = { to: "/my/profile", label: "내 정보", shortLa
 
 const APPLY: MemberNavItem = { to: "/mentoring/apply", label: "멘토링 신청", shortLabel: "신청", icon: Plus };
 
+/** 출결 › 신청하기 (V19): 휴가 신청 위저드 */
+const ATTENDANCE_APPLY: MemberNavItem = {
+  to: "/attendance/apply",
+  label: "신청하기",
+  shortLabel: "출결 신청",
+  icon: Plus,
+};
+
 const RECEIVED: MemberNavItem = {
   to: "/mentor/requests",
   label: "받은 신청",
@@ -102,6 +110,8 @@ export interface MemberNavOptions {
   apply?: boolean;
   /** '내 팀' 메뉴: 팀 멘토링 허용 기수이면서 소속 팀이 있을 때 (F39) */
   team?: boolean;
+  /** '출결' 메뉴: 수강 중인 기수가 있을 때 (V19) */
+  attendance?: boolean;
 }
 
 export function memberNav(accountType: Me["account_type"], options: MemberNavOptions = {}): MemberNavGroup[] {
@@ -112,6 +122,7 @@ export function memberNav(accountType: Me["account_type"], options: MemberNavOpt
       title: "멘토링",
       items: [...(options.apply ? [APPLY] : []), RESERVATIONS, ...(options.team ? [TEAM] : []), CHAT, BALANCES],
     },
+    ...(options.attendance ? [{ title: "출결", items: [ATTENDANCE_APPLY] }] : []),
     { title: "내 공간", items: [PROFILE] },
   ];
 }
