@@ -68,6 +68,18 @@ class VacationFiles(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class VacationFormValues:
+    """휴가신청서 미리보기 값 (V20 ①). PDF와 같은 출처다."""
+
+    name: str
+    birth_date: date | None
+    course_name: str
+    cohort_number: int
+    written_on: date
+    default_reason: str
+
+
+@dataclass(frozen=True, slots=True)
 class VacationPage:
     items: list[VacationRequest]
     next_cursor: uuid.UUID | None
@@ -145,6 +157,32 @@ class StudentVacationService:
             window=window,
             settings=await self._settings_of(cohort_id),
             public_holidays=holidays,
+            existing=await self._requests.of_student(student.student_id),
+        )
+
+    async def form(self, user_id: uuid.UUID, cohort_id: uuid.UUID) -> VacationFormValues:
+        """휴가신청서에 들어갈 값 (화면이 양식을 그린다, V20 ①)."""
+        student, cohort = await self._enrolled(user_id, cohort_id)
+        return VacationFormValues(
+            name=student.name,
+            birth_date=student.birth_date,
+            course_name=cohort.course_name,
+            cohort_number=cohort.cohort_number,
+            written_on=business_date(self._clock.now()),
+            default_reason=DEFAULT_REASON,
+        )
+
+    async def check(
+        self, user_id: uuid.UUID, cohort_id: uuid.UUID, *, start: date, end: date
+    ) -> list[date]:
+        """신청과 같은 규칙으로 기간을 검사하고 휴가로 쓰는 훈련일을 돌려준다 (저장 없음, V20 ③)."""
+        student, cohort = await self._enrolled(user_id, cohort_id)
+        return check_new_request(
+            window=self._window(cohort),
+            start=start,
+            end=end,
+            settings=await self._settings_of(cohort_id),
+            public_holidays=await self._directory.public_holidays(start, max(start, end)),
             existing=await self._requests.of_student(student.student_id),
         )
 

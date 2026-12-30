@@ -25,6 +25,7 @@ from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import StrEnum
+from itertools import pairwise
 from typing import Protocol
 
 from app.contexts.attendance.domain.schedule import is_monitoring_day
@@ -465,6 +466,9 @@ class VacationBalance:
     refund_pending_count: int  # 반납 대기 (취소 뒤 HRD 처리 완료 전)
     remaining_count: int  # total − used − refund_pending
     selectable_days: list[SelectableDay]  # 어제 ~ 기수 종료일의 훈련일
+    approved_count: int = 0  # 사용 = 승인된 사용 중인 날 + 반납 대기 (V20)
+    unused_count: int = 0  # 미사용 = earned − used − refund_pending, 0 아래는 0 (V20)
+    next_earn_date: date | None = None  # 다음에 휴가가 생기는 날 (V20)
 
 
 def vacation_balance(
@@ -501,7 +505,21 @@ def vacation_balance(
         refund_pending_count=len(refund_pending),
         remaining_count=total - len(occupied) - len(refund_pending),
         selectable_days=selectable,
+        approved_count=len(occupied) - pending + len(refund_pending),
+        unused_count=max(0, earned_on(periods, window.today) - len(charged)),
+        next_earn_date=next_earn_date(periods, window.today),
     )
+
+
+def next_earn_date(periods: Sequence[UnitPeriod], today: date) -> date | None:
+    """다음에 휴가가 생기는 날 = 오늘이 속한(또는 다음) 단위기간이 끝난 다음 날 (V20).
+
+    마지막 단위기간이 끝나는 날은 기수 종료일이라 그 뒤에 생기는 휴가는 쓸 수 없으므로 null.
+    """
+    for period, following in pairwise(periods):
+        if period.end >= today:
+            return following.start
+    return None
 
 
 def available_now(*, window: VacationWindow, existing: Iterable[VacationRequest]) -> int:

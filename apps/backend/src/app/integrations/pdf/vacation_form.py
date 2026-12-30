@@ -28,7 +28,9 @@ _MARGIN = 2.54 * _CM
 _LINE = 1.5
 _ROW = 30.0
 _REASON_ROW = 80.0
-_SIGN = 60.0
+_SIGN_HEIGHT = 36.0  # 서명 칸 높이 (글자 높이의 약 3배)
+_SIGN_LIFT = 9.0  # (인) 가운데보다 올리는 거리
+_SIGN_GAP = 2.0  # 이름 끝·표 테두리와 띄우는 거리
 
 
 @cache
@@ -100,6 +102,55 @@ def _draw_spaced(
         x += pdfmetrics.stringWidth(char, font, size) + space
 
 
+def form_rows(form: VacationForm) -> list[tuple[str, str]]:
+    """표의 (항목, 값). 값은 칸 가운데에 그린다 (V20 ⑤)."""
+    return [
+        ("성명", form.name),
+        ("생년월일", _birth(form.birth_date)),
+        ("훈련과정", form.course_name),
+        ("차수", f"{form.cohort_number} 차수"),
+        (
+            "휴가 신청일",
+            f"{_dot(form.start_date)} ~ {_dot(form.end_date)}({form.day_count}일)",
+        ),
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class SignatureBox:
+    """서명 이미지를 넣는 칸 (왼쪽 아래 기준, pt)."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+    name_end: float  # 신청자 이름이 끝나는 x
+
+
+def signer_x(name: str, border: float) -> float:
+    """'신청자: 이름 (인)' 줄의 시작 x (테두리 20pt 안쪽에서 끝난다)."""
+    _register_fonts()
+    return border - 20 - _spaced_width(f"신청자: {name} (인)", REGULAR, 12, 3)
+
+
+def signature_box(name: str, signer_y: float, border: float) -> SignatureBox:
+    """'(인)' 자리에 조금 위로 올린 서명 칸 (V20 ⑤).
+
+    칸은 신청자 이름 끝 ~ 표 오른쪽 테두리라 이름을 가리지 않고, 가운데는 (인) 가운데와 거의 같다.
+    """
+    name_end = signer_x(name, border) + _spaced_width(f"신청자: {name}", REGULAR, 12, 3)
+    left = name_end + _SIGN_GAP
+    right = border - _SIGN_GAP
+    center_y = signer_y + 4 + _SIGN_LIFT
+    return SignatureBox(
+        x=left,
+        y=center_y - _SIGN_HEIGHT / 2,
+        width=right - left,
+        height=_SIGN_HEIGHT,
+        name_end=name_end,
+    )
+
+
 def render_vacation_form(form: VacationForm) -> bytes:
     _register_fonts()
     buffer = io.BytesIO()
@@ -119,16 +170,7 @@ def render_vacation_form(form: VacationForm) -> bytes:
     label_width = table_width / 4
     value_x = left + label_width
 
-    rows = [
-        ("성명", form.name),
-        ("생년월일", _birth(form.birth_date)),
-        ("훈련과정", form.course_name),
-        ("차수", f"{form.cohort_number}기 차수"),
-        (
-            "휴가 신청일",
-            f"{_dot(form.start_date)} ~ {_dot(form.end_date)}({form.day_count}일)",
-        ),
-    ]
+    rows = form_rows(form)
     description = 80 + 3.096 * _CM + 80 + 16 + 80 + 44
     table_height = _ROW * len(rows) + _REASON_ROW + description
     block = 11 + 11 + 28 + 22 + table_height  # 머리글 + 제목 + 표
@@ -154,7 +196,8 @@ def render_vacation_form(form: VacationForm) -> bytes:
         pdf.drawCentredString(left + label_width / 2, y - _ROW / 2 - 4, label)
         size = _fit(value, REGULAR, 12, table_width - label_width - 16)
         pdf.setFont(REGULAR, size)
-        pdf.drawString(value_x + 8, y - _ROW / 2 - size / 3, value)
+        center = value_x + (table_width - label_width) / 2
+        pdf.drawCentredString(center, y - _ROW / 2 - size / 3, value)
         y -= _ROW
 
     # 신청 사유 (가운데, 길면 줄바꿈)
@@ -189,15 +232,15 @@ def render_vacation_form(form: VacationForm) -> bytes:
     )
     y -= 16 + 80
     signer_text = f"신청자: {form.name} (인)"
-    signer_x = right - 20 - _spaced_width(signer_text, REGULAR, 12, 3)
     signer_y = y - 14 - 12
-    _draw_spaced(pdf, signer_x, signer_y, signer_text, REGULAR, 12, 3)
+    _draw_spaced(pdf, signer_x(form.name, right), signer_y, signer_text, REGULAR, 12, 3)
+    box = signature_box(form.name, signer_y, right)
     pdf.drawImage(
         ImageReader(io.BytesIO(form.signature_png)),
-        right - 20 - _SIGN * 0.75,
-        signer_y - _SIGN / 2 + 4,
-        width=_SIGN,
-        height=_SIGN,
+        box.x,
+        box.y,
+        width=box.width,
+        height=box.height,
         mask="auto",
         preserveAspectRatio=True,
         anchor="c",
