@@ -208,7 +208,7 @@ class VacationRequestResponse(BaseModel):
     cancellations: list[VacationCancellationResponse]
 
 
-def _response(request: VacationRequest) -> VacationRequestResponse:
+def vacation_response(request: VacationRequest) -> VacationRequestResponse:
     return VacationRequestResponse(
         id=request.id,
         cohort_id=request.cohort_id,
@@ -296,7 +296,7 @@ async def list_vacations(
 ) -> VacationPageResponse:
     page = await service.page(user.id, cohort_id, cursor=cursor, limit=limit)
     return VacationPageResponse(
-        items=[_response(r) for r in page.items], next_cursor=page.next_cursor
+        items=[vacation_response(r) for r in page.items], next_cursor=page.next_cursor
     )
 
 
@@ -319,21 +319,21 @@ async def submit_vacation(
     request = await service.submit(
         user.id, cohort_id, start=start_date, end=end_date, reason=reason, signature=body
     )
-    return _response(request)
+    return vacation_response(request)
 
 
 @router.get("/{request_id}", response_model=VacationRequestResponse)
 async def get_vacation(
     user: ApprovedUser, service: ServiceDep, request_id: uuid.UUID
 ) -> VacationRequestResponse:
-    return _response(await service.get(user.id, request_id))
+    return vacation_response(await service.get(user.id, request_id))
 
 
 @router.post("/{request_id}/cancel", response_model=VacationRequestResponse)
 async def cancel_vacation(
     user: ApprovedUser, service: ServiceDep, request_id: uuid.UUID, body: CancelRequest
 ) -> VacationRequestResponse:
-    return _response(await service.cancel(user.id, request_id, body.dates))
+    return vacation_response(await service.cancel(user.id, request_id, body.dates))
 
 
 @router.post("/{request_id}/pdf-link", response_model=PdfLinkResponse)

@@ -4407,6 +4407,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Attendance */
+        get: operations["my_attendance_api_v1_me_attendance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/attendance/days/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Attendance Day */
+        get: operations["my_attendance_day_api_v1_me_attendance_days__day__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/cohorts/{cohort_id}/vacations": {
         parameters: {
             query?: never;
@@ -7113,6 +7147,40 @@ export interface components {
              * @description Slack 오류 코드 (예: invalid_auth)
              */
             error?: string | null;
+        };
+        /** AttendanceStatsResponse */
+        AttendanceStatsResponse: {
+            /**
+             * Training Days
+             * @description 수업일수 (기간의 훈련일)
+             */
+            training_days: number;
+            /**
+             * Attended Days
+             * @description 출석일수: 오늘 전까지 HRD가 출석으로 인정한 날 (출석·지각·외출·조퇴·휴가)
+             */
+            attended_days: number;
+            /** Late */
+            late: number;
+            /** Early Leave */
+            early_leave: number;
+            /** Outing */
+            outing: number;
+            /**
+             * Absent
+             * @description 결석 = HRD 결석 + 지각·조퇴·외출 3회마다 1회 (단위기간별)
+             */
+            absent: number;
+            /**
+             * Accumulated Absent
+             * @description 결석 가운데 지각·조퇴·외출 누적으로 생긴 결석
+             */
+            accumulated_absent: number;
+            /**
+             * Attendance Rate Permille
+             * @description 출석률 ‰ = (출석일수 − 누적 결석) ÷ 수업일수, 버림 (수업일이 없으면 null)
+             */
+            attendance_rate_permille: number | null;
         };
         /** AvailableTimesResponse */
         AvailableTimesResponse: {
@@ -12798,6 +12866,143 @@ export interface components {
             /** Cohort Number */
             cohort_number: number;
         };
+        /** MyAttendanceDayResponse */
+        MyAttendanceDayResponse: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** No Class Reason */
+            no_class_reason: ("not_class_day" | "public_holiday" | "closed_day") | null;
+            /** Holiday Name */
+            holiday_name: string | null;
+            /**
+             * Entry Deadline
+             * Format: date-time
+             * @description 정상 입실 마감
+             */
+            entry_deadline: string;
+            hrd: components["schemas"]["StudentHrdValuesResponse"] | null;
+            /**
+             * Break Minutes
+             * @description 그날 쉰 시간 (분)
+             */
+            break_minutes: number;
+            /**
+             * Break Limit Minutes
+             * @description 1회 휴식 제한
+             */
+            break_limit_minutes: number;
+            /**
+             * Daily Break Limit Minutes
+             * @description 1일 휴식 제한 (HRD QR 입실 기준)
+             */
+            daily_break_limit_minutes: number;
+            /**
+             * Approved Vacation
+             * @description 승인된 휴가 날
+             */
+            approved_vacation: boolean;
+            /**
+             * Histories
+             * @description 출결 히스토리 (시각순)
+             */
+            histories: components["schemas"]["MyHistoryResponse"][];
+            /**
+             * Vacation Requests
+             * @description 그날이 든 휴가 신청 (상태 무관)
+             */
+            vacation_requests: components["schemas"]["VacationRequestResponse"][];
+        };
+        /** MyAttendancePeriodResponse */
+        MyAttendancePeriodResponse: {
+            /**
+             * Cohort Id
+             * Format: uuid
+             */
+            cohort_id: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            period: components["schemas"]["UnitPeriodResponse"];
+            /**
+             * Periods
+             * @description 기수의 모든 단위기간
+             */
+            periods: components["schemas"]["UnitPeriodResponse"][];
+            /**
+             * Days
+             * @description 단위기간 시작일 ~ 종료일
+             */
+            days: components["schemas"]["MyPeriodDayResponse"][];
+            /** @description 이번 단위기간 */
+            period_stats: components["schemas"]["AttendanceStatsResponse"];
+            /** @description 과정 전체 */
+            total_stats: components["schemas"]["AttendanceStatsResponse"];
+            vacation: components["schemas"]["MyVacationStatusResponse"];
+        };
+        /** MyHistoryResponse */
+        MyHistoryResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            type: components["schemas"]["HistoryType"];
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** @description 휴식 시작·종료·1회 초과: 휴식 원인 */
+            break_kind: components["schemas"]["BreakKind"] | null;
+            /** @description 휴식 종료: 복귀 근거 */
+            returned_by: components["schemas"]["BreakReturn"] | null;
+            /** @description 휴식 종료: 끝난 이유 */
+            end_reason: components["schemas"]["BreakEndReason"] | null;
+            /**
+             * Break Minutes
+             * @description 휴식 종료·1회 초과: 그 휴식의 분
+             */
+            break_minutes: number | null;
+            /**
+             * Monthly Warning Count
+             * @description 1회 휴식 초과(경고 처리된 것만 보임): 그달 몇 번째 경고
+             */
+            monthly_warning_count: number | null;
+        };
+        /** MyPeriodDayResponse */
+        MyPeriodDayResponse: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * No Class Reason
+             * @description 수업이 없는 날이면 이유
+             */
+            no_class_reason: ("not_class_day" | "public_holiday" | "closed_day") | null;
+            /**
+             * Holiday Name
+             * @description 공휴일 이름
+             */
+            holiday_name: string | null;
+            hrd: components["schemas"]["StudentHrdValuesResponse"] | null;
+            /**
+             * Vacation
+             * @description 사용 중인 휴가 날 (승인 대기·승인) — 달력 '휴가' 배지
+             */
+            vacation: boolean;
+            /**
+             * Has Request
+             * @description 그날이 든 휴가 신청이 있다 (반려·취소 포함)
+             */
+            has_request: boolean;
+        };
         /** MyRequestListPage */
         MyRequestListPage: {
             /** Items */
@@ -12817,6 +13022,29 @@ export interface components {
             as_student: components["schemas"]["StudentTeamResponse"][];
             /** As Mentor */
             as_mentor: components["schemas"]["app__contexts__mentoring__presentation__team_router__TeamResponse"][];
+        };
+        /** MyVacationStatusResponse */
+        MyVacationStatusResponse: {
+            /**
+             * Pending Count
+             * @description 승인 대기
+             */
+            pending_count: number;
+            /**
+             * Period Used Count
+             * @description 이 단위기간에 사용 (승인 + 반납 대기)
+             */
+            period_used_count: number;
+            /**
+             * Remaining Count
+             * @description 남은 휴가
+             */
+            remaining_count: number;
+            /**
+             * Next Earn Date
+             * @description 다음 휴가가 생기는 날
+             */
+            next_earn_date: string | null;
         };
         /** NoteBody */
         NoteBody: {
@@ -24927,6 +25155,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PdfLinkResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_attendance_api_v1_me_attendance_get: {
+        parameters: {
+            query: {
+                cohort_id: string;
+                /** @description 단위기간 번호 (없으면 오늘) */
+                period?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAttendancePeriodResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_attendance_day_api_v1_me_attendance_days__day__get: {
+        parameters: {
+            query: {
+                cohort_id: string;
+            };
+            header?: never;
+            path: {
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAttendanceDayResponse"];
                 };
             };
             /** @description Validation Error */
