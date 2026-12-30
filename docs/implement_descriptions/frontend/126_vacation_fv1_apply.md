@@ -1,7 +1,7 @@
 # 126. 휴가 신청 FV-1: 수강생 휴가 신청 화면
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 번호 기록 예정)
+- 관련 PR: #399
 - 계획: [휴가 신청 구현계획](../../implement_plans/vacation.md) FV-1
 - 결정: decisions V19·V20·V21
 - 이전 기록: [125 VA-3c-2 화면](125_vacation_va3c2_screens.md), 백엔드 [239 FV-1 보완 API](../backend/239_vacation_fv1_api.md)
