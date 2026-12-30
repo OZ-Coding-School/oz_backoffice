@@ -15615,6 +15615,100 @@
         }
       }
     },
+    "/api/v1/me/vacations/form": {
+      "get": {
+        "tags": [
+          "my-vacations"
+        ],
+        "summary": "Vacation Form",
+        "operationId": "vacation_form_api_v1_me_vacations_form_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VacationFormResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/vacations/check": {
+      "post": {
+        "tags": [
+          "my-vacations"
+        ],
+        "summary": "Check Vacation",
+        "operationId": "check_vacation_api_v1_me_vacations_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VacationCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VacationCheckResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/me/vacations": {
       "get": {
         "tags": [
@@ -45354,6 +45448,55 @@
         ],
         "title": "VacationCancellationResponse"
       },
+      "VacationCheckRequest": {
+        "properties": {
+          "cohort_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cohort Id"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cohort_id",
+          "start_date",
+          "end_date"
+        ],
+        "title": "VacationCheckRequest"
+      },
+      "VacationCheckResponse": {
+        "properties": {
+          "days": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "휴가로 쓰는 훈련일 (차감 예정)"
+          },
+          "day_count": {
+            "type": "integer",
+            "title": "Day Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "day_count"
+        ],
+        "title": "VacationCheckResponse"
+      },
       "VacationCountsResponse": {
         "properties": {
           "PENDING": {
@@ -45423,6 +45566,57 @@
         ],
         "title": "VacationDayStatus",
         "description": "하루 휴가 상태."
+      },
+      "VacationFormResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "birth_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Date"
+          },
+          "course_name": {
+            "type": "string",
+            "title": "Course Name",
+            "description": "훈련과정: HRD 과정 이름, 없으면 과정 이름"
+          },
+          "cohort_number": {
+            "type": "integer",
+            "title": "Cohort Number",
+            "description": "차수: HRD 회차, 없으면 기수 ('N 차수')"
+          },
+          "written_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Written On",
+            "description": "작성일 (오늘)"
+          },
+          "default_reason": {
+            "type": "string",
+            "title": "Default Reason",
+            "description": "사유를 비우면 들어가는 문구"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "birth_date",
+          "course_name",
+          "cohort_number",
+          "written_on",
+          "default_reason"
+        ],
+        "title": "VacationFormResponse"
       },
       "VacationPageResponse": {
         "properties": {
@@ -45695,6 +45889,29 @@
             "type": "array",
             "title": "Selectable Days",
             "description": "어제 ~ 기수 종료일의 훈련일과 하루만 신청할 때의 상태 (훈련일이 아니면 없음)"
+          },
+          "approved_count": {
+            "type": "integer",
+            "title": "Approved Count",
+            "description": "사용 = 승인된 사용 중인 날 + 반납 대기 (V20)"
+          },
+          "unused_count": {
+            "type": "integer",
+            "title": "Unused Count",
+            "description": "미사용 = 오늘까지 생긴 휴가 − 사용 중 − 반납 대기, 0 아래는 0 (V20)"
+          },
+          "next_earn_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Earn Date",
+            "description": "다음에 휴가가 생기는 날 (오늘이 속한 단위기간이 끝난 다음 날, 없으면 null)"
           }
         },
         "type": "object",
@@ -45707,7 +45924,10 @@
           "pending_count",
           "refund_pending_count",
           "remaining_count",
-          "selectable_days"
+          "selectable_days",
+          "approved_count",
+          "unused_count",
+          "next_earn_date"
         ],
         "title": "VacationSummaryResponse"
       },

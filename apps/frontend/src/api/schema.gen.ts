@@ -4304,6 +4304,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/vacations/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Vacation Form */
+        get: operations["vacation_form_api_v1_me_vacations_form_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/vacations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Vacation */
+        post: operations["check_vacation_api_v1_me_vacations_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/vacations": {
         parameters: {
             query?: never;
@@ -15502,6 +15536,34 @@ export interface components {
              */
             reason: string | null;
         };
+        /** VacationCheckRequest */
+        VacationCheckRequest: {
+            /**
+             * Cohort Id
+             * Format: uuid
+             */
+            cohort_id: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+        };
+        /** VacationCheckResponse */
+        VacationCheckResponse: {
+            /**
+             * Days
+             * @description 휴가로 쓰는 훈련일 (차감 예정)
+             */
+            days: string[];
+            /** Day Count */
+            day_count: number;
+        };
         /** VacationCountsResponse */
         VacationCountsResponse: {
             /** Pending */
@@ -15531,6 +15593,34 @@ export interface components {
          * @enum {string}
          */
         VacationDayStatus: "ACTIVE" | "CANCELED" | "REJECTED";
+        /** VacationFormResponse */
+        VacationFormResponse: {
+            /** Name */
+            name: string;
+            /** Birth Date */
+            birth_date: string | null;
+            /**
+             * Course Name
+             * @description 훈련과정: HRD 과정 이름, 없으면 과정 이름
+             */
+            course_name: string;
+            /**
+             * Cohort Number
+             * @description 차수: HRD 회차, 없으면 기수 ('N 차수')
+             */
+            cohort_number: number;
+            /**
+             * Written On
+             * Format: date
+             * @description 작성일 (오늘)
+             */
+            written_on: string;
+            /**
+             * Default Reason
+             * @description 사유를 비우면 들어가는 문구
+             */
+            default_reason: string;
+        };
         /** VacationPageResponse */
         VacationPageResponse: {
             /** Items */
@@ -15677,6 +15767,21 @@ export interface components {
              * @description 어제 ~ 기수 종료일의 훈련일과 하루만 신청할 때의 상태 (훈련일이 아니면 없음)
              */
             selectable_days: components["schemas"]["SelectableDayResponse"][];
+            /**
+             * Approved Count
+             * @description 사용 = 승인된 사용 중인 날 + 반납 대기 (V20)
+             */
+            approved_count: number;
+            /**
+             * Unused Count
+             * @description 미사용 = 오늘까지 생긴 휴가 − 사용 중 − 반납 대기, 0 아래는 0 (V20)
+             */
+            unused_count: number;
+            /**
+             * Next Earn Date
+             * @description 다음에 휴가가 생기는 날 (오늘이 속한 단위기간이 끝난 다음 날, 없으면 null)
+             */
+            next_earn_date: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -24595,6 +24700,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VacationSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vacation_form_api_v1_me_vacations_form_get: {
+        parameters: {
+            query: {
+                cohort_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacationFormResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_vacation_api_v1_me_vacations_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VacationCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacationCheckResponse"];
                 };
             };
             /** @description Validation Error */

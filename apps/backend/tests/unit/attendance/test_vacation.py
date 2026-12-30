@@ -19,6 +19,7 @@ from app.contexts.attendance.domain.vacation import (
     check_new_request,
     clean_reason,
     earned_on,
+    next_earn_date,
     training_days,
     unit_periods,
     vacation_balance,
@@ -291,6 +292,9 @@ def test_balance() -> None:
     assert (balance.total_count, balance.earned_count) == (3, 2)
     assert (balance.used_count, balance.pending_count, balance.refund_pending_count) == (1, 1, 1)
     assert balance.remaining_count == 1
+    # 사용 = 승인 0 + 반납 대기 1, 미사용 = 생긴 2 − 사용 중 1 − 반납 대기 1 (V20)
+    assert (balance.approved_count, balance.unused_count) == (1, 0)
+    assert balance.next_earn_date == date(2026, 8, 15)  # 7/15~8/14 단위기간이 끝난 다음 날
     states = {s.day: s.state for s in balance.selectable_days}
     assert balance.selectable_days[0].day == date(2026, 7, 15)  # 어제부터
     assert states[date(2026, 7, 17)] is SelectableState.OCCUPIED
@@ -298,6 +302,29 @@ def test_balance() -> None:
     assert states[date(2026, 7, 20)] is SelectableState.NOT_EARNED  # 반납 대기로 막힘
     assert states[date(2026, 8, 17)] is SelectableState.AVAILABLE
     assert date(2026, 7, 18) not in states  # 훈련일만
+
+
+def test_next_earn_date() -> None:
+    periods = unit_periods(date(2026, 5, 15), date(2026, 8, 20))
+    assert next_earn_date(periods, date(2026, 5, 1)) == date(2026, 6, 15)  # 개강 전
+    assert next_earn_date(periods, date(2026, 6, 14)) == date(2026, 6, 15)  # 단위기간 끝날
+    assert next_earn_date(periods, date(2026, 6, 15)) == date(2026, 7, 15)
+    assert next_earn_date(periods, date(2026, 8, 14)) == date(2026, 8, 15)
+    # 마지막 단위기간(8/15~8/20)이 끝나며 생기는 휴가는 기수 안에서 쓸 수 없다
+    assert next_earn_date(periods, date(2026, 8, 15)) is None
+    assert next_earn_date([], date(2026, 8, 15)) is None
+
+
+def test_balance_approved_and_unused_count() -> None:
+    window = VacationWindow(
+        opening=date(2026, 5, 15), closing=date(2026, 8, 20), today=date(2026, 8, 16)
+    )
+    approved = _request(date(2026, 8, 17), date(2026, 8, 17), VacationStatus.APPROVED)
+    balance = vacation_balance(
+        window=window, settings=SETTINGS, public_holidays=set(), existing=[approved]
+    )
+    assert (balance.approved_count, balance.pending_count, balance.unused_count) == (1, 0, 2)
+    assert balance.next_earn_date is None
 
 
 def test_available_now_counts_pending_and_refund_waiting() -> None:

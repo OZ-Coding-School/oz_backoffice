@@ -1,6 +1,8 @@
 """수강생 휴가 신청 API (decisions V2~V8·V13, 계획 VA-2). 승인된 회원 본인만.
 
 GET  /me/vacations/summary?cohort_id=        내 휴가 현황 (그 기수 수강 중일 때)
+GET  /me/vacations/form?cohort_id=           휴가신청서 미리보기 값 (V20)
+POST /me/vacations/check                     기간 미리 확인 (저장 없음, V20)
 GET  /me/vacations?cohort_id=&cursor=&limit= 내 신청 목록 (최신순, 커서)
 POST /me/vacations                           신청 (multipart: 기간·사유·서명 PNG 500KB, 201)
 GET  /me/vacations/{request_id}              신청 단건
@@ -117,6 +119,13 @@ class VacationSummaryResponse(BaseModel):
     selectable_days: list[SelectableDayResponse] = Field(
         description="어제 ~ 기수 종료일의 훈련일과 하루만 신청할 때의 상태 (훈련일이 아니면 없음)"
     )
+    approved_count: int = Field(description="사용 = 승인된 사용 중인 날 + 반납 대기 (V20)")
+    unused_count: int = Field(
+        description="미사용 = 오늘까지 생긴 휴가 − 사용 중 − 반납 대기, 0 아래는 0 (V20)"
+    )
+    next_earn_date: date | None = Field(
+        description="다음에 휴가가 생기는 날 (오늘이 속한 단위기간이 끝난 다음 날, 없으면 null)"
+    )
 
 
 def _summary(cohort_id: uuid.UUID, balance: VacationBalance) -> VacationSummaryResponse:
@@ -134,7 +143,30 @@ def _summary(cohort_id: uuid.UUID, balance: VacationBalance) -> VacationSummaryR
         selectable_days=[
             SelectableDayResponse(date=s.day, state=s.state) for s in balance.selectable_days
         ],
+        approved_count=balance.approved_count,
+        unused_count=balance.unused_count,
+        next_earn_date=balance.next_earn_date,
     )
+
+
+class VacationFormResponse(BaseModel):
+    name: str
+    birth_date: date | None
+    course_name: str = Field(description="훈련과정: HRD 과정 이름, 없으면 과정 이름")
+    cohort_number: int = Field(description="차수: HRD 회차, 없으면 기수 ('N 차수')")
+    written_on: date = Field(description="작성일 (오늘)")
+    default_reason: str = Field(description="사유를 비우면 들어가는 문구")
+
+
+class VacationCheckRequest(BaseModel):
+    cohort_id: uuid.UUID
+    start_date: date
+    end_date: date
+
+
+class VacationCheckResponse(BaseModel):
+    days: list[date] = Field(description="휴가로 쓰는 훈련일 (차감 예정)")
+    day_count: int
 
 
 class VacationDayResponse(BaseModel):
@@ -231,6 +263,29 @@ async def vacation_summary(
     return _summary(cohort_id, await service.balance(user.id, cohort_id))
 
 
+@router.get("/form", response_model=VacationFormResponse)
+async def vacation_form(
+    user: ApprovedUser, service: ServiceDep, cohort_id: Annotated[uuid.UUID, Query()]
+) -> VacationFormResponse:
+    form = await service.form(user.id, cohort_id)
+    return VacationFormResponse(
+        name=form.name,
+        birth_date=form.birth_date,
+        course_name=form.course_name,
+        cohort_number=form.cohort_number,
+        written_on=form.written_on,
+        default_reason=form.default_reason,
+    )
+
+
+@router.post("/check", response_model=VacationCheckResponse)
+async def check_vacation(
+    user: ApprovedUser, service: ServiceDep, body: VacationCheckRequest
+) -> VacationCheckResponse:
+    days = await service.check(user.id, body.cohort_id, start=body.start_date, end=body.end_date)
+    return VacationCheckResponse(days=days, day_count=len(days))
+
+
 @router.get("", response_model=VacationPageResponse)
 async def list_vacations(
     user: ApprovedUser,
@@ -253,6 +308,7 @@ async def submit_vacation(
     start_date: Annotated[date, Form()],
     end_date: Annotated[date, Form()],
     signature: Annotated[UploadFile, File(description="서명 이미지 PNG (500KB까지)")],
+    # 앞뒤 공백까지 받는 상한. 사유 200자는 도메인이 검사한다 (V20 ④)
     reason: Annotated[str | None, Form(max_length=1000)] = None,
 ) -> VacationRequestResponse:
     body = await signature.read(SIGNATURE_MAX_BYTES + 1)

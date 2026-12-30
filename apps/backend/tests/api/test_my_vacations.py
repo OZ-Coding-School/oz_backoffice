@@ -99,6 +99,8 @@ async def test_summary_submit_and_files(
         5,
     )
     assert summary["periods"][0] == {"number": 1, "start": "2026-11-01", "end": "2026-11-30"}
+    assert (summary["approved_count"], summary["unused_count"]) == (0, 2)
+    assert summary["next_earn_date"] == "2027-02-01"
     states = {d["date"]: d["state"] for d in summary["selectable_days"]}
     assert states["2027-01-04"] == "AVAILABLE"  # 어제부터
     assert "2027-01-03" not in states  # 일요일·지난 날은 없음
@@ -116,6 +118,7 @@ async def test_summary_submit_and_files(
 
     after = (await client.get(f"{BASE}/summary?cohort_id={cohort.id}", headers=headers)).json()
     assert (after["used_count"], after["pending_count"], after["remaining_count"]) == (2, 2, 3)
+    assert (after["approved_count"], after["unused_count"]) == (0, 0)
     states = {d["date"]: d["state"] for d in after["selectable_days"]}
     assert states["2027-01-05"] == "OCCUPIED"
     assert states["2027-01-07"] == "NOT_EARNED"  # 1월에 쓸 수 있는 2개를 다 씀
@@ -155,6 +158,58 @@ async def test_submit_rules(
     )
     # 실패한 신청은 파일을 남기지 않는다 (처음 신청 하나의 서명·PDF만)
     assert len(storage.objects) == 2
+
+
+async def test_form_values(
+    client: AsyncClient, settings: Settings, storage: FakeFileStorage
+) -> None:
+    cohort = await create_cohort("VF", cohort_number=3)
+    headers = bearer(settings, await _student(cohort))
+    response = await client.get(f"{BASE}/form?cohort_id={cohort.id}", headers=headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["name"], body["birth_date"], body["written_on"]) == (
+        "김오즈",
+        "1999-03-07",
+        "2027-01-05",
+    )
+    assert body["course_name"].startswith("HRD")  # HRD 과정 이름
+    assert isinstance(body["cohort_number"], int)
+    assert body["default_reason"] == "개인 사정으로 인한 휴가"
+    other = await create_cohort("VG")
+    denied = await client.get(f"{BASE}/form?cohort_id={other.id}", headers=headers)
+    assert (denied.status_code, denied.json()["error"]["code"]) == (403, "vacation_not_enrolled")
+    assert (await client.get(f"{BASE}/form?cohort_id={cohort.id}")).status_code == 401
+
+
+async def test_check_range_without_saving(
+    client: AsyncClient, settings: Settings, storage: FakeFileStorage
+) -> None:
+    cohort = await create_cohort("VH")
+    headers = bearer(settings, await _student(cohort))
+
+    async def check(start: str, end: str) -> tuple[int, dict[str, Any]]:
+        response = await client.post(
+            f"{BASE}/check",
+            headers=headers,
+            json={"cohort_id": str(cohort.id), "start_date": start, "end_date": end},
+        )
+        return response.status_code, response.json()
+
+    # 금(1/8) ~ 월(1/11): 주말은 빼고 이틀
+    assert await check("2027-01-08", "2027-01-11") == (
+        200,
+        {"days": ["2027-01-08", "2027-01-11"], "day_count": 2},
+    )
+    assert await VacationRequestModel.all().count() == 0
+    assert storage.objects == {}
+    code, body = await check("2027-01-05", "2027-01-07")
+    assert (code, body["error"]["code"]) == (422, "vacation_not_earned")
+    code, body = await check("2027-01-09", "2027-01-10")
+    assert (code, body["error"]["code"]) == (422, "vacation_no_training_day")
+    assert (await _submit(client, headers, cohort, "2027-01-05", "2027-01-05"))[0] == 201
+    code, body = await check("2027-01-05", "2027-01-06")
+    assert (code, body["error"]["code"]) == (409, "vacation_overlap")
 
 
 async def test_only_enrolled_student_can_submit(
