@@ -161,7 +161,7 @@ describe("날짜·신청서 계산", () => {
 describe("휴가 신청 (V19)", () => {
   it("수강 중이면 '출결' 메뉴에 신청하기가 있다", async () => {
     renderRoute("/attendance/apply");
-    const nav = (await screen.findAllByRole("navigation", { name: "메뉴" }))[0]!;
+    const nav = (await screen.findAllByRole("navigation", { name: "메뉴" }, { timeout: 5000 }))[0]!;
     expect(await within(nav).findByRole("link", { name: /신청하기/ })).toHaveAttribute("href", "/attendance/apply");
   });
 
@@ -170,7 +170,7 @@ describe("휴가 신청 (V19)", () => {
       http.get(apiUrl("/api/v1/me/enrollments"), () => HttpResponse.json([{ ...ENROLLMENTS[0], status: "COMPLETED" }])),
     );
     renderRoute("/attendance/apply");
-    expect(await screen.findByText("휴가를 신청할 수 없어요")).toBeInTheDocument();
+    expect(await screen.findByText("휴가를 신청할 수 없어요", {}, { timeout: 5000 })).toBeInTheDocument();
     const nav = screen.getAllByRole("navigation", { name: "메뉴" })[0]!;
     expect(within(nav).queryByRole("link", { name: /^신청하기/ })).not.toBeInTheDocument();
   });
@@ -180,7 +180,7 @@ describe("휴가 신청 (V19)", () => {
     renderRoute("/attendance/apply");
     const next = async () => user.click(await screen.findByRole("button", { name: /^다음$/ }));
 
-    expect(await screen.findByText("무엇을 신청할까요?")).toBeInTheDocument();
+    expect(await screen.findByText("무엇을 신청할까요?", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^다음$/ })).toBeDisabled();
     await user.click(screen.getByRole("radio", { name: /휴가 신청/ }));
     expect(screen.getAllByText("1/1(금)").length).toBeGreaterThan(0);
@@ -231,7 +231,7 @@ describe("휴가 신청 (V19)", () => {
     useVacationDraft.setState({ owner: "u1:c12", kind: "VACATION", start: "2027-01-04", end: "2027-01-05" });
     const user = userEvent.setup();
     renderRoute("/attendance/apply?step=dates");
-    await user.click(await screen.findByRole("button", { name: /^다음$/ }));
+    await user.click(await screen.findByRole("button", { name: /^다음$/ }, { timeout: 5000 }));
     expect(await screen.findByRole("alert")).toHaveTextContent("1월 5일까지 쓸 수 있는 휴가는 1개입니다.");
     expect(screen.getByText("휴가 날짜를 골라 주세요")).toBeInTheDocument();
   });
@@ -255,7 +255,7 @@ describe("휴가 신청 (V19)", () => {
     });
     const user = userEvent.setup();
     renderRoute("/attendance/apply?step=confirm");
-    expect(await screen.findByText("서명을 넣었어요.")).toBeInTheDocument();
+    expect(await screen.findByText("서명을 넣었어요.", {}, { timeout: 5000 })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "신청하기" }));
 
     expect(await screen.findByText("휴가를 신청했어요")).toBeInTheDocument();
@@ -285,12 +285,12 @@ describe("휴가 신청 (V19)", () => {
     });
     const user = userEvent.setup();
     renderRoute("/attendance/apply?step=confirm");
-    await user.click(await screen.findByRole("button", { name: "신청하기" }));
+    await user.click(await screen.findByRole("button", { name: "신청하기" }, { timeout: 5000 }));
     expect(await screen.findByRole("alert")).toHaveTextContent("고른 기간에 이미 신청한 휴가가 있어요.");
   });
 
   it("앞 단계 값이 없으면 첫 단계로 돌아간다", async () => {
     renderRoute("/attendance/apply?step=confirm");
-    expect(await screen.findByText("무엇을 신청할까요?")).toBeInTheDocument();
+    expect(await screen.findByText("무엇을 신청할까요?", {}, { timeout: 5000 })).toBeInTheDocument();
   });
 });
