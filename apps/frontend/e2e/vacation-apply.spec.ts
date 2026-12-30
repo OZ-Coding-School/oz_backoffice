@@ -115,12 +115,20 @@ test("데스크톱: 출결 › 신청하기에서 날짜·사유를 고르고 �
   await expect(page.getByRole("button", { name: "신청하기" })).toBeDisabled();
   await page.getByRole("button", { name: "눌러서 서명" }).click();
   const pad = page.getByLabel("서명 칸");
+  // 창이 열리는 애니메이션이 끝난 뒤 칸 위치를 잰다
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
   const box = (await pad.boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.3, { steps: 5 });
   await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.6, { steps: 5 });
   await page.mouse.up();
+  // 신청서에 들어갈 자리에서 크기를 줄이고 화살표 키로 옮긴다 (V22)
+  const place = page.getByRole("group", { name: /서명 위치/ });
+  await expect(place).toBeVisible();
+  await page.getByRole("slider", { name: /크기/ }).fill("0.6");
+  await expect(page.getByText("60%")).toBeVisible();
+  await place.press("ArrowRight");
   await page.getByRole("button", { name: "서명 완료" }).click();
   await expect(page.getByText("서명을 넣었어요.")).toBeVisible();
   await page.getByRole("button", { name: "신청하기" }).click();

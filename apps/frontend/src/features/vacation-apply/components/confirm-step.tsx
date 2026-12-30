@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
 import { vacationFormQuery } from "../api";
+import { formLayout } from "../form-layout";
 import { FormPreview } from "./form-preview";
-import { SignatureDialog } from "./signature-dialog";
+import { SignatureDialog, type SealBox } from "./signature-dialog";
 
 /**
  * ④ 확인 및 서명 (Figma `신청하기 ④`, V19 ⑥). 신청서 미리보기의 '(인)'을 눌러 서명하면 [신청하기]가 켜진다.
@@ -72,14 +73,27 @@ export function ConfirmStep({
         신청하면 휴가가 차감 예정으로 잡히고, 운영진이 승인하면 확정돼요. 휴가 당일까지는 내 출결현황에서 직접 취소할 수
         있어요.
       </p>
-      <SignatureDialog
-        open={open}
-        onOpenChange={setOpen}
-        onDone={(png) => {
-          onSign(png);
-          setOpen(false);
-        }}
-      />
+      {form.data ? (
+        <SignatureDialog
+          open={open}
+          onOpenChange={setOpen}
+          box={sealBox(form.data.name)}
+          onDone={(png) => {
+            onSign(png);
+            setOpen(false);
+          }}
+        />
+      ) : null}
     </section>
   );
+}
+
+/** 신청서의 서명 칸과 그 안 '(인)' 자리 (서명 칸 기준 pt, V22) */
+function sealBox(name: string): SealBox {
+  const { signature, seal } = formLayout(name);
+  return {
+    width: signature.width,
+    height: signature.height,
+    seal: { x: seal.x - signature.x, y: seal.y - signature.y, width: seal.width, height: seal.height },
+  };
 }

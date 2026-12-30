@@ -11,7 +11,7 @@ import type { VacationSummary } from "./api";
 import { calendarDays, chargedDays, pickDay, rangeLabel } from "./dates";
 import { useVacationDraft } from "./draft";
 import { formLayout, formRows, textWidth } from "./form-layout";
-import { dataUrlToBlob } from "./signature";
+import { clampPlacement, dataUrlToBlob, DEFAULT_PLACEMENT, MIN_SCALE, placedRect } from "./signature";
 
 const SUMMARY: VacationSummary = {
   cohort_id: "c12",
@@ -129,6 +129,26 @@ describe("날짜·신청서 계산", () => {
     expect(layout.signature.height).toBe(36);
     // 가운데가 (인) 기준선보다 위
     expect(layout.signature.y + layout.signature.height / 2).toBeLessThan(layout.signerY);
+  });
+
+  it("서명 자리: 크기 1은 칸에 꼭 맞고 가운데 (V22)", () => {
+    const box = { width: 100, height: 36 };
+    const rect = placedRect({ width: 200, height: 100 }, box, DEFAULT_PLACEMENT);
+    expect(rect).toEqual({ x: 14, y: 0, width: 72, height: 36 });
+  });
+
+  it("서명 자리는 칸 밖으로 나가지 않고 크기는 최소~1 (V22)", () => {
+    const box = { width: 100, height: 36 };
+    const image = { width: 200, height: 100 };
+    // 너무 오른쪽·아래로 끌면 칸 끝에 붙는다
+    const moved = clampPlacement(image, box, { scale: 0.5, cx: 2, cy: 2 });
+    const rect = placedRect(image, box, moved);
+    expect(rect.x + rect.width).toBeCloseTo(100);
+    expect(rect.y + rect.height).toBeCloseTo(36);
+    // 크기 1이면 세로가 꽉 차 위아래로는 움직이지 않는다
+    expect(clampPlacement(image, box, { scale: 1, cx: 0.5, cy: 0.9 }).cy).toBeCloseTo(0.5);
+    expect(clampPlacement(image, box, { scale: 0.1, cx: 0.5, cy: 0.5 }).scale).toBe(MIN_SCALE);
+    expect(clampPlacement(image, box, { scale: 3, cx: 0.5, cy: 0.5 }).scale).toBe(1);
   });
 
   it("서명 data URL을 PNG Blob으로", () => {
