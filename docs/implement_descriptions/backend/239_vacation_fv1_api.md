@@ -1,7 +1,7 @@
 # 239. 휴가 신청 FV-1 보완 백엔드: 신청서 값·휴가 현황 칸·기간 확인·휴가신청서 PDF 맞춤
 
 - 상태: PR 진행 중
-- 관련 PR: (PR 생성 후 기록)
+- 관련 PR: #398
 - 결정: [V19·V20](../../decisions.md)
 - 이전 기록: [238 VA-3c-2 백엔드](238_vacation_va3c2_monitoring_exclusion.md)
 

@@ -240,4 +240,4 @@
 | 236 | [발송 이력 내용 칸: 날짜 범위 `~`·Discord 작은 글씨 줄](236_delivery_preview_tilde_subtext.md) | 완료 (#393) |
 | 237 | [휴가 신청 VA-3c-1: 승인된 휴가 날 출결 알림 끄기](237_vacation_va3c1_alert_suppression.md) | 완료 (#395) |
 | 238 | [휴가 신청 VA-3c-2 백엔드: 승인된 휴가 날 자동 감시 제외·휴가 표시 API](238_vacation_va3c2_monitoring_exclusion.md) | 완료 (#396) |
-| 239 | [휴가 신청 FV-1 보완 백엔드: 신청서 값·휴가 현황 칸·기간 확인·휴가신청서 PDF 맞춤](239_vacation_fv1_api.md) | PR 진행 중 |
+| 239 | [휴가 신청 FV-1 보완 백엔드: 신청서 값·휴가 현황 칸·기간 확인·휴가신청서 PDF 맞춤](239_vacation_fv1_api.md) | PR 진행 중 (#398) |
