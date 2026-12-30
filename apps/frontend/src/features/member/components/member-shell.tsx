@@ -60,7 +60,9 @@ export function MemberShell({ me, children }: { me: Me; children: ReactNode }) {
   // 팀 멘토링 허용 기수이면서 소속 팀이 있을 때 '내 팀' (F39)
   const teams = useQuery({ ...myTeamsQuery, enabled: !!settings.data?.allow_team_mentoring });
   const team = !!settings.data?.allow_team_mentoring && (teams.data?.as_student.length ?? 0) > 0;
-  const groups = memberNav(me.account_type, { apply, team });
+  // 수강 중인 기수가 있으면 '출결' (V19)
+  const attendance = !!cohort && !cohort.readOnly;
+  const groups = memberNav(me.account_type, { apply, team, attendance });
   // 채팅 실시간 수신과 안 읽음 배지 (A58·F41)
   useChatStream(true);
   const threads = useInfiniteQuery(threadsQuery);
@@ -68,6 +70,7 @@ export function MemberShell({ me, children }: { me: Me; children: ReactNode }) {
   const pending = useQuery({ ...pendingCountQuery, enabled: me.account_type === "MENTOR" });
   const badges: Badges = { "/mentoring/chat": unreadTotal(threads.data), "/mentor/requests": pending.data };
   const current = currentNavItem(groups, pathname);
+  const currentGroup = groups.find((g) => current && g.items.includes(current));
   // 채팅은 여백 없이 화면 높이를 채우고, 휴대폰 대화는 머리·하단 탭 없이 전체 화면이다 (F40)
   const fullBleed = pathname === "/mentoring/chat" || pathname.startsWith("/mentoring/chat/");
   const immersive = /^\/mentoring\/chat\/[^/]+/.test(pathname);
@@ -117,7 +120,16 @@ export function MemberShell({ me, children }: { me: Me; children: ReactNode }) {
           )}
         >
           <Mark className="size-8 md:hidden" />
-          <p className="hidden text-body-sm text-muted-foreground md:block">{current?.label}</p>
+          {/* 위치는 '묶음 › 메뉴' (V21). 묶음이 없는 메뉴(홈)는 메뉴 이름만 */}
+          <p className="hidden items-center gap-1 text-body-sm text-muted-foreground md:flex">
+            {currentGroup?.title ? (
+              <>
+                <span>{currentGroup.title}</span>
+                <span aria-hidden>›</span>
+              </>
+            ) : null}
+            <span>{current?.label}</span>
+          </p>
           <div className="flex-1" />
           <ThemeToggle />
           <div className="lg:hidden">

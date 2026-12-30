@@ -19,6 +19,7 @@ import { Route as AuthSignupRouteImport } from './routes/_auth/signup'
 import { Route as MemberIndexRouteImport } from './routes/_member/index'
 import { Route as DevDesignSystemRouteImport } from './routes/dev/design-system'
 import { Route as AuthPasswordChangeVerifyRouteImport } from './routes/_auth/password-change.verify'
+import { Route as MemberAttendanceApplyRouteImport } from './routes/_member/attendance/apply'
 import { Route as MemberMentoringApplyRouteImport } from './routes/_member/mentoring/apply'
 import { Route as MemberMentoringBalancesRouteImport } from './routes/_member/mentoring/balances'
 import { Route as MemberMentoringTeamRouteImport } from './routes/_member/mentoring/team'
@@ -122,6 +123,11 @@ const AuthPasswordChangeVerifyRoute =
     path: '/password-change/verify',
     getParentRoute: () => AuthRoute,
   } as any)
+const MemberAttendanceApplyRoute = MemberAttendanceApplyRouteImport.update({
+  id: '/attendance/apply',
+  path: '/attendance/apply',
+  getParentRoute: () => MemberRoute,
+} as any)
 const MemberMentoringApplyRoute = MemberMentoringApplyRouteImport.update({
   id: '/mentoring/apply',
   path: '/mentoring/apply',
@@ -448,6 +454,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof AuthSignupRoute
   '/dev/design-system': typeof DevDesignSystemRoute
   '/password-change/verify': typeof AuthPasswordChangeVerifyRoute
+  '/attendance/apply': typeof MemberAttendanceApplyRoute
   '/mentoring/apply': typeof MemberMentoringApplyRoute
   '/mentoring/balances': typeof MemberMentoringBalancesRoute
   '/mentoring/team': typeof MemberMentoringTeamRoute
@@ -511,6 +518,7 @@ export interface FileRoutesByTo {
   '/signup': typeof AuthSignupRoute
   '/dev/design-system': typeof DevDesignSystemRoute
   '/password-change/verify': typeof AuthPasswordChangeVerifyRoute
+  '/attendance/apply': typeof MemberAttendanceApplyRoute
   '/mentoring/apply': typeof MemberMentoringApplyRoute
   '/mentoring/balances': typeof MemberMentoringBalancesRoute
   '/mentoring/team': typeof MemberMentoringTeamRoute
@@ -579,6 +587,7 @@ export interface FileRoutesById {
   '/dev/design-system': typeof DevDesignSystemRoute
   '/_member/': typeof MemberIndexRoute
   '/_auth/password-change/verify': typeof AuthPasswordChangeVerifyRoute
+  '/_member/attendance/apply': typeof MemberAttendanceApplyRoute
   '/_member/mentoring/apply': typeof MemberMentoringApplyRoute
   '/_member/mentoring/balances': typeof MemberMentoringBalancesRoute
   '/_member/mentoring/team': typeof MemberMentoringTeamRoute
@@ -644,6 +653,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/dev/design-system'
     | '/password-change/verify'
+    | '/attendance/apply'
     | '/mentoring/apply'
     | '/mentoring/balances'
     | '/mentoring/team'
@@ -707,6 +717,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/dev/design-system'
     | '/password-change/verify'
+    | '/attendance/apply'
     | '/mentoring/apply'
     | '/mentoring/balances'
     | '/mentoring/team'
@@ -774,6 +785,7 @@ export interface FileRouteTypes {
     | '/dev/design-system'
     | '/_member/'
     | '/_auth/password-change/verify'
+    | '/_member/attendance/apply'
     | '/_member/mentoring/apply'
     | '/_member/mentoring/balances'
     | '/_member/mentoring/team'
@@ -910,6 +922,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/password-change/verify'
       preLoaderRoute: typeof AuthPasswordChangeVerifyRouteImport
       parentRoute: typeof AuthRoute
+    }
+    '/_member/attendance/apply': {
+      id: '/_member/attendance/apply'
+      path: '/attendance/apply'
+      fullPath: '/attendance/apply'
+      preLoaderRoute: typeof MemberAttendanceApplyRouteImport
+      parentRoute: typeof MemberRoute
     }
     '/_member/mentoring/apply': {
       id: '/_member/mentoring/apply'
@@ -1317,6 +1336,7 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 interface MemberRouteChildren {
   MemberIndexRoute: typeof MemberIndexRoute
+  MemberAttendanceApplyRoute: typeof MemberAttendanceApplyRoute
   MemberMentoringApplyRoute: typeof MemberMentoringApplyRoute
   MemberMentoringBalancesRoute: typeof MemberMentoringBalancesRoute
   MemberMentoringTeamRoute: typeof MemberMentoringTeamRoute
@@ -1342,6 +1362,7 @@ interface MemberRouteChildren {
 
 const MemberRouteChildren: MemberRouteChildren = {
   MemberIndexRoute: MemberIndexRoute,
+  MemberAttendanceApplyRoute: MemberAttendanceApplyRoute,
   MemberMentoringApplyRoute: MemberMentoringApplyRoute,
   MemberMentoringBalancesRoute: MemberMentoringBalancesRoute,
   MemberMentoringTeamRoute: MemberMentoringTeamRoute,
