@@ -15984,6 +15984,131 @@
         }
       }
     },
+    "/api/v1/me/attendance": {
+      "get": {
+        "tags": [
+          "my-attendance"
+        ],
+        "summary": "My Attendance",
+        "operationId": "my_attendance_api_v1_me_attendance_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cohort_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "단위기간 번호 (없으면 오늘)",
+              "title": "Period"
+            },
+            "description": "단위기간 번호 (없으면 오늘)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAttendancePeriodResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/attendance/days/{day}": {
+      "get": {
+        "tags": [
+          "my-attendance"
+        ],
+        "summary": "My Attendance Day",
+        "operationId": "my_attendance_day_api_v1_me_attendance_days__day__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          },
+          {
+            "name": "cohort_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cohort Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAttendanceDayResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/cohorts/{cohort_id}/vacations": {
       "get": {
         "tags": [
@@ -24426,6 +24551,66 @@
           "state"
         ],
         "title": "AttendanceSlackStatusResponse"
+      },
+      "AttendanceStatsResponse": {
+        "properties": {
+          "training_days": {
+            "type": "integer",
+            "title": "Training Days",
+            "description": "수업일수 (기간의 훈련일)"
+          },
+          "attended_days": {
+            "type": "integer",
+            "title": "Attended Days",
+            "description": "출석일수: 오늘 전까지 HRD가 출석으로 인정한 날 (출석·지각·외출·조퇴·휴가)"
+          },
+          "late": {
+            "type": "integer",
+            "title": "Late"
+          },
+          "early_leave": {
+            "type": "integer",
+            "title": "Early Leave"
+          },
+          "outing": {
+            "type": "integer",
+            "title": "Outing"
+          },
+          "absent": {
+            "type": "integer",
+            "title": "Absent",
+            "description": "결석 = HRD 결석 + 지각·조퇴·외출 3회마다 1회 (단위기간별)"
+          },
+          "accumulated_absent": {
+            "type": "integer",
+            "title": "Accumulated Absent",
+            "description": "결석 가운데 지각·조퇴·외출 누적으로 생긴 결석"
+          },
+          "attendance_rate_permille": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance Rate Permille",
+            "description": "출석률 ‰ = (출석일수 − 누적 결석) ÷ 수업일수, 버림 (수업일이 없으면 null)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "training_days",
+          "attended_days",
+          "late",
+          "early_leave",
+          "outing",
+          "absent",
+          "accumulated_absent",
+          "attendance_rate_permille"
+        ],
+        "title": "AttendanceStatsResponse"
       },
       "AvailableTimesResponse": {
         "properties": {
@@ -38896,6 +39081,319 @@
         ],
         "title": "MyAssignmentResponse"
       },
+      "MyAttendanceDayResponse": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "no_class_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_class_day",
+                  "public_holiday",
+                  "closed_day"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Class Reason"
+          },
+          "holiday_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holiday Name"
+          },
+          "entry_deadline": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Entry Deadline",
+            "description": "정상 입실 마감"
+          },
+          "hrd": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudentHrdValuesResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "break_minutes": {
+            "type": "integer",
+            "title": "Break Minutes",
+            "description": "그날 쉰 시간 (분)"
+          },
+          "break_limit_minutes": {
+            "type": "integer",
+            "title": "Break Limit Minutes",
+            "description": "1회 휴식 제한"
+          },
+          "daily_break_limit_minutes": {
+            "type": "integer",
+            "title": "Daily Break Limit Minutes",
+            "description": "1일 휴식 제한 (HRD QR 입실 기준)"
+          },
+          "approved_vacation": {
+            "type": "boolean",
+            "title": "Approved Vacation",
+            "description": "승인된 휴가 날"
+          },
+          "histories": {
+            "items": {
+              "$ref": "#/components/schemas/MyHistoryResponse"
+            },
+            "type": "array",
+            "title": "Histories",
+            "description": "출결 히스토리 (시각순)"
+          },
+          "vacation_requests": {
+            "items": {
+              "$ref": "#/components/schemas/VacationRequestResponse"
+            },
+            "type": "array",
+            "title": "Vacation Requests",
+            "description": "그날이 든 휴가 신청 (상태 무관)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "no_class_reason",
+          "holiday_name",
+          "entry_deadline",
+          "hrd",
+          "break_minutes",
+          "break_limit_minutes",
+          "daily_break_limit_minutes",
+          "approved_vacation",
+          "histories",
+          "vacation_requests"
+        ],
+        "title": "MyAttendanceDayResponse"
+      },
+      "MyAttendancePeriodResponse": {
+        "properties": {
+          "cohort_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Cohort Id"
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today"
+          },
+          "period": {
+            "$ref": "#/components/schemas/UnitPeriodResponse"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/UnitPeriodResponse"
+            },
+            "type": "array",
+            "title": "Periods",
+            "description": "기수의 모든 단위기간"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/MyPeriodDayResponse"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "단위기간 시작일 ~ 종료일"
+          },
+          "period_stats": {
+            "$ref": "#/components/schemas/AttendanceStatsResponse",
+            "description": "이번 단위기간"
+          },
+          "total_stats": {
+            "$ref": "#/components/schemas/AttendanceStatsResponse",
+            "description": "과정 전체"
+          },
+          "vacation": {
+            "$ref": "#/components/schemas/MyVacationStatusResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cohort_id",
+          "today",
+          "period",
+          "periods",
+          "days",
+          "period_stats",
+          "total_stats",
+          "vacation"
+        ],
+        "title": "MyAttendancePeriodResponse"
+      },
+      "MyHistoryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/HistoryType"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          },
+          "break_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BreakKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "휴식 시작·종료·1회 초과: 휴식 원인"
+          },
+          "returned_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BreakReturn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "휴식 종료: 복귀 근거"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BreakEndReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "휴식 종료: 끝난 이유"
+          },
+          "break_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Minutes",
+            "description": "휴식 종료·1회 초과: 그 휴식의 분"
+          },
+          "monthly_warning_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Warning Count",
+            "description": "1회 휴식 초과(경고 처리된 것만 보임): 그달 몇 번째 경고"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "occurred_at",
+          "break_kind",
+          "returned_by",
+          "end_reason",
+          "break_minutes",
+          "monthly_warning_count"
+        ],
+        "title": "MyHistoryResponse"
+      },
+      "MyPeriodDayResponse": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "no_class_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_class_day",
+                  "public_holiday",
+                  "closed_day"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Class Reason",
+            "description": "수업이 없는 날이면 이유"
+          },
+          "holiday_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holiday Name",
+            "description": "공휴일 이름"
+          },
+          "hrd": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudentHrdValuesResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vacation": {
+            "type": "boolean",
+            "title": "Vacation",
+            "description": "사용 중인 휴가 날 (승인 대기·승인) — 달력 '휴가' 배지"
+          },
+          "has_request": {
+            "type": "boolean",
+            "title": "Has Request",
+            "description": "그날이 든 휴가 신청이 있다 (반려·취소 포함)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "no_class_reason",
+          "holiday_name",
+          "hrd",
+          "vacation",
+          "has_request"
+        ],
+        "title": "MyPeriodDayResponse"
+      },
       "MyRequestListPage": {
         "properties": {
           "items": {
@@ -38958,6 +39456,46 @@
           "as_mentor"
         ],
         "title": "MyTeamsResponse"
+      },
+      "MyVacationStatusResponse": {
+        "properties": {
+          "pending_count": {
+            "type": "integer",
+            "title": "Pending Count",
+            "description": "승인 대기"
+          },
+          "period_used_count": {
+            "type": "integer",
+            "title": "Period Used Count",
+            "description": "이 단위기간에 사용 (승인 + 반납 대기)"
+          },
+          "remaining_count": {
+            "type": "integer",
+            "title": "Remaining Count",
+            "description": "남은 휴가"
+          },
+          "next_earn_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Earn Date",
+            "description": "다음 휴가가 생기는 날"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pending_count",
+          "period_used_count",
+          "remaining_count",
+          "next_earn_date"
+        ],
+        "title": "MyVacationStatusResponse"
       },
       "NoteBody": {
         "properties": {

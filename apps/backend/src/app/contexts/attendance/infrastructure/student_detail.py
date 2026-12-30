@@ -80,6 +80,20 @@ class TortoiseStudentAttendanceStore:
             note_counts=await TortoiseDayNoteStore().counts(cohort_id, student_id, first, end),
         )
 
+    async def hrd_days(
+        self, cohort_id: uuid.UUID, student_id: uuid.UUID, first: date, end: date
+    ) -> dict[date, HrdDayValues]:
+        """[first, end) 날짜의 HRD 값만 (수강생 내 출결현황, V23)."""
+        return {
+            r.attend_date: _hrd(r)
+            for r in await AttendanceDayModel.filter(
+                cohort_id=cohort_id,
+                student_id=student_id,
+                attend_date__gte=first,
+                attend_date__lt=end,
+            )
+        }
+
     async def warnings(
         self, cohort_id: uuid.UUID, student_id: uuid.UUID, first: date, end: date
     ) -> int:

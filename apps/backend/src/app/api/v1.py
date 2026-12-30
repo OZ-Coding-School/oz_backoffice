@@ -21,6 +21,9 @@ from app.contexts.attendance.presentation.history_router import (
 from app.contexts.attendance.presentation.live_router import (
     router as attendance_live_router,
 )
+from app.contexts.attendance.presentation.my_attendance_router import (
+    router as attendance_my_attendance_router,
+)
 from app.contexts.attendance.presentation.notice_router import (
     router as attendance_notice_router,
 )
@@ -213,6 +216,7 @@ router.include_router(attendance_slack_events_router)
 router.include_router(attendance_slack_interactions_router)
 router.include_router(attendance_warning_router)
 router.include_router(attendance_vacation_router)
+router.include_router(attendance_my_attendance_router)
 router.include_router(attendance_vacation_admin_router)
 router.include_router(discord_guild_router)
 router.include_router(discord_guild_resource_router)
